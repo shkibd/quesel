@@ -1,0 +1,15 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+# large model fixtures (fetch with tools/fetch_test_models.sh)
+core/fixtures/**/*.onnx
+core/fixtures/**/*.spm
+core/fixtures/mt-*/vocab.json
+# object selection fixture: desktop ncnn library and converted detector (fetch with tools/fetch_vision_fixtures.sh)
+core/fixtures/vision/*.param
+core/fixtures/vision/*.bin
+core/fixtures/vision/*.so
+__pycache__/
+app/bergamot/

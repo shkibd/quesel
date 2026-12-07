@@ -1,0 +1,10 @@
+{
+  global:
+    bt_create;
+    bt_translate;
+    bt_free_strings;
+    bt_destroy;
+    bt_version;
+  local:
+    *;
+};

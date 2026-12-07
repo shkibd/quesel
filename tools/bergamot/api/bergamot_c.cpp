@@ -1,0 +1,237 @@
+// Small C ABI around bergamot-translator, usable from JNA.
+//
+//   void* bt_create(const char* model_dir_or_config_yaml, int threads, char** error);
+//   int   bt_translate(void* h, const char** texts, int n, char*** out);
+//   void  bt_free_strings(char** out, int n);
+//   void  bt_destroy(void* h);
+//
+// HTML, alignment and quality estimation are disabled; decoding is whatever the
+// model config says (the Mozilla configs use greedy beam-size 1 + shortlist).
+
+#include <cstdlib>
+#include <cstring>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <sys/stat.h>
+#include <vector>
+
+#include "translator/parser.h"
+#include "translator/response.h"
+#include "translator/response_options.h"
+#include "translator/service.h"
+#include "translator/translation_model.h"
+
+#if defined(_WIN32)
+#define BT_EXPORT __declspec(dllexport)
+#else
+#define BT_EXPORT __attribute__((visibility("default")))
+#endif
+
+namespace {
+
+using marian::bergamot::AsyncService;
+using marian::bergamot::Response;
+using marian::bergamot::ResponseOptions;
+using marian::bergamot::TranslationModel;
+
+struct BtHandle {
+  std::unique_ptr<AsyncService> service;
+  std::shared_ptr<TranslationModel> model;
+};
+
+char *dupString(const std::string &s) {
+  char *p = static_cast<char *>(std::malloc(s.size() + 1));
+  if (p != nullptr) {
+    std::memcpy(p, s.c_str(), s.size() + 1);
+  }
+  return p;
+}
+
+void setError(char **error, const std::string &message) {
+  if (error != nullptr) {
+    *error = dupString(message);
+  }
+}
+
+bool isDirectory(const std::string &path) {
+  struct stat st {};
+  return ::stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+bool isRegularFile(const std::string &path) {
+  struct stat st {};
+  return ::stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+}
+
+}  // namespace
+
+extern "C" {
+
+BT_EXPORT const char *bt_version();
+
+BT_EXPORT void *bt_create(const char *model_dir_or_config_yaml, int threads, char **error);
+
+BT_EXPORT int bt_translate(void *handle, const char **texts, int n, char ***out);
+
+BT_EXPORT void bt_free_strings(char **out, int n);
+
+BT_EXPORT void bt_destroy(void *handle);
+
+}  // extern "C"
+
+extern "C" BT_EXPORT const char *bt_version() { return "bergamot-translator 0.1.94 + bt-capi 1"; }
+
+extern "C" BT_EXPORT void *bt_create(const char *model_dir_or_config_yaml, int threads, char **error) {
+  if (error != nullptr) {
+    *error = nullptr;
+  }
+  try {
+    if (model_dir_or_config_yaml == nullptr || model_dir_or_config_yaml[0] == '\0') {
+      throw std::runtime_error("empty model path");
+    }
+    std::string path(model_dir_or_config_yaml);
+    if (isDirectory(path)) {
+      if (path.back() != '/') {
+        path += '/';
+      }
+      path += "config.yml";
+    }
+    if (!isRegularFile(path)) {
+      throw std::runtime_error("config file not found: " + path);
+    }
+
+    auto options = marian::bergamot::parseOptionsFromFilePath(path);
+
+    AsyncService::Config serviceConfig;
+    serviceConfig.numWorkers = threads > 0 ? static_cast<size_t>(threads) : 1;
+    serviceConfig.cacheSize = 0;
+
+    auto handle = std::make_unique<BtHandle>();
+    handle->service = std::make_unique<AsyncService>(serviceConfig);
+    handle->model = handle->service->createCompatibleModel(options);
+    return handle.release();
+  } catch (const std::exception &e) {
+    setError(error, std::string("bt_create: ") + e.what());
+    return nullptr;
+  } catch (...) {
+    setError(error, "bt_create: unknown error");
+    return nullptr;
+  }
+}
+
+extern "C" BT_EXPORT int bt_translate(void *voidHandle, const char **texts, int n, char ***out) {
+  if (out != nullptr) {
+    *out = nullptr;
+  }
+  if (voidHandle == nullptr || (n > 0 && texts == nullptr) || n < 0 || out == nullptr) {
+    return -1;
+  }
+  if (n == 0) {
+    return 0;
+  }
+  auto *handle = static_cast<BtHandle *>(voidHandle);
+
+  char **result = static_cast<char **>(std::calloc(static_cast<size_t>(n), sizeof(char *)));
+  if (result == nullptr) {
+    return -1;
+  }
+
+  struct State {
+    std::mutex mutex;
+    std::condition_variable done;
+    int remaining{0};
+    bool failed{false};
+    std::string error;
+    std::vector<std::string> outputs;
+  } state;
+  state.outputs.resize(static_cast<size_t>(n));
+
+  ResponseOptions options;
+  options.HTML = false;
+  options.alignment = false;
+  options.qualityScores = false;
+  options.sentenceMappings = false;
+  options.concatStrategy = marian::bergamot::ConcatStrategy::FAITHFUL;
+
+  // remaining is incremented *before* enqueueing so a fast callback can never
+  // decrement it first.  If enqueueing throws, the increment is undone and we
+  // still wait for every already-enqueued callback before returning; callbacks
+  // capture this stack state by reference.
+  for (int i = 0; i < n; ++i) {
+    {
+      std::lock_guard<std::mutex> lock(state.mutex);
+      ++state.remaining;
+    }
+    try {
+      std::string source = texts[i] != nullptr ? texts[i] : "";
+      handle->service->translate(
+          handle->model, std::move(source),
+          [&state, i](Response &&response) {
+            std::string translated = response.target.text;
+            std::lock_guard<std::mutex> lock(state.mutex);
+            state.outputs[static_cast<size_t>(i)] = std::move(translated);
+            if (--state.remaining == 0) {
+              state.done.notify_one();
+            }
+          },
+          options);
+    } catch (const std::exception &e) {
+      {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        --state.remaining;
+        state.failed = true;
+        state.error = e.what();
+      }
+      break;
+    } catch (...) {
+      {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        --state.remaining;
+        state.failed = true;
+        state.error = "unknown error";
+      }
+      break;
+    }
+  }
+
+  std::unique_lock<std::mutex> lock(state.mutex);
+  state.done.wait(lock, [&state] { return state.remaining == 0; });
+
+  if (state.failed) {
+    std::free(result);
+    return -2;
+  }
+
+  for (int i = 0; i < n; ++i) {
+    result[i] = dupString(state.outputs[static_cast<size_t>(i)]);
+    if (result[i] == nullptr) {
+      bt_free_strings(result, i);
+      return -3;
+    }
+  }
+  *out = result;
+  return 0;
+}
+
+extern "C" BT_EXPORT void bt_free_strings(char **out, int n) {
+  if (out == nullptr) {
+    return;
+  }
+  for (int i = 0; i < n; ++i) {
+    std::free(out[i]);
+  }
+  std::free(out);
+}
+
+extern "C" BT_EXPORT void bt_destroy(void *voidHandle) {
+  if (voidHandle == nullptr) {
+    return;
+  }
+  auto *handle = static_cast<BtHandle *>(voidHandle);
+  handle->service.reset();  // joins worker threads
+  handle->model.reset();
+  delete handle;
+}

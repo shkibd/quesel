@@ -1,0 +1,143 @@
+[
+ {
+  "image": "light_ui.png",
+  "lines": [
+   {
+    "text": "Settings",
+    "box": [
+     40,
+     58,
+     270,
+     113
+    ]
+   },
+   {
+    "text": "Network rules per feature",
+    "box": [
+     40,
+     162,
+     525,
+     203
+    ]
+   },
+   {
+    "text": "Wi-Fi only downloads are enabled.",
+    "box": [
+     40,
+     230,
+     553,
+     263
+    ]
+   },
+   {
+    "text": "Zażółć gęślą jaźń 2026",
+    "box": [
+     40,
+     311,
+     414,
+     348
+    ]
+   },
+   {
+    "text": "Price: 1,234.56 EUR (incl. VAT)",
+    "box": [
+     40,
+     390,
+     450,
+     418
+    ]
+   },
+   {
+    "text": "Contact: hello@example.org",
+    "box": [
+     40,
+     469,
+     411,
+     497
+    ]
+   },
+   {
+    "text": "Right column",
+    "box": [
+     600,
+     611,
+     812,
+     645
+    ]
+   },
+   {
+    "text": "Small footnote text at the bottom",
+    "box": [
+     40,
+     708,
+     416,
+     726
+    ]
+   }
+  ]
+ },
+ {
+  "image": "dark_ui.png",
+  "lines": [
+   {
+    "text": "Dark mode title",
+    "box": [
+     60,
+     75,
+     435,
+     112
+    ]
+   },
+   {
+    "text": "Straße und Übermut",
+    "box": [
+     60,
+     166,
+     389,
+     197
+    ]
+   },
+   {
+    "text": "Ceci est une phrase en français.",
+    "box": [
+     60,
+     249,
+     504,
+     280
+    ]
+   },
+   {
+    "text": "Read more at example.org/docs",
+    "box": [
+     60,
+     330,
+     510,
+     360
+    ]
+   }
+  ]
+ },
+ {
+  "image": "colored.png",
+  "lines": [
+   {
+    "text": "SALE -50%",
+    "box": [
+     50,
+     82,
+     369,
+     130
+    ]
+   },
+   {
+    "text": "Only until Friday",
+    "box": [
+     50,
+     212,
+     327,
+     248
+    ]
+   }
+  ]
+ }
+]

@@ -1,0 +1,10 @@
+<resources>
+    <color name="launcher_bg">#1E3A8A</color>
+    <!-- Custom background: placeholders, replaced at run time (Theming.customBackground). -->
+    <color name="lr_bg">#FF101418</color>
+    <color name="lr_bg_high">#FF1B1F23</color>
+    <color name="lr_bg_highest">#FF25292D</color>
+    <color name="lr_bg_variant">#FF2F3337</color>
+    <color name="lr_on_bg">#FFE6E1E5</color>
+    <color name="lr_on_bg_variant">#FFC4C0C4</color>
+</resources>

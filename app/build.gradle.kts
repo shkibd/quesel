@@ -1,0 +1,122 @@
+plugins {
+    id("com.android.application")
+}
+
+// Native engines built from source: ncnn with Quesel's patches (text recognition, see
+// third_party/ncnn/README.md) and bergamot-translator (on-device translation). The downloads,
+// toolchain checks and per-ABI builds live in native.gradle.kts.
+apply(from = "native.gradle.kts")
+val ncnnJniPath = layout.buildDirectory.dir("ncnn/jniLibs").get().asFile
+
+android {
+    namespace = "org.quesel"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "org.quesel"
+        minSdk = 30 // AccessibilityService.takeScreenshot() needs Android 11
+        targetSdk = 36
+        versionCode = 3
+        versionName = "0.1.0"
+        // 64-bit only: also filters native libraries that dependencies ship for other ABIs.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    // No Google Play dependency-metadata blob (encrypted, unauditable) in the APK.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    signingConfigs {
+        // Release signing from Gradle properties (e.g. ~/.gradle/gradle.properties, outside the
+        // repository) or the environment; without them release builds stay unsigned.
+        fun cfg(prop: String, env: String) = (findProperty(prop) as String?) ?: System.getenv(env)
+        val ks = cfg("quesel.keystore", "QUESEL_KEYSTORE")
+        if (ks != null) create("release") {
+            storeFile = file(ks)
+            storePassword = cfg("quesel.keystore.password", "QUESEL_KEYSTORE_PASSWORD")
+            keyAlias = cfg("quesel.key.alias", "QUESEL_KEY_ALIAS")
+            keyPassword = cfg("quesel.key.password", "QUESEL_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
+            // Debug-only extras such as the ORT x86_64 lib for the emulator are not in release.
+            buildConfigField("boolean", "TEST_HOOKS", "false")
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+            buildConfigField("boolean", "TEST_HOOKS", "true")
+        }
+        // Timing tests: compiled like release (R8, not debuggable, so ART runs Kotlin at release
+        // speed) but with the debug key, package and adb test hooks. Never distributed.
+        create("bench") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "TEST_HOOKS", "true")
+        }
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
+    // The UI is English-only: drop the libraries' translations (~0.4 MB).
+    androidResources { localeFilters += setOf("en") }
+
+    sourceSets.getByName("main").jniLibs.srcDir(ncnnJniPath)
+    // Firefox Translations engine (bergamot-translator, MPL-2.0), built from pinned sources by
+    // native.gradle.kts: no upstream release ships an Android library.
+    sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("bergamot/jniLibs").get().asFile)
+
+    packaging {
+        jniLibs {
+            // Compressed in the APK (ncnn is about 6.0 MB unpacked for arm64).
+            useLegacyPackaging = true
+            // ONNX Runtime's 26-45 MB engine is NOT shipped: it is downloaded on demand
+            // (hash-pinned) only when the user enables local OCR / translation.
+            // Only the ~100 KB JNI bridge stays in the APK.
+            excludes += "**/libonnxruntime.so"
+        }
+        resources {
+            excludes += setOf("META-INF/*.version", "META-INF/**/LICENSE*", "kotlin/**", "DebugProbesKt.bin")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    lint {
+        abortOnError = false
+    }
+}
+
+dependencies {
+    implementation(project(":core"))
+    // Material 3 for Views (pulls AppCompat); no Compose runtime.
+    implementation("com.google.android.material:material:1.14.0")
+    implementation("androidx.preference:preference:1.2.1")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    implementation("com.google.zxing:core:3.5.4")
+    // Calls ncnn's C API (text recognition) without writing JNI code.
+    implementation("net.java.dev.jna:jna:5.17.0@aar")
+}

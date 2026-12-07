@@ -1,0 +1,1792 @@
+From a1a1b745fcee2e3987ba94ed5b6cd791842cd761 Mon Sep 17 00:00:00 2001
+From: quesel-r2 <quesel-r2@local>
+Date: Sun, 6 Dec 2026 23:24:47 +0100
+Subject: [PATCH 1/3] ncnn: add QueselLatV1 marker, fused LAT epilogue (7/8),
+ and fail-loud guards
+
+- Add built-in no-op marker layer QueselLatV1 (registered at end of enum) so
+  rewritten models fail loudly on stock ncnn 20261020 load_param.
+- Add activation_type 7 (affine + HardSwish + affine) and 8 (affine) with
+  validation in Convolution, ConvolutionDepthWise, Requantize (7: w>=6, 8: w>=2),
+  FusedLatActivation fallback (FP32/FP16/BF16), ARM/AArch64 L1-hot tile
+  epilogues & exact inline-asm FP16/FP32 arithmetic, and x86 SSE2/AVX/AVX512.
+- Check InnerProduct load_param/create_pipeline return codes on 1D Conv compat
+  delegation and fail loudly on Vulkan/RISC-V/LoongArch/MIPS for types 7/8.
+---
+ src/CMakeLists.txt                            |   1 +
+ src/layer/arm/arm_activation.h                | 494 ++++++++++++++++++
+ src/layer/arm/convolution_arm.cpp             |  28 +-
+ src/layer/arm/convolution_arm_asimdhp.cpp     |   4 +-
+ src/layer/arm/convolution_im2col_gemm.h       |  16 +-
+ src/layer/arm/convolution_im2col_gemm_fp16s.h |  14 +-
+ .../arm/convolutiondepthwise_3x3_pack4.h      |  14 +-
+ .../convolutiondepthwise_3x3_pack8_fp16s.h    |  14 +-
+ .../arm/convolutiondepthwise_5x5_pack4.h      |  14 +-
+ .../convolutiondepthwise_5x5_pack8_fp16s.h    |  14 +-
+ src/layer/arm/convolutiondepthwise_arm.cpp    |  34 +-
+ .../arm/convolutiondepthwise_arm_asimdhp.cpp  |  16 +-
+ src/layer/convolution.cpp                     |  18 +-
+ src/layer/convolutiondepthwise.cpp            |   4 +-
+ src/layer/fused_activation.h                  | 131 +++++
+ src/layer/loongarch/convolution_loongarch.cpp |   6 +
+ .../convolutiondepthwise_loongarch.cpp        |   6 +
+ src/layer/loongarch/requantize_loongarch.cpp  |  13 +
+ src/layer/loongarch/requantize_loongarch.h    |   2 +
+ src/layer/mips/convolution_mips.cpp           |   6 +
+ src/layer/mips/convolutiondepthwise_mips.cpp  |   6 +
+ src/layer/mips/requantize_mips.cpp            |  13 +
+ src/layer/mips/requantize_mips.h              |   2 +
+ src/layer/quesellatv1.cpp                     |  22 +
+ src/layer/quesellatv1.h                       |  21 +
+ src/layer/requantize.cpp                      |   4 +-
+ src/layer/riscv/convolution_riscv.cpp         |   6 +
+ .../riscv/convolutiondepthwise_riscv.cpp      |   6 +
+ src/layer/riscv/requantize_riscv.cpp          |  13 +
+ src/layer/riscv/requantize_riscv.h            |   2 +
+ src/layer/vulkan/convolution_vulkan.cpp       |   6 +
+ .../vulkan/convolutiondepthwise_vulkan.cpp    |   6 +
+ src/layer/vulkan/requantize_vulkan.cpp        |   6 +
+ src/layer/x86/convolution_x86.cpp             |  18 +-
+ src/layer/x86/convolutiondepthwise_x86.cpp    |  18 +-
+ src/layer/x86/x86_activation.h                |  54 ++
+ 36 files changed, 998 insertions(+), 54 deletions(-)
+ create mode 100644 src/layer/quesellatv1.cpp
+ create mode 100644 src/layer/quesellatv1.h
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 909c214..52cdfc6 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -173,6 +173,7 @@ ncnn_add_layer(InverseSpectrogram)
+ ncnn_add_layer(Flip)
+ ncnn_add_layer(SDPA)
+ ncnn_add_layer(RotaryEmbed)
++ncnn_add_layer(QueselLatV1)
+ 
+ if(NCNN_VULKAN)
+     ncnn_add_shader(${CMAKE_CURRENT_SOURCE_DIR}/convert_ycbcr.comp)
+diff --git a/src/layer/arm/arm_activation.h b/src/layer/arm/arm_activation.h
+index 32e8944..7a26e21 100644
+--- a/src/layer/arm/arm_activation.h
++++ b/src/layer/arm/arm_activation.h
+@@ -10,6 +10,25 @@
+ #include <arm_neon.h>
+ #include "neon_mathfun.h"
+ 
++#if NCNN_GNU_INLINE_ASM && __aarch64__
++static NCNN_FORCEINLINE float32x4_t exact_fmul_f32(float32x4_t x, float32x4_t y)
++{
++    float32x4_t r;
++    asm("fmul %0.4s, %1.4s, %2.4s" : "=w"(r) : "w"(x), "w"(y));
++    return r;
++}
++
++static NCNN_FORCEINLINE float32x4_t exact_fadd_f32(float32x4_t x, float32x4_t y)
++{
++    float32x4_t r;
++    asm("fadd %0.4s, %1.4s, %2.4s" : "=w"(r) : "w"(x), "w"(y));
++    return r;
++}
++#else
++static NCNN_FORCEINLINE float32x4_t exact_fmul_f32(float32x4_t x, float32x4_t y) { return vmulq_f32(x, y); }
++static NCNN_FORCEINLINE float32x4_t exact_fadd_f32(float32x4_t x, float32x4_t y) { return vaddq_f32(x, y); }
++#endif
++
+ static inline float32x4_t activation_ps(float32x4_t _v, int activation_type, const ncnn::Mat& activation_params)
+ {
+     if (activation_type == 1)
+@@ -52,14 +71,242 @@ static inline float32x4_t activation_ps(float32x4_t _v, int activation_type, con
+         _ans = vminq_f32(_ans, _one);
+         _v = vmulq_f32(_ans, _v);
+     }
++    else if (activation_type == 7)
++    {
++        const float32x4_t _a = vdupq_n_f32(activation_params[0]);
++        const float32x4_t _b = vdupq_n_f32(activation_params[1]);
++        const float alpha = activation_params[2];
++        const float beta = activation_params[3];
++        const float32x4_t _c = vdupq_n_f32(activation_params[4]);
++        const float32x4_t _d = vdupq_n_f32(activation_params[5]);
++        _v = exact_fadd_f32(exact_fmul_f32(_v, _a), _b);
++        {
++            const float32x4_t _zero = vdupq_n_f32(0.f);
++            const float32x4_t _one = vdupq_n_f32(1.f);
++            float32x4_t _ans = vdupq_n_f32(beta);
++#if __aarch64__
++            _ans = vfmaq_n_f32(_ans, _v, alpha);
++#else
++            _ans = vmlaq_n_f32(_ans, _v, alpha);
++#endif
++            _ans = vmaxq_f32(_ans, _zero);
++            _ans = vminq_f32(_ans, _one);
++            _v = exact_fmul_f32(_ans, _v);
++        }
++        _v = exact_fadd_f32(exact_fmul_f32(_v, _c), _d);
++    }
++    else if (activation_type == 8)
++    {
++        const float32x4_t _a = vdupq_n_f32(activation_params[0]);
++        const float32x4_t _b = vdupq_n_f32(activation_params[1]);
++        _v = exact_fadd_f32(exact_fmul_f32(_v, _a), _b);
++    }
+ 
+     return _v;
+ }
+ 
++static inline bool is_tile_fused_activation(int activation_type)
++{
++    return activation_type == 1 || activation_type == 2 || activation_type == 3 || activation_type == 6 || activation_type == 7 || activation_type == 8;
++}
++
++static inline void apply_activation_contiguous_f32(float* ptr, int size, int activation_type, const ncnn::Mat& activation_params)
++{
++    int i = 0;
++    if (activation_type == 1)
++    {
++        const float32x4_t _zero = vdupq_n_f32(0.f);
++        for (; i + 15 < size; i += 16)
++        {
++            float32x4_t _p0 = vmaxq_f32(vld1q_f32(ptr), _zero);
++            float32x4_t _p1 = vmaxq_f32(vld1q_f32(ptr + 4), _zero);
++            float32x4_t _p2 = vmaxq_f32(vld1q_f32(ptr + 8), _zero);
++            float32x4_t _p3 = vmaxq_f32(vld1q_f32(ptr + 12), _zero);
++            vst1q_f32(ptr, _p0);
++            vst1q_f32(ptr + 4, _p1);
++            vst1q_f32(ptr + 8, _p2);
++            vst1q_f32(ptr + 12, _p3);
++            ptr += 16;
++        }
++    }
++    else if (activation_type == 2)
++    {
++        const float32x4_t _zero = vdupq_n_f32(0.f);
++        const float32x4_t _slope = vdupq_n_f32(activation_params[0]);
++        for (; i + 15 < size; i += 16)
++        {
++            float32x4_t _p0 = vld1q_f32(ptr);
++            float32x4_t _p1 = vld1q_f32(ptr + 4);
++            float32x4_t _p2 = vld1q_f32(ptr + 8);
++            float32x4_t _p3 = vld1q_f32(ptr + 12);
++            _p0 = vbslq_f32(vcleq_f32(_p0, _zero), vmulq_f32(_p0, _slope), _p0);
++            _p1 = vbslq_f32(vcleq_f32(_p1, _zero), vmulq_f32(_p1, _slope), _p1);
++            _p2 = vbslq_f32(vcleq_f32(_p2, _zero), vmulq_f32(_p2, _slope), _p2);
++            _p3 = vbslq_f32(vcleq_f32(_p3, _zero), vmulq_f32(_p3, _slope), _p3);
++            vst1q_f32(ptr, _p0);
++            vst1q_f32(ptr + 4, _p1);
++            vst1q_f32(ptr + 8, _p2);
++            vst1q_f32(ptr + 12, _p3);
++            ptr += 16;
++        }
++    }
++    else if (activation_type == 3)
++    {
++        const float32x4_t _min = vdupq_n_f32(activation_params[0]);
++        const float32x4_t _max = vdupq_n_f32(activation_params[1]);
++        for (; i + 15 < size; i += 16)
++        {
++            float32x4_t _p0 = vminq_f32(vmaxq_f32(vld1q_f32(ptr), _min), _max);
++            float32x4_t _p1 = vminq_f32(vmaxq_f32(vld1q_f32(ptr + 4), _min), _max);
++            float32x4_t _p2 = vminq_f32(vmaxq_f32(vld1q_f32(ptr + 8), _min), _max);
++            float32x4_t _p3 = vminq_f32(vmaxq_f32(vld1q_f32(ptr + 12), _min), _max);
++            vst1q_f32(ptr, _p0);
++            vst1q_f32(ptr + 4, _p1);
++            vst1q_f32(ptr + 8, _p2);
++            vst1q_f32(ptr + 12, _p3);
++            ptr += 16;
++        }
++    }
++    else if (activation_type == 6)
++    {
++        const float alpha = activation_params[0];
++        const float beta = activation_params[1];
++        const float32x4_t _zero = vdupq_n_f32(0.f);
++        const float32x4_t _one = vdupq_n_f32(1.f);
++        const float32x4_t _beta = vdupq_n_f32(beta);
++        for (; i + 15 < size; i += 16)
++        {
++            float32x4_t _p0 = vld1q_f32(ptr);
++            float32x4_t _p1 = vld1q_f32(ptr + 4);
++            float32x4_t _p2 = vld1q_f32(ptr + 8);
++            float32x4_t _p3 = vld1q_f32(ptr + 12);
++            float32x4_t _ans0 = vminq_f32(vmaxq_f32(vmlaq_n_f32(_beta, _p0, alpha), _zero), _one);
++            float32x4_t _ans1 = vminq_f32(vmaxq_f32(vmlaq_n_f32(_beta, _p1, alpha), _zero), _one);
++            float32x4_t _ans2 = vminq_f32(vmaxq_f32(vmlaq_n_f32(_beta, _p2, alpha), _zero), _one);
++            float32x4_t _ans3 = vminq_f32(vmaxq_f32(vmlaq_n_f32(_beta, _p3, alpha), _zero), _one);
++            vst1q_f32(ptr, vmulq_f32(_ans0, _p0));
++            vst1q_f32(ptr + 4, vmulq_f32(_ans1, _p1));
++            vst1q_f32(ptr + 8, vmulq_f32(_ans2, _p2));
++            vst1q_f32(ptr + 12, vmulq_f32(_ans3, _p3));
++            ptr += 16;
++        }
++    }
++    else if (activation_type == 7)
++    {
++        const float32x4_t _a = vdupq_n_f32(activation_params[0]);
++        const float32x4_t _b = vdupq_n_f32(activation_params[1]);
++        const float alpha = activation_params[2];
++        const float beta = activation_params[3];
++        const float32x4_t _c = vdupq_n_f32(activation_params[4]);
++        const float32x4_t _d = vdupq_n_f32(activation_params[5]);
++        const float32x4_t _zero = vdupq_n_f32(0.f);
++        const float32x4_t _one = vdupq_n_f32(1.f);
++        const float32x4_t _beta = vdupq_n_f32(beta);
++        for (; i + 15 < size; i += 16)
++        {
++            float32x4_t _p0 = vld1q_f32(ptr);
++            float32x4_t _p1 = vld1q_f32(ptr + 4);
++            float32x4_t _p2 = vld1q_f32(ptr + 8);
++            float32x4_t _p3 = vld1q_f32(ptr + 12);
++            _p0 = exact_fadd_f32(exact_fmul_f32(_p0, _a), _b);
++            _p1 = exact_fadd_f32(exact_fmul_f32(_p1, _a), _b);
++            _p2 = exact_fadd_f32(exact_fmul_f32(_p2, _a), _b);
++            _p3 = exact_fadd_f32(exact_fmul_f32(_p3, _a), _b);
++#if __aarch64__
++            float32x4_t _ans0 = vminq_f32(vmaxq_f32(vfmaq_n_f32(_beta, _p0, alpha), _zero), _one);
++            float32x4_t _ans1 = vminq_f32(vmaxq_f32(vfmaq_n_f32(_beta, _p1, alpha), _zero), _one);
++            float32x4_t _ans2 = vminq_f32(vmaxq_f32(vfmaq_n_f32(_beta, _p2, alpha), _zero), _one);
++            float32x4_t _ans3 = vminq_f32(vmaxq_f32(vfmaq_n_f32(_beta, _p3, alpha), _zero), _one);
++#else
++            float32x4_t _ans0 = vminq_f32(vmaxq_f32(vmlaq_n_f32(_beta, _p0, alpha), _zero), _one);
++            float32x4_t _ans1 = vminq_f32(vmaxq_f32(vmlaq_n_f32(_beta, _p1, alpha), _zero), _one);
++            float32x4_t _ans2 = vminq_f32(vmaxq_f32(vmlaq_n_f32(_beta, _p2, alpha), _zero), _one);
++            float32x4_t _ans3 = vminq_f32(vmaxq_f32(vmlaq_n_f32(_beta, _p3, alpha), _zero), _one);
++#endif
++            _p0 = exact_fmul_f32(_ans0, _p0);
++            _p1 = exact_fmul_f32(_ans1, _p1);
++            _p2 = exact_fmul_f32(_ans2, _p2);
++            _p3 = exact_fmul_f32(_ans3, _p3);
++            _p0 = exact_fadd_f32(exact_fmul_f32(_p0, _c), _d);
++            _p1 = exact_fadd_f32(exact_fmul_f32(_p1, _c), _d);
++            _p2 = exact_fadd_f32(exact_fmul_f32(_p2, _c), _d);
++            _p3 = exact_fadd_f32(exact_fmul_f32(_p3, _c), _d);
++            vst1q_f32(ptr, _p0);
++            vst1q_f32(ptr + 4, _p1);
++            vst1q_f32(ptr + 8, _p2);
++            vst1q_f32(ptr + 12, _p3);
++            ptr += 16;
++        }
++    }
++    else if (activation_type == 8)
++    {
++        const float32x4_t _a = vdupq_n_f32(activation_params[0]);
++        const float32x4_t _b = vdupq_n_f32(activation_params[1]);
++        for (; i + 15 < size; i += 16)
++        {
++            float32x4_t _p0 = exact_fadd_f32(exact_fmul_f32(vld1q_f32(ptr), _a), _b);
++            float32x4_t _p1 = exact_fadd_f32(exact_fmul_f32(vld1q_f32(ptr + 4), _a), _b);
++            float32x4_t _p2 = exact_fadd_f32(exact_fmul_f32(vld1q_f32(ptr + 8), _a), _b);
++            float32x4_t _p3 = exact_fadd_f32(exact_fmul_f32(vld1q_f32(ptr + 12), _a), _b);
++            vst1q_f32(ptr, _p0);
++            vst1q_f32(ptr + 4, _p1);
++            vst1q_f32(ptr + 8, _p2);
++            vst1q_f32(ptr + 12, _p3);
++            ptr += 16;
++        }
++    }
++
++    for (; i + 3 < size; i += 4)
++    {
++        vst1q_f32(ptr, activation_ps(vld1q_f32(ptr), activation_type, activation_params));
++        ptr += 4;
++    }
++    for (; i < size; i++)
++    {
++        *ptr = activation_ss(*ptr, activation_type, activation_params);
++        ptr++;
++    }
++}
++
+ #if __ARM_FEATURE_FP16_VECTOR_ARITHMETIC
+ #include "arm_usability.h"
+ #include "neon_mathfun_fp16s.h"
+ 
++#if NCNN_GNU_INLINE_ASM && __aarch64__
++static NCNN_FORCEINLINE float16x4_t exact_fmul_f16_4(float16x4_t x, float16x4_t y)
++{
++    float16x4_t r;
++    asm("fmul %0.4h, %1.4h, %2.4h" : "=w"(r) : "w"(x), "w"(y));
++    return r;
++}
++
++static NCNN_FORCEINLINE float16x4_t exact_fadd_f16_4(float16x4_t x, float16x4_t y)
++{
++    float16x4_t r;
++    asm("fadd %0.4h, %1.4h, %2.4h" : "=w"(r) : "w"(x), "w"(y));
++    return r;
++}
++
++static NCNN_FORCEINLINE float16x8_t exact_fmul_f16_8(float16x8_t x, float16x8_t y)
++{
++    float16x8_t r;
++    asm("fmul %0.8h, %1.8h, %2.8h" : "=w"(r) : "w"(x), "w"(y));
++    return r;
++}
++
++static NCNN_FORCEINLINE float16x8_t exact_fadd_f16_8(float16x8_t x, float16x8_t y)
++{
++    float16x8_t r;
++    asm("fadd %0.8h, %1.8h, %2.8h" : "=w"(r) : "w"(x), "w"(y));
++    return r;
++}
++#else
++static NCNN_FORCEINLINE float16x4_t exact_fmul_f16_4(float16x4_t x, float16x4_t y) { return vmul_f16(x, y); }
++static NCNN_FORCEINLINE float16x4_t exact_fadd_f16_4(float16x4_t x, float16x4_t y) { return vadd_f16(x, y); }
++static NCNN_FORCEINLINE float16x8_t exact_fmul_f16_8(float16x8_t x, float16x8_t y) { return vmulq_f16(x, y); }
++static NCNN_FORCEINLINE float16x8_t exact_fadd_f16_8(float16x8_t x, float16x8_t y) { return vaddq_f16(x, y); }
++#endif
++
+ static inline __fp16 activation_ss_f16(__fp16 v, int activation_type, const ncnn::Mat& activation_params)
+ {
+     if (activation_type == 1)
+@@ -101,6 +348,49 @@ static inline __fp16 activation_ss_f16(__fp16 v, int activation_type, const ncnn
+         else
+             v = v * (v * alpha + beta);
+     }
++    else if (activation_type == 7)
++    {
++        const __fp16 a = (__fp16)(activation_params[0]);
++        const __fp16 b = (__fp16)(activation_params[1]);
++        const __fp16 alpha = (__fp16)(activation_params[2]);
++        const __fp16 beta = (__fp16)(activation_params[3]);
++        const __fp16 c = (__fp16)(activation_params[4]);
++        const __fp16 d = (__fp16)(activation_params[5]);
++        {
++#if defined(__clang__)
++            #pragma clang fp contract(off)
++#endif
++            v = v * a;
++            v = v + b;
++        }
++        const __fp16 lower = -beta / alpha;
++        const __fp16 upper = ((__fp16)1.f / alpha) + lower;
++        if (v < lower)
++            v = (__fp16)0.f;
++        else if (v > upper)
++            ;
++        else
++            v = v * (v * alpha + beta);
++        {
++#if defined(__clang__)
++            #pragma clang fp contract(off)
++#endif
++            v = v * c;
++            v = v + d;
++        }
++    }
++    else if (activation_type == 8)
++    {
++        const __fp16 a = (__fp16)(activation_params[0]);
++        const __fp16 b = (__fp16)(activation_params[1]);
++        {
++#if defined(__clang__)
++            #pragma clang fp contract(off)
++#endif
++            v = v * a;
++            v = v + b;
++        }
++    }
+ 
+     return v;
+ }
+@@ -147,6 +437,31 @@ static inline float16x4_t activation_ps_f16(float16x4_t _v, int activation_type,
+         _ans = vmin_f16(_ans, _one);
+         _v = vmul_f16(_ans, _v);
+     }
++    else if (activation_type == 7)
++    {
++        const float16x4_t _a = vdup_n_f16((__fp16)activation_params[0]);
++        const float16x4_t _b = vdup_n_f16((__fp16)activation_params[1]);
++        const float16x4_t _alpha = vdup_n_f16((__fp16)activation_params[2]);
++        const float16x4_t _beta = vdup_n_f16((__fp16)activation_params[3]);
++        const float16x4_t _c = vdup_n_f16((__fp16)activation_params[4]);
++        const float16x4_t _d = vdup_n_f16((__fp16)activation_params[5]);
++        _v = exact_fadd_f16_4(exact_fmul_f16_4(_v, _a), _b);
++        {
++            const float16x4_t _zero = vdup_n_f16(0.f);
++            const float16x4_t _one = vdup_n_f16(1.f);
++            float16x4_t _ans = vfma_f16(_beta, _v, _alpha);
++            _ans = vmax_f16(_ans, _zero);
++            _ans = vmin_f16(_ans, _one);
++            _v = exact_fmul_f16_4(_ans, _v);
++        }
++        _v = exact_fadd_f16_4(exact_fmul_f16_4(_v, _c), _d);
++    }
++    else if (activation_type == 8)
++    {
++        const float16x4_t _a = vdup_n_f16((__fp16)activation_params[0]);
++        const float16x4_t _b = vdup_n_f16((__fp16)activation_params[1]);
++        _v = exact_fadd_f16_4(exact_fmul_f16_4(_v, _a), _b);
++    }
+ 
+     return _v;
+ }
+@@ -193,8 +508,187 @@ static inline float16x8_t activation_ps_f16(float16x8_t _v, int activation_type,
+         _ans = vminq_f16(_ans, _one);
+         _v = vmulq_f16(_ans, _v);
+     }
++    else if (activation_type == 7)
++    {
++        const float16x8_t _a = vdupq_n_f16((__fp16)activation_params[0]);
++        const float16x8_t _b = vdupq_n_f16((__fp16)activation_params[1]);
++        const float16x8_t _alpha = vdupq_n_f16((__fp16)activation_params[2]);
++        const float16x8_t _beta = vdupq_n_f16((__fp16)activation_params[3]);
++        const float16x8_t _c = vdupq_n_f16((__fp16)activation_params[4]);
++        const float16x8_t _d = vdupq_n_f16((__fp16)activation_params[5]);
++        _v = exact_fadd_f16_8(exact_fmul_f16_8(_v, _a), _b);
++        {
++            const float16x8_t _zero = vdupq_n_f16(0.f);
++            const float16x8_t _one = vdupq_n_f16(1.f);
++            float16x8_t _ans = vfmaq_f16(_beta, _v, _alpha);
++            _ans = vmaxq_f16(_ans, _zero);
++            _ans = vminq_f16(_ans, _one);
++            _v = exact_fmul_f16_8(_ans, _v);
++        }
++        _v = exact_fadd_f16_8(exact_fmul_f16_8(_v, _c), _d);
++    }
++    else if (activation_type == 8)
++    {
++        const float16x8_t _a = vdupq_n_f16((__fp16)activation_params[0]);
++        const float16x8_t _b = vdupq_n_f16((__fp16)activation_params[1]);
++        _v = exact_fadd_f16_8(exact_fmul_f16_8(_v, _a), _b);
++    }
+     return _v;
+ }
++
++static inline void apply_activation_contiguous_f16(__fp16* ptr, int size, int activation_type, const ncnn::Mat& activation_params)
++{
++    int i = 0;
++    if (activation_type == 1)
++    {
++        const float16x8_t _zero = vdupq_n_f16(0.f);
++        for (; i + 31 < size; i += 32)
++        {
++            float16x8_t _p0 = vmaxq_f16(vld1q_f16(ptr), _zero);
++            float16x8_t _p1 = vmaxq_f16(vld1q_f16(ptr + 8), _zero);
++            float16x8_t _p2 = vmaxq_f16(vld1q_f16(ptr + 16), _zero);
++            float16x8_t _p3 = vmaxq_f16(vld1q_f16(ptr + 24), _zero);
++            vst1q_f16(ptr, _p0);
++            vst1q_f16(ptr + 8, _p1);
++            vst1q_f16(ptr + 16, _p2);
++            vst1q_f16(ptr + 24, _p3);
++            ptr += 32;
++        }
++    }
++    else if (activation_type == 2)
++    {
++        const float16x8_t _zero = vdupq_n_f16(0.f);
++        const float16x8_t _slope = vdupq_n_f16((__fp16)activation_params[0]);
++        for (; i + 31 < size; i += 32)
++        {
++            float16x8_t _p0 = vld1q_f16(ptr);
++            float16x8_t _p1 = vld1q_f16(ptr + 8);
++            float16x8_t _p2 = vld1q_f16(ptr + 16);
++            float16x8_t _p3 = vld1q_f16(ptr + 24);
++            _p0 = vbslq_f16(vcleq_f16(_p0, _zero), vmulq_f16(_p0, _slope), _p0);
++            _p1 = vbslq_f16(vcleq_f16(_p1, _zero), vmulq_f16(_p1, _slope), _p1);
++            _p2 = vbslq_f16(vcleq_f16(_p2, _zero), vmulq_f16(_p2, _slope), _p2);
++            _p3 = vbslq_f16(vcleq_f16(_p3, _zero), vmulq_f16(_p3, _slope), _p3);
++            vst1q_f16(ptr, _p0);
++            vst1q_f16(ptr + 8, _p1);
++            vst1q_f16(ptr + 16, _p2);
++            vst1q_f16(ptr + 24, _p3);
++            ptr += 32;
++        }
++    }
++    else if (activation_type == 3)
++    {
++        const float16x8_t _min = vdupq_n_f16((__fp16)activation_params[0]);
++        const float16x8_t _max = vdupq_n_f16((__fp16)activation_params[1]);
++        for (; i + 31 < size; i += 32)
++        {
++            float16x8_t _p0 = vminq_f16(vmaxq_f16(vld1q_f16(ptr), _min), _max);
++            float16x8_t _p1 = vminq_f16(vmaxq_f16(vld1q_f16(ptr + 8), _min), _max);
++            float16x8_t _p2 = vminq_f16(vmaxq_f16(vld1q_f16(ptr + 16), _min), _max);
++            float16x8_t _p3 = vminq_f16(vmaxq_f16(vld1q_f16(ptr + 24), _min), _max);
++            vst1q_f16(ptr, _p0);
++            vst1q_f16(ptr + 8, _p1);
++            vst1q_f16(ptr + 16, _p2);
++            vst1q_f16(ptr + 24, _p3);
++            ptr += 32;
++        }
++    }
++    else if (activation_type == 6)
++    {
++        const float16x8_t _alpha = vdupq_n_f16((__fp16)activation_params[0]);
++        const float16x8_t _beta = vdupq_n_f16((__fp16)activation_params[1]);
++        const float16x8_t _zero = vdupq_n_f16(0.f);
++        const float16x8_t _one = vdupq_n_f16(1.f);
++        for (; i + 31 < size; i += 32)
++        {
++            float16x8_t _p0 = vld1q_f16(ptr);
++            float16x8_t _p1 = vld1q_f16(ptr + 8);
++            float16x8_t _p2 = vld1q_f16(ptr + 16);
++            float16x8_t _p3 = vld1q_f16(ptr + 24);
++            float16x8_t _ans0 = vminq_f16(vmaxq_f16(vfmaq_f16(_beta, _p0, _alpha), _zero), _one);
++            float16x8_t _ans1 = vminq_f16(vmaxq_f16(vfmaq_f16(_beta, _p1, _alpha), _zero), _one);
++            float16x8_t _ans2 = vminq_f16(vmaxq_f16(vfmaq_f16(_beta, _p2, _alpha), _zero), _one);
++            float16x8_t _ans3 = vminq_f16(vmaxq_f16(vfmaq_f16(_beta, _p3, _alpha), _zero), _one);
++            vst1q_f16(ptr, vmulq_f16(_ans0, _p0));
++            vst1q_f16(ptr + 8, vmulq_f16(_ans1, _p1));
++            vst1q_f16(ptr + 16, vmulq_f16(_ans2, _p2));
++            vst1q_f16(ptr + 24, vmulq_f16(_ans3, _p3));
++            ptr += 32;
++        }
++    }
++    else if (activation_type == 7)
++    {
++        const float16x8_t _a = vdupq_n_f16((__fp16)activation_params[0]);
++        const float16x8_t _b = vdupq_n_f16((__fp16)activation_params[1]);
++        const float16x8_t _alpha = vdupq_n_f16((__fp16)activation_params[2]);
++        const float16x8_t _beta = vdupq_n_f16((__fp16)activation_params[3]);
++        const float16x8_t _c = vdupq_n_f16((__fp16)activation_params[4]);
++        const float16x8_t _d = vdupq_n_f16((__fp16)activation_params[5]);
++        const float16x8_t _zero = vdupq_n_f16(0.f);
++        const float16x8_t _one = vdupq_n_f16(1.f);
++        for (; i + 31 < size; i += 32)
++        {
++            float16x8_t _p0 = vld1q_f16(ptr);
++            float16x8_t _p1 = vld1q_f16(ptr + 8);
++            float16x8_t _p2 = vld1q_f16(ptr + 16);
++            float16x8_t _p3 = vld1q_f16(ptr + 24);
++            _p0 = exact_fadd_f16_8(exact_fmul_f16_8(_p0, _a), _b);
++            _p1 = exact_fadd_f16_8(exact_fmul_f16_8(_p1, _a), _b);
++            _p2 = exact_fadd_f16_8(exact_fmul_f16_8(_p2, _a), _b);
++            _p3 = exact_fadd_f16_8(exact_fmul_f16_8(_p3, _a), _b);
++            float16x8_t _ans0 = vminq_f16(vmaxq_f16(vfmaq_f16(_beta, _p0, _alpha), _zero), _one);
++            float16x8_t _ans1 = vminq_f16(vmaxq_f16(vfmaq_f16(_beta, _p1, _alpha), _zero), _one);
++            float16x8_t _ans2 = vminq_f16(vmaxq_f16(vfmaq_f16(_beta, _p2, _alpha), _zero), _one);
++            float16x8_t _ans3 = vminq_f16(vmaxq_f16(vfmaq_f16(_beta, _p3, _alpha), _zero), _one);
++            _p0 = exact_fmul_f16_8(_ans0, _p0);
++            _p1 = exact_fmul_f16_8(_ans1, _p1);
++            _p2 = exact_fmul_f16_8(_ans2, _p2);
++            _p3 = exact_fmul_f16_8(_ans3, _p3);
++            _p0 = exact_fadd_f16_8(exact_fmul_f16_8(_p0, _c), _d);
++            _p1 = exact_fadd_f16_8(exact_fmul_f16_8(_p1, _c), _d);
++            _p2 = exact_fadd_f16_8(exact_fmul_f16_8(_p2, _c), _d);
++            _p3 = exact_fadd_f16_8(exact_fmul_f16_8(_p3, _c), _d);
++            vst1q_f16(ptr, _p0);
++            vst1q_f16(ptr + 8, _p1);
++            vst1q_f16(ptr + 16, _p2);
++            vst1q_f16(ptr + 24, _p3);
++            ptr += 32;
++        }
++    }
++    else if (activation_type == 8)
++    {
++        const float16x8_t _a = vdupq_n_f16((__fp16)activation_params[0]);
++        const float16x8_t _b = vdupq_n_f16((__fp16)activation_params[1]);
++        for (; i + 31 < size; i += 32)
++        {
++            float16x8_t _p0 = exact_fadd_f16_8(exact_fmul_f16_8(vld1q_f16(ptr), _a), _b);
++            float16x8_t _p1 = exact_fadd_f16_8(exact_fmul_f16_8(vld1q_f16(ptr + 8), _a), _b);
++            float16x8_t _p2 = exact_fadd_f16_8(exact_fmul_f16_8(vld1q_f16(ptr + 16), _a), _b);
++            float16x8_t _p3 = exact_fadd_f16_8(exact_fmul_f16_8(vld1q_f16(ptr + 24), _a), _b);
++            vst1q_f16(ptr, _p0);
++            vst1q_f16(ptr + 8, _p1);
++            vst1q_f16(ptr + 16, _p2);
++            vst1q_f16(ptr + 24, _p3);
++            ptr += 32;
++        }
++    }
++
++    for (; i + 7 < size; i += 8)
++    {
++        vst1q_f16(ptr, activation_ps_f16(vld1q_f16(ptr), activation_type, activation_params));
++        ptr += 8;
++    }
++    for (; i + 3 < size; i += 4)
++    {
++        vst1_f16(ptr, activation_ps_f16(vld1_f16(ptr), activation_type, activation_params));
++        ptr += 4;
++    }
++    for (; i < size; i++)
++    {
++        *ptr = activation_ss_f16(*ptr, activation_type, activation_params);
++        ptr++;
++    }
++}
+ #endif // __ARM_FEATURE_FP16_VECTOR_ARITHMETIC
+ #endif // __ARM_NEON
+ 
+diff --git a/src/layer/arm/convolution_arm.cpp b/src/layer/arm/convolution_arm.cpp
+index f975663..9410ae4 100644
+--- a/src/layer/arm/convolution_arm.cpp
++++ b/src/layer/arm/convolution_arm.cpp
+@@ -559,11 +559,17 @@ int Convolution_arm::forward(const Mat& bottom_blob, Mat& top_blob, const Option
+             NCNN_LOGE("opt.num_threads %d changed, convolution gemm will use load-time value %d", opt.num_threads, nT);
+         }
+ 
+-        int ret = convolution_im2col_gemm(bottom_blob_bordered, top_blob, weight_sgemm_data, bias_data, kernel_w, kernel_h, dilation_w, dilation_h, stride_w, stride_h, _nT, opt);
++        int ret = convolution_im2col_gemm(bottom_blob_bordered, top_blob, weight_sgemm_data, bias_data, kernel_w, kernel_h, dilation_w, dilation_h, stride_w, stride_h, activation_type, activation_params, _nT, opt);
+         if (ret != 0)
+             return ret;
+ 
+-        if (activation)
++        if (activation &&
++#if __ARM_NEON
++            !is_tile_fused_activation(activation_type)
++#else
++            true
++#endif
++        )
+         {
+             activation->forward_inplace(top_blob, opt);
+         }
+@@ -827,7 +833,12 @@ int Convolution_arm::forward(const std::vector<Mat>& bottom_blobs, std::vector<M
+     pd.set(9, activation_type);
+     pd.set(10, activation_params);
+ 
+-    op->load_param(pd);
++    int lret = op->load_param(pd);
++    if (lret != 0)
++    {
++        delete op;
++        return lret;
++    }
+ 
+     ncnn::Mat weights[2];
+     weights[0] = weight_data_flattened;
+@@ -835,15 +846,20 @@ int Convolution_arm::forward(const std::vector<Mat>& bottom_blobs, std::vector<M
+ 
+     op->load_model(ncnn::ModelBinFromMatArray(weights));
+ 
+-    op->create_pipeline(opt);
++    int cret = op->create_pipeline(opt);
++    if (cret != 0)
++    {
++        delete op;
++        return cret;
++    }
+ 
+-    op->forward(bottom_blob, top_blob, opt);
++    int ret = op->forward(bottom_blob, top_blob, opt);
+ 
+     op->destroy_pipeline(opt);
+ 
+     delete op;
+ 
+-    return 0;
++    return ret;
+ }
+ 
+ #if NCNN_BF16
+diff --git a/src/layer/arm/convolution_arm_asimdhp.cpp b/src/layer/arm/convolution_arm_asimdhp.cpp
+index 8e26118..79bc0e5 100644
+--- a/src/layer/arm/convolution_arm_asimdhp.cpp
++++ b/src/layer/arm/convolution_arm_asimdhp.cpp
+@@ -462,11 +462,11 @@ int Convolution_arm::forward_fp16sa(const Mat& bottom_blob, Mat& top_blob, const
+             NCNN_LOGE("opt.num_threads %d changed, convolution gemm will use load-time value %d", opt.num_threads, nT);
+         }
+ 
+-        int ret = convolution_im2col_gemm_fp16sa(bottom_blob_bordered, top_blob, weight_sgemm_data, bias_data_fp16, kernel_w, kernel_h, dilation_w, dilation_h, stride_w, stride_h, _nT, opt);
++        int ret = convolution_im2col_gemm_fp16sa(bottom_blob_bordered, top_blob, weight_sgemm_data, bias_data_fp16, kernel_w, kernel_h, dilation_w, dilation_h, stride_w, stride_h, activation_type, activation_params, _nT, opt);
+         if (ret != 0)
+             return ret;
+ 
+-        if (activation)
++        if (activation && !is_tile_fused_activation(activation_type))
+         {
+             activation->forward_inplace(top_blob, opt);
+         }
+diff --git a/src/layer/arm/convolution_im2col_gemm.h b/src/layer/arm/convolution_im2col_gemm.h
+index f99d421..48a97e8 100644
+--- a/src/layer/arm/convolution_im2col_gemm.h
++++ b/src/layer/arm/convolution_im2col_gemm.h
+@@ -6818,7 +6818,7 @@ static void convolution_im2col_gemm_transform_kernel(const Mat& kernel, Mat& AT,
+     }
+ }
+ 
+-static int convolution_im2col_gemm(const Mat& bottom_blob, Mat& top_blob, const Mat& AT, const Mat& bias, int kernel_w, int kernel_h, int dilation_w, int dilation_h, int stride_w, int stride_h, int nT, const Option& opt)
++static int convolution_im2col_gemm(const Mat& bottom_blob, Mat& top_blob, const Mat& AT, const Mat& bias, int kernel_w, int kernel_h, int dilation_w, int dilation_h, int stride_w, int stride_h, int activation_type, const Mat& activation_params, int nT, const Option& opt)
+ {
+     const int maxk = kernel_w * kernel_h;
+ 
+@@ -6894,6 +6894,20 @@ static int convolution_im2col_gemm(const Mat& bottom_blob, Mat& top_blob, const
+ 
+                 convolution_gemm_transB_packed_tile(AT_tile, BT_tile, bias, topT_tile, top_blob, i, max_ii, j, max_jj, k, max_kk, k_end, opt.use_a53_a55_optimized_kernel);
+             }
++
++#if __ARM_NEON
++            if (is_tile_fused_activation(activation_type))
++            {
++                const int out_elempack = top_blob.elempack;
++                const int c0 = i / out_elempack;
++                const int c1 = (i + max_ii) / out_elempack;
++                const int tile_len = max_jj * out_elempack;
++                for (int c = c0; c < c1; c++)
++                {
++                    apply_activation_contiguous_f32((float*)top_blob.channel(c) + j * out_elempack, tile_len, activation_type, activation_params);
++                }
++            }
++#endif // __ARM_NEON
+         }
+     }
+ 
+diff --git a/src/layer/arm/convolution_im2col_gemm_fp16s.h b/src/layer/arm/convolution_im2col_gemm_fp16s.h
+index 65ac6f6..7453ecd 100644
+--- a/src/layer/arm/convolution_im2col_gemm_fp16s.h
++++ b/src/layer/arm/convolution_im2col_gemm_fp16s.h
+@@ -4268,7 +4268,7 @@ static void convolution_im2col_gemm_transform_kernel_fp16sa(const Mat& kernel, M
+     }
+ }
+ 
+-static int convolution_im2col_gemm_fp16sa(const Mat& bottom_blob, Mat& top_blob, const Mat& AT, const Mat& bias, int kernel_w, int kernel_h, int dilation_w, int dilation_h, int stride_w, int stride_h, int nT, const Option& opt)
++static int convolution_im2col_gemm_fp16sa(const Mat& bottom_blob, Mat& top_blob, const Mat& AT, const Mat& bias, int kernel_w, int kernel_h, int dilation_w, int dilation_h, int stride_w, int stride_h, int activation_type, const Mat& activation_params, int nT, const Option& opt)
+ {
+     // NCNN_LOGE("convolution_im2col_gemm_fp16sa %p %p %p %p", bottom_blob.data, top_blob.data, AT.data, bias.data);
+     const int maxk = kernel_w * kernel_h;
+@@ -4345,6 +4345,18 @@ static int convolution_im2col_gemm_fp16sa(const Mat& bottom_blob, Mat& top_blob,
+ 
+                 convolution_gemm_transB_packed_tile_fp16sa(AT_tile, BT_tile, bias, topT_tile, top_blob, i, max_ii, j, max_jj, k, max_kk, k_end, opt.use_a53_a55_optimized_kernel);
+             }
++
++            if (is_tile_fused_activation(activation_type))
++            {
++                const int out_elempack = top_blob.elempack;
++                const int c0 = i / out_elempack;
++                const int c1 = (i + max_ii) / out_elempack;
++                const int tile_len = max_jj * out_elempack;
++                for (int c = c0; c < c1; c++)
++                {
++                    apply_activation_contiguous_f16((__fp16*)top_blob.channel(c) + j * out_elempack, tile_len, activation_type, activation_params);
++                }
++            }
+         }
+     }
+ 
+diff --git a/src/layer/arm/convolutiondepthwise_3x3_pack4.h b/src/layer/arm/convolutiondepthwise_3x3_pack4.h
+index 66dcba3..b543886 100644
+--- a/src/layer/arm/convolutiondepthwise_3x3_pack4.h
++++ b/src/layer/arm/convolutiondepthwise_3x3_pack4.h
+@@ -1,7 +1,7 @@
+ // Copyright 2019 Tencent
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+-static void convdw3x3s1_pack4_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, const Option& opt)
++static void convdw3x3s1_pack4_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, int activation_type, const Mat& activation_params, const Option& opt)
+ {
+ #if __aarch64__
+     const int w = bottom_blob.w;
+@@ -787,10 +787,15 @@ static void convdw3x3s1_pack4_neon(const Mat& bottom_blob, Mat& top_blob, const
+             r1 += 2 * 4;
+             r2 += 2 * 4;
+         }
++
++        if (is_tile_fused_activation(activation_type))
++        {
++            apply_activation_contiguous_f32((float*)out, outw * outh * 4, activation_type, activation_params);
++        }
+     }
+ }
+ 
+-static void convdw3x3s2_pack4_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, const Option& opt)
++static void convdw3x3s2_pack4_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, int activation_type, const Mat& activation_params, const Option& opt)
+ {
+     int w = bottom_blob.w;
+ 
+@@ -1275,5 +1280,10 @@ static void convdw3x3s2_pack4_neon(const Mat& bottom_blob, Mat& top_blob, const
+             r1 += tailstep;
+             r2 += tailstep;
+         }
++
++        if (is_tile_fused_activation(activation_type))
++        {
++            apply_activation_contiguous_f32((float*)out, outw * outh * 4, activation_type, activation_params);
++        }
+     }
+ }
+diff --git a/src/layer/arm/convolutiondepthwise_3x3_pack8_fp16s.h b/src/layer/arm/convolutiondepthwise_3x3_pack8_fp16s.h
+index cf6e7a7..a6ba4e1 100644
+--- a/src/layer/arm/convolutiondepthwise_3x3_pack8_fp16s.h
++++ b/src/layer/arm/convolutiondepthwise_3x3_pack8_fp16s.h
+@@ -1,7 +1,7 @@
+ // Copyright 2020 Tencent
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+-static void convdw3x3s1_pack8_fp16sa_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, const Option& opt)
++static void convdw3x3s1_pack8_fp16sa_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, int activation_type, const Mat& activation_params, const Option& opt)
+ {
+     int w = bottom_blob.w;
+ 
+@@ -608,10 +608,15 @@ static void convdw3x3s1_pack8_fp16sa_neon(const Mat& bottom_blob, Mat& top_blob,
+             r1 += 2 * 8;
+             r2 += 2 * 8;
+         }
++
++        if (is_tile_fused_activation(activation_type))
++        {
++            apply_activation_contiguous_f16((__fp16*)out, outw * outh * 8, activation_type, activation_params);
++        }
+     }
+ }
+ 
+-static void convdw3x3s2_pack8_fp16sa_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, const Option& opt)
++static void convdw3x3s2_pack8_fp16sa_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, int activation_type, const Mat& activation_params, const Option& opt)
+ {
+     int w = bottom_blob.w;
+ 
+@@ -894,5 +899,10 @@ static void convdw3x3s2_pack8_fp16sa_neon(const Mat& bottom_blob, Mat& top_blob,
+             r1 += tailstep;
+             r2 += tailstep;
+         }
++
++        if (is_tile_fused_activation(activation_type))
++        {
++            apply_activation_contiguous_f16((__fp16*)out, outw * outh * 8, activation_type, activation_params);
++        }
+     }
+ }
+diff --git a/src/layer/arm/convolutiondepthwise_5x5_pack4.h b/src/layer/arm/convolutiondepthwise_5x5_pack4.h
+index 78f6a91..b3b106f 100644
+--- a/src/layer/arm/convolutiondepthwise_5x5_pack4.h
++++ b/src/layer/arm/convolutiondepthwise_5x5_pack4.h
+@@ -1,7 +1,7 @@
+ // Copyright 2019 Tencent
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+-static void convdw5x5s1_pack4_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, const Option& opt)
++static void convdw5x5s1_pack4_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, int activation_type, const Mat& activation_params, const Option& opt)
+ {
+ #if __aarch64__
+     const int w = bottom_blob.w;
+@@ -1202,10 +1202,15 @@ static void convdw5x5s1_pack4_neon(const Mat& bottom_blob, Mat& top_blob, const
+             r3 += 4 * 4;
+             r4 += 4 * 4;
+         }
++
++        if (is_tile_fused_activation(activation_type))
++        {
++            apply_activation_contiguous_f32((float*)out, outw * outh * 4, activation_type, activation_params);
++        }
+     }
+ }
+ 
+-static void convdw5x5s2_pack4_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, const Option& opt)
++static void convdw5x5s2_pack4_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, int activation_type, const Mat& activation_params, const Option& opt)
+ {
+     int w = bottom_blob.w;
+ 
+@@ -1722,5 +1727,10 @@ static void convdw5x5s2_pack4_neon(const Mat& bottom_blob, Mat& top_blob, const
+             r3 += tailstep;
+             r4 += tailstep;
+         }
++
++        if (is_tile_fused_activation(activation_type))
++        {
++            apply_activation_contiguous_f32((float*)out, outw * outh * 4, activation_type, activation_params);
++        }
+     }
+ }
+diff --git a/src/layer/arm/convolutiondepthwise_5x5_pack8_fp16s.h b/src/layer/arm/convolutiondepthwise_5x5_pack8_fp16s.h
+index 6acc738..1a103d5 100644
+--- a/src/layer/arm/convolutiondepthwise_5x5_pack8_fp16s.h
++++ b/src/layer/arm/convolutiondepthwise_5x5_pack8_fp16s.h
+@@ -1,7 +1,7 @@
+ // Copyright 2020 Tencent
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+-static void convdw5x5s1_pack8_fp16sa_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, const Option& opt)
++static void convdw5x5s1_pack8_fp16sa_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, int activation_type, const Mat& activation_params, const Option& opt)
+ {
+     int w = bottom_blob.w;
+ 
+@@ -1256,10 +1256,15 @@ static void convdw5x5s1_pack8_fp16sa_neon(const Mat& bottom_blob, Mat& top_blob,
+             r3 += 4 * 8;
+             r4 += 4 * 8;
+         }
++
++        if (is_tile_fused_activation(activation_type))
++        {
++            apply_activation_contiguous_f16((__fp16*)out, outw * outh * 8, activation_type, activation_params);
++        }
+     }
+ }
+ 
+-static void convdw5x5s2_pack8_fp16sa_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, const Option& opt)
++static void convdw5x5s2_pack8_fp16sa_neon(const Mat& bottom_blob, Mat& top_blob, const Mat& kernel, const Mat& _bias, int activation_type, const Mat& activation_params, const Option& opt)
+ {
+     int w = bottom_blob.w;
+ 
+@@ -1411,5 +1416,10 @@ static void convdw5x5s2_pack8_fp16sa_neon(const Mat& bottom_blob, Mat& top_blob,
+             r3 += tailstep;
+             r4 += tailstep;
+         }
++
++        if (is_tile_fused_activation(activation_type))
++        {
++            apply_activation_contiguous_f16((__fp16*)out, outw * outh * 8, activation_type, activation_params);
++        }
+     }
+ }
+diff --git a/src/layer/arm/convolutiondepthwise_arm.cpp b/src/layer/arm/convolutiondepthwise_arm.cpp
+index 3f9b45d..e1ba9f8 100644
+--- a/src/layer/arm/convolutiondepthwise_arm.cpp
++++ b/src/layer/arm/convolutiondepthwise_arm.cpp
+@@ -349,9 +349,9 @@ int ConvolutionDepthWise_arm::forward(const Mat& bottom_blob, Mat& top_blob, con
+ #if NCNN_GNU_INLINE_ASM
+             if (kernel_w == 3 && kernel_h == 3 && dilation_w == 1 && dilation_h == 1 && stride_w == 1 && stride_h == 1)
+             {
+-                convdw3x3s1_pack4_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data, opt);
++                convdw3x3s1_pack4_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data, activation_type, activation_params, opt);
+ 
+-                if (activation)
++                if (activation && !is_tile_fused_activation(activation_type))
+                 {
+                     activation->forward_inplace(top_blob, opt);
+                 }
+@@ -360,9 +360,9 @@ int ConvolutionDepthWise_arm::forward(const Mat& bottom_blob, Mat& top_blob, con
+             }
+             else if (kernel_w == 3 && kernel_h == 3 && dilation_w == 1 && dilation_h == 1 && stride_w == 2 && stride_h == 2)
+             {
+-                convdw3x3s2_pack4_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data, opt);
++                convdw3x3s2_pack4_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data, activation_type, activation_params, opt);
+ 
+-                if (activation)
++                if (activation && !is_tile_fused_activation(activation_type))
+                 {
+                     activation->forward_inplace(top_blob, opt);
+                 }
+@@ -371,9 +371,9 @@ int ConvolutionDepthWise_arm::forward(const Mat& bottom_blob, Mat& top_blob, con
+             }
+             else if (kernel_w == 5 && kernel_h == 5 && dilation_w == 1 && dilation_h == 1 && stride_w == 1 && stride_h == 1)
+             {
+-                convdw5x5s1_pack4_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data, opt);
++                convdw5x5s1_pack4_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data, activation_type, activation_params, opt);
+ 
+-                if (activation)
++                if (activation && !is_tile_fused_activation(activation_type))
+                 {
+                     activation->forward_inplace(top_blob, opt);
+                 }
+@@ -382,9 +382,9 @@ int ConvolutionDepthWise_arm::forward(const Mat& bottom_blob, Mat& top_blob, con
+             }
+             else if (kernel_w == 5 && kernel_h == 5 && dilation_w == 1 && dilation_h == 1 && stride_w == 2 && stride_h == 2)
+             {
+-                convdw5x5s2_pack4_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data, opt);
++                convdw5x5s2_pack4_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data, activation_type, activation_params, opt);
+ 
+-                if (activation)
++                if (activation && !is_tile_fused_activation(activation_type))
+                 {
+                     activation->forward_inplace(top_blob, opt);
+                 }
+@@ -661,7 +661,12 @@ int ConvolutionDepthWise_arm::forward(const std::vector<Mat>& bottom_blobs, std:
+     pd.set(9, activation_type);
+     pd.set(10, activation_params);
+ 
+-    op->load_param(pd);
++    int lret = op->load_param(pd);
++    if (lret != 0)
++    {
++        delete op;
++        return lret;
++    }
+ 
+     ncnn::Mat weights[2];
+     weights[0] = weight_data_flattened;
+@@ -669,15 +674,20 @@ int ConvolutionDepthWise_arm::forward(const std::vector<Mat>& bottom_blobs, std:
+ 
+     op->load_model(ncnn::ModelBinFromMatArray(weights));
+ 
+-    op->create_pipeline(opt);
++    int cret = op->create_pipeline(opt);
++    if (cret != 0)
++    {
++        delete op;
++        return cret;
++    }
+ 
+-    op->forward(bottom_blob, top_blob, opt);
++    int ret = op->forward(bottom_blob, top_blob, opt);
+ 
+     op->destroy_pipeline(opt);
+ 
+     delete op;
+ 
+-    return 0;
++    return ret;
+ }
+ 
+ #if NCNN_BF16
+diff --git a/src/layer/arm/convolutiondepthwise_arm_asimdhp.cpp b/src/layer/arm/convolutiondepthwise_arm_asimdhp.cpp
+index e453117..fcede33 100644
+--- a/src/layer/arm/convolutiondepthwise_arm_asimdhp.cpp
++++ b/src/layer/arm/convolutiondepthwise_arm_asimdhp.cpp
+@@ -337,36 +337,36 @@ int ConvolutionDepthWise_arm::forward_fp16sa(const Mat& bottom_blob, Mat& top_bl
+ #if NCNN_GNU_INLINE_ASM
+             if (kernel_w == 3 && kernel_h == 3 && dilation_w == 1 && dilation_h == 1 && stride_w == 1 && stride_h == 1)
+             {
+-                convdw3x3s1_pack8_fp16sa_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data_fp16, opt);
++                convdw3x3s1_pack8_fp16sa_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data_fp16, activation_type, activation_params, opt);
+ 
+-                if (activation)
++                if (activation && !is_tile_fused_activation(activation_type))
+                 {
+                     activation->forward_inplace(top_blob, opt);
+                 }
+             }
+             else if (kernel_w == 3 && kernel_h == 3 && dilation_w == 1 && dilation_h == 1 && stride_w == 2 && stride_h == 2)
+             {
+-                convdw3x3s2_pack8_fp16sa_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data_fp16, opt);
++                convdw3x3s2_pack8_fp16sa_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data_fp16, activation_type, activation_params, opt);
+ 
+-                if (activation)
++                if (activation && !is_tile_fused_activation(activation_type))
+                 {
+                     activation->forward_inplace(top_blob, opt);
+                 }
+             }
+             else if (kernel_w == 5 && kernel_h == 5 && dilation_w == 1 && dilation_h == 1 && stride_w == 1 && stride_h == 1)
+             {
+-                convdw5x5s1_pack8_fp16sa_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data_fp16, opt);
++                convdw5x5s1_pack8_fp16sa_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data_fp16, activation_type, activation_params, opt);
+ 
+-                if (activation)
++                if (activation && !is_tile_fused_activation(activation_type))
+                 {
+                     activation->forward_inplace(top_blob, opt);
+                 }
+             }
+             else if (kernel_w == 5 && kernel_h == 5 && dilation_w == 1 && dilation_h == 1 && stride_w == 2 && stride_h == 2)
+             {
+-                convdw5x5s2_pack8_fp16sa_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data_fp16, opt);
++                convdw5x5s2_pack8_fp16sa_neon(bottom_blob_bordered, top_blob, weight_data_tm, bias_data_fp16, activation_type, activation_params, opt);
+ 
+-                if (activation)
++                if (activation && !is_tile_fused_activation(activation_type))
+                 {
+                     activation->forward_inplace(top_blob, opt);
+                 }
+diff --git a/src/layer/convolution.cpp b/src/layer/convolution.cpp
+index 25c6cfc..d468e04 100644
+--- a/src/layer/convolution.cpp
++++ b/src/layer/convolution.cpp
+@@ -47,10 +47,10 @@ int Convolution::load_param(const ParamDict& pd)
+     if ((activation_params.dims != 0 || activation_params.w != 0 || activation_params.data) && (activation_params.dims != 1 || activation_params.w < 0 || activation_params.elempack != 1 || activation_params.elemsize != 4u || (activation_params.w > 0 && !activation_params.data)))
+         return -1;
+ 
+-    if (activation_type < 0 || activation_type > 6)
++    if (activation_type < 0 || activation_type > 8)
+         return -1;
+ 
+-    if ((activation_type == 2 && activation_params.w < 1) || ((activation_type == 3 || activation_type == 6) && activation_params.w < 2))
++    if ((activation_type == 2 && activation_params.w < 1) || ((activation_type == 3 || activation_type == 6 || activation_type == 8) && activation_params.w < 2) || (activation_type == 7 && activation_params.w < 6))
+         return -1;
+ 
+     if (dilation_w <= 0 || stride_w <= 0 || dilation_h <= 0 || stride_h <= 0)
+@@ -262,7 +262,12 @@ int Convolution::forward(const Mat& bottom_blob, Mat& top_blob, const Option& op
+             pd.set(9, activation_type);
+             pd.set(10, activation_params);
+ 
+-            op->load_param(pd);
++            int lret = op->load_param(pd);
++            if (lret != 0)
++            {
++                delete op;
++                return lret;
++            }
+ 
+             // set weights
+             ncnn::Mat weights[4];
+@@ -279,7 +284,12 @@ int Convolution::forward(const Mat& bottom_blob, Mat& top_blob, const Option& op
+ 
+             op->load_model(ModelBinFromMatArray(weights));
+ 
+-            op->create_pipeline(opt);
++            int cret = op->create_pipeline(opt);
++            if (cret != 0)
++            {
++                delete op;
++                return cret;
++            }
+ 
+             // forward
+             int ret = op->forward(bottom_blob, top_blob, opt);
+diff --git a/src/layer/convolutiondepthwise.cpp b/src/layer/convolutiondepthwise.cpp
+index 74b0e58..a30f599 100644
+--- a/src/layer/convolutiondepthwise.cpp
++++ b/src/layer/convolutiondepthwise.cpp
+@@ -54,10 +54,10 @@ int ConvolutionDepthWise::load_param(const ParamDict& pd)
+     if (group <= 0)
+         return -1;
+ 
+-    if (activation_type < 0 || activation_type > 6)
++    if (activation_type < 0 || activation_type > 8)
+         return -1;
+ 
+-    if ((activation_type == 2 && activation_params.w < 1) || ((activation_type == 3 || activation_type == 6) && activation_params.w < 2))
++    if ((activation_type == 2 && activation_params.w < 1) || ((activation_type == 3 || activation_type == 6 || activation_type == 8) && activation_params.w < 2) || (activation_type == 7 && activation_params.w < 6))
+         return -1;
+ 
+     if (dilation_w <= 0 || stride_w <= 0 || dilation_h <= 0 || stride_h <= 0)
+diff --git a/src/layer/fused_activation.h b/src/layer/fused_activation.h
+index c1d6647..81365ed 100644
+--- a/src/layer/fused_activation.h
++++ b/src/layer/fused_activation.h
+@@ -5,8 +5,29 @@
+ #define FUSED_ACTIVATION_H
+ 
+ #include "mat.h"
++#include "layer.h"
+ #include "layer_type.h"
+ 
++namespace {
++
++static NCNN_FORCEINLINE float lat_mul_f32(float x, float y)
++{
++#if defined(__clang__)
++    #pragma clang fp contract(off)
++#endif
++    return x * y;
++}
++
++static NCNN_FORCEINLINE float lat_add_f32(float x, float y)
++{
++#if defined(__clang__)
++    #pragma clang fp contract(off)
++#endif
++    return x + y;
++}
++
++} // namespace
++
+ static NCNN_FORCEINLINE float activation_ss(float v, int activation_type, const ncnn::Mat& activation_params)
+ {
+     switch (activation_type)
+@@ -58,11 +79,117 @@ static NCNN_FORCEINLINE float activation_ss(float v, int activation_type, const
+             v = v * (v * alpha + beta);
+         break;
+     }
++    case 7:
++    {
++        float a = activation_params[0];
++        float b = activation_params[1];
++        float alpha = activation_params[2];
++        float beta = activation_params[3];
++        float c = activation_params[4];
++        float d = activation_params[5];
++        v = lat_add_f32(lat_mul_f32(v, a), b);
++        float lower = -beta / alpha;
++        float upper = (1.f / alpha) + lower;
++        if (v < lower)
++            v = 0.f;
++        else if (v > upper)
++            ;
++        else
++            v = v * (v * alpha + beta);
++        v = lat_add_f32(lat_mul_f32(v, c), d);
++        break;
++    }
++    case 8:
++    {
++        float a = activation_params[0];
++        float b = activation_params[1];
++        v = lat_add_f32(lat_mul_f32(v, a), b);
++        break;
++    }
+     }
+ 
+     return v;
+ }
+ 
++namespace {
++
++class FusedLatActivation : public ncnn::Layer
++{
++public:
++    FusedLatActivation(int act_type, const ncnn::Mat& act_params)
++    {
++        one_blob_only = true;
++        support_inplace = true;
++        support_packing = true;
++        support_fp16_storage = true;
++        support_bf16_storage = true;
++        activation_type = act_type;
++        activation_params = act_params;
++    }
++
++    virtual int forward_inplace(ncnn::Mat& bottom_top_blob, const ncnn::Option& opt) const
++    {
++        const int w = bottom_top_blob.w;
++        const int h = bottom_top_blob.h;
++        const int d = bottom_top_blob.d;
++        const int channels = bottom_top_blob.c;
++        const int elempack = bottom_top_blob.elempack;
++        const int size = w * h * d * elempack;
++        const int elembits = bottom_top_blob.elembits();
++
++#if NCNN_BF16
++        if (elembits == 16 && opt.use_bf16_storage)
++        {
++            #pragma omp parallel for num_threads(opt.num_threads)
++            for (int q = 0; q < channels; q++)
++            {
++                unsigned short* ptr = bottom_top_blob.channel(q);
++                for (int i = 0; i < size; i++)
++                {
++                    float v = ncnn::bfloat16_to_float32(ptr[i]);
++                    v = activation_ss(v, activation_type, activation_params);
++                    ptr[i] = ncnn::float32_to_bfloat16(v);
++                }
++            }
++            return 0;
++        }
++#endif // NCNN_BF16
++
++        if (elembits == 16)
++        {
++            #pragma omp parallel for num_threads(opt.num_threads)
++            for (int q = 0; q < channels; q++)
++            {
++                unsigned short* ptr = bottom_top_blob.channel(q);
++                for (int i = 0; i < size; i++)
++                {
++                    float v = ncnn::float16_to_float32(ptr[i]);
++                    v = activation_ss(v, activation_type, activation_params);
++                    ptr[i] = ncnn::float32_to_float16(v);
++                }
++            }
++            return 0;
++        }
++
++        #pragma omp parallel for num_threads(opt.num_threads)
++        for (int q = 0; q < channels; q++)
++        {
++            float* ptr = bottom_top_blob.channel(q);
++            for (int i = 0; i < size; i++)
++            {
++                ptr[i] = activation_ss(ptr[i], activation_type, activation_params);
++            }
++        }
++        return 0;
++    }
++
++private:
++    int activation_type;
++    ncnn::Mat activation_params;
++};
++
++} // namespace
++
+ static ncnn::Layer* create_activation_layer(int activation_type, const ncnn::Mat& activation_params, const ncnn::Option& opt)
+ {
+     ncnn::Layer* activation = 0;
+@@ -116,6 +243,10 @@ static ncnn::Layer* create_activation_layer(int activation_type, const ncnn::Mat
+ 
+         activation->load_param(pd);
+     }
++    else if (activation_type == 7 || activation_type == 8)
++    {
++        activation = new FusedLatActivation(activation_type, activation_params);
++    }
+ 
+     if (activation)
+     {
+diff --git a/src/layer/loongarch/convolution_loongarch.cpp b/src/layer/loongarch/convolution_loongarch.cpp
+index 00c8791..e5740be 100644
+--- a/src/layer/loongarch/convolution_loongarch.cpp
++++ b/src/layer/loongarch/convolution_loongarch.cpp
+@@ -260,6 +260,12 @@ static int select_winograd_mode(int num_input, int num_output, int w, int h, boo
+ 
+ int Convolution_loongarch::create_pipeline(const Option& opt)
+ {
++    if (activation_type == 7 || activation_type == 8)
++    {
++        NCNN_LOGE("Convolution_loongarch activation_type %d is not supported", activation_type);
++        return -1;
++    }
++
+     if (dynamic_weight)
+         return 0;
+ 
+diff --git a/src/layer/loongarch/convolutiondepthwise_loongarch.cpp b/src/layer/loongarch/convolutiondepthwise_loongarch.cpp
+index 9ff4021..559f5c4 100644
+--- a/src/layer/loongarch/convolutiondepthwise_loongarch.cpp
++++ b/src/layer/loongarch/convolutiondepthwise_loongarch.cpp
+@@ -42,6 +42,12 @@ ConvolutionDepthWise_loongarch::ConvolutionDepthWise_loongarch()
+ 
+ int ConvolutionDepthWise_loongarch::create_pipeline(const Option& opt)
+ {
++    if (activation_type == 7 || activation_type == 8)
++    {
++        NCNN_LOGE("ConvolutionDepthWise_loongarch activation_type %d is not supported", activation_type);
++        return -1;
++    }
++
+     if (dynamic_weight)
+         return 0;
+ 
+diff --git a/src/layer/loongarch/requantize_loongarch.cpp b/src/layer/loongarch/requantize_loongarch.cpp
+index f3b1d35..1d08631 100644
+--- a/src/layer/loongarch/requantize_loongarch.cpp
++++ b/src/layer/loongarch/requantize_loongarch.cpp
+@@ -463,8 +463,21 @@ static void requantize(const int* intptr, signed char* ptr, const Mat& scale_in_
+     }
+ }
+ 
++int Requantize_loongarch::create_pipeline(const Option& /*opt*/)
++{
++    if (activation_type == 7 || activation_type == 8)
++    {
++        NCNN_LOGE("Requantize_loongarch activation_type %d is not supported", activation_type);
++        return -1;
++    }
++    return 0;
++}
++
+ int Requantize_loongarch::forward(const Mat& bottom_blob, Mat& top_blob, const Option& opt) const
+ {
++    if (activation_type == 7 || activation_type == 8)
++        return -1;
++
+     const int dims = bottom_blob.dims;
+     const int w = bottom_blob.w;
+     const int h = bottom_blob.h;
+diff --git a/src/layer/loongarch/requantize_loongarch.h b/src/layer/loongarch/requantize_loongarch.h
+index dad36b1..ae994a1 100644
+--- a/src/layer/loongarch/requantize_loongarch.h
++++ b/src/layer/loongarch/requantize_loongarch.h
+@@ -13,6 +13,8 @@ class Requantize_loongarch : public Requantize
+ public:
+     Requantize_loongarch();
+ 
++    virtual int create_pipeline(const Option& opt);
++
+     virtual int forward(const Mat& bottom_blob, Mat& top_blob, const Option& opt) const;
+ };
+ 
+diff --git a/src/layer/mips/convolution_mips.cpp b/src/layer/mips/convolution_mips.cpp
+index 9d1d52b..191059e 100644
+--- a/src/layer/mips/convolution_mips.cpp
++++ b/src/layer/mips/convolution_mips.cpp
+@@ -203,6 +203,12 @@ static bool test_prefer_winograd23(int num_input, int num_output, int w, int h)
+ 
+ int Convolution_mips::create_pipeline(const Option& opt)
+ {
++    if (activation_type == 7 || activation_type == 8)
++    {
++        NCNN_LOGE("Convolution_mips activation_type %d is not supported", activation_type);
++        return -1;
++    }
++
+     if (dynamic_weight)
+         return 0;
+ 
+diff --git a/src/layer/mips/convolutiondepthwise_mips.cpp b/src/layer/mips/convolutiondepthwise_mips.cpp
+index cabef8c..0d91ed3 100644
+--- a/src/layer/mips/convolutiondepthwise_mips.cpp
++++ b/src/layer/mips/convolutiondepthwise_mips.cpp
+@@ -35,6 +35,12 @@ ConvolutionDepthWise_mips::ConvolutionDepthWise_mips()
+ 
+ int ConvolutionDepthWise_mips::create_pipeline(const Option& opt)
+ {
++    if (activation_type == 7 || activation_type == 8)
++    {
++        NCNN_LOGE("ConvolutionDepthWise_mips activation_type %d is not supported", activation_type);
++        return -1;
++    }
++
+     if (dynamic_weight)
+         return 0;
+ 
+diff --git a/src/layer/mips/requantize_mips.cpp b/src/layer/mips/requantize_mips.cpp
+index 1f6affb..4a09ebc 100644
+--- a/src/layer/mips/requantize_mips.cpp
++++ b/src/layer/mips/requantize_mips.cpp
+@@ -463,8 +463,21 @@ static void requantize(const int* intptr, signed char* ptr, const Mat& scale_in_
+     }
+ }
+ 
++int Requantize_mips::create_pipeline(const Option& /*opt*/)
++{
++    if (activation_type == 7 || activation_type == 8)
++    {
++        NCNN_LOGE("Requantize_mips activation_type %d is not supported", activation_type);
++        return -1;
++    }
++    return 0;
++}
++
+ int Requantize_mips::forward(const Mat& bottom_blob, Mat& top_blob, const Option& opt) const
+ {
++    if (activation_type == 7 || activation_type == 8)
++        return -1;
++
+     const int dims = bottom_blob.dims;
+     const int w = bottom_blob.w;
+     const int h = bottom_blob.h;
+diff --git a/src/layer/mips/requantize_mips.h b/src/layer/mips/requantize_mips.h
+index e469a2e..87f9eb1 100644
+--- a/src/layer/mips/requantize_mips.h
++++ b/src/layer/mips/requantize_mips.h
+@@ -13,6 +13,8 @@ class Requantize_mips : public Requantize
+ public:
+     Requantize_mips();
+ 
++    virtual int create_pipeline(const Option& opt);
++
+     virtual int forward(const Mat& bottom_blob, Mat& top_blob, const Option& opt) const;
+ };
+ 
+diff --git a/src/layer/quesellatv1.cpp b/src/layer/quesellatv1.cpp
+new file mode 100644
+index 0000000..6744f93
+--- /dev/null
++++ b/src/layer/quesellatv1.cpp
+@@ -0,0 +1,22 @@
++// Copyright 2026 Antigravity Contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++#include "quesellatv1.h"
++#include "cpu.h"
++
++namespace ncnn {
++
++QueselLatV1::QueselLatV1()
++{
++    support_inplace = true;
++    support_packing = true;
++    support_fp16_storage = cpu_support_arm_asimdhp() || cpu_support_riscv_zvfh();
++    support_bf16_storage = true;
++}
++
++int QueselLatV1::forward_inplace(std::vector<Mat>& /*bottom_top_blobs*/, const Option& /*opt*/) const
++{
++    return 0;
++}
++
++} // namespace ncnn
+diff --git a/src/layer/quesellatv1.h b/src/layer/quesellatv1.h
+new file mode 100644
+index 0000000..4e48844
+--- /dev/null
++++ b/src/layer/quesellatv1.h
+@@ -0,0 +1,21 @@
++// Copyright 2026 Antigravity Contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++#ifndef LAYER_QUESELLATV1_H
++#define LAYER_QUESELLATV1_H
++
++#include "layer.h"
++
++namespace ncnn {
++
++class QueselLatV1 : public Layer
++{
++public:
++    QueselLatV1();
++
++    virtual int forward_inplace(std::vector<Mat>& bottom_top_blobs, const Option& opt) const;
++};
++
++} // namespace ncnn
++
++#endif // LAYER_QUESELLATV1_H
+diff --git a/src/layer/requantize.cpp b/src/layer/requantize.cpp
+index 10f383c..2310e62 100644
+--- a/src/layer/requantize.cpp
++++ b/src/layer/requantize.cpp
+@@ -37,10 +37,10 @@ int Requantize::load_param(const ParamDict& pd)
+     if ((activation_params.dims != 0 || activation_params.w != 0 || activation_params.data) && (activation_params.dims != 1 || activation_params.w < 0 || activation_params.elempack != 1 || activation_params.elemsize != 4u || (activation_params.w > 0 && !activation_params.data)))
+         return -1;
+ 
+-    if (activation_type < 0 || activation_type > 6)
++    if (activation_type < 0 || activation_type > 8)
+         return -1;
+ 
+-    if ((activation_type == 2 && activation_params.w < 1) || ((activation_type == 3 || activation_type == 6) && activation_params.w < 2))
++    if ((activation_type == 2 && activation_params.w < 1) || ((activation_type == 3 || activation_type == 6 || activation_type == 8) && activation_params.w < 2) || (activation_type == 7 && activation_params.w < 6))
+         return -1;
+ #endif // NCNN_VALIDATION
+ 
+diff --git a/src/layer/riscv/convolution_riscv.cpp b/src/layer/riscv/convolution_riscv.cpp
+index f05696d..45b7236 100644
+--- a/src/layer/riscv/convolution_riscv.cpp
++++ b/src/layer/riscv/convolution_riscv.cpp
+@@ -51,6 +51,12 @@ Convolution_riscv::Convolution_riscv()
+ 
+ int Convolution_riscv::create_pipeline(const Option& opt)
+ {
++    if (activation_type == 7 || activation_type == 8)
++    {
++        NCNN_LOGE("Convolution_riscv activation_type %d is not supported", activation_type);
++        return -1;
++    }
++
+     if (dynamic_weight)
+         return 0;
+ 
+diff --git a/src/layer/riscv/convolutiondepthwise_riscv.cpp b/src/layer/riscv/convolutiondepthwise_riscv.cpp
+index a67996e..cb6032f 100644
+--- a/src/layer/riscv/convolutiondepthwise_riscv.cpp
++++ b/src/layer/riscv/convolutiondepthwise_riscv.cpp
+@@ -40,6 +40,12 @@ ConvolutionDepthWise_riscv::ConvolutionDepthWise_riscv()
+ 
+ int ConvolutionDepthWise_riscv::create_pipeline(const Option& opt)
+ {
++    if (activation_type == 7 || activation_type == 8)
++    {
++        NCNN_LOGE("ConvolutionDepthWise_riscv activation_type %d is not supported", activation_type);
++        return -1;
++    }
++
+     if (dynamic_weight)
+         return 0;
+ 
+diff --git a/src/layer/riscv/requantize_riscv.cpp b/src/layer/riscv/requantize_riscv.cpp
+index fe27be5..b45964d 100644
+--- a/src/layer/riscv/requantize_riscv.cpp
++++ b/src/layer/riscv/requantize_riscv.cpp
+@@ -559,8 +559,21 @@ static void requantize(const int* intptr, signed char* ptr, const Mat& scale_in_
+ #endif // __riscv_vector
+ }
+ 
++int Requantize_riscv::create_pipeline(const Option& /*opt*/)
++{
++    if (activation_type == 7 || activation_type == 8)
++    {
++        NCNN_LOGE("Requantize_riscv activation_type %d is not supported", activation_type);
++        return -1;
++    }
++    return 0;
++}
++
+ int Requantize_riscv::forward(const Mat& bottom_blob, Mat& top_blob, const Option& opt) const
+ {
++    if (activation_type == 7 || activation_type == 8)
++        return -1;
++
+     const int dims = bottom_blob.dims;
+     const int w = bottom_blob.w;
+     const int h = bottom_blob.h;
+diff --git a/src/layer/riscv/requantize_riscv.h b/src/layer/riscv/requantize_riscv.h
+index a058746..d75e129 100644
+--- a/src/layer/riscv/requantize_riscv.h
++++ b/src/layer/riscv/requantize_riscv.h
+@@ -13,6 +13,8 @@ class Requantize_riscv : public Requantize
+ public:
+     Requantize_riscv();
+ 
++    virtual int create_pipeline(const Option& opt);
++
+     virtual int forward(const Mat& bottom_blob, Mat& top_blob, const Option& opt) const;
+ };
+ 
+diff --git a/src/layer/vulkan/convolution_vulkan.cpp b/src/layer/vulkan/convolution_vulkan.cpp
+index 58f2ff1..3de443b 100644
+--- a/src/layer/vulkan/convolution_vulkan.cpp
++++ b/src/layer/vulkan/convolution_vulkan.cpp
+@@ -70,6 +70,12 @@ int Convolution_vulkan::load_param(const ParamDict& pd)
+ 
+ int Convolution_vulkan::create_pipeline(const Option& opt)
+ {
++    if (activation_type == 7 || activation_type == 8)
++    {
++        NCNN_LOGE("Convolution_vulkan activation_type %d is not supported", activation_type);
++        return -1;
++    }
++
+ #if NCNN_INT8
+     if (int8_scale_term)
+     {
+diff --git a/src/layer/vulkan/convolutiondepthwise_vulkan.cpp b/src/layer/vulkan/convolutiondepthwise_vulkan.cpp
+index d3ae6ac..a644cf7 100644
+--- a/src/layer/vulkan/convolutiondepthwise_vulkan.cpp
++++ b/src/layer/vulkan/convolutiondepthwise_vulkan.cpp
+@@ -53,6 +53,12 @@ int ConvolutionDepthWise_vulkan::load_param(const ParamDict& pd)
+ 
+ int ConvolutionDepthWise_vulkan::create_pipeline(const Option& opt)
+ {
++    if (activation_type == 7 || activation_type == 8)
++    {
++        NCNN_LOGE("ConvolutionDepthWise_vulkan activation_type %d is not supported", activation_type);
++        return -1;
++    }
++
+ #if NCNN_INT8
+     if (int8_scale_term)
+     {
+diff --git a/src/layer/vulkan/requantize_vulkan.cpp b/src/layer/vulkan/requantize_vulkan.cpp
+index 438546a..547755e 100644
+--- a/src/layer/vulkan/requantize_vulkan.cpp
++++ b/src/layer/vulkan/requantize_vulkan.cpp
+@@ -18,6 +18,12 @@ Requantize_vulkan::Requantize_vulkan()
+ 
+ int Requantize_vulkan::create_pipeline(const Option& opt)
+ {
++    if (activation_type == 7 || activation_type == 8)
++    {
++        NCNN_LOGE("Requantize_vulkan activation_type %d is not supported", activation_type);
++        return -1;
++    }
++
+     const Mat& shape = bottom_shapes.empty() ? Mat() : bottom_shapes[0];
+     const Mat& out_shape = top_shapes.empty() ? Mat() : top_shapes[0];
+ 
+diff --git a/src/layer/x86/convolution_x86.cpp b/src/layer/x86/convolution_x86.cpp
+index 3e38eb3..bcc63b3 100644
+--- a/src/layer/x86/convolution_x86.cpp
++++ b/src/layer/x86/convolution_x86.cpp
+@@ -930,7 +930,12 @@ int Convolution_x86::forward(const std::vector<Mat>& bottom_blobs, std::vector<M
+     pd.set(9, activation_type);
+     pd.set(10, activation_params);
+ 
+-    op->load_param(pd);
++    int lret = op->load_param(pd);
++    if (lret != 0)
++    {
++        delete op;
++        return lret;
++    }
+ 
+     ncnn::Mat weights[2];
+     weights[0] = weight_data_flattened;
+@@ -938,15 +943,20 @@ int Convolution_x86::forward(const std::vector<Mat>& bottom_blobs, std::vector<M
+ 
+     op->load_model(ncnn::ModelBinFromMatArray(weights));
+ 
+-    op->create_pipeline(opt);
++    int cret = op->create_pipeline(opt);
++    if (cret != 0)
++    {
++        delete op;
++        return cret;
++    }
+ 
+-    op->forward(bottom_blob, top_blob, opt);
++    int ret = op->forward(bottom_blob, top_blob, opt);
+ 
+     op->destroy_pipeline(opt);
+ 
+     delete op;
+ 
+-    return 0;
++    return ret;
+ }
+ 
+ #if NCNN_INT8
+diff --git a/src/layer/x86/convolutiondepthwise_x86.cpp b/src/layer/x86/convolutiondepthwise_x86.cpp
+index ae06418..13fdbc2 100644
+--- a/src/layer/x86/convolutiondepthwise_x86.cpp
++++ b/src/layer/x86/convolutiondepthwise_x86.cpp
+@@ -742,7 +742,12 @@ int ConvolutionDepthWise_x86::forward(const std::vector<Mat>& bottom_blobs, std:
+     pd.set(9, activation_type);
+     pd.set(10, activation_params);
+ 
+-    op->load_param(pd);
++    int lret = op->load_param(pd);
++    if (lret != 0)
++    {
++        delete op;
++        return lret;
++    }
+ 
+     ncnn::Mat weights[2];
+     weights[0] = weight_data_flattened;
+@@ -750,15 +755,20 @@ int ConvolutionDepthWise_x86::forward(const std::vector<Mat>& bottom_blobs, std:
+ 
+     op->load_model(ncnn::ModelBinFromMatArray(weights));
+ 
+-    op->create_pipeline(opt);
++    int cret = op->create_pipeline(opt);
++    if (cret != 0)
++    {
++        delete op;
++        return cret;
++    }
+ 
+-    op->forward(bottom_blob, top_blob, opt);
++    int ret = op->forward(bottom_blob, top_blob, opt);
+ 
+     op->destroy_pipeline(opt);
+ 
+     delete op;
+ 
+-    return 0;
++    return ret;
+ }
+ 
+ #if NCNN_INT8
+diff --git a/src/layer/x86/x86_activation.h b/src/layer/x86/x86_activation.h
+index acca6e5..fa0bd01 100644
+--- a/src/layer/x86/x86_activation.h
++++ b/src/layer/x86/x86_activation.h
+@@ -103,6 +103,24 @@ static NCNN_FORCEINLINE __m128 activation_sse(__m128 _v, int activation_type, co
+         __m128 _b = _mm_set1_ps(activation_params[1]);
+         return hardswish_sse(_v, _a, _b);
+     }
++    case 7:
++    {
++        __m128 _a = _mm_set1_ps(activation_params[0]);
++        __m128 _b = _mm_set1_ps(activation_params[1]);
++        __m128 _alpha = _mm_set1_ps(activation_params[2]);
++        __m128 _beta = _mm_set1_ps(activation_params[3]);
++        __m128 _c = _mm_set1_ps(activation_params[4]);
++        __m128 _d = _mm_set1_ps(activation_params[5]);
++        _v = _mm_add_ps(_mm_mul_ps(_v, _a), _b);
++        _v = hardswish_sse(_v, _alpha, _beta);
++        return _mm_add_ps(_mm_mul_ps(_v, _c), _d);
++    }
++    case 8:
++    {
++        __m128 _a = _mm_set1_ps(activation_params[0]);
++        __m128 _b = _mm_set1_ps(activation_params[1]);
++        return _mm_add_ps(_mm_mul_ps(_v, _a), _b);
++    }
+     }
+ 
+     return _v;
+@@ -207,6 +225,24 @@ static NCNN_FORCEINLINE __m256 activation_avx(__m256 _v, int activation_type, co
+         __m256 _b = _mm256_set1_ps(activation_params[1]);
+         return hardswish_avx(_v, _a, _b);
+     }
++    case 7:
++    {
++        __m256 _a = _mm256_set1_ps(activation_params[0]);
++        __m256 _b = _mm256_set1_ps(activation_params[1]);
++        __m256 _alpha = _mm256_set1_ps(activation_params[2]);
++        __m256 _beta = _mm256_set1_ps(activation_params[3]);
++        __m256 _c = _mm256_set1_ps(activation_params[4]);
++        __m256 _d = _mm256_set1_ps(activation_params[5]);
++        _v = _mm256_add_ps(_mm256_mul_ps(_v, _a), _b);
++        _v = hardswish_avx(_v, _alpha, _beta);
++        return _mm256_add_ps(_mm256_mul_ps(_v, _c), _d);
++    }
++    case 8:
++    {
++        __m256 _a = _mm256_set1_ps(activation_params[0]);
++        __m256 _b = _mm256_set1_ps(activation_params[1]);
++        return _mm256_add_ps(_mm256_mul_ps(_v, _a), _b);
++    }
+     }
+ 
+     return _v;
+@@ -305,6 +341,24 @@ static NCNN_FORCEINLINE __m512 activation_avx512(__m512 _v, int activation_type,
+         __m512 _b = _mm512_set1_ps(activation_params[1]);
+         return hardswish_avx512(_v, _a, _b);
+     }
++    case 7:
++    {
++        __m512 _a = _mm512_set1_ps(activation_params[0]);
++        __m512 _b = _mm512_set1_ps(activation_params[1]);
++        __m512 _alpha = _mm512_set1_ps(activation_params[2]);
++        __m512 _beta = _mm512_set1_ps(activation_params[3]);
++        __m512 _c = _mm512_set1_ps(activation_params[4]);
++        __m512 _d = _mm512_set1_ps(activation_params[5]);
++        _v = _mm512_add_ps(_mm512_mul_ps(_v, _a), _b);
++        _v = hardswish_avx512(_v, _alpha, _beta);
++        return _mm512_add_ps(_mm512_mul_ps(_v, _c), _d);
++    }
++    case 8:
++    {
++        __m512 _a = _mm512_set1_ps(activation_params[0]);
++        __m512 _b = _mm512_set1_ps(activation_params[1]);
++        return _mm512_add_ps(_mm512_mul_ps(_v, _a), _b);
++    }
+     }
+ 
+     return _v;
+-- 
+2.56.1
+

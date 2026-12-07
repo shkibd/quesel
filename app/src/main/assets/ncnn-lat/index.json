@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "ocr-det",
+      "asset": "ocr-det.param",
+      "sha256": "c07c02589c91a9cc06d3126c8758b71d5415612271d02214dc5bf24a84e347b1",
+      "originalSha256": "c08d6d1e9627ef6ca9d9acde8a51959fdc892e5f0419c662a63e4c22fbe47464"
+    },
+    {
+      "id": "ocr-latin",
+      "asset": "ocr-latin.param",
+      "sha256": "54522633ff22f0f49c579a9b86786e86d5b7699651519b6121553d2e23ef9856",
+      "originalSha256": "0042364bdc5f55fd514672d5c10f70ffa103160d90700d062da1adbe9f899ba5"
+    },
+    {
+      "id": "ocr-cyrillic",
+      "asset": "ocr-cyrillic.param",
+      "sha256": "ead6ec97bec70dfd59964bf62351ebe524c435ebe38272cce4ce21b343df33e9",
+      "originalSha256": "1e280921e5c8bef1b979fc12fd699f2661b9290eaccba36720eb35997384ae26"
+    },
+    {
+      "id": "ocr-cjk",
+      "asset": "ocr-cjk.param",
+      "sha256": "5548e995755da2c467c27fd8b22e305b97268af89139886cea6a322b7b29efa1",
+      "originalSha256": "4f868e23aa22ba7f03d64be01886b711d6a37bee3397bcbd7333fefdacedac42"
+    },
+    {
+      "id": "ocr-arabic",
+      "asset": "ocr-arabic.param",
+      "sha256": "1c151649592c1e88455fd66ecc27e3ce8ae643b0454a1502b6667faacf3b154b",
+      "originalSha256": "baaaaf3cf01680b169cd0d25e0e62fcfcc63ec5fff8693928e7600a56e1075fc"
+    },
+    {
+      "id": "ocr-korean",
+      "asset": "ocr-korean.param",
+      "sha256": "236c16b7380122f620fb80e016308a12c14c188f167013d53eeac7fc563fa2be",
+      "originalSha256": "a1ce5a2b2f530e353420ca89058fda39cd5308da57c8dc1dd890ac7d1af58f7e"
+    },
+    {
+      "id": "ocr-greek",
+      "asset": "ocr-greek.param",
+      "sha256": "b819921be6f7305f155968970366893ae140a8e941391d5d1354ec3d715af6c9",
+      "originalSha256": "45143058eccb20fb132b73aef558952dc1653299135fb3a02f0ff3a8ffc3cabe"
+    },
+    {
+      "id": "ocr-thai",
+      "asset": "ocr-thai.param",
+      "sha256": "821972ff399cdee99c1e1a818ea1280a562f21fdca8f5d929ce40b97694a2752",
+      "originalSha256": "9ffa7b5b77df5b0dc191e8e24efc168230a5d111efba91c64ea7750e246e9837"
+    },
+    {
+      "id": "ocr-devanagari",
+      "asset": "ocr-devanagari.param",
+      "sha256": "583c3b2edfe7d787da030ff40146be151919aad460efd6fc9fb0936151712edf",
+      "originalSha256": "deb238bd2c260e78d79596b48742dda3c5b9a79560ae15ce1f9299e670c14521"
+    }
+  ]
+}

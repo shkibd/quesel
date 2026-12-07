@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- View tag key: options group already watches its separators. -->
+    <item name="separators" type="id" />
+</resources>

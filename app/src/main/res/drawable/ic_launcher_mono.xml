@@ -1,0 +1,5 @@
+<!-- Quesel mark: a "Q" whose ring is the selection circle and whose tail is a text-selection handle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#000000" android:strokeWidth="7" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M55.65,72.68A21,21 0,1 1,72.68 55.65"/>
+    <path android:fillColor="#000000" android:pathData="M63,63H71A8,8 0,1 1,63 71Z"/>
+</vector>

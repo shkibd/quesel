@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="Theme" app:iconSpaceReserved="false">
+        <ListPreference app:key="theme_mode" app:defaultValue="system" app:entries="@array/theme_mode_names" app:entryValues="@array/theme_mode_values"
+            app:iconSpaceReserved="false" app:title="Light or dark" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="theme_color" app:defaultValue="wallpaper" app:entries="@array/theme_color_names" app:entryValues="@array/theme_color_values"
+            app:iconSpaceReserved="false" app:title="Accent colour" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="theme_custom" app:defaultValue="#3F51B5" app:iconSpaceReserved="false"
+            app:title="Custom accent colour" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="theme_background" app:defaultValue="default" app:entries="@array/theme_bg_names" app:entryValues="@array/theme_bg_values"
+            app:iconSpaceReserved="false" app:title="Background" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="theme_bg_custom" app:defaultValue="#101418" app:iconSpaceReserved="false"
+            app:title="Background colour" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="theme_black" app:defaultValue="false" app:iconSpaceReserved="false"
+            app:title="Pure black (AMOLED)" app:summary="Black instead of dark grey backgrounds in the dark theme" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Overlay" app:iconSpaceReserved="false">
+        <ListPreference app:key="option_style" app:defaultValue="chips" app:entries="@array/option_style_names" app:entryValues="@array/option_style_values"
+            app:iconSpaceReserved="false" app:title="Option style" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="animations" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Animations" app:summary="Opening, closing and panel animations. The system animation speed applies too" />
+        <ListPreference app:key="reading_anim" app:defaultValue="glow" app:entries="@array/reading_anim_names" app:entryValues="@array/reading_anim_values"
+            app:iconSpaceReserved="false" app:title="While text is being read" app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Filter over the captured screen" app:iconSpaceReserved="false">
+        <ListPreference app:key="capture_filter" app:defaultValue="none" app:entries="@array/capture_filter_names" app:entryValues="@array/capture_filter_values"
+            app:iconSpaceReserved="false" app:title="Filter" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="capture_palette" app:defaultValue="prism" app:entries="@array/capture_palette_names" app:entryValues="@array/capture_palette_values"
+            app:iconSpaceReserved="false" app:title="Glow colours" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="capture_c1" app:defaultValue="#5B8DEF" app:iconSpaceReserved="false" app:title="First colour" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="capture_c2" app:defaultValue="#E2557B" app:iconSpaceReserved="false" app:title="Second colour" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="capture_c3" app:defaultValue="#F4B740" app:iconSpaceReserved="false" app:title="Third colour" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="capture_dim" app:defaultValue="#000000" app:iconSpaceReserved="false" app:title="Dim colour" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="capture_sepia" app:defaultValue="#A0784A" app:iconSpaceReserved="false" app:title="Sepia tone" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="capture_warm" app:defaultValue="#FFB46B" app:iconSpaceReserved="false" app:title="Warm colour" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="capture_cool" app:defaultValue="#9EC5FF" app:iconSpaceReserved="false" app:title="Cool colour" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="capture_tint" app:defaultValue="#FF9800" app:iconSpaceReserved="false" app:title="Tint colour" app:useSimpleSummaryProvider="true" />
+        <org.quesel.ui.SliderPreference app:sliderMin="0" app:sliderMax="100" app:sliderStep="5" app:unit="%"
+            app:key="capture_strength" app:defaultValue="60" app:iconSpaceReserved="false" app:title="Filter strength" />
+        <org.quesel.ui.SliderPreference app:sliderMin="30" app:sliderMax="150" app:sliderStep="5" app:unit="%"
+            app:key="capture_brightness" app:defaultValue="100" app:iconSpaceReserved="false" app:title="Brightness" />
+        <org.quesel.ui.SliderPreference app:sliderMin="0" app:sliderMax="100" app:sliderStep="5" app:unit="%"
+            app:key="capture_grain" app:defaultValue="35" app:iconSpaceReserved="false" app:title="Grain"
+            app:summary="Film grain over the filter, for a softer, less flat look" />
+        <Preference app:key="capture_note" app:iconSpaceReserved="false" app:selectable="false"
+            app:summary="Changes only how the frozen screen looks. Text recognition, codes, saving and searches use the original pixels." />
+    </PreferenceCategory>
+</PreferenceScreen>

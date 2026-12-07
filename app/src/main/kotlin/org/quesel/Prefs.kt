@@ -1,0 +1,194 @@
+package org.quesel
+
+import android.content.SharedPreferences
+import androidx.preference.PreferenceManager
+import org.json.JSONObject
+import java.util.Locale
+
+/** Typed view over the default SharedPreferences. Defaults here must match res/xml/prefs_*.xml. */
+object Prefs {
+    val sp: SharedPreferences by lazy { PreferenceManager.getDefaultSharedPreferences(App.instance) }
+
+    private fun b(k: String, d: Boolean) = sp.getBoolean(k, d)
+    private fun i(k: String, d: Int) = runCatching { sp.getInt(k, d) }.getOrElse { sp.getString(k, null)?.toIntOrNull() ?: d }
+    private fun s(k: String, d: String) = sp.getString(k, d)?.takeIf { it.isNotBlank() } ?: d
+
+    // Activation
+    val edgeEnabled get() = b("edge_enabled", true)
+    val edgeWidthPct get() = i("edge_width", 40)
+    val edgeHeightDp get() = i("edge_height", 20)
+    val edgeOffsetPct get() = i("edge_offset", 0)
+    val edgeHoldMs get() = i("edge_hold", 450)
+    val edgeVisible get() = b("edge_visible", true)
+    val edgePassthrough get() = b("edge_passthrough", true)
+    val edgeHaptic get() = b("edge_haptic", true)
+    val edgeOpenOnHold get() = s("edge_open", "hold") == "hold" // hold: open at the threshold; release: open on lift
+    val edgeHideLandscape get() = b("edge_hide_landscape", true)
+    val excludedApps: Set<String> get() = s("edge_excluded", "").split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    val onActivate get() = s("on_activate", "select") // select | text | translate
+
+    // Overlay
+    val showModes get() = b("show_modes", true) // Text / Translate toggle at the top
+    val showSource get() = b("show_source", true) // On device / Online toggle under it
+    var online: Boolean
+        get() = b("source_online", false)
+        set(v) = put("source_online", v)
+    val compactOptions get() = s("option_style", "chips") == "text"
+    /** sheet: the bottom panel; bar: a floating search bar that grows into the panel when needed. */
+    val floatingBar get() = s("panel_style", "sheet") == "bar"
+    val panelAtStart get() = b("panel_at_start", true) // the panel (or bar) is shown before anything is selected
+    val showClose get() = b("show_close", true)
+    /** Short ticks for the overlay's interactions (the screen-edge triggers have their own switch). */
+    val haptics get() = b("haptics", true)
+    val resultsFull get() = s("results_height", "half") == "full" // web results open at full height
+    val animations get() = b("animations", true)
+    /** While text is being read in Text mode: off | scan (a band sweeping down) | glow (a light around the edge). */
+    val readingAnim get() = s("reading_anim", "glow")
+
+    // Appearance
+    val themeMode get() = s("theme_mode", "system")
+    val themeColor get() = s("theme_color", "wallpaper")
+    val themeCustom get() = s("theme_custom", "#3F51B5")
+    /** default | custom */
+    val themeBackground get() = s("theme_background", "default")
+    /** Pure black backgrounds in the dark theme (AMOLED); ignored with a custom background. */
+    val themeBlack get() = b("theme_black", false)
+    val themeBgCustom get() = s("theme_bg_custom", "#101418")
+    val captureFilter get() = s("capture_filter", "none")
+    val captureTint get() = s("capture_tint", "#FF9800")
+    val captureStrength get() = i("capture_strength", 60)
+    val captureBrightness get() = i("capture_brightness", 100)
+    val capturePalette get() = s("capture_palette", "prism")
+    val captureC1 get() = s("capture_c1", "#5B8DEF")
+    val captureC2 get() = s("capture_c2", "#E2557B")
+    val captureC3 get() = s("capture_c3", "#F4B740")
+    val captureGrain get() = i("capture_grain", 35)
+
+    // Local analysis
+    val autoQr get() = b("auto_qr", true)
+    /** Recognise the whole screen on device as soon as the overlay opens (selections then answer from it). */
+    val preRead get() = b("pre_read", true)
+    /** Take the text apps expose to accessibility services at capture time (exact and instant). */
+    val appText get() = b("app_text", true)
+    /** Select the object under the finger instead of a fixed square; falls back to the square. */
+    val smartSelect get() = b("smart_select", true)
+    /** Text recognition speed: fast (PP-OCRv6 tiny) | balanced (PP-OCRv5 mobile) | accurate (v5 det + PP-OCRv6 small). */
+    val ocrSpeed get() = s("ocr_speed", "balanced")
+    /** What happens right after a region is selected: text | translate | image | none. */
+    val afterSelect get() = s("after_select", "text")
+
+    /** Carries settings of older versions over (also after importing an old export). */
+    fun migrate() {
+        if (!sp.contains("after_select") && (sp.contains("auto_image_search") || sp.contains("auto_ocr_selection"))) {
+            put("after_select", when { b("auto_image_search", false) -> "image"; !b("auto_ocr_selection", true) -> "none"; else -> "text" })
+        }
+        // "Pure black" was briefly a background choice; it is its own switch again.
+        if (s("theme_background", "default") == "black") { put("theme_black", true); put("theme_background", "default") }
+        if (sp.contains("auto_image_search") || sp.contains("auto_ocr_selection")) sp.edit().remove("auto_image_search").remove("auto_ocr_selection").apply()
+        // The old "Use a full host list" switch is now the StevenBlack preset list. Migrate once:
+        // add its URL when the switch was on, drop the old key and the old cache file.
+        if (sp.contains("web_block_full")) {
+            val urls = org.quesel.core.net.BlocklistPresets.migrated(blocklistUrls, sp.getBoolean("web_block_full", false))
+            sp.edit().putString("web_block_urls", urls.joinToString("\n")).remove("web_block_full").apply()
+            runCatching { java.io.File(App.instance.filesDir, "blocklist-hosts.txt").delete() }
+        }
+        // Text recognition no longer uses the GPU; drop the switch and its crash guard once.
+        if (sp.contains("ocr_gpu") || sp.contains("gpu_trial") || sp.contains("gpu_crashed")) {
+            sp.edit().remove("ocr_gpu").remove("gpu_trial").remove("gpu_crashed").apply()
+        }
+    }
+
+    // Search
+    val textEngine get() = s("text_engine", "duckduckgo")
+    val textCustomUrl get() = s("text_custom_url", "")
+    val searxUrl get() = s("searx_url", "").trimEnd('/')
+    val textInApp get() = b("text_in_app", false)
+    /** Result pages: in the overlay's own WebView ("app") or the default browser as a Custom Tab ("browser"). */
+    val resultsInBrowser get() = s("results_in", "app") == "browser"
+    /** In-app result pages: block requests to known ad and tracker hosts. */
+    val webBlock get() = b("web_block", true)
+    /** User blocklist URLs (hosts file, plain host list or `||host^` rules), one per line. */
+    val blocklistUrls: List<String> get() = s("web_block_urls", "").lineSequence()
+        .map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("!") }.distinct().toList()
+    /** Extra hosts to block, one rule per line in the same formats. */
+    val blocklistExtra get() = s("web_block_extra", "")
+    val imageEngine get() = s("image_engine", "bing")
+    val imageFallback get() = s("image_fallback", "yandex")
+    val imageCustomUrl get() = s("image_custom_url", "")
+    val imageCustomField get() = s("image_custom_field", "image")
+    val imageMaxSide get() = i("image_max_side", 1024)
+    val imageQuality get() = i("image_quality", 80)
+
+    // History
+    val historyOn get() = b("history_on", true)
+    /** Also keep a small JPEG of the selected area with each entry. */
+    val historyThumbs get() = b("history_thumbs", false)
+    /** Days entries are kept; 0 = never delete by age. */
+    val historyKeepDays get() = i("history_days", 30)
+
+    // Translation
+    val targetLang get() = s("target_lang", Locale.getDefault().language.ifBlank { "en" })
+    val translateEngine get() = s("translate_engine", "local")
+    val translateFallback get() = s("translate_fallback", "none")
+    val libreUrl get() = s("libre_url", "").trimEnd('/')
+    val msRegion get() = s("ms_region", "")
+    val webKeepCookies get() = b("web_keep_cookies", true)
+
+    // AI (OpenAI-compatible)
+    val aiUrl get() = s("ai_url", "").trimEnd('/')
+    val aiModel get() = s("ai_model", "")
+
+    // Local models
+    val ocrScripts: Set<String> get() = sp.getStringSet("ocr_scripts", null) ?: setOf("latin")
+    val idleUnloadSec get() = i("idle_unload", 60)
+    val threads get() = i("threads", 0) // 0 = auto
+    val accel get() = s("accel", "cpu") // cpu | xnnpack | nnapi
+
+    // Network
+    val offline get() = b("offline", false)
+    fun policy(feature: String) = s("net_$feature", if (feature == "models") "wifi" else "any") // off | wifi | any
+    val cacheMinutes get() = i("cache_minutes", 30)
+
+    fun put(k: String, v: Any?) = sp.edit().apply {
+        when (v) {
+            null -> remove(k); is Boolean -> putBoolean(k, v); is Int -> putInt(k, v)
+            is Long -> putLong(k, v); is String -> putString(k, v)
+            is Set<*> -> putStringSet(k, v.map { it.toString() }.toSet())
+        }
+    }.apply()
+
+    /** Export everything except secrets (those live in the separate Vault file) and counters. */
+    fun exportJson(): String {
+        val o = JSONObject()
+        for ((k, v) in sp.all) {
+            if (k.startsWith("stat_")) continue
+            o.put(k, if (v is Set<*>) org.json.JSONArray(v.toList()) else v)
+        }
+        return JSONObject().put("quesel_settings", 1).put("values", o).toString(2)
+    }
+
+    fun importJson(raw: String): Int {
+        val root = JSONObject(raw)
+        require(root.optInt("quesel_settings") == 1) { "Not a Quesel settings file" }
+        val o = root.getJSONObject("values")
+        val e = sp.edit()
+        var n = 0
+        for (k in o.keys()) {
+            if (k.startsWith("stat_")) continue
+            when (val v = o.get(k)) {
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> e.putInt(k, v)
+                is Long -> e.putInt(k, v.toInt())
+                is Double -> e.putInt(k, v.toInt())
+                is String -> e.putString(k, v)
+                is org.json.JSONArray -> e.putStringSet(k, (0 until v.length()).map { v.getString(it) }.toSet())
+                else -> continue
+            }
+            n++
+        }
+        if (!o.has("after_select") && (o.has("auto_image_search") || o.has("auto_ocr_selection"))) e.remove("after_select")
+        e.apply()
+        migrate()
+        return n
+    }
+}

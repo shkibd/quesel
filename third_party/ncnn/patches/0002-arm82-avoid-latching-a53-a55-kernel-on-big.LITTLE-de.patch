@@ -1,0 +1,28 @@
+From e5032dd86443001ccdace00ba587d923610e3c89 Mon Sep 17 00:00:00 2001
+From: quesel-r2 <quesel-r2@local>
+Date: Sun, 6 Dec 2026 21:04:15 +0100
+Subject: [PATCH 2/3] arm82: avoid latching a53/a55 kernel on big.LITTLE
+ default powersave
+
+---
+ src/option.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/option.cpp b/src/option.cpp
+index a6bfba4..2bbaaa3 100644
+--- a/src/option.cpp
++++ b/src/option.cpp
+@@ -69,6 +69,10 @@ Option::Option()
+     use_winograd63_convolution = true;
+ 
+     use_a53_a55_optimized_kernel = is_current_thread_running_on_a53_a55();
++#if NCNN_ARM82
++    if (use_a53_a55_optimized_kernel && cpu_support_arm_asimdhp() && get_physical_big_cpu_count() > 0 && get_cpu_powersave() != 1)
++        use_a53_a55_optimized_kernel = false;
++#endif
+ 
+     use_fp16_uniform = true;
+     use_int8_uniform = true;
+-- 
+2.56.1
+

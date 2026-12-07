@@ -1,0 +1,41 @@
+name: build
+on: [push, pull_request, workflow_dispatch]
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: android-actions/setup-android@v3
+        with: { packages: "platforms;android-37.0 build-tools;36.0.0 ndk;30.0.16248370" }
+      - name: Native build tools (the ncnn build pins CMake 4.5.1)
+        run: |
+          pip install --user cmake==4.5.1 ninja
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Cache the native builds (ncnn, bergamot-translator)
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/build/ncnn
+            app/build/bergamot
+          key: native-${{ hashFiles('third_party/ncnn/**', 'tools/bergamot/**', 'app/native.gradle.kts') }}
+      - name: Test core (with pinned model fixtures)
+        run: ./tools/fetch_test_models.sh && ./tools/fetch_vision_fixtures.sh && ./gradlew --no-daemon :core:test
+        env: { ANDROID_NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/30.0.16248370" }
+      - name: Build release APKs (unsigned)
+        run: ./gradlew --no-daemon :app:assembleRelease
+        env: { ANDROID_NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/30.0.16248370" }
+      - name: Dependency audit (no Play Services / Firebase / telemetry SDKs)
+        run: |
+          ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath > deps.txt
+          ! grep -Ei "gms|firebase|crashlytics|analytics|sentry|bugsnag|appcenter" deps.txt
+      - name: Checksums
+        run: sha256sum app/build/outputs/apk/release/*.apk | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: |
+            app/build/outputs/apk/release/*.apk
+            SHA256SUMS
