@@ -1,0 +1,61 @@
+<resources>
+    <style name="Theme.Quesel" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowLightStatusBar">?attr/isLightTheme</item>
+        <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
+        <item name="switchPreferenceCompatStyle">@style/Pref.Switch</item>
+    </style>
+
+    <!-- Lens overlay: transparent, no window animation, drawn edge-to-edge over the frozen frame. -->
+    <style name="Theme.Quesel.Lens">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+    <style name="Pref.Switch" parent="Preference.SwitchPreferenceCompat.Material">
+        <item name="android:widgetLayout">@layout/pref_switch</item>
+    </style>
+
+    <!-- "Black dark theme": applied over the activity theme in dark mode only. -->
+    <style name="ThemeOverlay.Quesel.Black" parent="">
+        <item name="android:colorBackground">@android:color/black</item>
+        <item name="colorSurface">@android:color/black</item>
+        <item name="colorSurfaceContainerLowest">@android:color/black</item>
+        <item name="colorSurfaceContainerLow">@android:color/black</item>
+        <item name="colorSurfaceContainer">@android:color/black</item>
+        <!-- Dialogs and menus sit on High: just off black so they stand out from the page. -->
+        <item name="colorSurfaceContainerHigh">#FF121212</item>
+        <item name="colorSurfaceContainerHighest">#FF1A1A1A</item>
+        <item name="colorSurfaceDim">@android:color/black</item>
+        <item name="colorSurfaceBright">#FF141414</item>
+        <!-- Dark-theme elevation overlay would lift black surfaces (cards, the sheet) to grey. -->
+        <item name="elevationOverlayEnabled">false</item>
+    </style>
+
+    <style name="ThemeOverlay.Quesel.CustomBackground" parent="">
+        <item name="android:colorBackground">@color/lr_bg</item>
+        <item name="colorSurface">@color/lr_bg</item>
+        <item name="colorSurfaceDim">@color/lr_bg</item>
+        <item name="colorSurfaceBright">@color/lr_bg_highest</item>
+        <item name="colorSurfaceContainerLowest">@color/lr_bg</item>
+        <item name="colorSurfaceContainerLow">@color/lr_bg</item>
+        <item name="colorSurfaceContainer">@color/lr_bg</item>
+        <item name="colorSurfaceContainerHigh">@color/lr_bg_high</item>
+        <item name="colorSurfaceContainerHighest">@color/lr_bg_highest</item>
+        <item name="colorSurfaceVariant">@color/lr_bg_variant</item>
+        <item name="colorOnSurface">@color/lr_on_bg</item>
+        <item name="colorOnBackground">@color/lr_on_bg</item>
+        <item name="colorOnSurfaceVariant">@color/lr_on_bg_variant</item>
+        <item name="elevationOverlayEnabled">false</item>
+    </style>
+
+    <style name="SheetShape">
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+</resources>

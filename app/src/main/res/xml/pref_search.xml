@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="Web search" app:iconSpaceReserved="false">
+        <ListPreference app:key="text_engine" app:defaultValue="duckduckgo" app:entries="@array/text_engine_names"
+            app:entryValues="@array/text_engine_values" app:iconSpaceReserved="false" app:title="Web search" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="text_custom_url" app:iconSpaceReserved="false" app:title="Custom search URL"
+            app:summary="Use %s for the query, e.g. https://example.org/search?q=%s" />
+        <EditTextPreference app:key="searx_url" app:iconSpaceReserved="false" app:title="SearXNG instance"
+            app:summary="e.g. https://searx.example.org — used for the SearXNG engine and in-app results" />
+        <SwitchPreferenceCompat app:key="text_in_app" app:defaultValue="false" app:iconSpaceReserved="false"
+            app:title="Show results in the app" app:summary="Fetches only the JSON result list from your SearXNG instance instead of opening a web page" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Image search" app:iconSpaceReserved="false">
+        <ListPreference app:key="image_engine" app:defaultValue="bing" app:entries="@array/image_engine_names"
+            app:entryValues="@array/image_engine_values" app:iconSpaceReserved="false" app:title="Image search" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="image_fallback" app:defaultValue="yandex" app:entries="@array/image_fallback_names"
+            app:entryValues="@array/image_fallback_values" app:iconSpaceReserved="false" app:title="Image search fallback" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="image_custom_url" app:iconSpaceReserved="false" app:title="Custom image search endpoint"
+            app:summary="Multipart POST URL that answers with a redirect to the result page" />
+        <EditTextPreference app:key="image_custom_field" app:defaultValue="image" app:iconSpaceReserved="false"
+            app:title="Custom endpoint file field" app:useSimpleSummaryProvider="true" />
+        <org.quesel.ui.SliderPreference app:sliderMin="256" app:sliderMax="2048" app:sliderStep="64" app:unit="px"
+            app:key="image_max_side" app:defaultValue="1024" app:iconSpaceReserved="false" app:title="Uploaded image size (longest side)" />
+        <org.quesel.ui.SliderPreference app:sliderMin="40" app:sliderMax="95" app:sliderStep="1" app:unit="%"
+            app:key="image_quality" app:defaultValue="80"
+            app:iconSpaceReserved="false" app:title="Uploaded JPEG quality" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Result pages" app:iconSpaceReserved="false">
+        <ListPreference app:key="results_in" app:defaultValue="app" app:entries="@array/results_in_names" app:entryValues="@array/results_in_values"
+            app:iconSpaceReserved="false" app:title="Show result pages" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="web_block" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Block ads and trackers"
+            app:summary="In-app result pages: requests to known ad, analytics and tracking hosts are not loaded (less data, less tracking). A page that breaks can be reloaded with this off" />
+        <Preference app:key="web_block_presets" app:dependency="web_block" app:iconSpaceReserved="false"
+            app:title="Add a preset list" app:summary="StevenBlack unified hosts, HaGeZi Light, HaGeZi Multi Pro and OISD small, with their URLs and what they block"
+            app:fragment="org.quesel.ui.BlocklistPresetsFragment" />
+        <EditTextPreference app:key="web_block_urls" app:defaultValue="" app:dependency="web_block" app:iconSpaceReserved="false"
+            app:title="Your blocklist URLs" app:summary="None"
+            app:dialogMessage="One URL per line. Hosts files (0.0.0.0 host), one host per line and Adblock rules of the form ||host^ are read; everything else is ignored. Lists download only with &quot;Update lists&quot;." />
+        <EditTextPreference app:key="web_block_extra" app:defaultValue="" app:dependency="web_block" app:iconSpaceReserved="false"
+            app:title="Extra hosts to block" app:summary="None"
+            app:dialogMessage="One host or blocklist rule per line, in the same formats. Hosts are kept in the settings and block the host and its subdomains." />
+        <Preference app:key="web_block_update" app:dependency="web_block" app:iconSpaceReserved="false" app:title="Update lists"
+            app:summary="No lists downloaded yet" />
+        <SwitchPreferenceCompat app:key="web_keep_cookies" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Remember search site choices"
+            app:summary="Keeps first-party cookies of the result pages shown in Quesel (e.g. your answer to Google's or Bing's consent page). Off: cleared every time the overlay closes" />
+        <Preference app:key="web_clear" app:iconSpaceReserved="false" app:title="Clear search site data"
+            app:summary="Deletes cookies and site storage of the in-app result pages" />
+    </PreferenceCategory>
+</PreferenceScreen>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="Translation" app:iconSpaceReserved="false">
+        <ListPreference app:key="target_lang" app:entries="@array/lang_names" app:entryValues="@array/lang_values"
+            app:iconSpaceReserved="false" app:title="Translate into" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="translate_engine" app:defaultValue="local" app:entries="@array/tr_engine_names"
+            app:entryValues="@array/tr_engine_values" app:iconSpaceReserved="false" app:title="Translator" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="translate_fallback" app:defaultValue="none" app:entries="@array/tr_fallback_names"
+            app:entryValues="@array/tr_fallback_values" app:iconSpaceReserved="false" app:title="Translator fallback" app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Online translators" app:iconSpaceReserved="false">
+        <EditTextPreference app:key="libre_url" app:iconSpaceReserved="false" app:title="LibreTranslate URL"
+            app:summary="Self-hosted or public instance, e.g. https://libretranslate.example.org" />
+        <EditTextPreference app:key="secret_libre_key" app:iconSpaceReserved="false" app:title="LibreTranslate API key" />
+        <EditTextPreference app:key="secret_deepl_key" app:iconSpaceReserved="false" app:title="DeepL API key"
+            app:summary="Best quality. Free plan: 500,000 characters a month (deepl.com/pro-api)" />
+        <EditTextPreference app:key="secret_google_key" app:iconSpaceReserved="false" app:title="Google Cloud API key"
+            app:summary="Enable Cloud Translation (500,000 characters a month free) and, for online text recognition, Cloud Vision (1,000 images a month free) on the key" />
+        <EditTextPreference app:key="secret_ms_key" app:iconSpaceReserved="false" app:title="Microsoft Translator key"
+            app:summary="Free tier: 2 million characters a month (Azure AI Translator)" />
+        <EditTextPreference app:key="ms_region" app:iconSpaceReserved="false" app:title="Microsoft Translator region"
+            app:summary="The resource's region, e.g. westeurope (leave empty for global resources)" app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+</PreferenceScreen>

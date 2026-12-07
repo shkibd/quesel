@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cleartext is allowed at the platform level only so self-hosted LAN services (SearXNG,
+     LibreTranslate, Ollama on 192.168.x.x) work; Net.open() rejects plain HTTP to any
+     non-local host. Only system CAs are trusted (no user CAs). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors><certificates src="system" /></trust-anchors>
+    </base-config>
+</network-security-config>

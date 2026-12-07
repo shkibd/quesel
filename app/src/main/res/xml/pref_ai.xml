@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="AI assistant" app:iconSpaceReserved="false">
+        <EditTextPreference app:key="ai_url" app:iconSpaceReserved="false" app:title="OpenAI-compatible endpoint"
+            app:summary="Base URL ending in /v1 — OpenAI, OpenRouter, Mistral, a local Ollama (http://192.168.x.x:11434/v1) …" />
+        <EditTextPreference app:key="ai_model" app:iconSpaceReserved="false" app:title="Model" app:summary="A vision-capable model name" />
+        <EditTextPreference app:key="secret_ai_key" app:iconSpaceReserved="false" app:title="API key" />
+    </PreferenceCategory>
+</PreferenceScreen>

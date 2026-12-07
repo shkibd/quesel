@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="Overlay" app:iconSpaceReserved="false">
+        <ListPreference app:key="on_activate" app:defaultValue="select" app:entries="@array/activate_names" app:entryValues="@array/activate_values"
+            app:iconSpaceReserved="false" app:title="When activated" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="show_modes" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Text / Translate switch" app:summary="Shows the mode switch at the top of the overlay" />
+        <SwitchPreferenceCompat app:key="show_source" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="On device / Online switch"
+            app:summary="Chooses per use whether text recognition and translation run on this device or with the online services you set up. Off: on device, translators as configured below" />
+        <ListPreference app:key="after_select" app:defaultValue="text" app:entries="@array/after_select_names" app:entryValues="@array/after_select_values"
+            app:iconSpaceReserved="false" app:title="After selecting a region" app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Layout" app:iconSpaceReserved="false">
+        <ListPreference app:key="panel_style" app:defaultValue="sheet" app:entries="@array/panel_style_names" app:entryValues="@array/panel_style_values"
+            app:iconSpaceReserved="false" app:title="Panel style" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="panel_at_start" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Show the panel when opened"
+            app:summary="Off: nothing covers the bottom of the screen until you select something or pick a mode" />
+        <SwitchPreferenceCompat app:key="show_close" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Close button" app:summary="The × in the top corner. Without it, close with the back gesture" />
+        <SwitchPreferenceCompat app:key="haptics" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Haptic feedback"
+            app:summary="Short ticks when the overlay opens, the lasso starts and finishes, a selection snaps or a handle crosses a word. Follows the system's touch feedback setting" />
+        <ListPreference app:key="results_height" app:defaultValue="half" app:entries="@array/results_height_names" app:entryValues="@array/results_height_values"
+            app:iconSpaceReserved="false" app:title="Search results open at" app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="On-device analysis" app:iconSpaceReserved="false">
+        <SwitchPreferenceCompat app:key="app_text" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Use the apps' own text"
+            app:summary="Takes the text the app on screen already provides to accessibility services, at the moment you open the overlay: exact and instant. Text in pictures is still recognised. Stays on the device" />
+        <SwitchPreferenceCompat app:key="pre_read" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Read the screen in advance"
+            app:summary="Recognises the text on device as soon as the overlay opens, so text, translation and selections answer at once. Uses a little battery each time" />
+        <SwitchPreferenceCompat app:key="smart_select" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Smart selection on tap"
+            app:summary="Taps select the object under your finger (a product, plant, face or picture) instead of a fixed square. Falls back to the square when nothing is found; the object model is a one-time download" />
+        <SwitchPreferenceCompat app:key="auto_qr" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Find QR codes and barcodes" app:summary="Scans the frozen screen on device as soon as it opens" />
+    </PreferenceCategory>
+</PreferenceScreen>

@@ -1,0 +1,52 @@
+package org.quesel.capture
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import org.quesel.ui.LensActivity
+
+/**
+ * Hand-over point for the in-memory screenshot (never written to disk). A capture parks its
+ * bitmap here; the overlay [take]s it and from then on owns and recycles it, so a later capture
+ * can never recycle the frame an open overlay is still reading.
+ */
+object Shot {
+    @Volatile var bitmap: Bitmap? = null
+        private set
+    @Volatile var at = 0L
+        private set
+
+    /** Until when a stopped overlay must not close itself (the finger may still be on the edge). */
+    @Volatile var graceUntil = 0L
+
+    /** The app on screen when [bitmap] was captured; empty when unknown. Travels with the frame. */
+    private var source = ""
+
+    /** A taken frame and the app it shows (empty when unknown). */
+    class Frame(val bitmap: Bitmap, val source: String)
+
+    /** The parked frame and its source app, now owned by the caller. */
+    @Synchronized fun take(): Frame? = bitmap?.let { Frame(it, source) }.also { bitmap = null; source = "" }
+
+    /** Parks [b]; [source] is the app on screen at capture time, or null when it is not known. */
+    @Synchronized fun set(b: Bitmap, source: String? = null) {
+        val old = bitmap
+        bitmap = b; this.source = source.orEmpty(); at = System.currentTimeMillis()
+        if (old != null && old !== b) old.recycle()
+    }
+
+    /** Debug-build latency trace from trigger to first frame (logcat tag "Quesel"). */
+    @Volatile var t0 = 0L
+    fun mark(what: String) {
+        if (org.quesel.BuildConfig.DEBUG && t0 != 0L) android.util.Log.d("Quesel", "$what +${android.os.SystemClock.elapsedRealtime() - t0} ms")
+    }
+
+    @Synchronized fun clear() { bitmap?.recycle(); bitmap = null }
+
+    fun open(c: Context, b: Bitmap, mode: String? = null, source: String? = null) {
+        set(b, source)
+        c.startActivity(Intent(c, LensActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra("mode", mode))
+    }
+}

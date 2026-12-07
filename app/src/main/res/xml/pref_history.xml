@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="Search history" app:iconSpaceReserved="false">
+        <SwitchPreferenceCompat app:key="history_on" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Keep history"
+            app:summary="Records searches, translations and opened codes on this device only. Nothing is sent anywhere; turning this off asks whether to delete what is already saved" />
+        <SwitchPreferenceCompat app:key="history_thumbs" app:defaultValue="false" app:iconSpaceReserved="false"
+            app:title="Save thumbnails of selections"
+            app:summary="Keeps a small JPEG of the selected area with each entry, in app-private storage. Off: text only" />
+        <ListPreference app:key="history_days" app:defaultValue="30" app:entries="@array/history_days_names"
+            app:entryValues="@array/history_days_values" app:iconSpaceReserved="false"
+            app:title="Delete history older than" app:useSimpleSummaryProvider="true" />
+        <Preference app:key="history_clear" app:iconSpaceReserved="false" app:title="Clear history"
+            app:summary="Deletes every entry and thumbnail. The history is excluded from backups and from the settings export" />
+    </PreferenceCategory>
+</PreferenceScreen>
