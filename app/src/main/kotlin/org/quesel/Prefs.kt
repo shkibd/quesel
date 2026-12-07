@@ -28,14 +28,14 @@ object Prefs {
     val onActivate get() = s("on_activate", "select") // select | text | translate
 
     // Overlay
-    val showModes get() = b("show_modes", true) // Text / Translate toggle at the top
-    val showSource get() = b("show_source", true) // On device / Online toggle under it
+    val showModes get() = b("show_modes", false) // Text / Translate toggle at the top
+    val showSource get() = b("show_source", false) // On device / Online toggle under it
     var online: Boolean
         get() = b("source_online", false)
         set(v) = put("source_online", v)
     val compactOptions get() = s("option_style", "chips") == "text"
     /** sheet: the bottom panel; bar: a floating search bar that grows into the panel when needed. */
-    val floatingBar get() = s("panel_style", "sheet") == "bar"
+    val floatingBar get() = s("panel_style", "bar") == "bar"
     val panelAtStart get() = b("panel_at_start", true) // the panel (or bar) is shown before anything is selected
     val showClose get() = b("show_close", true)
     /** Short ticks for the overlay's interactions (the screen-edge triggers have their own switch). */
@@ -54,9 +54,9 @@ object Prefs {
     /** Pure black backgrounds in the dark theme (AMOLED); ignored with a custom background. */
     val themeBlack get() = b("theme_black", false)
     val themeBgCustom get() = s("theme_bg_custom", "#101418")
-    val captureFilter get() = s("capture_filter", "none")
+    val captureFilter get() = s("capture_filter", "glow")
     val captureTint get() = s("capture_tint", "#FF9800")
-    val captureStrength get() = i("capture_strength", 60)
+    val captureStrength get() = i("capture_strength", 35)
     val captureBrightness get() = i("capture_brightness", 100)
     val capturePalette get() = s("capture_palette", "prism")
     val captureC1 get() = s("capture_c1", "#5B8DEF")

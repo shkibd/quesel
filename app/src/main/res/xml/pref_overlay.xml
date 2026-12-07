@@ -5,9 +5,9 @@
     <PreferenceCategory app:title="Overlay" app:iconSpaceReserved="false">
         <ListPreference app:key="on_activate" app:defaultValue="select" app:entries="@array/activate_names" app:entryValues="@array/activate_values"
             app:iconSpaceReserved="false" app:title="When activated" app:useSimpleSummaryProvider="true" />
-        <SwitchPreferenceCompat app:key="show_modes" app:defaultValue="true" app:iconSpaceReserved="false"
+        <SwitchPreferenceCompat app:key="show_modes" app:defaultValue="false" app:iconSpaceReserved="false"
             app:title="Text / Translate switch" app:summary="Shows the mode switch at the top of the overlay" />
-        <SwitchPreferenceCompat app:key="show_source" app:defaultValue="true" app:iconSpaceReserved="false"
+        <SwitchPreferenceCompat app:key="show_source" app:defaultValue="false" app:iconSpaceReserved="false"
             app:title="On device / Online switch"
             app:summary="Chooses per use whether text recognition and translation run on this device or with the online services you set up. Off: on device, translators as configured below" />
         <ListPreference app:key="after_select" app:defaultValue="text" app:entries="@array/after_select_names" app:entryValues="@array/after_select_values"
@@ -15,7 +15,7 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="Layout" app:iconSpaceReserved="false">
-        <ListPreference app:key="panel_style" app:defaultValue="sheet" app:entries="@array/panel_style_names" app:entryValues="@array/panel_style_values"
+        <ListPreference app:key="panel_style" app:defaultValue="bar" app:entries="@array/panel_style_names" app:entryValues="@array/panel_style_values"
             app:iconSpaceReserved="false" app:title="Panel style" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="panel_at_start" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="Show the panel when opened"
