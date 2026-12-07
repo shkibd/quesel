@@ -20,14 +20,17 @@ object ScriptReadGate {
     private const val MIN_WINS = 3
 
     /**
-     * Widest stretch of a box, as a fraction of its length, that a reading may leave without an
-     * emitted character before the other reader must still run. A reader emits blanks over a
-     * script it cannot read, and its confidence averages emitted characters only, so a confident
-     * Latin reading of "ПЕРЕВОД z czeskiego" can be just " z czeskiego". 0.10 was chosen on the
-     * two lines where the rules had lost text; on held-out pages it lost nothing and kept about
-     * 94% of the call savings.
+     * A reader emits blanks over a script it cannot read, and its confidence averages emitted
+     * characters only, so a confident Latin reading of "ПЕРЕВОД z czeskiego" can be just
+     * " z czeskiego". A reading therefore only lets the other reader skip a box when it covers
+     * the box: no stretch without an emitted character, ends included, may be wider than
+     * [PITCH_FACTOR] times the line's median character spacing, or [MAX_GAP] of the box,
+     * whichever is larger. The spacing term lets short labels pass, whose characters are more
+     * than 0.10 apart anyway. Measured on held-out pages on two phones at 1600 and 1280 px:
+     * no text lost against reading every box with both readers, both known losses caught.
      */
     const val MAX_GAP = 0.10f
+    const val PITCH_FACTOR = 3.0f
 
     /** Letters only the Latin alphabet has: one of them makes a Latin reading trustworthy. */
     const val MARKED = "ĄĆĘŁŃÓŚŹŻąćęłńóśźżÁČĎÉĚÍŇŘŠŤÚŮÝŽáčďéěíňřšťúůýž"
@@ -77,17 +80,25 @@ object ScriptReadGate {
 
     /**
      * Whether the emitted characters at [positions] (centres along the box, 0 to 1, in order)
-     * leave no gap wider than [MAX_GAP], counting both ends of the box. Empty, unordered or
-     * out-of-range positions do not cover the box.
+     * cover the box (see [MAX_GAP]). Fewer than two, unordered or out-of-range positions do not.
      */
     fun covers(positions: FloatArray): Boolean {
-        if (positions.isEmpty()) return false
-        var previous = 0f
-        for (p in positions) {
-            if (!p.isFinite() || p < previous || p > 1f || p - previous > MAX_GAP) return false
+        if (positions.size < 2) return false
+        val gaps = FloatArray(positions.size - 1)
+        var previous = positions[0]
+        if (!previous.isFinite() || previous < 0f || previous > 1f) return false
+        var largest = maxOf(previous, 1f - positions[positions.size - 1])
+        for (i in 1 until positions.size) {
+            val p = positions[i]
+            if (!p.isFinite() || p < previous || p > 1f) return false
+            gaps[i - 1] = p - previous
+            largest = maxOf(largest, gaps[i - 1])
             previous = p
         }
-        return 1f - previous <= MAX_GAP
+        gaps.sort()
+        val mid = gaps.size / 2
+        val pitch = if (gaps.size % 2 == 0) (gaps[mid] + gaps[mid - 1]) / 2f else gaps[mid]
+        return largest <= maxOf(MAX_GAP, PITCH_FACTOR * pitch)
     }
 
     /**

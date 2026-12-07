@@ -32,24 +32,48 @@ class ScriptReadGateCoverageTest {
 
     @Test
     fun aBlankStretchInsideTheLineKeepsTheOtherReader() {
-        // A Karelian line measured on the same phone had a 0.1196 gap where "люд-карел" lost four letters.
-        val positions = floatArrayOf(0.05f, 0.12f, 0.2f, 0.28f, 0.36f, 0.4796f, 0.55f, 0.62f, 0.7f, 0.78f, 0.86f, 0.94f)
+        // A Karelian line measured on the same phone: characters about 0.025 apart and one
+        // 0.1196 gap where four Cyrillic letters of "люд-карел" were lost.
+        val before = FloatArray(16) { 0.02f + 0.025f * it }
+        val after = FloatArray(16) { before.last() + 0.1196f + 0.025f * it }
+        val positions = before + after
         assertFalse(ScriptReadGate.covers(positions))
         assertFalse(ScriptReadGate.skipCyrillic(TextLine("Karjalan tazavaldu", quad, 0.99f, positions)))
         assertFalse(ScriptReadGate.skipLatin(TextLine("Карьяланская", quad, 0.99f, positions)))
     }
 
     @Test
-    fun gapsUpToTheLimitCover() {
-        // Float sums make the exact 0.10 boundary unstable, so the cases keep a margin.
-        assertTrue(ScriptReadGate.covers(FloatArray(10) { 0.095f * (it + 1) }))
-        assertFalse(ScriptReadGate.covers(FloatArray(9) { 0.095f * (it + 1) }))
-        assertFalse(ScriptReadGate.covers(FloatArray(9) { 0.105f + 0.095f * it }))
+    fun aShortLabelCovers() {
+        // "Settings": eight characters, more than 0.10 apart, but evenly spaced.
+        val positions = FloatArray(8) { 0.0625f + 0.125f * it }
+        assertTrue(ScriptReadGate.covers(positions))
+        assertTrue(ScriptReadGate.skipCyrillic(TextLine("Settings", quad, 0.99f, positions)))
+    }
+
+    /** Characters [step] apart from [step]/2, with one blank stretch of [gap] after the middle. */
+    private fun line(step: Float, gap: Float): FloatArray {
+        val out = ArrayList<Float>()
+        var p = step / 2
+        while (p < 0.5f) { out += p; p += step }
+        p = out.last() + gap
+        while (p < 1f) { out += p; p += step }
+        return out.toFloatArray()
+    }
+
+    @Test
+    fun theLimitIsTheLargerOfTheFloorAndThreeSpacings() {
+        // Spacing 0.02: the 0.10 floor applies.
+        assertTrue(ScriptReadGate.covers(line(0.02f, 0.09f)))
+        assertFalse(ScriptReadGate.covers(line(0.02f, 0.12f)))
+        // Spacing 0.05: three spacings (0.15) apply.
+        assertTrue(ScriptReadGate.covers(line(0.05f, 0.14f)))
+        assertFalse(ScriptReadGate.covers(line(0.05f, 0.17f)))
     }
 
     @Test
     fun brokenPositionsNeverCover() {
         assertFalse(ScriptReadGate.covers(FloatArray(0)))
+        assertFalse(ScriptReadGate.covers(floatArrayOf(0.5f)))
         assertFalse(ScriptReadGate.covers(floatArrayOf(0.05f, 0.5f, 0.45f, 0.95f)))
         assertFalse(ScriptReadGate.covers(floatArrayOf(0.05f, Float.NaN, 0.95f)))
         assertFalse(ScriptReadGate.covers(floatArrayOf(-0.01f, 0.05f, 0.95f)))
