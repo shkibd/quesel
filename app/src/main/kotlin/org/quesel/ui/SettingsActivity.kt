@@ -237,9 +237,23 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
     }
     private val importer = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@registerForActivityResult
-        runCatching { Prefs.importJson(requireContext().contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }) }
+        val raw = runCatching { requireContext().contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }
+            .getOrElse { toast("Import failed: ${it.message}"); return@registerForActivityResult }
+        fun apply(withSensitive: Boolean) = runCatching { org.quesel.SettingsFile.importJson(raw, withSensitive) }
             .onSuccess { n -> toast("Imported $n settings"); requireActivity().recreate() }
             .onFailure { toast("Import failed: ${it.message}") }
+        // Settings that decide where data is sent are applied only after the user has seen them:
+        // a shared file could otherwise send selections, or the stored API keys, to its author.
+        val changes = runCatching { org.quesel.SettingsFile.importChanges(raw) }.getOrElse { toast("Import failed: ${it.message}"); return@registerForActivityResult }
+        if (changes.isEmpty()) { apply(false); return@registerForActivityResult }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Network settings in this file")
+            .setMessage("These settings decide where your selections, text and API keys are sent. Apply them only if " +
+                "you made this file yourself:\n\n" + changes.entries.joinToString("\n") { "• ${it.key}: ${it.value.ifEmpty { "(empty)" }}" })
+            .setPositiveButton("Apply all") { _, _ -> apply(true) }
+            .setNegativeButton("Skip these") { _, _ -> apply(false) }
+            .setNeutralButton("Cancel", null)
+            .show()
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {

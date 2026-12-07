@@ -30,9 +30,11 @@ import org.quesel.net.Net
  * choice made once on Google/Bing is not asked again).
  */
 object Web {
-    private val PROVIDER = Regex("""(^|\.)(google(\.[a-z.]+)?|gstatic\.com|googleusercontent\.com|bing\.com|microsoft\.com|msn\.com|""" +
-        """yandex\.[a-z.]+|yastatic\.net|ya\.ru|tineye\.com|duckduckgo\.com|startpage\.com|search\.brave\.com|ecosia\.org|qwant\.com|""" +
-        """translate\.goog)$""")
+    // Country domains are matched as google.<cc>, google.com.<cc> or google.co.<cc> only, so a name
+    // such as google.example.com or google.com.example.net does not count as Google.
+    private val PROVIDER = Regex("""(^|\.)(google\.(com|[a-z]{2}|com\.[a-z]{2}|co\.[a-z]{2})|gstatic\.com|googleusercontent\.com|""" +
+        """bing\.com|microsoft\.com|msn\.com|yandex\.(com|[a-z]{2}|com\.[a-z]{2})|yastatic\.net|ya\.ru|tineye\.com|""" +
+        """duckduckgo\.com|startpage\.com|search\.brave\.com|ecosia\.org|qwant\.com|translate\.goog)$""")
 
     fun isProvider(host: String?): Boolean {
         if (host == null) return false
@@ -67,6 +69,7 @@ object Web {
                 if (!Net.allowed(Net.IMAGE) && !Net.allowed(Net.SEARCH)) return true
                 return when {
                     u.scheme != "https" && u.scheme != "http" -> true // intent:, market:, … are not followed
+                    !Net.isAllowedUrl(u.toString()) -> true // plain HTTP only to the local network
                     isProvider(u.host) -> false
                     req.isForMainFrame -> { onExternal(u); true }
                     else -> false

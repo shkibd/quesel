@@ -60,8 +60,10 @@ object Net {
     fun isLocalHost(host: String): Boolean {
         val h = host.lowercase()
         if (h == "localhost" || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home.arpa")) return true
-        val p = h.split('.').mapNotNull { it.toIntOrNull() }
-        if (p.size != 4) return false
+        // An IPv4 literal only: "10.0.0.1.example.com" is a public name, not a LAN address.
+        val parts = h.split('.')
+        if (parts.size != 4) return false
+        val p = parts.map { it.toIntOrNull()?.takeIf { n -> n in 0..255 && it == n.toString() } ?: return false }
         return p[0] == 10 || p[0] == 127 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31) || (p[0] == 100 && p[1] in 64..127)
     }
 
@@ -70,6 +72,12 @@ object Net {
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
+
+    /** Whether [url] may be loaded: HTTPS, or plain HTTP to a local-network host. */
+    fun isAllowedUrl(url: String): Boolean = runCatching {
+        val u = URL(url)
+        u.protocol == "https" || (u.protocol == "http" && isLocalHost(u.host))
+    }.getOrDefault(false)
 
     fun open(feature: String, url: String, method: String = "GET", headers: Map<String, String> = emptyMap()): HttpURLConnection {
         check(feature)

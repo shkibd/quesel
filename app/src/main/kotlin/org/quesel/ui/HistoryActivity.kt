@@ -219,7 +219,7 @@ class HistoryActivity : AppCompatActivity() {
         }
         webTitle.text = Uri.parse(url).host ?: "Results"
         webPanel.visibility = View.VISIBLE
-        web?.loadUrl(url)
+        if (org.quesel.net.Net.isAllowedUrl(url)) web?.loadUrl(url)
     }
 
     private fun closeWeb() {

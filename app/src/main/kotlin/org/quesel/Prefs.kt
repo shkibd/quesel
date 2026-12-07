@@ -9,9 +9,9 @@ import java.util.Locale
 object Prefs {
     val sp: SharedPreferences by lazy { PreferenceManager.getDefaultSharedPreferences(App.instance) }
 
-    private fun b(k: String, d: Boolean) = sp.getBoolean(k, d)
+    private fun b(k: String, d: Boolean) = runCatching { sp.getBoolean(k, d) }.getOrDefault(d)
     private fun i(k: String, d: Int) = runCatching { sp.getInt(k, d) }.getOrElse { sp.getString(k, null)?.toIntOrNull() ?: d }
-    private fun s(k: String, d: String) = sp.getString(k, d)?.takeIf { it.isNotBlank() } ?: d
+    private fun s(k: String, d: String) = runCatching { sp.getString(k, d) }.getOrNull()?.takeIf { it.isNotBlank() } ?: d
 
     // Activation
     val edgeEnabled get() = b("edge_enabled", true)
@@ -167,28 +167,4 @@ object Prefs {
         return JSONObject().put("quesel_settings", 1).put("values", o).toString(2)
     }
 
-    fun importJson(raw: String): Int {
-        val root = JSONObject(raw)
-        require(root.optInt("quesel_settings") == 1) { "Not a Quesel settings file" }
-        val o = root.getJSONObject("values")
-        val e = sp.edit()
-        var n = 0
-        for (k in o.keys()) {
-            if (k.startsWith("stat_")) continue
-            when (val v = o.get(k)) {
-                is Boolean -> e.putBoolean(k, v)
-                is Int -> e.putInt(k, v)
-                is Long -> e.putInt(k, v.toInt())
-                is Double -> e.putInt(k, v.toInt())
-                is String -> e.putString(k, v)
-                is org.json.JSONArray -> e.putStringSet(k, (0 until v.length()).map { v.getString(it) }.toSet())
-                else -> continue
-            }
-            n++
-        }
-        if (!o.has("after_select") && (o.has("auto_image_search") || o.has("auto_ocr_selection"))) e.remove("after_select")
-        e.apply()
-        migrate()
-        return n
-    }
 }

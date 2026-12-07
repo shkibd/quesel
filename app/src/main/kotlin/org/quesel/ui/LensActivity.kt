@@ -1301,6 +1301,9 @@ class LensActivity : AppCompatActivity() {
 
     private fun loadWeb(url: String) {
         if (webKind == null) return
+        // Search URLs can come from settings (SearXNG, custom templates): never javascript: or
+        // plain HTTP to the Internet.
+        if (!org.quesel.net.Net.isAllowedUrl(url)) { webError(java.io.IOException("Only HTTPS addresses can be opened: $url")) {}; return }
         web?.loadUrl(url)
     }
 
@@ -1400,6 +1403,9 @@ class LensActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ small actions
     private fun open(url: String) {
+        // Links can come from result pages and SearXNG answers: web addresses only.
+        val scheme = Uri.parse(url).scheme?.lowercase()
+        if (scheme != "https" && scheme != "http") { toast("Not a web address"); return }
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { toast("No browser found") }
     }

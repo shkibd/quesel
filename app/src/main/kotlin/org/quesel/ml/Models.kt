@@ -140,6 +140,8 @@ object Models {
                         while (input.read(buf).also { n = it } >= 0) {
                             if (Thread.interrupted() || id in cancelled) throw IOException("Cancelled")
                             out.write(buf, 0, n); md.update(buf, 0, n); have += n
+                            // The catalogue pins each file's size: a host sending more is not trusted with the storage.
+                            if (have > f.size) { part.delete(); throw IOException("${f.name} is larger than its pinned size") }
                             Net.received.addAndGet(n.toLong())
                             if (have - last > (256 shl 10)) { last = have; progress(have) }
                         }

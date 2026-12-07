@@ -44,7 +44,7 @@ class Trigger(val id: String) {
 }
 
 object Triggers {
-    private const val KEY = "triggers"
+    const val KEY = "triggers"
 
     val ids: List<String> get() = (Prefs.sp.getString(KEY, null) ?: "").split(',').filter { it.isNotBlank() }
     val all: List<Trigger> get() = ids.map { Trigger(it) }
