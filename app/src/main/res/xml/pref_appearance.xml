@@ -27,7 +27,7 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="Filter over the captured screen" app:iconSpaceReserved="false">
-        <ListPreference app:key="capture_filter" app:defaultValue="none" app:entries="@array/capture_filter_names" app:entryValues="@array/capture_filter_values"
+        <ListPreference app:key="capture_filter" app:defaultValue="glow" app:entries="@array/capture_filter_names" app:entryValues="@array/capture_filter_values"
             app:iconSpaceReserved="false" app:title="Filter" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="capture_palette" app:defaultValue="prism" app:entries="@array/capture_palette_names" app:entryValues="@array/capture_palette_values"
             app:iconSpaceReserved="false" app:title="Glow colours" app:useSimpleSummaryProvider="true" />
@@ -40,7 +40,7 @@
         <EditTextPreference app:key="capture_cool" app:defaultValue="#9EC5FF" app:iconSpaceReserved="false" app:title="Cool colour" app:useSimpleSummaryProvider="true" />
         <EditTextPreference app:key="capture_tint" app:defaultValue="#FF9800" app:iconSpaceReserved="false" app:title="Tint colour" app:useSimpleSummaryProvider="true" />
         <org.quesel.ui.SliderPreference app:sliderMin="0" app:sliderMax="100" app:sliderStep="5" app:unit="%"
-            app:key="capture_strength" app:defaultValue="60" app:iconSpaceReserved="false" app:title="Filter strength" />
+            app:key="capture_strength" app:defaultValue="35" app:iconSpaceReserved="false" app:title="Filter strength" />
         <org.quesel.ui.SliderPreference app:sliderMin="30" app:sliderMax="150" app:sliderStep="5" app:unit="%"
             app:key="capture_brightness" app:defaultValue="100" app:iconSpaceReserved="false" app:title="Brightness" />
         <org.quesel.ui.SliderPreference app:sliderMin="0" app:sliderMax="100" app:sliderStep="5" app:unit="%"

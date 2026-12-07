@@ -495,7 +495,7 @@ class TriggerFragment : M3PreferenceFragment() {
         list("gesture", "Gesture", "hold", arrayOf("Long press", "Double tap", "Swipe in from the edge"), arrayOf("hold", "double", "swipe"))
         list("mode", "Open in", "default", arrayOf("The overlay's start mode", "Select (circle to search)", "Select text", "Translate screen"),
             arrayOf("default", "select", "text", "translate"))
-        SliderPreference(ctx, 10, 100, 1, "%").add("length", "Length (of the edge)", 40)
+        SliderPreference(ctx, 10, 100, 1, "%").add("length", "Length (of the edge)", 45)
         SliderPreference(ctx, 8, 64, 1, "dp").add("thickness", "Thickness", 20)
         SliderPreference(ctx, -50, 50, 1, "%").add("offset", "Offset from the centre (of the edge)", 0)
         val hold = SliderPreference(ctx, 150, 1500, 50, "ms").add("hold", "Hold duration", 450)

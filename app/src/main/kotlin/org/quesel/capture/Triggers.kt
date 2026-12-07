@@ -19,7 +19,7 @@ class Trigger(val id: String) {
     /** hold | double | swipe */
     val gesture get() = s("gesture", "hold")
     /** Length along the edge, % of that edge. */
-    val lengthPct get() = i("length", 40)
+    val lengthPct get() = i("length", 45)
     /** Thickness across the edge, dp. */
     val thicknessDp get() = i("thickness", 20)
     /** Offset along the edge from its centre, % of the edge (right / down positive). */
