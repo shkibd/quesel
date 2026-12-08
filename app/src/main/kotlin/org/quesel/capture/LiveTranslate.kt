@@ -39,7 +39,7 @@ import kotlin.math.abs
  * (a scroll, new content, another window), so the translations do not blink while the screen
  * stands still.
  */
-class LiveTranslate(private val svc: EdgeService) {
+class LiveTranslate(private val svc: EdgeService, private var origin: LiveControl.Origin? = null) {
     private val handler = App.main
     private val wm = svc.getSystemService(WindowManager::class.java)
     private var run = false
@@ -91,7 +91,7 @@ class LiveTranslate(private val svc: EdgeService) {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
         runCatching { wm.addView(view, lp) }.onSuccess { overlay = view }
-        control = LiveControl(svc, onLanguage = { pickLanguage() }, onClose = { stop("Live translation stopped") }).also { it.show(label()) }
+        control = LiveControl(svc, onLanguage = { pickLanguage() }, onClose = { stop("Live translation stopped") }).also { it.show(label(), origin); origin = null }
         runCatching {
             // ACTION_SCREEN_OFF is a protected system broadcast; exported is safe and ensures delivery.
             ContextCompat.registerReceiver(svc, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_EXPORTED)

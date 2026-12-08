@@ -381,7 +381,7 @@ class LensActivity : AppCompatActivity() {
      * screenshot does not stay in memory behind it. [dismiss] recycles the frame when the activity
      * is destroyed; background work keeps it alive until it returns.
      */
-    private fun openSettings(open: String? = null) {
+    internal fun openSettings(open: String? = null) {
         val intent = Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (open != null) intent.putExtra("open", open)
         startActivity(intent)
@@ -756,8 +756,12 @@ class LensActivity : AppCompatActivity() {
             downloadPrompt(org.quesel.ml.LocalMt.suggest(null, target), "Translate live on device") { startLiveTranslate() }
             return
         }
-        if (!EdgeModes.startLiveTranslate(svc)) { toast("A long screenshot is still running"); return }
-        dismiss()
+        // The live pill grows out of the floating bar's island; the overlay closes once it shows.
+        val island = findViewById<ViewGroup>(R.id.float_island)
+        val handOver = { island.visibility = View.INVISIBLE; dismiss() }
+        val from = if (floatBarShowing() && island.isLaidOut) org.quesel.capture.LiveControl.originOf(island) { handOver() } else null
+        if (!EdgeModes.startLiveTranslate(svc, from)) { toast("A long screenshot is still running"); return }
+        if (from == null) dismiss() else island.postDelayed({ handOver() }, 800)
     }
 
     private fun withScreenText(partial: Boolean = false, next: (List<TextLine>) -> Unit) {

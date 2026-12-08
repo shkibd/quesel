@@ -21,10 +21,10 @@ object EdgeModes {
     }
 
     /** Starts live translation; false while a long capture runs. */
-    fun startLiveTranslate(svc: EdgeService): Boolean {
-        if (longShot != null) return false
-        if (live != null) return true
-        LiveTranslate(svc).also { live = it; svc.refreshEventFilter(); it.start() }
+    fun startLiveTranslate(svc: EdgeService, from: LiveControl.Origin? = null): Boolean {
+        if (longShot != null) { from?.picture?.recycle(); return false }
+        if (live != null) { from?.picture?.recycle(); from?.shown?.invoke(); return true }
+        LiveTranslate(svc, from).also { live = it; svc.refreshEventFilter(); it.start() }
         return true
     }
 

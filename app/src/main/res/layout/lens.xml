@@ -415,6 +415,7 @@
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/float_island"
             style="?attr/materialCardViewElevatedStyle"
             android:layout_width="wrap_content"
             android:layout_height="56dp"
