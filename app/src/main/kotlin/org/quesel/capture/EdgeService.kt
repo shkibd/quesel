@@ -35,7 +35,7 @@ import kotlin.math.abs
  * - A quick tap on the strip is re-injected underneath (dispatchGesture) so apps keep working.
  */
 class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreferenceChangeListener {
-    private lateinit var wm: WindowManager
+    internal lateinit var wm: WindowManager
     private val handles = ArrayList<View>(); internal var bubble: Bubble? = null
     /** The hold that fired opens at the threshold (see [release]). */
     private var openOnHold = true
@@ -63,7 +63,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
 
     override fun onDestroy() {
         instance = null
-        held?.recycle(); held = null
+        held?.recycle(); held = null; Pins.clear()
         Prefs.sp.unregisterOnSharedPreferenceChangeListener(this)
         bubble?.detach(); bubble = null; detach()
         super.onDestroy()
@@ -80,8 +80,9 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig); attach()
+        super.onConfigurationChanged(newConfig); attach(); Pins.onConfigurationChanged()
     }
+    override fun onUnbind(intent: Intent?): Boolean = run { Pins.clear(); super.onUnbind(intent) }
 
     private fun applyEventFilter() {
         serviceInfo = serviceInfo?.apply {
@@ -231,7 +232,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
 
     /** Hides the strips and the bubble while the overlay is showing, so touches reach the overlay. */
     fun suspend(on: Boolean) {
-        suspended = on; bubble?.suspend(on)
+        suspended = on; bubble?.suspend(on); Pins.setVisible(!on)
         for (v in handles) {
             val lp = v.layoutParams as WindowManager.LayoutParams
             lp.flags = if (on) lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()

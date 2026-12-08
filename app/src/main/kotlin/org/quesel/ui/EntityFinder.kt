@@ -1,0 +1,250 @@
+package org.quesel.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.CalendarContract
+import android.text.format.DateFormat
+import android.util.Patterns
+import android.view.textclassifier.TextClassificationManager
+import android.view.textclassifier.TextClassifier
+import android.view.textclassifier.TextLinks
+import java.util.Currency
+import java.util.Locale
+import java.util.concurrent.CompletableFuture
+import org.quesel.App
+import org.quesel.core.text.Dates
+import org.quesel.core.text.FoundDate
+import org.quesel.core.text.FoundMoney
+import org.quesel.core.text.Money
+
+private typealias Action = Entities.Action
+
+/**
+ * Smart actions for text found on screen: links, e-mail, phone numbers, dates, addresses and
+ * currency amounts. The platform's on-device [TextClassifier] finds dates and addresses in the
+ * forms a regex would miss; small regexes cover the frequent forms (and devices without the
+ * classifier model) and prices everywhere. This file makes no network requests.
+ *
+ * [find] only reads the cache, so it is safe on the UI thread. [findAsync] and [prefetch] do the
+ * classifier work on the background pool; they never touch the classifier on the calling thread.
+ */
+object EntityFinder {
+    private val ENTITY_TYPES = listOf(TextClassifier.TYPE_ADDRESS, TextClassifier.TYPE_DATE, TextClassifier.TYPE_DATE_TIME)
+
+    /** Results of the slower pass, by text. Cleared when the overlay closes (see [clear]). */
+    private val cache = LinkedHashMap<String, List<Action>>()
+    private val running = HashMap<String, CompletableFuture<List<Action>>>()
+    private var session = 0
+
+    /** Links, e-mail addresses and phone numbers: cheap enough for the UI thread. */
+    fun find(text: String): List<Action> {
+        val slow = synchronized(cache) { cache[text] }.orEmpty()
+        return merge(quick(text), slow)
+    }
+
+    /** [find] plus the on-device classifier's dates and addresses, computed off the UI thread. */
+    fun findAsync(text: String, done: (List<Action>) -> Unit) {
+        val hit = synchronized(cache) { cache[text] }
+        if (hit != null) { App.ui { done(merge(quick(text), hit)) }; return }
+        val my = currentSession()
+        start(text, my).whenComplete { slow, _ ->
+            if (my == currentSession()) App.ui { done(merge(quick(text), slow.orEmpty())) }
+        }
+    }
+
+    /** Computes what [findAsync] would add and calls [done] on the UI thread when it is cached. */
+    fun prefetch(text: String, done: () -> Unit) {
+        if (synchronized(cache) { cache.containsKey(text) }) return
+        val my = currentSession()
+        start(text, my).whenComplete { _, _ -> if (my == currentSession()) App.ui { done() } }
+    }
+
+    /** Drops cached selection text and invalidates any classifier pass still running. */
+    fun clear() {
+        synchronized(cache) { session++; cache.clear() }
+        synchronized(running) { running.clear() }
+    }
+
+    private fun currentSession(): Int = synchronized(cache) { session }
+
+    /** One classifier pass per text: callers share the running future instead of queuing a copy. */
+    private fun start(text: String, my: Int): CompletableFuture<List<Action>> {
+        synchronized(running) {
+            running[text]?.let { return it }
+            val future = CompletableFuture<List<Action>>()
+            running[text] = future
+            App.bg.execute {
+                val result = runCatching { slowActions(text, my) }.getOrNull().orEmpty()
+                synchronized(running) { if (running[text] === future) running.remove(text) }
+                future.complete(result)
+            }
+            return future
+        }
+    }
+
+    /** Actions for a decoded QR/barcode payload: open a URL, mail, phone or map, else a plain text search. */
+    fun forCode(payload: String): List<Action> {
+        val t = payload.trim()
+        return when {
+            t.startsWith("http://", true) || t.startsWith("https://", true) -> listOf(Action("Open link", Intent(Intent.ACTION_VIEW, Uri.parse(t))))
+            t.startsWith("mailto:", true) || t.startsWith("tel:", true) || t.startsWith("sms:", true) || t.startsWith("geo:", true) ->
+                listOf(Action("Open", Intent(Intent.ACTION_VIEW, Uri.parse(t))))
+            t.startsWith("WIFI:", true) -> listOf(Action("Wi-Fi settings", Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)))
+            t.startsWith("BEGIN:VCARD", true) || t.startsWith("BEGIN:VEVENT", true) -> emptyList()
+            else -> quick(t)
+        }
+    }
+
+    // ------------------------------------------------------------------ quick pass
+
+    private fun quick(text: String): List<Action> {
+        val out = LinkedHashMap<String, Action>()
+        fun add(key: String, a: Action) { if (out.size < 8) out.putIfAbsent(key, a) }
+        Patterns.WEB_URL.matcher(text).let { m ->
+            while (m.find()) {
+                val raw = m.group().trimEnd('.', ',', ')', ';')
+                if (raw.contains('@') || !raw.contains('.')) continue
+                if (!raw.contains("://") && raw.count { it == '.' } < 1) continue
+                val url = if (raw.startsWith("http", true)) raw else "https://$raw"
+                add("u:$url", Action(raw.removePrefix("https://").removePrefix("http://").take(40), Intent(Intent.ACTION_VIEW, Uri.parse(url))))
+            }
+        }
+        Patterns.EMAIL_ADDRESS.matcher(text).let { m ->
+            while (m.find()) add("e:" + m.group(), Action(m.group(), Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + m.group()))))
+        }
+        Patterns.PHONE.matcher(text).let { m ->
+            while (m.find()) {
+                val p = m.group(); val digits = p.count { it.isDigit() }
+                if (digits in 7..15 && !p.contains('.') && !Regex("""^\d{4}-\d{2}-\d{2}$""").matches(p.trim()))
+                    add("p:$digits" + p.filter { it.isDigit() }, Action(p.trim(), Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + p.filter { it.isDigit() || it == '+' }))))
+            }
+        }
+        return out.values.toList()
+    }
+
+    // ------------------------------------------------------------------ slow pass
+
+    private fun slowActions(text: String, my: Int): List<Action>? {
+        val cached = synchronized(cache) { cache[text] }
+        if (cached != null) return cached
+        val actions = LinkedHashMap<String, Action>()
+        val addressed = ArrayList<IntRange>()
+        val dated = ArrayList<IntRange>()
+        fun add(key: String, a: Action) { if (actions.size < 12) actions.putIfAbsent(key, a) }
+
+        val parsed = Dates.find(text, System.currentTimeMillis(), dayFirst = dayFirst())
+        for (link in classifyLinks(text)) {
+            val value = text.substring(link.start, link.end).trim()
+            if (value.isEmpty()) continue
+            when (link.type) {
+                TextClassifier.TYPE_ADDRESS -> {
+                    if (value.count { it.isLetter() } < 3) continue
+                    addressed += link.start until link.end
+                    add("a:$value", maps(value))
+                }
+                TextClassifier.TYPE_DATE, TextClassifier.TYPE_DATE_TIME -> {
+                    dated += link.start until link.end
+                    // The regex parser cannot read relative dates ("tomorrow"): a calendar event
+                    // without a start time would land on today, so leave those without an action.
+                    val at = parsed.firstOrNull { it.start < link.end && link.start < it.end } ?: continue
+                    add("c:$value", calendar(text, at))
+                }
+            }
+        }
+        // Regex fallbacks: what the classifier did not find on this device.
+        for (m in ADDRESS.findAll(text)) {
+            val range = m.range
+            if (addressed.any { it overlaps range }) continue
+            val value = m.value.trimEnd(',', ';')
+            add("a:$value", maps(value))
+        }
+        for (d in parsed) {
+            if (dated.any { it overlaps (d.start until d.end) }) continue
+            add("d:${d.start}:${d.end}", calendar(text, d))
+        }
+        for (m in Money.find(text)) add("m:${m.currency}:${m.amount}:${m.start}", convert(m))
+
+        val result = actions.values.toList()
+        synchronized(cache) {
+            if (my != session) return null
+            cache[text] = result
+            while (cache.size > 24) cache.remove(cache.keys.first())
+        }
+        return result
+    }
+
+    private class Link(val start: Int, val end: Int, val type: String)
+
+    private fun classifyLinks(text: String): List<Link> = runCatching {
+        val tc = App.instance.getSystemService(TextClassificationManager::class.java).textClassifier
+        val request = TextLinks.Request.Builder(text)
+            .setEntityConfig(TextClassifier.EntityConfig.Builder().setIncludedTypes(ENTITY_TYPES).build())
+            .build()
+        val links = tc.generateLinks(request) ?: return emptyList()
+        val out = ArrayList<Link>()
+        for (link in links.links) {
+            for (j in 0 until link.entityCount) {
+                val type = runCatching { link.getEntity(j) }.getOrNull() ?: continue
+                if (type in ENTITY_TYPES) out += Link(link.start, link.end, type)
+            }
+        }
+        out
+    }.getOrDefault(emptyList())
+
+    private fun maps(address: String) = Action("Open in maps", Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(address))))
+
+    private fun calendar(text: String, at: FoundDate): Action {
+        val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
+        val title = title(text, at.start, at.end)
+        if (title.isNotEmpty()) intent.putExtra(CalendarContract.Events.TITLE, title)
+        intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, at.startMillis)
+        intent.putExtra(CalendarContract.Events.DTSTART, at.startMillis)
+        intent.putExtra(CalendarContract.Events.ALL_DAY, at.allDay)
+        return Action("Add to calendar", intent)
+    }
+
+    private fun convert(m: FoundMoney): Action {
+        val local = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrDefault("USD")
+        val query = "${Money.decimal(m.amount, m.currency)} ${m.currency} to $local"
+        return Action("Convert ${m.text.trim().take(24)} (web)", Intent(), query)
+    }
+
+    /** The nearest line with words on it, minus the date text: "Dinner at Luigi's" for a date line under it. */
+    private fun title(text: String, start: Int, end: Int): String {
+        val lines = ArrayList<Triple<Int, Int, String>>()
+        var offset = 0
+        for (line in text.split('\n')) {
+            lines += Triple(offset, offset + line.length, line)
+            offset += line.length + 1
+        }
+        val index = lines.indexOfFirst { start in it.first..it.second }.coerceAtLeast(0)
+        fun clean(s: String) = s.replace(Regex("""\s+"""), " ").trim().trim(',', '.', ':', ';', '-', '|').take(80)
+        val line = lines.getOrNull(index) ?: return ""
+        val same = clean(line.third.substring(0, (start - line.first).coerceIn(0, line.third.length)) + " " +
+            line.third.substring((end - line.first).coerceIn(0, line.third.length)))
+        if (same.count { it.isLetter() } >= 6) return same
+        for (i in index - 1 downTo 0) {
+            val t = clean(lines[i].third)
+            if (t.count { it.isLetter() } >= 3 && t.none { it.isDigit() }) return t
+        }
+        for (i in index + 1 until lines.size) {
+            val t = clean(lines[i].third)
+            if (t.count { it.isLetter() } >= 3 && t.none { it.isDigit() }) return t
+        }
+        return ""
+    }
+
+    /** The device's date order, so "12/08/2026" means what the user's locale says it means. */
+    private fun dayFirst(): Boolean = runCatching {
+        DateFormat.getDateFormatOrder(App.instance).firstOrNull() == 'd'
+    }.getOrDefault(true)
+
+    private infix fun IntRange.overlaps(o: IntRange) = first < o.last + 1 && o.first < last + 1
+
+    private fun merge(fast: List<Action>, slow: List<Action>): List<Action> = (fast + slow).take(12)
+
+    /** Addresses with a house number, a capitalised street name and a common street suffix. */
+    private val ADDRESS = Regex(
+        """(?<![\p{L}\d])\d{1,5}[A-Z]?[ \t]+(?:[A-Z][\p{L}'’.-]*[ \t]+){1,5}(?:Street|St\.?|Road|Rd\.?|Avenue|Ave\.?|Boulevard|Blvd\.?|Lane|Ln\.?|Drive|Dr\.?|Way|Place|Pl\.?|Square|Court|Terrace|Highway|Route|Close|Crescent|Gardens|Grove|Hill|Park|Row)(?=[\s,.;]|$)(?:,[^\n,]{2,60}){0,2}""",
+    )
+}

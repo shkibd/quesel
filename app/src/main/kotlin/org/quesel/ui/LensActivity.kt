@@ -48,6 +48,7 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.capture.EdgeService
+import org.quesel.capture.Pins
 import org.quesel.capture.ShareProvider
 import org.quesel.capture.Shot
 import org.quesel.core.history.HistoryKind
@@ -83,6 +84,7 @@ class LensActivity : AppCompatActivity() {
     private lateinit var sheet: BottomSheetBehavior<View>
     private lateinit var results: LinearLayout
     private lateinit var actions: ChipGroup
+    private lateinit var selectionMenu: SelectionMenu
     private lateinit var progress: LinearProgressIndicator
     private lateinit var query: TextInputEditText
     private lateinit var modes: MaterialButtonToggleGroup
@@ -179,6 +181,7 @@ class LensActivity : AppCompatActivity() {
         setContentView(R.layout.lens)
         lens = LensView(this).also { findViewById<ViewGroup>(R.id.canvas_host).addView(it, ViewGroup.LayoutParams(-1, -1)) }
         lens.frame = f
+        selectionMenu = SelectionMenu(this, findViewById(R.id.canvas_host))
         results = findViewById(R.id.results); actions = findViewById(R.id.actions)
         progress = findViewById(R.id.progress); query = findViewById(R.id.query); modes = findViewById(R.id.modes)
         sheetView = findViewById<MaterialCardView>(R.id.sheet)
@@ -339,6 +342,7 @@ class LensActivity : AppCompatActivity() {
         if (!Prefs.webKeepCookies) runCatching { Web.clearData() }
         // Only this overlay's own download prompts: the settings screen may still be listening.
         downloadListeners.forEach { Models.listeners -= it }; downloadListeners.clear()
+        Entities.clear()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -672,6 +676,7 @@ class LensActivity : AppCompatActivity() {
 
     private fun showIdle() {
         smartGen++; results.removeAllViews(); selText = null; selRect = null; lens.setSelection(null); unreveal()
+        selectionMenu.hide()
         setActions(
             Triple("Text", R.drawable.ic_text) { modes.check(R.id.mode_text) },
             Triple("Translate", R.drawable.ic_translate) { modes.check(R.id.mode_translate) },
@@ -769,7 +774,7 @@ class LensActivity : AppCompatActivity() {
 
     private fun enterText() {
         lens.mode = LensView.Mode.TEXT; syncBar(); syncReading()
-        lens.setSelection(null); unreveal()
+        lens.setSelection(null); unreveal(); selectionMenu.hide()
         withScreenText(partial = true) { lines ->
             lens.words = LensView.wordsOf(lines)
             setActions(Triple("Select all", R.drawable.ic_select_all) { lens.selectAllText() })
@@ -787,7 +792,7 @@ class LensActivity : AppCompatActivity() {
         engineOverride = engine
         translateEngine = engine ?: runCatching { sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
         textBar?.finish(); lens.mode = LensView.Mode.TRANSLATE; syncBar(); syncReading()
-        lens.setSelection(null); unreveal()
+        lens.setSelection(null); unreveal(); selectionMenu.hide()
         // Translations are drawn over the screen: the panel only opens by itself when it is always shown.
         if (!sheet.isHideable) panel(BottomSheetBehavior.STATE_COLLAPSED)
         withScreenText { all ->
@@ -1114,6 +1119,46 @@ class LensActivity : AppCompatActivity() {
         list += Triple("Save", R.drawable.ic_save) { saveImage(selRect) }
         list += Triple("Share", R.drawable.ic_share) { shareImage(selRect) }
         setActions(*list.toTypedArray())
+        val region = selRectF ?: return
+        selectionMenu.show(
+            lens.mapToView(region),
+            listOf(SelectionMenu.Item("Pin", R.drawable.ic_pin) { pinSelection(region) }) +
+                list.map { SelectionMenu.Item(it.first, it.second, it.third) },
+        )
+    }
+
+    /** Keeps a small copy of the cropped selection above other apps through the accessibility service. */
+    private fun pinSelection(region: RectF) {
+        val f = frame ?: return
+        val left = region.left.toInt().coerceIn(0, f.width - 1)
+        val top = region.top.toInt().coerceIn(0, f.height - 1)
+        val right = region.right.toInt().coerceIn(left + 1, f.width)
+        val bottom = region.bottom.toInt().coerceIn(top + 1, f.height)
+        // The frame is in screenshot pixels; the pin window wants screen pixels. The lens may be
+        // letterboxed and the canvas host is translated up while the results panel is open.
+        val view = lens.mapToView(region)
+        val loc = IntArray(2)
+        lens.getLocationOnScreen(loc)
+        val screenX = (loc[0] + view.left).toInt()
+        val screenY = (loc[1] + view.top).toInt()
+        val screen = windowManager.currentWindowMetrics.bounds
+        val maxW = (screen.width() * 0.55f * 2f).toInt().coerceAtLeast(1)
+        val maxH = (screen.height() * 0.5f * 2f).toInt().coerceAtLeast(1)
+        bg {
+            val crop = cropOf(f, Rect(left, top, right, bottom))
+            val scale = minOf(1f, maxW.toFloat() / crop.width, maxH.toFloat() / crop.height)
+            val pinned = if (scale < 1f) {
+                Bitmap.createScaledBitmap(crop, maxOf(1, (crop.width * scale).toInt()), maxOf(1, (crop.height * scale).toInt()), true)
+            } else crop
+            if (pinned !== crop) crop.recycle()
+            App.ui {
+                if (isDestroyed) { pinned.recycle(); return@ui }
+                if (!Pins.add(pinned, screenX, screenY)) {
+                    pinned.recycle()
+                    toast(if (Pins.full) "You can pin up to ${Pins.MAX} images" else "Turn on the Quesel accessibility service to pin")
+                } else toast("Pinned")
+            }
+        }
     }
 
     private var textBar: ActionMode? = null
@@ -1126,8 +1171,12 @@ class LensActivity : AppCompatActivity() {
     private fun showTextBar(t: String) {
         if (t.isBlank()) return
         selText = t
-        textBar?.let { it.invalidate(); it.invalidateContentRect(); it.hide(0); return }
-        textBar = lens.startActionMode(object : ActionMode.Callback2() {
+        textBar?.let {
+            it.invalidate(); it.invalidateContentRect(); it.hide(0)
+            Entities.prefetch(t) { textBar?.invalidate() }
+            return
+        }
+        val bar = lens.startActionMode(object : ActionMode.Callback2() {
             override fun onCreateActionMode(m: ActionMode, menu: Menu) = true
             override fun onPrepareActionMode(m: ActionMode, menu: Menu): Boolean {
                 val text = selText.orEmpty()
@@ -1144,7 +1193,7 @@ class LensActivity : AppCompatActivity() {
             override fun onActionItemClicked(m: ActionMode, item: MenuItem): Boolean {
                 val text = selText ?: return false
                 when (item.itemId) {
-                    0 -> Entities.find(text).firstOrNull()?.let { a -> runCatching { startActivity(a.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                    0 -> Entities.find(text).firstOrNull()?.let { entityAction(it) }
                     1 -> copy(text)
                     2 -> textSearch(text)
                     3 -> { results.removeAllViews(); translateText(text); raise() }
@@ -1158,6 +1207,9 @@ class LensActivity : AppCompatActivity() {
                 lens.textSelectionBounds()?.let { lens.mapToView(it).roundOut(out) }
             }
         }, ActionMode.TYPE_FLOATING)
+        textBar = bar
+        // The classifier finds dates and addresses off the main thread; re-prepare the bar when it has.
+        Entities.prefetch(t) { textBar?.invalidate() }
     }
 
     /** [img] at half size, each pixel the average of a 2×2 block. */
@@ -1625,14 +1677,37 @@ class LensActivity : AppCompatActivity() {
         if (action != null && fn != null) inner.addView(LinearLayout(this).apply { gravity = Gravity.END; addView(button(action, null, fn)) })
     }
 
+    private var entityGroup: ChipGroup? = null
+
     private fun entityChips(src: String) {
-        val list = Entities.find(src); if (list.isEmpty()) return
-        val group = ChipGroup(this).apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) } }
-        list.forEach { a -> group.addView(Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
+        val group = entityGroup ?: ChipGroup(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+        }.also { entityGroup = it }
+        (group.parent as? ViewGroup)?.removeView(group)
+        renderEntityChips(group, Entities.find(src))
+        if (group.childCount > 0) results.addView(group)
+        val g = gen
+        Entities.findAsync(src) { list ->
+            if (isDestroyed || g != gen || lens.mode != LensView.Mode.SELECT || selText != src) return@findAsync
+            renderEntityChips(group, list)
+            if (group.parent == null && group.childCount > 0) results.addView(group)
+        }
+    }
+
+    private fun renderEntityChips(group: ChipGroup, list: List<Entities.Action>) {
+        group.removeAllViews()
+        for (a in list) group.addView(Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
             text = a.label; setChipIconResource(R.drawable.ic_open); isChipIconVisible = true
-            setOnClickListener { runCatching { startActivity(a.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-        }) }
-        results.addView(group)
+            setOnClickListener { entityAction(a) }
+        })
+        if (group.childCount == 0 && group.parent != null) (group.parent as? ViewGroup)?.removeView(group)
+    }
+
+    /** Runs an entity action through the same paths the overlay uses for links, search and maps. */
+    private fun entityAction(a: Entities.Action) {
+        val query = a.query
+        if (query != null) { textSearch(query); return }
+        runCatching { startActivity(a.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     private val chips = ArrayList<Pair<Code, View>>()
