@@ -261,6 +261,25 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         if (!ok) restore()
     }
 
+    /**
+     * Whether an excluded app is visible anywhere on screen right now: in the focused window, in
+     * the other half of split screen, or under a dialog or panel of another app. Every capture
+     * path (triggers, bubble, tiles, long screenshots, live translation) checks this just before
+     * taking the screenshot.
+     */
+    fun excludedOnScreen(): Boolean {
+        val excluded = Prefs.excludedApps
+        if (excluded.isEmpty()) return false
+        // The focused app; the cached package from window events only when the window is unknown.
+        if ((rootInActiveWindow?.packageName?.toString() ?: foreground) in excluded) return true
+        return runCatching {
+            windows.any { w ->
+                w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
+                    w.root?.packageName?.toString() in excluded
+            }
+        }.getOrDefault(true) // unknown window state: do not capture
+    }
+
     /** Takes a screenshot straight into RAM (HardwareBuffer -> hardware Bitmap, no copy). */
     fun capture(mode: String?) {
         val now = System.currentTimeMillis()
@@ -269,8 +288,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         dropPending = false
         // The app on screen now: kept with the history entry, and checked against the exclusions.
         val source = rootInActiveWindow?.packageName?.toString().orEmpty().ifEmpty { foreground }
-        // The touch handler checks a cached package; check the one on screen now before capturing.
-        if (source in Prefs.excludedApps) return
+        // The touch handler checks a cached package; check every app on screen now before capturing.
+        if (excludedOnScreen()) return
         Shot.t0 = android.os.SystemClock.elapsedRealtime()
         ScreenText.start(this)
         takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
