@@ -30,6 +30,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import org.quesel.core.ocr.TextBlock
+import androidx.core.view.doOnLayout
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -46,6 +47,7 @@ import com.google.android.material.textfield.TextInputEditText
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.capture.EdgeModes
 import org.quesel.capture.EdgeService
 import org.quesel.capture.Pins
 import org.quesel.capture.ShareProvider
@@ -63,6 +65,7 @@ import org.quesel.ml.Models
 import org.quesel.ml.NeedsModelException
 import org.quesel.ml.Qr
 import org.quesel.ml.SmartSelect
+import org.quesel.ml.TallOcr
 import org.quesel.ml.Translation
 import org.quesel.ml.argb
 import org.quesel.net.BlockedException
@@ -147,7 +150,7 @@ class LensActivity : AppCompatActivity() {
     private var web: android.webkit.WebView? = null
     private var afterConsent: (() -> Unit)? = null
     /** Download listeners this overlay registered, removed when it closes. */
-    private val downloadListeners = ArrayList<Models.Listener>()
+    internal val downloadListeners = ArrayList<Models.Listener>()
     private var webKind: String? = null // "image" | "text" | "translate" while the result panel is open
     private lateinit var sheetView: MaterialCardView
     private lateinit var floatBar: ViewGroup
@@ -171,6 +174,7 @@ class LensActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         current = this
         EdgeService.instance?.suspend(true) // the strip must not fire under the overlay
+        EdgeService.instance?.let { EdgeModes.stopAllForCapture(it) } // a mode's overlay must not be in the frozen frame
         val taken = Shot.take()
         val f = taken?.bitmap
         if (f == null || f.isRecycled) {
@@ -565,7 +569,7 @@ class LensActivity : AppCompatActivity() {
             .setInterpolator(android.view.animation.AccelerateInterpolator()).withEndAction { finish() }.start()
     }
 
-    private var quietAdds = false
+    internal var quietAdds = false
 
     /** New result cards and option chips fade and rise in, slightly staggered. */
     private fun animateChildren(g: ViewGroup) {
@@ -611,7 +615,7 @@ class LensActivity : AppCompatActivity() {
         fut.whenComplete { _, _ -> App.ui { if (!isDestroyed) syncReading() } }
         bg {
             val t0 = SystemClock.elapsedRealtime()
-            try { fut.complete(withAppText(LocalOcr.run(pixels(), 1600, appSkip))); Shot.mark("pre-read ${SystemClock.elapsedRealtime() - t0} ms") }
+            try { fut.complete(withAppText(TallOcr.run(pixels(), 1600, appSkip))); Shot.mark("pre-read ${SystemClock.elapsedRealtime() - t0} ms") }
             catch (e: Throwable) { fut.completeExceptionally(e) }
         }
     }
@@ -685,28 +689,57 @@ class LensActivity : AppCompatActivity() {
         codeChips.clearAreas(); areas.clear(); syncAreas(); selText = null
         results.removeAllViews(); lens.setSelection(null); unreveal()
         selectionMenu.hide()
-        setActions(
+        val list = mutableListOf(
             Triple("Text", R.drawable.ic_text) { modes.check(R.id.mode_text) },
             Triple("Translate", R.drawable.ic_translate) { modes.check(R.id.mode_translate) },
-            Triple("Search screen", R.drawable.ic_image_search) { searchImage(null) },
-            Triple("Save", R.drawable.ic_save) { saveImage(null) },
-            Triple("Share", R.drawable.ic_share) { shareImage(null) },
         )
+        EdgeService.instance?.let { svc ->
+            list += Triple("Long screenshot", R.drawable.ic_layers) {
+                if (EdgeModes.startLongShot(svc)) dismiss() else toast("A long screenshot is already running")
+            }
+            list += Triple("Live translate", R.drawable.ic_translate) { startLiveTranslate() }
+        }
+        list += Triple("Search screen", R.drawable.ic_image_search) { searchImage(null) }
+        list += Triple("Save", R.drawable.ic_save) { saveImage(null) }
+        list += Triple("Share", R.drawable.ic_share) { shareImage(null) }
+        setActions(*list.toTypedArray())
         note("Circle, scribble or tap anything to select it.")
         idlePanel()
+    }
+
+    /** Live translation runs in the edge service after this overlay closes (on device only). */
+    private fun startLiveTranslate() {
+        val svc = EdgeService.instance ?: return
+        if (!LocalOcr.ready) {
+            raise()
+            downloadPrompt(LocalOcr.missing(), "Live translation needs on-device text recognition") { startLiveTranslate() }
+            return
+        }
+        val target = Prefs.targetLang
+        if (Models.installedPacks().none { it.kind == "mt" }) {
+            raise()
+            downloadPrompt(org.quesel.ml.LocalMt.suggest(null, target), "Translate live on device") { startLiveTranslate() }
+            return
+        }
+        if (!EdgeModes.startLiveTranslate(svc)) { toast("A long screenshot is still running"); return }
+        dismiss()
     }
 
     private fun withScreenText(partial: Boolean = false, next: (List<TextLine>) -> Unit) {
         screenLines?.let { next(it); return }
         val f = frame ?: return
         val t0 = SystemClock.elapsedRealtime(); val sent0 = Net.sent.get()
-        val cloud = online && CloudOcr.ready
-        if (online && !cloud) { results.removeAllViews(); onlineSetupHint("Online text recognition needs a Google Cloud API key with the Vision API enabled. Using on-device recognition.") }
+        // A long screenshot would be shrunk to unreadable text by the online API: read it on device.
+        val tall = f.height > f.width * 5 / 2
+        val cloudReady = online && CloudOcr.ready
+        val cloud = cloudReady && !tall
+        if (online && !cloudReady) { results.removeAllViews(); onlineSetupHint("Online text recognition needs a Google Cloud API key with the Vision API enabled. Using on-device recognition.") }
         val pre = screenRead?.takeIf { !cloud && !it.isCompletedExceptionally && !it.isCancelled }
         fun got(lines: List<TextLine>, how: String) {
             screenLines = lines
             Shot.mark("screen OCR ${lines.size} lines")
-            status((if (cloud) "Google Cloud Vision" else "On-device OCR") + " · ${lines.size} lines · $how")
+            status((if (cloud) "Google Cloud Vision" else "On-device OCR") + " · ${lines.size} lines · $how" +
+                if (cloudReady && tall) " · long image read on device" else "")
             if (!cloud && LocalOcr.mostlyUnreadable) scriptHint()
             next(lines)
         }
@@ -717,10 +750,11 @@ class LensActivity : AppCompatActivity() {
         val app = appLines()
         if (app != null && !cloud && !LocalOcr.ready) { got(app, "the apps' own text"); return }
         if (app != null && partial) { status("The apps' own text · ${app.size} lines · reading pictures…"); next(app) }
-        work(if (cloud) "Reading text online…" else if (app != null) "Reading text in pictures…" else "Reading text on device…", {
+        work(if (cloud) "Reading text online…" else if (tall) "Reading the long screenshot on device…"
+            else if (app != null) "Reading text in pictures…" else "Reading text on device…", {
             if (cloud) { val side = 1600; val s = minOf(1f, side / maxOf(f.width, f.height).toFloat())
                 withAppText(CloudOcr.run(jpegOf(f, null, side, 90), 1f / s)) }
-            else advanceLines() ?: withAppText(LocalOcr.run(pixels(), 1600, appSkip))
+            else advanceLines() ?: withAppText(TallOcr.run(pixels(), 1600, appSkip))
         }) { r ->
             r.onSuccess { lines ->
                 got(lines, "${SystemClock.elapsedRealtime() - t0} ms · ${Formatter.formatShortFileSize(this, Net.sent.get() - sent0)} sent")
@@ -818,8 +852,8 @@ class LensActivity : AppCompatActivity() {
             val g = gen + 1 // the generation work() is about to start
             work("Translating…", {
                 val img = pixels()
-                val ov = blocks.map { b -> overlayFor(img, b, "") }
-                val texts = blocks.map { paragraph(it.lines) }
+                val ov = blocks.map { b -> OverlayStyle.overlayFor(img, b, "") }
+                val texts = blocks.map { OverlayStyle.paragraph(it.lines) }
                 Translation.translate(texts, engine = engine ?: sourceTranslator(), source = translateSource) { i, text ->
                     if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "block $i «${texts[i]}» → «$text»")
                     val o = ov[i].let { LensView.Overlay(it.rect, text, it.bg, it.fg, it.lineH, it.angle) }
@@ -851,46 +885,6 @@ class LensActivity : AppCompatActivity() {
                     translatorChips(engine, { x -> enterTranslate(x) }, "Google Lens") { searchImage(null, "google", picked = true) } }
             }
         }
-    }
-
-    /** Joins wrapped lines into one sentence stream so the translator sees whole sentences. */
-    private fun paragraph(lines: List<TextLine>): String {
-        val sb = StringBuilder()
-        for (l in lines) {
-            val t = l.text.trim()
-            if (sb.isEmpty()) { sb.append(t); continue }
-            if (sb.endsWith("-") && t.firstOrNull()?.isLowerCase() == true) sb.setLength(sb.length - 1) else sb.append(' ')
-            sb.append(t)
-        }
-        return sb.toString()
-    }
-
-    /**
-     * Covers a text block with its translation in colours sampled from just outside the block.
-     * A slanted block gets a rectangle turned to its angle, so it covers its own text and not
-     * its neighbours'.
-     */
-    private fun overlayFor(img: ArgbImage, block: TextBlock, text: String): LensView.Overlay {
-        val box = block.box()
-        val lineH = block.lines.map { it.quad.height() }.sorted()[block.lines.size / 2]
-        val c = kotlin.math.cos(box.angle); val s = kotlin.math.sin(box.angle)
-        val samples = ArrayList<Int>()
-        // A point (u, v) of the block's own frame, relative to its centre, read from the image.
-        fun sample(u: Float, v: Float) {
-            val x = (box.cx + u * c - v * s).toInt().coerceIn(0, img.width - 1)
-            val y = (box.cy + u * s + v * c).toInt().coerceIn(0, img.height - 1)
-            samples += img.pixels[y * img.width + x]
-        }
-        val hw = box.width / 2 + 2; val hh = box.height / 2 + 2
-        for (k in 0..24) { val u = -hw + 2 * hw * k / 24; sample(u, -hh); sample(u, hh) }
-        for (k in 0..8) { val v = -hh + 2 * hh * k / 8; sample(-hw, v); sample(hw, v) }
-        fun med(sh: Int) = samples.map { (it shr sh) and 0xff }.sorted()[samples.size / 2]
-        val rr = med(16); val gg = med(8); val bb = med(0)
-        val bg = (0xff shl 24) or (rr shl 16) or (gg shl 8) or bb
-        val lum = (0.299 * rr + 0.587 * gg + 0.114 * bb) / 255
-        val rect = RectF(box.cx - box.width / 2, box.cy - box.height / 2, box.cx + box.width / 2, box.cy + box.height / 2)
-        return LensView.Overlay(rect, text, bg, if (lum > 0.55) 0xFF141414.toInt() else 0xFFF5F5F5.toInt(), lineH,
-            Math.toDegrees(box.angle.toDouble()).toFloat())
     }
 
     // ------------------------------------------------------------------ selection
@@ -1050,7 +1044,8 @@ class LensActivity : AppCompatActivity() {
             "none" -> { results.removeAllViews(); note("Choose what to do with the selection."); after?.invoke(); return }
             "image" -> { results.removeAllViews(); searchImage(rect); after?.invoke(); return }
         }
-        val cloud = online && CloudOcr.ready && Net.allowed(Net.OCR)
+        // A tall stitched frame would be shrunk to unreadable text by the online API: read it on device.
+        val cloud = online && CloudOcr.ready && Net.allowed(Net.OCR) && f.height <= f.width * 5 / 2
         val wantText = action == "text" || action == "translate"
         val full = Rect(0, 0, f.width, f.height)
         // Text already read for the whole screen (Text mode, or read in advance) answers at once,
@@ -1689,7 +1684,7 @@ class LensActivity : AppCompatActivity() {
         }
     }
 
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    internal fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     /** "Nothing found": a short rejection tick, like the system's selection feedback. */
     private fun reject() = Haptics.tick(findViewById(R.id.root), HapticFeedbackConstants.REJECT)
@@ -1708,64 +1703,6 @@ class LensActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ view builders
     private fun setActions(vararg a: Triple<String, Int, () -> Unit>) =
         options(actions, a.map { (label, icon, fn) -> Opt(label, icon, null, null, fn) })
-
-    /**
-     * Fills [group] with options, either as Material chips or, with the compact style setting,
-     * as a single line of text options separated by "|" (the selected one in the accent colour).
-     */
-    private val SEPARATOR = Any()
-
-    private fun options(group: ViewGroup, items: List<Opt>) {
-        // The same options again (e.g. refreshed once a reading finishes): swap without re-animating.
-        val sig = items.joinToString("\u0000") { it.label + it.selected }
-        quietAdds = group.getTag(R.id.actions) == sig
-        group.setTag(R.id.actions, sig)
-        group.removeAllViews()
-        val compact = Prefs.compactOptions
-        (group as? ChipGroup)?.chipSpacingHorizontal = if (compact) 0 else dp(8)
-        for ((i, o) in items.withIndex()) {
-            if (compact) {
-                if (i > 0) group.addView(tv("|", com.google.android.material.R.attr.textAppearanceLabelLarge,
-                    com.google.android.material.R.attr.colorOutline).apply { setPadding(0, dp(10), 0, dp(10)); tag = SEPARATOR })
-                group.addView(tv(o.label, com.google.android.material.R.attr.textAppearanceLabelLarge,
-                    if (o.selected == true) androidx.appcompat.R.attr.colorPrimary else com.google.android.material.R.attr.colorOnSurface).apply {
-                    if (o.selected == true) setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setPadding(dp(10), dp(10), dp(10), dp(10))
-                    // A pill-shaped ripple bounded by the word (a borderless one spills far around it).
-                    val pill = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(0xFFFFFFFF.toInt()) }
-                    background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(
-                        MaterialColors.getColor(this, androidx.appcompat.R.attr.colorControlHighlight, 0x1F000000)), null, pill)
-                    isClickable = true; setOnClickListener { o.onClick() }
-                })
-                if (o.onClose != null) group.addView(tv("×", com.google.android.material.R.attr.textAppearanceLabelLarge,
-                    com.google.android.material.R.attr.colorOnSurfaceVariant).apply {
-                    setPadding(dp(2), dp(10), dp(10), dp(10)); isClickable = true
-                    setOnClickListener { o.onClose?.invoke() }
-                })
-            } else group.addView(Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
-                text = o.label
-                o.icon?.let { setChipIconResource(it); isChipIconVisible = true
-                    chipIconTint = android.content.res.ColorStateList.valueOf(MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary)) }
-                if (o.selected != null) { isCheckable = true; isCheckedIconVisible = false; isChecked = o.selected }
-                o.onClose?.let { close -> setCloseIconResource(R.drawable.ic_close); isCloseIconVisible = true; setOnCloseIconClickListener { close() } }
-                setEnsureMinTouchTargetSize(false)
-                setOnClickListener { if (o.selected != null) isChecked = o.selected; o.onClick() }
-            })
-        }
-        quietAdds = false
-        if (compact && group.getTag(R.id.separators) == null) {
-            // A separator that wrapped to the start of a line, or ends one, separates nothing: hide it.
-            group.setTag(R.id.separators, true)
-            group.addOnLayoutChangeListener { g, _, _, _, _, _, _, _, _ ->
-                g as ViewGroup
-                for (i in 0 until g.childCount) {
-                    val v = g.getChildAt(i).takeIf { it.tag == SEPARATOR } ?: continue
-                    val lone = i == 0 || i == g.childCount - 1 || g.getChildAt(i - 1).top != v.top || g.getChildAt(i + 1).top != v.top
-                    v.visibility = if (lone) View.INVISIBLE else View.VISIBLE
-                }
-            }
-        }
-    }
 
     internal fun tv(text: CharSequence, style: Int, colorAttr: Int = com.google.android.material.R.attr.colorOnSurface) =
         TextView(this).apply {
@@ -1786,7 +1723,7 @@ class LensActivity : AppCompatActivity() {
     private fun status(text: String) = results.addView(tv(text, com.google.android.material.R.attr.textAppearanceLabelSmall,
         com.google.android.material.R.attr.colorOnSurfaceVariant).apply { updatePadding(top = dp(8)) })
 
-    private fun cardView(): Pair<MaterialCardView, LinearLayout> {
+    internal fun cardView(): Pair<MaterialCardView, LinearLayout> {
         val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(8)) }
         val card = MaterialCardView(this, null, com.google.android.material.R.attr.materialCardViewFilledStyle).apply {
             addView(inner); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
@@ -1795,7 +1732,7 @@ class LensActivity : AppCompatActivity() {
         return card to inner
     }
 
-    private fun button(label: String, icon: Int?, fn: () -> Unit) =
+    internal fun button(label: String, icon: Int?, fn: () -> Unit) =
         MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
             text = label; icon?.let { setIconResource(it) }; setOnClickListener { fn() }
         }
@@ -1809,7 +1746,7 @@ class LensActivity : AppCompatActivity() {
         })
     }
 
-    private fun card(text: String, action: String?, fn: (() -> Unit)?) {
+    internal fun card(text: String, action: String?, fn: (() -> Unit)?) {
         val (_, inner) = cardView()
         inner.addView(tv(text, com.google.android.material.R.attr.textAppearanceBodyMedium))
         if (action != null && fn != null) inner.addView(LinearLayout(this).apply { gravity = Gravity.END; addView(button(action, null, fn)) })
@@ -1872,43 +1809,6 @@ class LensActivity : AppCompatActivity() {
         if (w.snippet.isNotBlank()) inner.addView(tv(w.snippet.take(220), com.google.android.material.R.attr.textAppearanceBodySmall,
             com.google.android.material.R.attr.colorOnSurfaceVariant).apply { updatePadding(bottom = dp(4)) })
         card.setOnClickListener { open(w.url) }
-    }
-
-    /** Explains what is missing and downloads it only when the user taps. */
-    private fun downloadPrompt(ids: List<String>, why: String, then: () -> Unit) {
-        if (ids.isEmpty()) { card(why, null, null); return }
-        val total = ids.sumOf { if (it == Models.RUNTIME) Models.runtimeDownloadSize else Models.pack(it)?.size ?: 0 }
-        val names = ids.joinToString(", ") { if (it == Models.RUNTIME) "AI engine (ONNX Runtime ${Models.runtimeVersion})" else Models.pack(it)?.title ?: it }
-        val (_, inner) = cardView()
-        inner.addView(tv(why, com.google.android.material.R.attr.textAppearanceTitleSmall))
-        inner.addView(tv("One-time download, then it works offline: $names · ${Formatter.formatShortFileSize(this, total)}" +
-            if (Net.allowed(Net.MODELS)) "" else "\nModel downloads are currently blocked by your network settings.",
-            com.google.android.material.R.attr.textAppearanceBodySmall, com.google.android.material.R.attr.colorOnSurfaceVariant))
-        val bar = LinearProgressIndicator(this).apply { max = 1000; visibility = View.GONE }
-        inner.addView(bar)
-        val btn = button("Download", R.drawable.ic_download) {}
-        inner.addView(LinearLayout(this).apply { gravity = Gravity.END; addView(btn) })
-        var promptListener: Models.Listener? = null
-        btn.setOnClickListener {
-            btn.isEnabled = false; bar.visibility = View.VISIBLE
-            val pending = ids.filter { !Models.installed(it) }.toMutableList()
-            // One listener per prompt: a retry replaces it, and it goes away once the download is done.
-            promptListener?.let { Models.listeners -= it; downloadListeners -= it }
-            val l = object : Models.Listener {
-                override fun onChange(id: String, done: Long, total: Long, error: String?) {
-                    if (id !in pending || isDestroyed) return
-                    if (error != null) { btn.isEnabled = true; btn.text = "Retry"; toast(error); return }
-                    if (total > 0) bar.setProgressCompat((done * 1000 / total).toInt(), true)
-                    if (Models.installed(id)) {
-                        pending.remove(id)
-                        if (pending.isEmpty()) { Models.listeners -= this; downloadListeners -= this; then() } else Models.download(pending[0])
-                    }
-                }
-            }
-            promptListener = l
-            Models.listeners += l; downloadListeners += l
-            if (pending.isEmpty()) then() else Models.download(pending[0])
-        }
     }
 
     companion object {

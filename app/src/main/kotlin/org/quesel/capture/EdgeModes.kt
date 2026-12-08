@@ -1,0 +1,72 @@
+package org.quesel.capture
+
+/**
+ * The two screen modes that run on the accessibility service: scrolling capture and live
+ * translation. Kept out of [EdgeService] so the service stays the small trigger and screenshot
+ * host; at most one of the modes runs at a time.
+ */
+object EdgeModes {
+    private var longShot: LongCapture? = null
+    private var live: LiveTranslate? = null
+
+    val liveActive: Boolean get() = live != null
+    val modeActive: Boolean get() = live != null || longShot != null
+
+    /** Starts a long capture; false when one is already running. */
+    fun startLongShot(svc: EdgeService): Boolean {
+        if (longShot != null) return false
+        live?.stop(reason = null)
+        LongCapture(svc).also { longShot = it; it.start() }
+        return true
+    }
+
+    /** Starts live translation; false while a long capture runs. */
+    fun startLiveTranslate(svc: EdgeService): Boolean {
+        if (longShot != null) return false
+        if (live != null) return true
+        LiveTranslate(svc).also { live = it; svc.refreshEventFilter(); it.start() }
+        return true
+    }
+
+    /**
+     * One capture at a time: an explicit capture ends the running mode before its own screenshot.
+     * The modes remove their own overlay windows synchronously in stop/cancel.
+     */
+    fun stopAllForCapture(svc: EdgeService) {
+        live?.stop(reason = null)
+        live = null
+        longShot?.cancel()
+        longShot = null
+        svc.refreshEventFilter()
+    }
+
+    /** Clears the long capture reference; an old session cannot clear a newer one. */
+    fun longFinished(capture: LongCapture? = null) {
+        if (capture == null || longShot === capture) longShot = null
+    }
+
+    fun liveFinished(svc: EdgeService, mode: LiveTranslate? = null) {
+        if (mode == null || live === mode) live = null
+        runCatching { svc.refreshEventFilter() }
+    }
+
+    fun onForeground() { live?.checkExcluded() }
+
+    fun onScroll() { live?.onScroll() }
+
+    /** The modes hide their overlay windows and Stop pills for a screenshot. */
+    fun hideForShot() {
+        live?.hideForShot()
+        longShot?.hideForShot()
+    }
+
+    fun showAfterShot() {
+        live?.showAfterShot()
+        longShot?.showAfterShot()
+    }
+
+    fun stopAll(svc: EdgeService) {
+        live?.stop(reason = null); live = null
+        longShot?.cancel(); longShot = null
+    }
+}

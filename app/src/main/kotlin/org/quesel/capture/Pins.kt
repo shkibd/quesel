@@ -60,6 +60,8 @@ object Pins {
         visible = true
     }
 
+    fun any() = pins.isNotEmpty() && visible
+
     /** Hides or shows every pin without destroying it, for the Quesel overlay. */
     fun setVisible(on: Boolean) {
         visible = on

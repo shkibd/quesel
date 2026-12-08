@@ -27,8 +27,14 @@ class AssistSession(c: Context) : VoiceInteractionSession(c) {
     override fun onHandleScreenshot(screenshot: Bitmap?) {
         if (got) return
         got = true
-        if (screenshot != null) {
-            EdgeService.instance?.let { ScreenText.start(it) }
+        // The OS screenshot may already contain a live overlay or Stop pill: discard it and take
+        // a clean one through the service after ending the mode.
+        val svc = EdgeService.instance
+        if (svc != null && EdgeModes.modeActive) {
+            EdgeModes.stopAllForCapture(svc)
+            svc.capture(null)
+        } else if (screenshot != null) {
+            svc?.let { ScreenText.start(it) }
             // The assistant hands over no package name: the source stays unknown (a guess from the
             // accessibility service could be stale and attribute the screen to the wrong app).
             Shot.set(screenshot.copy(screenshot.config ?: Bitmap.Config.ARGB_8888, false) ?: screenshot)
@@ -36,7 +42,6 @@ class AssistSession(c: Context) : VoiceInteractionSession(c) {
         } else {
             // "Use screenshot" is off in the assistant settings: fall back to the accessibility
             // service if it is enabled, otherwise explain what to switch on.
-            val svc = EdgeService.instance
             if (svc != null) svc.capture(null)
             else startAssistantActivity(Intent(context, org.quesel.ui.LensActivity::class.java).putExtra("no_screenshot", true))
         }

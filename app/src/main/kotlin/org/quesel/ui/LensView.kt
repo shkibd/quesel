@@ -13,7 +13,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
-import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.HapticFeedbackConstants
@@ -158,8 +157,6 @@ class LensView(c: Context) : View(c) {
     private val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF }
     private val wordSelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val codePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3 * d }
-    private val ovPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val shimmerPaint = Paint()
     private var shimmerT = 0f
     private val shimmer = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -244,6 +241,8 @@ class LensView(c: Context) : View(c) {
     override fun onDraw(c: Canvas) {
         val f = frame ?: return
         if (f.isRecycled) return
+        // A tall stitched image does not fill the view: keep the live screen from showing at its sides.
+        c.drawColor(0xFF000000.toInt())
         if (introT < 1f && framePaint.colorFilter != null) {
             c.drawBitmap(f, m, rawPaint)
             framePaint.alpha = (255 * introT).toInt(); c.drawBitmap(f, m, framePaint); framePaint.alpha = 255
@@ -368,30 +367,7 @@ class LensView(c: Context) : View(c) {
     }
 
     private fun drawOverlays(c: Canvas) {
-        for (o in overlays) {
-            val r = RectF(toView(o.rect)).apply { inset(-3 * d, -2 * d) }
-            c.save(); if (o.angle != 0f) c.rotate(o.angle, r.centerX(), r.centerY())
-            ovPaint.color = o.bg
-            c.drawRoundRect(r, 4 * d, 4 * d, ovPaint)
-            textPaint.color = o.fg
-            // Start near the original glyph size and shrink until the translation fits; cached per width.
-            var layout = o.layout
-            if (layout == null || o.layoutW != r.width().toInt()) {
-                val scale = r.height() / max(1f, o.rect.height() + 4 * d)
-                var size = (o.lineH * scale * 0.72f).coerceIn(9 * d, 40 * d)
-                // StaticLayout keeps its paint: give each overlay its own so sizes do not leak between blocks.
-                val paint = TextPaint(textPaint)
-                do {
-                    paint.textSize = size
-                    layout = StaticLayout.Builder.obtain(o.text, 0, o.text.length, paint, max(1, r.width().toInt()))
-                        .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).setLineSpacing(0f, 1f).build()
-                    size *= 0.92f
-                } while (layout!!.height > r.height() && size > 7 * d)
-                o.layout = layout; o.layoutW = r.width().toInt()
-            }
-            c.save(); c.translate(r.left, r.top + max(0f, (r.height() - layout!!.height) / 2)); c.clipRect(0f, 0f, r.width(), r.height() + 4 * d)
-            layout!!.draw(c); c.restore(); c.restore()
-        }
+        for (o in overlays) OverlayDraw.draw(c, o, RectF(toView(o.rect)), d)
     }
 
     // ------------------------------------------------------------------ touch

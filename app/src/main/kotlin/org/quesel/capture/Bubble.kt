@@ -72,13 +72,18 @@ class Bubble(private val svc: EdgeService) {
         shotTask = null; reshowTask = null; restoreTask = null
     }
 
-    /** Removes the bubble before a capture; called for every capture path. */
-    fun hideForCapture() {
+    /**
+     * Removes the bubble before a capture; called for every capture path. Returns whether it was on
+     * screen, so the caller waits for the window to leave the display only then.
+     */
+    fun hideForCapture(): Boolean {
+        val wasShown = button != null
         cancelTasks()
         hiddenForShot = true
         dismissMenu()
         button?.let { runCatching { wm.removeViewImmediate(it) } }
         button = null
+        return wasShown
     }
 
     /** Brings the bubble back shortly after a capture, unless the overlay is still covering it. */
