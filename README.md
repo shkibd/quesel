@@ -56,7 +56,8 @@ OCR is experimental and still being improved: expect misreadings, especially on 
 ## Privacy
 
 - No accounts, telemetry, analytics, ads, Google Play services or Firebase
-- Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`
+- Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`; `POST_NOTIFICATIONS` only for the optional
+  Android bubble style, asked for when you choose it
 - All network access goes through `app/.../net/Net.kt`: global offline switch, per-feature
   rules (allowed / unmetered only / blocked), data use shown in Settings
 - No background work
