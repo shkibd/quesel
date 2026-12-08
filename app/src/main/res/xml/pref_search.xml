@@ -16,8 +16,12 @@
     <PreferenceCategory app:title="Image search" app:iconSpaceReserved="false">
         <ListPreference app:key="image_engine" app:defaultValue="bing" app:entries="@array/image_engine_names"
             app:entryValues="@array/image_engine_values" app:iconSpaceReserved="false" app:title="Image search" app:useSimpleSummaryProvider="true" />
-        <ListPreference app:key="image_fallback" app:defaultValue="yandex" app:entries="@array/image_fallback_names"
-            app:entryValues="@array/image_fallback_values" app:iconSpaceReserved="false" app:title="Image search fallback" app:useSimpleSummaryProvider="true" />
+        <org.quesel.ui.ImageOrderPreference app:key="image_order"
+            app:fragment="org.quesel.ui.ImageOrderFragment" app:iconSpaceReserved="false" app:title="Provider order"
+            app:summary="The order of the providers in the overlay and of the one tried next after a failed upload" />
+        <SwitchPreferenceCompat app:key="image_fallback_on" app:defaultValue="false" app:iconSpaceReserved="false"
+            app:title="If the upload fails, try the next provider in the order"
+            app:summary="Only the provider after the chosen one, and only when you did not pick a provider chip for this search" />
         <EditTextPreference app:key="image_custom_url" app:iconSpaceReserved="false" app:title="Custom image search endpoint"
             app:summary="Multipart POST URL that answers with a redirect to the result page" />
         <EditTextPreference app:key="image_custom_field" app:defaultValue="image" app:iconSpaceReserved="false"

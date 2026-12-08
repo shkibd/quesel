@@ -52,6 +52,7 @@ import org.quesel.capture.ShareProvider
 import org.quesel.capture.Shot
 import org.quesel.core.history.HistoryKind
 import org.quesel.core.mt.MtLanguages
+import org.quesel.core.net.ProviderOrder
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.PaddleOcr
 import org.quesel.core.ocr.TextLine
@@ -71,6 +72,7 @@ import org.quesel.net.Engines
 import org.quesel.net.Net
 import java.io.ByteArrayOutputStream
 import java.util.Locale
+import java.util.concurrent.CancellationException
 
 /**
  * The "circle to search" surface. Everything shown here is computed on-device unless the user
@@ -156,8 +158,6 @@ class LensActivity : AppCompatActivity() {
     private var translateEngine: String? = null
     /** An engine chosen from the "Translate with" chips; null follows the settings. */
     private var engineOverride: String? = null
-    /** Whether the floating bar currently shows the language control in its Translate button. */
-    private var barLanguage = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Shot.mark("onCreate")
@@ -231,6 +231,10 @@ class LensActivity : AppCompatActivity() {
         }
 
         findViewById<View>(R.id.close).apply { visibility = if (Prefs.showClose) View.VISIBLE else View.GONE; setOnClickListener { dismiss() } }
+        findViewById<View>(R.id.settings).apply {
+            visibility = if (Prefs.showSettings) View.VISIBLE else View.GONE
+            setOnClickListener { openSettings() }
+        }
         findViewById<View>(R.id.history).setOnClickListener { startActivity(Intent(this, HistoryActivity::class.java)) }
         findViewById<View>(R.id.lang_chip).setOnClickListener { showLanguagePicker() }
         findViewById<View>(R.id.web_close).setOnClickListener { closeWeb() }
@@ -270,7 +274,7 @@ class LensActivity : AppCompatActivity() {
             if (lens.mode == LensView.Mode.TRANSLATE) showLanguagePicker()
             else { modes.check(R.id.mode_translate); syncBar() }
         }
-        findViewById<View>(R.id.float_image).setOnClickListener { searchImage(null) }
+        findViewById<View>(R.id.float_search_image).setOnClickListener { searchImage(null) }
 
         lens.onSelect = { onSelection(it) }
         lens.onTapSelect = { square, x, y -> smartSelection(square, x, y) }
@@ -338,6 +342,18 @@ class LensActivity : AppCompatActivity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    /**
+     * Opens Quesel's settings, optionally at a page, and closes the overlay first so the captured
+     * screenshot does not stay in memory behind it. [dismiss] recycles the frame when the activity
+     * is destroyed; background work keeps it alive until it returns.
+     */
+    private fun openSettings(open: String? = null) {
+        val intent = Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (open != null) intent.putExtra("open", open)
+        startActivity(intent)
+        dismiss()
+    }
 
     // ------------------------------------------------------------------ panel, bar, animations
     /** Shows the panel in [state]; the floating bar steps aside for it. */
@@ -457,7 +473,12 @@ class LensActivity : AppCompatActivity() {
     private fun floatBarShowing(): Boolean = Prefs.floatingBar && ::floatBar.isInitialized &&
         floatBar.visibility == View.VISIBLE && floatBar.tag != HIDING
 
-    /** Shows "Auto → EN" (or a fixed source) in the sheet's top corner or the bar's Translate button. */
+    /**
+     * Shows "Auto → EN" (or a fixed source) in the sheet's top corner or the bar's Translate
+     * button. In the floating bar the island keeps its right edge and the search field keeps its
+     * left edge: the island only changes width, animated, to fit the language label, and the field
+     * gives up room from its own right side. Neither jumps to the other side of the bar.
+     */
     private fun syncLanguage() {
         if (!::floatBar.isInitialized) return
         val active = lens.mode == LensView.Mode.TRANSLATE
@@ -467,8 +488,16 @@ class LensActivity : AppCompatActivity() {
         // The floating bar carries the control itself while it is on screen; the sheet uses the chip.
         chip.visibility = if (active && !floatBarShowing()) View.VISIBLE else View.GONE
         val translate = findViewById<MaterialButton>(R.id.float_translate)
+        val label = if (active) languageLabel() else ""
+        if (translate.text?.toString().orEmpty() == label) {
+            if (active) translate.contentDescription = "Translation language, ${languageLabel()}"
+            return
+        }
+        if (Prefs.animations && floatBarShowing() && floatBar.isLaidOut) {
+            TransitionManager.beginDelayedTransition(floatBar, AutoTransition().setDuration(220))
+        }
         if (active) {
-            translate.text = languageLabel()
+            translate.text = label
             translate.setIconResource(R.drawable.ic_swap)
             translate.contentDescription = "Translation language, ${languageLabel()}"
         } else {
@@ -476,24 +505,6 @@ class LensActivity : AppCompatActivity() {
             translate.setIconResource(R.drawable.ic_translate)
             translate.contentDescription = "Translate"
         }
-        if (barLanguage == active) return
-        barLanguage = active
-        val search = findViewById<View>(R.id.float_search)
-        val label = findViewById<View>(R.id.float_search_label)
-        val content = findViewById<View>(R.id.float_search_content)
-        if (Prefs.animations && floatBar.isLaidOut) TransitionManager.beginDelayedTransition(floatBar, AutoTransition().setDuration(220))
-        val lp = search.layoutParams as LinearLayout.LayoutParams
-        if (active) {
-            // Icon only: the bar makes room for the language chip in the Translate button.
-            lp.weight = 0f; lp.width = dp(56)
-            label.visibility = View.GONE
-            content.setPadding(dp(16), 0, dp(16), 0)
-        } else {
-            lp.weight = 1f; lp.width = 0
-            label.visibility = View.VISIBLE
-            content.setPadding(dp(18), 0, dp(16), 0)
-        }
-        search.layoutParams = lp
     }
 
     /** The language picker; the target is stored in Prefs, the source lives for this overlay only. */
@@ -625,6 +636,20 @@ class LensActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * [work] for a task that can stop early: [task] gets a check for whether its result is still
+     * wanted, so a superseded upload does not continue after the user chose another provider or
+     * closed the overlay.
+     */
+    private fun <T> workGuarded(label: String?, task: (isCurrent: () -> Boolean) -> T, done: (Result<T>) -> Unit) {
+        val my = ++gen
+        busy(true, label)
+        bg {
+            val r = runCatching { task { my == gen && !released } }
+            App.ui { if (my == gen && !isDestroyed) { busy(false, null); done(r) } }
+        }
+    }
+
     private var busyNow = false
 
     /** The edge light runs while anything is being read or fetched, the screen read included. */
@@ -724,9 +749,7 @@ class LensActivity : AppCompatActivity() {
         else listOf(Prefs.translateEngine, Prefs.translateFallback).any { it != "local" && it != "none" }
     }
 
-    private fun onlineSetupHint(text: String) = card(text, "Settings") {
-        startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
+    private fun onlineSetupHint(text: String) = card(text, "Settings") { openSettings() }
 
     /** JPEG of (a region of) [f], longest side at most [maxSide]: what online recognition uploads. */
     private fun jpegOf(f: Bitmap, r: Rect?, maxSide: Int, quality: Int): ByteArray {
@@ -742,9 +765,7 @@ class LensActivity : AppCompatActivity() {
 
     /** Many boxes looked like text but no enabled script model could read them. */
     private fun scriptHint() = card("Some text here is in a script that is not enabled (on: ${Prefs.ocrScripts.joinToString()}). " +
-        "Add Cyrillic, CJK, Arabic, … under On-device models.", "Models") {
-        startActivity(Intent(this, SettingsActivity::class.java).putExtra("open", "models").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
+        "Add Cyrillic, CJK, Arabic, … under On-device models.", "Models") { openSettings("models") }
 
     private fun enterText() {
         lens.mode = LensView.Mode.TEXT; syncBar(); syncReading()
@@ -799,18 +820,18 @@ class LensActivity : AppCompatActivity() {
                     if (out.engine == "none") {
                         if (LocalOcr.mostlyUnreadable) scriptHint() else note("The text is already in $to.")
                         raise()
-                        translatorChips(null, { e -> enterTranslate(e) }, "Google Lens") { searchImage(null, "google") }
+                        translatorChips(null, { e -> enterTranslate(e) }, "Google Lens") { searchImage(null, "google", picked = true) }
                     }
                     else {
                         status("$from → $to · ${Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine} · ${SystemClock.elapsedRealtime() - t0} ms · ${Formatter.formatShortFileSize(this, Net.sent.get() - sent0)} sent")
                         HistoryStore.record(source, HistoryKind.TRANSLATE_SCREEN, out.engine, out.texts.joinToString("\n\n"),
                             from = out.source.orEmpty(), to = Prefs.targetLang, frame = frame)
                         note("Tap the screen to compare with the original.")
-                        translatorChips(out.engine, { e -> lens.overlays = emptyList(); enterTranslate(e) }, "Google Lens") { searchImage(null, "google") }
+                        translatorChips(out.engine, { e -> lens.overlays = emptyList(); enterTranslate(e) }, "Google Lens") { searchImage(null, "google", picked = true) }
                         textCard(out.texts.joinToString("\n\n"))
                     }
                 }.onFailure { e -> fail(e) { enterTranslate(engine) }
-                    translatorChips(engine, { x -> enterTranslate(x) }, "Google Lens") { searchImage(null, "google") } }
+                    translatorChips(engine, { x -> enterTranslate(x) }, "Google Lens") { searchImage(null, "google", picked = true) } }
             }
         }
     }
@@ -1199,18 +1220,31 @@ class LensActivity : AppCompatActivity() {
      * Uploads the selection to [engine] and shows that provider's results in the panel; [q]
      * refines the image search with words where the provider supports it.
      */
-    private fun searchImage(rect: Rect?, engine: String = Prefs.imageEngine, q: String = "") {
+    private fun searchImage(rect: Rect?, engine: String = Prefs.imageEngine, q: String = "", picked: Boolean = false) {
         if (!Net.allowed(Net.IMAGE)) { fail(BlockedException("Image search is disabled in settings")) {}; return }
-        val engines = Engines.IMAGE_ENGINES.filter { it != "custom" || Prefs.imageCustomUrl.isNotBlank() }
-        showWeb("image", engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, engine) { e -> searchImage(rect, e, q) }
+        val engines = Engines.imageOrder.filter { it != "custom" || Prefs.imageCustomUrl.isNotBlank() }
+        showWeb("image", engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, engine) { e -> searchImage(rect, e, q, picked = true) }
         Web.cookies("https://lens.google.com") // loads the WebView cookie store on the UI thread
-        val fallback = Prefs.imageFallback.takeIf { it != "none" && it != engine && Prefs.imageEngine == engine }
-        work(if (q.isBlank()) "Uploading the selection to ${Engines.IMAGE_NAMES[engine]}…" else "Searching ${Engines.IMAGE_NAMES[engine]} for the selection + “${q.take(40)}”…", {
+        // An engine that is not set up must fail, not hand the image to the next provider.
+        if (engine !in engines) {
+            val name = Engines.IMAGE_NAMES[engine] ?: engine
+            webError(IllegalStateException(if (engine == "custom") "The custom image search endpoint is not set"
+                else "$name is not an available image search provider")) {}
+            return
+        }
+        // Only the next provider, only when the user left the provider to the settings and asked
+        // for a fallback. A provider picked from the chips is never extended.
+        val fallback = if (!picked && Prefs.imageFallbackOn) ProviderOrder.next(engines, engine) else null
+        val tried = listOfNotNull(engine, fallback)
+        var consentEngine: String? = null
+        workGuarded(if (q.isBlank()) "Uploading the selection to ${Engines.IMAGE_NAMES[engine]}…" else "Searching ${Engines.IMAGE_NAMES[engine]} for the selection + “${q.take(40)}”…", { isCurrent ->
+            if (!isCurrent()) throw CancellationException("image search superseded")
             val jpeg = selectionJpeg(rect)
-            val tried = listOfNotNull(engine, fallback)
             var last: Exception? = null
             for (e in tried) {
-                try { return@work Triple(e, Engines.reverseImage(e, jpeg, Web::cookies, Web::storeCookies), jpeg.size) }
+                if (!isCurrent()) throw CancellationException("image search superseded")
+                try { return@workGuarded Triple(e, Engines.reverseImage(e, jpeg, Web::cookies, Web::storeCookies), jpeg.size) }
+                catch (x: ConsentNeeded) { consentEngine = e; throw x }
                 catch (x: BlockedException) { throw x } catch (x: Exception) { last = x }
             }
             throw last ?: IllegalStateException("No image search engine enabled")
@@ -1227,10 +1261,10 @@ class LensActivity : AppCompatActivity() {
             }.onFailure { err ->
                 if (err is ConsentNeeded) {
                     // Show the provider's consent page; once the user has answered it and the page
-                    // moves on, upload again with the choice they made.
-                    afterConsent = { searchImage(rect, engine, q) }
+                    // moves on, upload again to the same provider with the choice they made.
+                    afterConsent = { searchImage(rect, consentEngine ?: engine, q, picked = true) }
                     loadWeb(err.url)
-                } else webError(err) { searchImage(rect, engine, q) }
+                } else webError(err) { searchImage(rect, engine, q, picked) }
             }
         }
     }
@@ -1389,8 +1423,7 @@ class LensActivity : AppCompatActivity() {
         val ready = Engines.TRANSLATORS.filter { Engines.translatorReady(it) }
         val items = ready.map { e -> Opt(Engines.TRANSLATOR_NAMES.getValue(e), null, e == current) { if (e != current) pick(e) } }.toMutableList()
         items += Opt(webLabel, R.drawable.ic_open, null, web)
-        if (ready.size == 1) items += Opt("Set up DeepL, Google or Microsoft…", null, null) {
-            startActivity(Intent(this@LensActivity, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        if (ready.size == 1) items += Opt("Set up DeepL, Google or Microsoft…", null, null) { openSettings() }
         options(group, items)
         section("Translate with"); results.addView(group)
     }
@@ -1479,9 +1512,7 @@ class LensActivity : AppCompatActivity() {
         results.removeAllViews()
         when (e) {
             is NeedsModelException -> downloadPrompt(e.packIds, e.message ?: "Download needed", retry)
-            is BlockedException -> card(e.message ?: "Blocked", "Settings") {
-                startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
+            is BlockedException -> card(e.message ?: "Blocked", "Settings") { openSettings() }
             else -> card(e.message ?: e.javaClass.simpleName, "Retry", retry)
         }
         raise()

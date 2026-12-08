@@ -19,7 +19,30 @@
         android:paddingHorizontal="12dp"
         android:paddingVertical="8dp">
 
-<com.google.android.material.card.MaterialCardView
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/settings"
+            style="?attr/materialCardViewElevatedStyle"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:clickable="true"
+            android:contentDescription="Quesel settings"
+            android:focusable="true"
+            android:visibility="gone"
+            app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="6dp">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_settings"
+                app:tint="?attr/colorOnSurfaceVariant" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
             android:id="@+id/history"
             style="?attr/materialCardViewElevatedStyle"
             android:layout_width="48dp"
@@ -331,7 +354,6 @@
             app:cardElevation="6dp">
 
             <LinearLayout
-                android:id="@+id/float_search_content"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
@@ -347,7 +369,6 @@
                     app:tint="?attr/colorOnSurfaceVariant" />
 
                 <TextView
-                    android:id="@+id/float_search_label"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="14dp"
@@ -357,6 +378,20 @@
                     android:text="Search"
                     android:textAppearance="?attr/textAppearanceBodyLarge"
                     android:textColor="?attr/colorOnSurfaceVariant" />
+
+                <!-- The whole-screen image search stays a trailing action of the field. -->
+                <ImageView
+                    android:id="@+id/float_search_image"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="Search the screen"
+                    android:focusable="true"
+                    android:padding="12dp"
+                    android:src="@drawable/ic_image_search"
+                    android:tooltipText="Search the screen"
+                    app:tint="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -395,15 +430,6 @@
                     android:contentDescription="Translate"
                     android:tooltipText="Translate"
                     app:icon="@drawable/ic_translate" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/float_image"
-                    style="?attr/materialIconButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:contentDescription="Search the screen"
-                    android:tooltipText="Search the screen"
-                    app:icon="@drawable/ic_image_search" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

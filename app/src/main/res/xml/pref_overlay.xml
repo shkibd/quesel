@@ -22,6 +22,9 @@
             app:summary="Off: nothing covers the bottom of the screen until you select something or pick a mode" />
         <SwitchPreferenceCompat app:key="show_close" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="Close button" app:summary="The × in the top corner. Without it, close with the back gesture" />
+        <SwitchPreferenceCompat app:key="show_settings" app:defaultValue="false" app:iconSpaceReserved="false"
+            app:title="Settings button in the overlay"
+            app:summary="A small gear in the top corner opens Quesel's settings; the overlay closes" />
         <SwitchPreferenceCompat app:key="haptics" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="Haptic feedback"
             app:summary="Short ticks when the overlay opens, the lasso starts and finishes, a selection snaps or a handle crosses a word. Follows the system's touch feedback setting" />

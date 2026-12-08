@@ -2,4 +2,7 @@
 <resources>
     <!-- View tag key: options group already watches its separators. -->
     <item name="separators" type="id" />
+    <!-- Accessibility actions on a provider row: move it one place up or down. -->
+    <item name="action_move_up" type="id" />
+    <item name="action_move_down" type="id" />
 </resources>

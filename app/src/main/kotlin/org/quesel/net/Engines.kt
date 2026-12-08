@@ -7,6 +7,7 @@ import org.json.JSONObject
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.Vault
+import org.quesel.core.net.ProviderOrder
 import java.io.IOException
 import java.net.URLEncoder
 
@@ -64,8 +65,12 @@ object Engines {
     }
 
     // ---------------------------------------------------------------- reverse image search
+    /** Every provider, in the default order. */
     val IMAGE_ENGINES = listOf("google", "bing", "yandex", "tineye", "custom")
     val IMAGE_NAMES = mapOf("google" to "Google Lens", "bing" to "Bing", "yandex" to "Yandex", "tineye" to "TinEye", "custom" to "Custom")
+
+    /** The providers in the user's order (Settings → Search), with any new provider appended. */
+    val imageOrder: List<String> get() = ProviderOrder.resolve(Prefs.imageOrder, IMAGE_ENGINES)
 
     /**
      * The result page of an image search refined with words ("this, but red"): the providers'

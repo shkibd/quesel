@@ -90,6 +90,8 @@ object SettingsFile {
                         p.name.endsWith("SwitchPreferenceCompat") -> 'b'
                         p.name.endsWith("SliderPreference") -> 'i'
                         p.name.endsWith("ListPreference") || p.name.endsWith("EditTextPreference") -> 's'
+                        // The image provider order: one comma-separated string, edited by dragging.
+                        p.name.endsWith("ImageOrderPreference") -> 's'
                         else -> continue
                     }
                 }

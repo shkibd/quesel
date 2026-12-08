@@ -47,6 +47,8 @@ object Prefs {
     val floatingBar get() = s("panel_style", "bar") == "bar"
     val panelAtStart get() = b("panel_at_start", true) // the panel (or bar) is shown before anything is selected
     val showClose get() = b("show_close", true)
+    /** A gear in the overlay's top corner that opens Quesel's settings. */
+    val showSettings get() = b("show_settings", false)
     /** Short ticks for the overlay's interactions (the screen-edge triggers have their own switch). */
     val haptics get() = b("haptics", true)
     val resultsFull get() = s("results_height", "half") == "full" // web results open at full height
@@ -105,6 +107,12 @@ object Prefs {
         if (sp.contains("ocr_gpu") || sp.contains("gpu_trial") || sp.contains("gpu_crashed")) {
             sp.edit().remove("ocr_gpu").remove("gpu_trial").remove("gpu_crashed").apply()
         }
+        // The single image fallback is now "try the next provider in the order", off by default.
+        if (sp.contains("image_fallback")) {
+            val old = s("image_fallback", "none")
+            if (old != "none" && !sp.contains("image_fallback_on")) put("image_fallback_on", true)
+            sp.edit().remove("image_fallback").apply()
+        }
     }
 
     // Search
@@ -122,7 +130,10 @@ object Prefs {
     /** Extra hosts to block, one rule per line in the same formats. */
     val blocklistExtra get() = s("web_block_extra", "")
     val imageEngine get() = s("image_engine", "bing")
-    val imageFallback get() = s("image_fallback", "yandex")
+    /** Reverse image search providers in the user's order, comma separated. */
+    val imageOrder get() = s("image_order", "google,bing,yandex,tineye,custom")
+    /** After a failed upload, try the next provider in [imageOrder] once. Off by default. */
+    val imageFallbackOn get() = b("image_fallback_on", false)
     val imageCustomUrl get() = s("image_custom_url", "")
     val imageCustomField get() = s("image_custom_field", "image")
     val imageMaxSide get() = i("image_max_side", 1024)
