@@ -94,16 +94,20 @@ object ChatSites {
               });
               function attached() { return document.querySelectorAll(sel.attached).length >= imgs.length; }
               // A page that has just loaded may not listen yet and drop the files: hand them over
-              // again until the page shows them. It reads them on its own time; sending before
-              // that would send the words alone.
-              for (var tries = 0; tries < 6 && !attached(); tries++) {
+              // again, soon at first, until the page shows them. A page that took them empties
+              // its field and is still reading them; handing them over again there would attach
+              // them twice, so it only gets more time. Sending before the pictures show would
+              // send the words alone.
+              for (var tries = 0; tries < 12 && !attached(); tries++) {
                 var input = q(sel.file);
                 if (!input) { st.state = 'no-upload'; return; }
-                var dt = new DataTransfer();
-                files.forEach(function (f) { dt.items.add(f); });
-                input.files = dt.files;
-                input.dispatchEvent(new Event('change', { bubbles: true }));
-                await wait(attached, 4000);
+                if (tries === 0 || input.files.length) {
+                  var dt = new DataTransfer();
+                  files.forEach(function (f) { dt.items.add(f); });
+                  input.files = dt.files;
+                  input.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                await wait(attached, [400, 700, 1000, 1500][tries] || 3000);
               }
               if (!attached()) { st.state = 'no-attach'; return; }
             }

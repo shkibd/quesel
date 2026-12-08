@@ -288,10 +288,21 @@ class LensActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.float_text).setOnClickListener { if (lens.mode == LensView.Mode.TEXT) modes.clearChecked() else modes.check(R.id.mode_text); syncBar() }
         findViewById<View>(R.id.float_translate).setOnClickListener {
-            if (lens.mode == LensView.Mode.TRANSLATE) showLanguagePicker()
+            if (lens.mode == LensView.Mode.TRANSLATE) modes.clearChecked()
             else { modes.check(R.id.mode_translate); syncBar() }
         }
-        findViewById<View>(R.id.float_search_image).setOnClickListener { searchImage(null) }
+        findViewById<View>(R.id.float_lang).setOnClickListener { showLanguagePicker() }
+        findViewById<View>(R.id.float_live).setOnClickListener { startLiveTranslate() }
+        findViewById<View>(R.id.float_transcribe).setOnClickListener { transcribeScreen() }
+        ScreenButton.bind(findViewById(R.id.float_search_image))
+        findViewById<View>(R.id.float_search_image).setOnClickListener {
+            when (Prefs.screenButton) {
+                "transcribe" -> transcribeScreen()
+                "translate" -> modes.check(R.id.mode_translate)
+                "chat" -> chatSite(whole = true)
+                else -> searchImage(null)
+            }
+        }
 
         lens.onSelect = { newSelection(it) }
         lens.onEdit = { editSelection(it) }
@@ -493,12 +504,25 @@ class LensActivity : AppCompatActivity() {
         }
     }
 
-    /** The bar's Text / Translate icons show the current mode. */
+    /** The bar's Text / Translate icons show the current mode; the mode's extra buttons unfold beside them. */
     private fun syncBar() {
         codeChips.sync()
         findViewById<MaterialButton>(R.id.float_text).isChecked = lens.mode == LensView.Mode.TEXT
         findViewById<MaterialButton>(R.id.float_translate).isChecked = lens.mode == LensView.Mode.TRANSLATE
-        syncLanguage()
+        val transcribe = findViewById<View>(R.id.float_transcribe)
+        val lang = findViewById<View>(R.id.float_lang)
+        val live = findViewById<View>(R.id.float_live)
+        val wantText = lens.mode == LensView.Mode.TEXT
+        val wantTranslate = lens.mode == LensView.Mode.TRANSLATE
+        val wantLive = wantTranslate && EdgeService.instance != null
+        val changed = (transcribe.visibility == View.VISIBLE) != wantText ||
+            (lang.visibility == View.VISIBLE) != wantTranslate || (live.visibility == View.VISIBLE) != wantLive
+        val labelChanged = findViewById<MaterialButton>(R.id.float_lang).text?.toString() != languageLabel()
+        animateBar(changed || labelChanged)
+        transcribe.visibility = if (wantText) View.VISIBLE else View.GONE
+        lang.visibility = if (wantTranslate) View.VISIBLE else View.GONE
+        live.visibility = if (wantLive) View.VISIBLE else View.GONE
+        applyLanguage()
     }
 
     // ------------------------------------------------------------------ language control
@@ -507,38 +531,35 @@ class LensActivity : AppCompatActivity() {
     private fun floatBarShowing(): Boolean = Prefs.floatingBar && ::floatBar.isInitialized &&
         floatBar.visibility == View.VISIBLE && floatBar.tag != HIDING
 
+    /** Animates a change of the bar's width or contents, when the bar is there to animate. */
+    private fun animateBar(change: Boolean) {
+        if (change && Prefs.animations && floatBarShowing() && floatBar.isLaidOut) {
+            TransitionManager.beginDelayedTransition(floatBar, AutoTransition().setDuration(180))
+        }
+    }
+
     /**
-     * Shows "Auto → EN" (or a fixed source) in the sheet's top corner or the bar's Translate
-     * button. In the floating bar the island keeps its right edge and the search field keeps its
-     * left edge: the island only changes width, animated, to fit the language label, and the field
-     * gives up room from its own right side. Neither jumps to the other side of the bar.
+     * Shows "Auto → EN" (or a fixed source) on the sheet's chip or the bar's language button.
+     * In the floating bar the island keeps its right edge and the search field keeps its left
+     * edge: the island only changes width, animated, to fit the language label.
      */
     private fun syncLanguage() {
         if (!::floatBar.isInitialized) return
+        animateBar(findViewById<MaterialButton>(R.id.float_lang).text?.toString() != languageLabel())
+        applyLanguage()
+    }
+
+    private fun applyLanguage() {
         val active = lens.mode == LensView.Mode.TRANSLATE
+        val label = languageLabel()
         val chip = findViewById<MaterialButton>(R.id.lang_chip)
-        chip.text = languageLabel()
-        chip.contentDescription = "Translation language, ${languageLabel()}"
+        chip.text = label
+        chip.contentDescription = "Translation language, $label"
         // The floating bar carries the control itself while it is on screen; the sheet uses the chip.
         chip.visibility = if (active && !floatBarShowing()) View.VISIBLE else View.GONE
-        val translate = findViewById<MaterialButton>(R.id.float_translate)
-        val label = if (active) languageLabel() else ""
-        if (translate.text?.toString().orEmpty() == label) {
-            if (active) translate.contentDescription = "Translation language, ${languageLabel()}"
-            return
-        }
-        if (Prefs.animations && floatBarShowing() && floatBar.isLaidOut) {
-            TransitionManager.beginDelayedTransition(floatBar, AutoTransition().setDuration(220))
-        }
-        if (active) {
-            translate.text = label
-            translate.setIconResource(R.drawable.ic_swap)
-            translate.contentDescription = "Translation language, ${languageLabel()}"
-        } else {
-            translate.text = null
-            translate.setIconResource(R.drawable.ic_translate)
-            translate.contentDescription = "Translate"
-        }
+        val button = findViewById<MaterialButton>(R.id.float_lang)
+        button.text = label
+        button.contentDescription = "Translation language, $label"
     }
 
     /** The language picker; the target is stored in Prefs, the source lives for this overlay only. */
@@ -838,6 +859,17 @@ class LensActivity : AppCompatActivity() {
         }
     }
 
+    /** Every text on screen in one card, in reading order: the bar's Transcribe and the screen button. */
+    private fun transcribeScreen() {
+        withScreenText { lines ->
+            val text = ScreenTranscription.text(lines)
+            if (text.isBlank()) { reject(); note("No text found on screen."); raise(); return@withScreenText }
+            results.removeAllViews(); section("Transcription")
+            textCard(text, share = true)
+            panel(BottomSheetBehavior.STATE_HALF_EXPANDED)
+        }
+    }
+
     /** Lines worth translating: not in the captured status bar, and containing real words. */
     private fun translatable(lines: List<TextLine>): List<TextLine> = lines.filter { l ->
         val b = l.quad.bounds()
@@ -855,7 +887,7 @@ class LensActivity : AppCompatActivity() {
         if (!sheet.isHideable) panel(BottomSheetBehavior.STATE_COLLAPSED)
         withScreenText { all ->
             val blocks = PaddleOcr.groupBlocks(translatable(all))
-            if (blocks.isEmpty()) { reject(); note("No text found on screen."); raise(); return@withScreenText }
+            if (blocks.isEmpty()) { reject(); note("No text found on screen."); return@withScreenText }
             val f = frame ?: return@withScreenText
             val t0 = SystemClock.elapsedRealtime()
             val sent0 = Net.sent.get()
@@ -882,7 +914,6 @@ class LensActivity : AppCompatActivity() {
                     results.removeAllViews()
                     if (out.engine == "none") {
                         if (LocalOcr.mostlyUnreadable) scriptHint() else note("The text is already in $to.")
-                        raise()
                         translatorChips(null, { e -> enterTranslate(e) }, "Google Lens") { searchImage(null, "google", picked = true) }
                     }
                     else {
@@ -1347,7 +1378,7 @@ class LensActivity : AppCompatActivity() {
                     1 -> copy(text)
                     2 -> textSearch(text)
                     3 -> { results.removeAllViews(); translateText(text); raise() }
-                    4 -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+                    4 -> shareText(text)
                     5 -> { lens.selectAllText(); return true }
                 }
                 m.finish(); return true
@@ -1631,9 +1662,10 @@ class LensActivity : AppCompatActivity() {
     /** The hand-over to the AI chat page shown in the panel, until it has sent or given up. */
     private var chatFill: ChatSites.Fill? = null
 
-    /** Opens an AI chat site in the panel and gives it the selected areas and the question there. */
-    private fun chatSite(id: String = Prefs.chatSite) {
-        val rects = if (areas.size > 1) areas.areas.map { Rect(it.rect) } else listOfNotNull(selRect)
+    /** Opens an AI chat site in the panel and gives it the selected areas, or the whole screen, and the question there. */
+    private fun chatSite(id: String = Prefs.chatSite, whole: Boolean = false) {
+        val rects = if (whole) listOfNotNull(frame?.let { Rect(0, 0, it.width, it.height) })
+            else if (areas.size > 1) areas.areas.map { Rect(it.rect) } else listOfNotNull(selRect)
         if (rects.isEmpty()) return
         if (!Net.allowed(Net.AI)) { fail(BlockedException("AI is disabled in settings")) {}; return }
         val site = ChatSites.site(id)
@@ -1641,7 +1673,7 @@ class LensActivity : AppCompatActivity() {
         val separate = site.manyImages && rects.size > 1
         val prompt = if (separate) "These ${rects.size} images are separate selected areas of the same screen. $q" else q
         chatFill?.cancel(); chatFill = null
-        showWeb("chat", ChatSites.ALL.map { it.id to it.name }, site.id) { chatSite(it) }
+        showWeb("chat", ChatSites.ALL.map { it.id to it.name }, site.id) { chatSite(it, whole) }
         panel(BottomSheetBehavior.STATE_EXPANDED)
         workGuarded("Opening ${site.name}…", { isCurrent ->
             val jpegs = if (separate) rects.map { selectionJpeg(it) } else listOf(selectionJpeg(null, rects))
@@ -1653,10 +1685,11 @@ class LensActivity : AppCompatActivity() {
                 chatFill = ChatSites.Fill(w, site, ChatSites.script(site, jpegs, prompt)) { state ->
                     if (state != "sent") { toast(ChatSites.problem(state, site)); return@Fill }
                     HistoryStore.record(source, HistoryKind.AI, site.name, prompt,
-                        frame = if (rects.size == 1) frame else null, rect = rects.singleOrNull())
+                        frame = if (!whole && rects.size == 1) frame else null,
+                        rect = if (whole) null else rects.singleOrNull())
                 }
                 loadWeb(site.url)
-            }.onFailure { webError(it) { chatSite(id) } }
+            }.onFailure { webError(it) { chatSite(id, whole) } }
         }
     }
 
@@ -1724,6 +1757,10 @@ class LensActivity : AppCompatActivity() {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("text", t))
         Haptics.tick(findViewById(R.id.root), HapticFeedbackConstants.CONFIRM)
         if (Build.VERSION.SDK_INT < 33) toast("Copied")
+    }
+
+    private fun shareText(t: String) {
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null))
     }
 
     internal fun shareImage(rect: Rect?) {
@@ -1822,13 +1859,14 @@ class LensActivity : AppCompatActivity() {
         }
 
     /** A result card; [markdown] renders an AI answer's formatting (Copy still copies plain text). */
-    private fun textCard(text: String, markdown: Boolean = false) {
+    private fun textCard(text: String, markdown: Boolean = false, share: Boolean = false) {
         val (_, inner) = cardView()
         val shown = if (markdown) Markdown.render(text) else text
         inner.addView(tv(shown, com.google.android.material.R.attr.textAppearanceBodyLarge).apply { setTextIsSelectable(true) })
         inner.addView(LinearLayout(this).apply {
             gravity = Gravity.END
             addView(button("Copy", R.drawable.ic_copy) { copy(shown.toString()) })
+            if (share) addView(button("Share", R.drawable.ic_share) { shareText(text) })
         })
     }
 

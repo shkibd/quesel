@@ -441,6 +441,24 @@
                     app:icon="@drawable/ic_text" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/float_transcribe"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginHorizontal="2dp"
+                    android:backgroundTint="@color/mode_bg"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="40dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="Transcribe"
+                    android:textSize="12sp"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_ocr"
+                    app:iconPadding="4dp"
+                    app:iconSize="16dp" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/float_translate"
                     style="?attr/materialIconButtonStyle"
                     android:layout_width="wrap_content"
@@ -449,6 +467,33 @@
                     android:contentDescription="Translate"
                     android:tooltipText="Translate"
                     app:icon="@drawable/ic_translate" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/float_lang"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginHorizontal="2dp"
+                    android:backgroundTint="@color/mode_bg"
+                    android:contentDescription="Translation language"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="40dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="Auto → EN"
+                    android:textSize="12sp"
+                    android:tooltipText="Translation language"
+                    android:visibility="gone" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/float_live"
+                    style="?attr/materialIconButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="Live translate"
+                    android:tooltipText="Live translate"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_live_translate" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

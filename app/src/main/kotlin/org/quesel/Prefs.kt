@@ -89,6 +89,8 @@ object Prefs {
     val ocrSpeed get() = s("ocr_speed", "balanced")
     /** What happens right after a region is selected: text | translate | image | none. */
     val afterSelect get() = s("after_select", "text")
+    /** What the search bar's screen button does: image | transcribe | translate | chat. */
+    val screenButton get() = s("screen_button", "image")
 
     /** Carries settings of older versions over (also after importing an old export). */
     fun migrate() {

@@ -12,6 +12,8 @@
             app:summary="Chooses per use whether text recognition and translation run on this device or with the online services you set up. Off: on device, translators as configured below" />
         <ListPreference app:key="after_select" app:defaultValue="text" app:entries="@array/after_select_names" app:entryValues="@array/after_select_values"
             app:iconSpaceReserved="false" app:title="After selecting a region" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="screen_button" app:defaultValue="image" app:entries="@array/screen_button_names" app:entryValues="@array/screen_button_values"
+            app:iconSpaceReserved="false" app:title="Screen button in the search bar" app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="Layout" app:iconSpaceReserved="false">

@@ -17,6 +17,8 @@
     <string-array name="bubble_style_values"><item>overlay</item><item>system</item></string-array>
     <string-array name="after_select_names"><item>Read the text</item><item>Read and translate the text</item><item>Search the image</item><item>Nothing (choose an action)</item></string-array>
     <string-array name="after_select_values"><item>text</item><item>translate</item><item>image</item><item>none</item></string-array>
+    <string-array name="screen_button_names"><item>Search the screen image</item><item>Transcribe the screen</item><item>Translate the screen</item><item>Ask an AI chat about the screen</item></string-array>
+    <string-array name="screen_button_values"><item>image</item><item>transcribe</item><item>translate</item><item>chat</item></string-array>
     <string-array name="theme_mode_names"><item>Follow the system</item><item>Light</item><item>Dark</item></string-array>
     <string-array name="theme_mode_values"><item>system</item><item>light</item><item>dark</item></string-array>
     <string-array name="theme_color_names"><item>Wallpaper colours (Android 12+)</item><item>Quesel purple</item><item>Blue</item><item>Teal</item><item>Green</item><item>Amber</item><item>Red</item><item>Pink</item><item>Custom</item></string-array>
