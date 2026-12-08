@@ -8,10 +8,31 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="All triggers" app:iconSpaceReserved="false">
-        <SwitchPreferenceCompat app:key="edge_hide_landscape" app:defaultValue="true" app:iconSpaceReserved="false"
-            app:title="Hide in landscape" app:summary="Keeps full-screen video and games untouched" />
         <Preference app:key="edge_excluded" app:iconSpaceReserved="false" app:title="Excluded apps"
             app:summary="None" app:fragment="org.quesel.ui.AppPickerFragment" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Floating bubble" app:iconSpaceReserved="false">
+        <SwitchPreferenceCompat app:key="bubble_on" app:defaultValue="false" app:iconSpaceReserved="false"
+            app:title="Show the bubble" app:summary="A round button you can drag anywhere. Tap to capture; long press for the actions below." />
+        <org.quesel.ui.SliderPreference app:sliderMin="40" app:sliderMax="80" app:sliderStep="4" app:unit="dp"
+            app:key="bubble_size" app:defaultValue="56" app:iconSpaceReserved="false" app:title="Size" />
+        <org.quesel.ui.SliderPreference app:sliderMin="25" app:sliderMax="100" app:sliderStep="5" app:unit="%"
+            app:key="bubble_opacity" app:defaultValue="90" app:iconSpaceReserved="false" app:title="Opacity" />
+        <SwitchPreferenceCompat app:key="edge_hide_landscape" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Hide in landscape" app:summary="Applies to the bubble and the screen-edge triggers" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Quick Settings tiles" app:iconSpaceReserved="false">
+        <ListPreference app:key="tile_1_action" app:defaultValue="select" app:entries="@array/activate_names"
+            app:entryValues="@array/activate_values" app:iconSpaceReserved="false" app:title="Quesel 1"
+            app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="tile_2_action" app:defaultValue="text" app:entries="@array/activate_names"
+            app:entryValues="@array/activate_values" app:iconSpaceReserved="false" app:title="Quesel 2"
+            app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="tile_3_action" app:defaultValue="translate" app:entries="@array/activate_names"
+            app:entryValues="@array/activate_values" app:iconSpaceReserved="false" app:title="Quesel 3"
+            app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="Other ways to start" app:iconSpaceReserved="false">

@@ -1,8 +1,6 @@
 package org.quesel.ui
 
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.role.RoleManager
-import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
@@ -12,7 +10,6 @@ import android.text.format.Formatter
 import android.view.Menu
 import android.view.MenuItem
 import android.view.WindowManager
-import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -41,7 +38,7 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.Vault
-import org.quesel.capture.EdgeService
+import org.quesel.capture.accessibilityOn
 import org.quesel.history.HistoryStore
 import org.quesel.net.Net
 import org.xmlpull.v1.XmlPullParser
@@ -77,26 +74,41 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         if (savedInstanceState == null) {
             supportFragmentManager.beginTransaction().replace(R.id.container, SectionFragment()).commit()
             openRequestedPage()
+            showActivationMessage()
         }
         val up = { supportActionBar?.setDisplayHomeAsUpEnabled(supportFragmentManager.backStackEntryCount > 0) }
         supportFragmentManager.addOnBackStackChangedListener { up() }
         up() // also after a theme change recreated the activity
     }
 
-    /** Opens the page named by an "open" extra (from the history screen or a debug link). */
+    /** Opens the page named by an "open" extra (history, a tile with the service off, or a debug link). */
     private fun openRequestedPage() {
         when (intent.getStringExtra("open")) {
             "models" -> open(ModelsFragment())
+            "activation" -> if (!showingSection("pref_activation")) open(SectionFragment().apply {
+                arguments = bundleOf("xml" to "pref_activation", "title" to "Activation")
+            })
             "history" -> open(SectionFragment().apply {
                 arguments = bundleOf("xml" to "pref_history", "title" to "History")
             })
         }
     }
 
+    private fun showingSection(xml: String) =
+        (supportFragmentManager.findFragmentById(R.id.container) as? SectionFragment)?.arguments?.getString("xml") == xml
+
+    /** Shows the tile's explanation once; a recreation or a second intent must not repeat it. */
+    private fun showActivationMessage() {
+        val message = intent.getStringExtra("activation_message") ?: return
+        intent.removeExtra("activation_message")
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         openRequestedPage()
+        showActivationMessage()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -473,12 +485,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         }
     }
 
-    private fun a11yEnabled(): Boolean {
-        val am = requireContext().getSystemService(AccessibilityManager::class.java)
-        val me = ComponentName(requireContext(), EdgeService::class.java)
-        return am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            .any { it.resolveInfo.serviceInfo.let { s -> ComponentName(s.packageName, s.name) == me } }
-    }
+    private fun a11yEnabled(): Boolean = accessibilityOn(requireContext())
 
     private fun refresh() {
         Net.persistCounters()

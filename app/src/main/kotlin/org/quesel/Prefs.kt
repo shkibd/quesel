@@ -27,6 +27,15 @@ object Prefs {
     val excludedApps: Set<String> get() = s("edge_excluded", "").split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     val onActivate get() = s("on_activate", "select") // select | text | translate
 
+    // Floating bubble and Quick Settings tiles
+    val bubbleOn get() = b("bubble_on", false)
+    val bubbleSizeDp get() = i("bubble_size", 56)
+    val bubbleOpacity get() = i("bubble_opacity", 90)
+    val bubbleSide get() = s("bubble_side", "right")
+    /** Height as % of the screen, from the top. */
+    val bubblePos get() = i("bubble_pos", 55)
+    fun tileAction(slot: Int) = s("tile_${slot}_action", when (slot) { 2 -> "text"; 3 -> "translate"; else -> "select" })
+
     // Overlay
     val showModes get() = b("show_modes", false) // Text / Translate toggle at the top
     val showSource get() = b("show_source", false) // On device / Online toggle under it

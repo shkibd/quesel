@@ -31,15 +31,15 @@ import kotlin.math.abs
  * - Reads window content only at the moment of a capture, and only with "Use the apps' own text"
  *   on (see [ScreenText]); subscribes to window-change events only while an app exclusion list
  *   is configured.
- * - Idle cost: one small touchable overlay window, no threads, no timers.
+ * - Idle cost: only the overlay windows (strips and optionally the bubble), no threads or timers.
  * - A quick tap on the strip is re-injected underneath (dispatchGesture) so apps keep working.
  */
 class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreferenceChangeListener {
     private lateinit var wm: WindowManager
-    private val handles = ArrayList<View>()
+    private val handles = ArrayList<View>(); internal var bubble: Bubble? = null
     /** The hold that fired opens at the threshold (see [release]). */
     private var openOnHold = true
-    private var foreground = ""
+    internal var foreground = ""
     private var lastShot = 0L
     // The launcher's own bottom-edge gesture handling also sees the hold and, on release, may bring
     // the previous app back on top of the overlay. "Open on hold" opens at the threshold and, after
@@ -55,7 +55,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
 
     override fun onServiceConnected() {
         instance = this
-        wm = getSystemService(WindowManager::class.java)
+        wm = getSystemService(WindowManager::class.java); bubble = Bubble(this)
         Prefs.sp.registerOnSharedPreferenceChangeListener(this)
         applyEventFilter()
         attach()
@@ -65,18 +65,18 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         instance = null
         held?.recycle(); held = null
         Prefs.sp.unregisterOnSharedPreferenceChangeListener(this)
-        detach()
+        bubble?.detach(); bubble = null; detach()
         super.onDestroy()
     }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
-        if (e?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) e.packageName?.let { foreground = it.toString() }
+        if (e?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) e.packageName?.let { foreground = it.toString(); bubble?.onForeground(foreground) }
     }
 
     override fun onInterrupt() = Unit
 
     override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
-        if (key == null || key.startsWith("edge_") || key.startsWith("trig_") || key == "triggers") { applyEventFilter(); attach() }
+        if (key == null || key.startsWith("edge_") || key.startsWith("trig_") || key == "triggers" || key.startsWith("bubble_")) { applyEventFilter(); attach() }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -93,7 +93,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     private fun detach() { handles.forEach { runCatching { wm.removeViewImmediate(it) } }; handles.clear() }
 
     private fun attach() {
-        detach()
+        detach(); bubble?.attach()
         Triggers.migrate()
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         if (landscape && Prefs.edgeHideLandscape) return
@@ -229,9 +229,9 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         App.main.postDelayed({ if (!org.quesel.ui.LensActivity.resumedNow && org.quesel.ui.LensActivity.current === lens) lens.finish() }, 1500)
     }
 
-    /** Hides the strip while the overlay is showing, so touches near the bottom reach the overlay. */
+    /** Hides the strips and the bubble while the overlay is showing, so touches reach the overlay. */
     fun suspend(on: Boolean) {
-        suspended = on
+        suspended = on; bubble?.suspend(on)
         for (v in handles) {
             val lp = v.layoutParams as WindowManager.LayoutParams
             lp.flags = if (on) lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
@@ -286,29 +286,30 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         if (now - lastShot < 1000) return // platform rate limit: ~1 screenshot per second
         lastShot = now
         dropPending = false
-        // The app on screen now: kept with the history entry, and checked against the exclusions.
+        // The app on screen now: kept with the history entry; the exclusions are checked again
+        // immediately before the screenshot, after the bubble has left the display.
         val source = rootInActiveWindow?.packageName?.toString().orEmpty().ifEmpty { foreground }
-        // The touch handler checks a cached package; check every app on screen now before capturing.
-        if (excludedOnScreen()) return
-        Shot.t0 = android.os.SystemClock.elapsedRealtime()
-        ScreenText.start(this)
-        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
-            override fun onSuccess(s: ScreenshotResult) {
-                val hb = s.hardwareBuffer
-                val bmp = Bitmap.wrapHardwareBuffer(hb, s.colorSpace)
-                hb.close()
-                Shot.mark("screenshot")
-                if (bmp == null) return
-                // A capture cancelled before it finished, or a service that stopped meanwhile, opens nothing.
-                if (dropPending || instance !== this@EdgeService) { dropPending = false; bmp.recycle(); return }
-                if (holding) { held = bmp; heldSource = source; heldMode = mode } else Shot.open(this@EdgeService, bmp, mode, source)
-            }
-            override fun onFailure(code: Int) {
-                Toast.makeText(this@EdgeService,
-                    if (code == ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) "This app blocks screenshots" else "Screenshot failed ($code)",
-                    Toast.LENGTH_SHORT).show()
-            }
-        })
+        Shot.t0 = android.os.SystemClock.elapsedRealtime(); ScreenText.start(this); bubble?.hideForCapture()
+        App.main.postDelayed({
+            if (excludedOnScreen()) { bubble?.restoreAfterCapture(); return@postDelayed }
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(s: ScreenshotResult) {
+                    val hb = s.hardwareBuffer
+                    val bmp = Bitmap.wrapHardwareBuffer(hb, s.colorSpace)
+                    hb.close(); bubble?.restoreAfterCapture()
+                    Shot.mark("screenshot")
+                    if (bmp == null) return
+                    // A capture cancelled before it finished, or a service that stopped meanwhile, opens nothing.
+                    if (dropPending || instance !== this@EdgeService) { dropPending = false; bmp.recycle(); return }
+                    if (holding) { held = bmp; heldSource = source; heldMode = mode } else Shot.open(this@EdgeService, bmp, mode, source)
+                }
+                override fun onFailure(code: Int) {
+                    bubble?.restoreAfterCapture(); Toast.makeText(this@EdgeService,
+                        if (code == ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) "This app blocks screenshots" else "Screenshot failed ($code)",
+                        Toast.LENGTH_SHORT).show()
+                }
+            })
+        }, 80)
     }
 
     companion object {
