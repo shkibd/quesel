@@ -31,24 +31,30 @@ private typealias Action = Entities.Action
 object EntityFinder {
     private val ENTITY_TYPES = listOf(TextClassifier.TYPE_ADDRESS, TextClassifier.TYPE_DATE, TextClassifier.TYPE_DATE_TIME)
 
+    /** The quick pass only scans this much: more is unusual and its cost would land on the UI thread. */
+    private const val QUICK_LIMIT = 4096
+    private val SPACES = Regex("""\s+""")
+    private val ISO_DAY = Regex("""^\d{4}-\d{2}-\d{2}$""")
+
     /** Results of the slower pass, by text. Cleared when the overlay closes (see [clear]). */
     private val cache = LinkedHashMap<String, List<Action>>()
+    private val quickCache = LinkedHashMap<String, List<Action>>()
     private val running = HashMap<String, CompletableFuture<List<Action>>>()
     private var session = 0
 
     /** Links, e-mail addresses and phone numbers: cheap enough for the UI thread. */
     fun find(text: String): List<Action> {
         val slow = synchronized(cache) { cache[text] }.orEmpty()
-        return merge(quick(text), slow)
+        return merge(quickCached(text), slow)
     }
 
     /** [find] plus the on-device classifier's dates and addresses, computed off the UI thread. */
     fun findAsync(text: String, done: (List<Action>) -> Unit) {
         val hit = synchronized(cache) { cache[text] }
-        if (hit != null) { App.ui { done(merge(quick(text), hit)) }; return }
+        if (hit != null) { App.ui { done(merge(quickCached(text), hit)) }; return }
         val my = currentSession()
         start(text, my).whenComplete { slow, _ ->
-            if (my == currentSession()) App.ui { done(merge(quick(text), slow.orEmpty())) }
+            if (my == currentSession()) App.ui { done(merge(quickCached(text), slow.orEmpty())) }
         }
     }
 
@@ -61,7 +67,7 @@ object EntityFinder {
 
     /** Drops cached selection text and invalidates any classifier pass still running. */
     fun clear() {
-        synchronized(cache) { session++; cache.clear() }
+        synchronized(cache) { session++; cache.clear(); quickCache.clear() }
         synchronized(running) { running.clear() }
     }
 
@@ -98,9 +104,13 @@ object EntityFinder {
     // ------------------------------------------------------------------ quick pass
 
     private fun quick(text: String): List<Action> {
+        val sample = if (text.length <= QUICK_LIMIT) text else {
+            val cut = text.lastIndexOfAny(charArrayOf(' ', '\n', '\t'), QUICK_LIMIT)
+            text.substring(0, if (cut > 0) cut else QUICK_LIMIT)
+        }
         val out = LinkedHashMap<String, Action>()
         fun add(key: String, a: Action) { if (out.size < 8) out.putIfAbsent(key, a) }
-        Patterns.WEB_URL.matcher(text).let { m ->
+        Patterns.WEB_URL.matcher(sample).let { m ->
             while (m.find()) {
                 val raw = m.group().trimEnd('.', ',', ')', ';')
                 if (raw.contains('@') || !raw.contains('.')) continue
@@ -109,17 +119,31 @@ object EntityFinder {
                 add("u:$url", Action(raw.removePrefix("https://").removePrefix("http://").take(40), Intent(Intent.ACTION_VIEW, Uri.parse(url))))
             }
         }
-        Patterns.EMAIL_ADDRESS.matcher(text).let { m ->
+        Patterns.EMAIL_ADDRESS.matcher(sample).let { m ->
             while (m.find()) add("e:" + m.group(), Action(m.group(), Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + m.group()))))
         }
-        Patterns.PHONE.matcher(text).let { m ->
+        Patterns.PHONE.matcher(sample).let { m ->
             while (m.find()) {
                 val p = m.group(); val digits = p.count { it.isDigit() }
-                if (digits in 7..15 && !p.contains('.') && !Regex("""^\d{4}-\d{2}-\d{2}$""").matches(p.trim()))
+                if (digits in 7..15 && !p.contains('.') && !ISO_DAY.matches(p.trim()))
                     add("p:$digits" + p.filter { it.isDigit() }, Action(p.trim(), Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + p.filter { it.isDigit() || it == '+' }))))
             }
         }
         return out.values.toList()
+    }
+
+    /** [quick] once per text: the action bar re-prepares and re-reads it for every tap. */
+    private fun quickCached(text: String): List<Action> {
+        synchronized(cache) { quickCache[text] }?.let { return it }
+        val my = currentSession()
+        val result = quick(text)
+        synchronized(cache) {
+            if (my == session) {
+                quickCache[text] = result
+                while (quickCache.size > 24) quickCache.remove(quickCache.keys.first())
+            }
+        }
+        return result
     }
 
     // ------------------------------------------------------------------ slow pass
@@ -133,6 +157,7 @@ object EntityFinder {
         fun add(key: String, a: Action) { if (actions.size < 12) actions.putIfAbsent(key, a) }
 
         val parsed = Dates.find(text, System.currentTimeMillis(), dayFirst = dayFirst())
+        val lines by lazy { splitLines(text) }
         for (link in classifyLinks(text)) {
             val value = text.substring(link.start, link.end).trim()
             if (value.isEmpty()) continue
@@ -144,10 +169,10 @@ object EntityFinder {
                 }
                 TextClassifier.TYPE_DATE, TextClassifier.TYPE_DATE_TIME -> {
                     dated += link.start until link.end
-                    // The regex parser cannot read relative dates ("tomorrow"): a calendar event
-                    // without a start time would land on today, so leave those without an action.
-                    val at = parsed.firstOrNull { it.start < link.end && link.start < it.end } ?: continue
-                    add("c:$value", calendar(text, at))
+                    // Relative dates ("tomorrow") have no date in the text and a bare time is not
+                    // one: a calendar event from either would land on the wrong day.
+                    val at = parsed.firstOrNull { it.hasDate && it.start < link.end && link.start < it.end } ?: continue
+                    if (actions.size < 12) add("c:$value", calendar(lines, at))
                 }
             }
         }
@@ -159,10 +184,11 @@ object EntityFinder {
             add("a:$value", maps(value))
         }
         for (d in parsed) {
+            if (!d.hasDate) continue
             if (dated.any { it overlaps (d.start until d.end) }) continue
-            add("d:${d.start}:${d.end}", calendar(text, d))
+            if (actions.size < 12) add("d:${d.start}:${d.end}", calendar(lines, d))
         }
-        for (m in Money.find(text)) add("m:${m.currency}:${m.amount}:${m.start}", convert(m))
+        for (m in Money.find(text)) convert(m)?.let { add("m:${m.currency}:${m.amount}:${m.start}", it) }
 
         val result = actions.values.toList()
         synchronized(cache) {
@@ -193,9 +219,9 @@ object EntityFinder {
 
     private fun maps(address: String) = Action("Open in maps", Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(address))))
 
-    private fun calendar(text: String, at: FoundDate): Action {
+    private fun calendar(lines: List<Triple<Int, Int, String>>, at: FoundDate): Action {
         val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
-        val title = title(text, at.start, at.end)
+        val title = title(lines, at.start, at.end)
         if (title.isNotEmpty()) intent.putExtra(CalendarContract.Events.TITLE, title)
         intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, at.startMillis)
         intent.putExtra(CalendarContract.Events.DTSTART, at.startMillis)
@@ -203,23 +229,28 @@ object EntityFinder {
         return Action("Add to calendar", intent)
     }
 
-    private fun convert(m: FoundMoney): Action {
-        val local = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrDefault("USD")
+    private fun convert(m: FoundMoney): Action? {
+        val local = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrNull() ?: return null
+        if (m.currency == local) return null
         val query = "${Money.decimal(m.amount, m.currency)} ${m.currency} to $local"
         return Action("Convert ${m.text.trim().take(24)} (web)", Intent(), query)
     }
 
-    /** The nearest line with words on it, minus the date text: "Dinner at Luigi's" for a date line under it. */
-    private fun title(text: String, start: Int, end: Int): String {
+    private fun splitLines(text: String): List<Triple<Int, Int, String>> {
         val lines = ArrayList<Triple<Int, Int, String>>()
         var offset = 0
         for (line in text.split('\n')) {
             lines += Triple(offset, offset + line.length, line)
             offset += line.length + 1
         }
+        return lines
+    }
+
+    /** The nearest line with words on it, minus the date text: "Dinner at Luigi's" for a date line under it. */
+    private fun title(lines: List<Triple<Int, Int, String>>, start: Int, end: Int): String {
         val index = lines.indexOfFirst { start in it.first..it.second }.coerceAtLeast(0)
-        fun clean(s: String) = s.replace(Regex("""\s+"""), " ").trim().trim(',', '.', ':', ';', '-', '|').take(80)
         val line = lines.getOrNull(index) ?: return ""
+        fun clean(s: String) = s.replace(SPACES, " ").trim().trim(',', '.', ':', ';', '-', '|').take(80)
         val same = clean(line.third.substring(0, (start - line.first).coerceIn(0, line.third.length)) + " " +
             line.third.substring((end - line.first).coerceIn(0, line.third.length)))
         if (same.count { it.isLetter() } >= 6) return same

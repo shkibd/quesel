@@ -95,6 +95,7 @@ internal class PinReveal(
         }
         private val path = Path()
         private val rect = RectF()
+        private val dest = RectF()
         private val shadowRect = RectF()
 
         override fun onDraw(c: Canvas) {
@@ -117,7 +118,7 @@ internal class PinReveal(
             shadow.color = (0x55 * fade).toInt() shl 24
             c.drawRoundRect(shadowRect, radius, radius, shadow)
 
-            drawPinCrop(c, bitmap, rect, path, radius, bmpPaint, border)
+            drawPinCrop(c, bitmap, rect, path, radius, bmpPaint, border, dest)
         }
     }
 

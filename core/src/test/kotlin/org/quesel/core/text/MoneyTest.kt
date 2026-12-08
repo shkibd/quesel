@@ -6,8 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MoneyTest {
-    private fun one(text: String): FoundMoney {
-        val found = Money.find(text)
+    private fun one(text: String, country: String = "US"): FoundMoney {
+        val found = Money.find(text, country)
         assertEquals("one amount in: $text", 1, found.size)
         return found[0]
     }
@@ -46,6 +46,26 @@ class MoneyTest {
     }
 
     @Test
+    fun apostropheGroupedThousands() {
+        val prefix = one("Total: CHF 1'234.50")
+        assertEquals("CHF", prefix.currency)
+        assertEquals(BigDecimal("1234.50"), prefix.amount)
+        assertEquals("CHF 1'234.50", prefix.text)
+        val suffix = one("1'234.50 CHF")
+        assertEquals("CHF", suffix.currency)
+        assertEquals(BigDecimal("1234.50"), suffix.amount)
+        assertEquals("1'234.50 CHF", suffix.text)
+    }
+
+    @Test
+    fun ambiguousSymbolsUseTheDeviceCountry() {
+        assertEquals("DKK", one("Billet 40 kr", "DK").currency)
+        assertEquals("NOK", one("Billet 40 kr", "NO").currency)
+        assertEquals("CAD", one("Only $12.50", "CA").currency)
+        assertEquals("CNY", one("¥40", "CN").currency)
+    }
+
+    @Test
     fun groupingAndDecimals() {
         assertEquals(BigDecimal("1234.56"), Money.parseAmount("1,234.56"))
         assertEquals(BigDecimal("1234.56"), Money.parseAmount("1 234,56"))
@@ -56,8 +76,8 @@ class MoneyTest {
 
     @Test
     fun plainNumbersAndVersionsAreNotMoney() {
-        assertTrue(Money.find("Quesel 0.1.1 released in 2026").isEmpty())
-        assertTrue(Money.find("Call 1234567").isEmpty())
+        assertTrue(Money.find("Quesel 0.1.1 released in 2026", "US").isEmpty())
+        assertTrue(Money.find("Call 1234567", "US").isEmpty())
     }
 
     @Test

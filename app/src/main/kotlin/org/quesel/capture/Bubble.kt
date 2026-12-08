@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -100,13 +101,15 @@ class Bubble(private val svc: EdgeService) {
     /** The overlay opened or closed: keep the bubble out of its way. */
     fun suspend(on: Boolean) {
         inOverlay = on
+        if (on) dismissMenu()
         updateVisibility()
     }
 
-    /** The app on screen changed; the bubble is hidden in excluded apps. */
+    /** The app on screen changed; the bubble is hidden in excluded apps and the menu closed. */
     fun onForeground(pkg: String) {
         inExcludedApp = pkg in Prefs.excludedApps
-        if (inExcludedApp) dismissMenu()
+        // Quesel's own windows (the menu itself) are not an app switch.
+        if (pkg != svc.packageName) dismissMenu()
         updateVisibility()
     }
 
@@ -189,17 +192,26 @@ class Bubble(private val svc: EdgeService) {
                 setOnClickListener { dismissMenu(); act(action) }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, rowH))
         }
-        val root = FrameLayout(svc).apply {
+        // Only the card is touchable: an outside tap dismisses the menu and still reaches the app.
+        val root = object : FrameLayout(svc) {
+            override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+                if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) { dismissMenu(); return true }
+                return super.dispatchTouchEvent(e)
+            }
+        }.apply {
             setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener { dismissMenu() }
-            addView(card, FrameLayout.LayoutParams(width, height).apply { leftMargin = left; topMargin = top })
+            addView(card, FrameLayout.LayoutParams(width, height))
         }
-        val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+        val lp = WindowManager.LayoutParams(width, height,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             android.graphics.PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.LEFT
+            x = left
+            y = top
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             setFitInsetsTypes(0)
         }
@@ -215,7 +227,8 @@ class Bubble(private val svc: EdgeService) {
     private fun density() = svc.resources.displayMetrics.density
 
     private fun updateVisibility() {
-        val hidden = hiddenForShot || inOverlay || inExcludedApp || svc.foreground in Prefs.excludedApps
+        val hidden = hiddenForShot || inOverlay || inExcludedApp || svc.foreground in Prefs.excludedApps ||
+            (svc.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && Prefs.edgeHideLandscape)
         if (Prefs.bubbleStyle == SystemBubble.STYLE) {
             if (hidden || !Prefs.bubbleOn) SystemBubble.hide(svc) else SystemBubble.show(svc)
             return

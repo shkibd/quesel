@@ -19,7 +19,6 @@ object Pins {
     private val reveals = ArrayList<PinReveal>()
     private var hiddenForShot = false
     private var hiddenForAssistant = false
-    private var interactive = true
     private val shown get() = !hiddenForShot && !hiddenForAssistant
 
     val full: Boolean get() = pins.size >= MAX
@@ -53,7 +52,6 @@ object Pins {
         if (pin !in pins) return false
         if (runCatching { pin.show() }.isFailure) { pins.remove(pin); pin.close(); return false }
         pin.setVisible(shown)
-        pin.setTouchable(interactive)
         return true
     }
 
@@ -69,7 +67,6 @@ object Pins {
         pins.clear()
         hiddenForShot = false
         hiddenForAssistant = false
-        interactive = true
     }
 
     fun any() = pins.isNotEmpty() && shown
@@ -91,15 +88,6 @@ object Pins {
     private fun applyVisibility() {
         for (p in pins) p.setVisible(shown)
         for (r in reveals) r.setVisible(shown)
-    }
-
-    /**
-     * Pins stay visible while the Quesel overlay is open, but their windows must not take touches
-     * from it.
-     */
-    fun setTouchable(on: Boolean) {
-        interactive = on
-        for (p in pins) p.setTouchable(on)
     }
 
     /** Re-clamps pins after a rotation or fold. */

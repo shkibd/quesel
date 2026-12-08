@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The only permission. Every request is gated per feature in net/Net.kt. -->
+    <!-- Network access; every request is gated per feature in net/Net.kt. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Normal (install-time) permission: only to tell Wi-Fi/unmetered from metered networks for the
          per-feature "unmetered only" rules. -->

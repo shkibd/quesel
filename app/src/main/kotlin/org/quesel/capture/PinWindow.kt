@@ -29,20 +29,25 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
     private val wm = service.wm
     private var screen: Rect = wm.currentWindowMetrics.bounds
     private val density = service.resources.displayMetrics.density
+    private val minSide = (56 * density).toInt()
     private var closed = false
     private var added = false
     private var shown = true
-    private var touchable = true
     private var dimmed = false
     private val view: PinView
     private val lp: WindowManager.LayoutParams
 
     init {
+        val maxW = (screen.width() * 0.96f).toInt()
+        val maxH = (screen.height() * 0.96f).toInt()
         val natural = min(1f, min(screen.width() * 0.55f / bitmap.width, screen.height() * 0.5f / bitmap.height))
-        val minSide = 72 * density
-        val scale = if (max(bitmap.width, bitmap.height) * natural < minSide) minSide / max(bitmap.width, bitmap.height) else natural
-        val w = (bitmap.width * scale).toInt().coerceIn(1, screen.width())
-        val h = (bitmap.height * scale).toInt().coerceIn(1, screen.height())
+        val short = min(bitmap.width, bitmap.height)
+        // Keep at least [minSide] on the short side; more extreme crops are letterboxed by drawPinCrop.
+        val scale = if (short * natural < minSide) {
+            min(min(maxW.toFloat() / bitmap.width, maxH.toFloat() / bitmap.height), minSide.toFloat() / short)
+        } else natural
+        val w = max(minSide, (bitmap.width * scale).toInt().coerceIn(1, maxW))
+        val h = max(minSide, (bitmap.height * scale).toInt().coerceIn(1, maxH))
         lp = WindowManager.LayoutParams(
             w, h,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -50,7 +55,7 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.LEFT
             x = atX.coerceIn(0, max(0, screen.width() - w))
             y = atY.coerceIn(0, max(0, screen.height() - h))
             title = "Quesel pin"
@@ -78,17 +83,10 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
         applyState()
     }
 
-    /** Pins stay visible while the Quesel overlay is open but must not take touches there. */
-    fun setTouchable(on: Boolean) {
-        if (closed) return
-        touchable = on
-        applyState()
-    }
-
     private fun applyState() {
         if (closed || !added) return
         view.visibility = if (shown) View.VISIBLE else View.INVISIBLE
-        lp.flags = if (shown && touchable) lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        lp.flags = if (shown) lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         else lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         update()
     }
@@ -96,6 +94,13 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
     fun refreshBounds() {
         screen = runCatching { wm.currentWindowMetrics.bounds }.getOrDefault(screen)
         if (closed) return
+        val maxW = (screen.width() * 0.96f).toInt()
+        val maxH = (screen.height() * 0.96f).toInt()
+        val fit = min(1f, min(maxW.toFloat() / lp.width, maxH.toFloat() / lp.height))
+        if (fit < 1f) {
+            lp.width = max(1, (lp.width * fit).toInt())
+            lp.height = max(1, (lp.height * fit).toInt())
+        }
         lp.x = lp.x.coerceIn(0, max(0, screen.width() - lp.width))
         lp.y = lp.y.coerceIn(0, max(0, screen.height() - lp.height))
         update()
@@ -114,17 +119,18 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
         runCatching { wm.updateViewLayout(view, lp) }
     }
 
-    private fun resizeTo(width: Int, cx: Int, cy: Int) {
-        val minW = (56 * density).toInt()
+    private fun resizeTo(width: Int, cx: Int, cy: Int, center: Boolean = true) {
         val maxW = (screen.width() * 0.96f).toInt()
         val maxH = (screen.height() * 0.96f).toInt()
         val ratio = bitmap.height.toFloat() / bitmap.width
-        var w = width.coerceIn(minW, maxW)
-        var h = (w * ratio).toInt().coerceIn(minW, maxH)
-        if (h == maxH) { w = (h / ratio).toInt().coerceIn(minW, maxW); h = (w * ratio).toInt() }
-        lp.width = w; lp.height = h
-        lp.x = (cx - w / 2).coerceIn(0, max(0, screen.width() - w))
-        lp.y = (cy - h / 2).coerceIn(0, max(0, screen.height() - h))
+        var w = width.coerceIn(1, maxW)
+        var h = (w * ratio).toInt().coerceAtLeast(1)
+        if (h > maxH) { h = maxH; w = (h / ratio).toInt().coerceIn(1, maxW); h = (w * ratio).toInt().coerceAtLeast(1) }
+        val winW = max(w, minSide)
+        val winH = max(h, minSide)
+        lp.width = winW; lp.height = winH
+        lp.x = (if (center) cx - winW / 2 else cx).coerceIn(0, max(0, screen.width() - winW))
+        lp.y = (if (center) cy - winH / 2 else cy).coerceIn(0, max(0, screen.height() - winH))
         update()
     }
 
@@ -135,9 +141,11 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
         private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2 * density; color = Color.WHITE }
         private val clip = Path()
         private val rect = RectF()
+        private val dest = RectF()
         private var mode = 0 // 0 none, 1 drag, 2 corner resize, 3 pinch, 4 ignore until lift
         private var downX = 0f; private var downY = 0f
         private var startX = 0; private var startY = 0; private var startW = 0; private var startH = 0
+        private var startImgW = 0
         private var pinchDistance = 0f
         private var moved = false
 
@@ -178,7 +186,7 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
         private fun drawPin(c: Canvas) {
             val inset = 1.5f * density
             rect.set(inset, inset, width - inset, height - inset)
-            drawPinCrop(c, bitmap, rect, clip, pinRadius(rect, density), bmpPaint, border)
+            drawPinCrop(c, bitmap, rect, clip, pinRadius(rect, density), bmpPaint, border, dest)
             // Resize grip: three strokes in the bottom-right corner.
             for (i in 0..2) {
                 val o = 4 * density + i * 5 * density
@@ -193,6 +201,7 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
                     removeCallbacks(longPress)
                     downX = e.rawX; downY = e.rawY
                     startX = lp.x; startY = lp.y; startW = lp.width; startH = lp.height
+                    startImgW = fittedImageWidth()
                     moved = false
                     mode = if (nearGrip(e.x, e.y)) 2 else 1
                     if (mode == 1) postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
@@ -202,6 +211,7 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
                     if (e.pointerCount >= 2) {
                         removeCallbacks(longPress); moved = true; mode = 3
                         startW = lp.width; startH = lp.height; startX = lp.x; startY = lp.y
+                        startImgW = fittedImageWidth()
                         pinchDistance = hypot(e.getRawX(0) - e.getRawX(1), e.getRawY(0) - e.getRawY(1))
                     }
                     return true
@@ -214,14 +224,12 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
                             val d = hypot(e.getRawX(0) - e.getRawX(1), e.getRawY(0) - e.getRawY(1))
                             if (pinchDistance > 1f) {
                                 val cx = startX + startW / 2; val cy = startY + startH / 2
-                                resizeTo((startW * d / pinchDistance).toInt(), cx, cy)
+                                resizeTo((startImgW * d / pinchDistance).toInt(), cx, cy)
                             }
                         }
                         mode == 2 -> {
                             val scale = 1f + (dx / startW + dy / startH) / 2f
-                            val width = (startW * scale).toInt()
-                            val height = (width * bitmap.height.toFloat() / bitmap.width).toInt()
-                            resizeTo(width, startX + width / 2, startY + height / 2)
+                            resizeTo((startImgW * scale).toInt(), startX, startY, center = false)
                         }
                         mode == 1 -> {
                             lp.x = (startX + dx.toInt()).coerceIn(0, max(0, screen.width() - lp.width))
@@ -249,7 +257,15 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
             return super.onTouchEvent(e)
         }
 
-        private fun nearGrip(x: Float, y: Float) = x >= width - 36 * density && y >= height - 36 * density
+        private fun nearGrip(x: Float, y: Float): Boolean {
+            val grip = min(36 * density, min(width, height) / 3f)
+            return x >= width - grip && y >= height - grip
+        }
+
+        private fun fittedImageWidth(): Int {
+            val scale = min(lp.width.toFloat() / bitmap.width, lp.height.toFloat() / bitmap.height)
+            return max(1, (bitmap.width * scale).toInt())
+        }
 
         fun stopTouches() = removeCallbacks(longPress)
     }

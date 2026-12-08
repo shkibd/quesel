@@ -92,6 +92,7 @@ object SystemBubble {
     fun hide(context: Context) {
         runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(TAG, ID) }
         posted = false
+        if (!Prefs.bubbleOn || Prefs.bubbleStyle != STYLE) removeShortcut(context)
     }
 
     /** Whether the bubble can be posted at all right now. */
@@ -110,8 +111,8 @@ object SystemBubble {
 
     /** The user dismissed the bubble, so turn the setting off like the overlay's dismiss target. */
     fun dismissed(context: Context) {
-        posted = false
         Prefs.put("bubble_on", false)
+        hide(context)
         Toast.makeText(context, OFF_MESSAGE, Toast.LENGTH_LONG).show()
     }
 
@@ -172,7 +173,18 @@ object SystemBubble {
             .setPerson(person)
             .setRank(0)
             .build()
-        context.getSystemService(ShortcutManager::class.java)?.pushDynamicShortcut(shortcut)
-        true
+        val sm = context.getSystemService(ShortcutManager::class.java) ?: return@runCatching false
+        sm.pushDynamicShortcut(shortcut)
+        // The SDK's push is void, so check that it was actually published (rate limit, support).
+        sm.dynamicShortcuts.any { it.id == SHORTCUT }
     }.getOrDefault(false)
+
+    /** Removes the long-lived capture shortcut once the system bubble is no longer used. */
+    private fun removeShortcut(context: Context) {
+        runCatching {
+            val sm = context.getSystemService(ShortcutManager::class.java) ?: return@runCatching
+            sm.removeLongLivedShortcuts(listOf(SHORTCUT))
+            sm.removeDynamicShortcuts(listOf(SHORTCUT))
+        }
+    }
 }

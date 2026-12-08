@@ -31,10 +31,52 @@ class DatesTest {
     }
 
     @Test
-    fun europeanNumericDateWithoutYearUsesThisYear() {
+    fun dayFirstOrderForNumericDatesWithFourDigitYear() {
         val found = Dates.find("do 08.12.2026", now, zone)
         assertEquals(millis("2026-12-08T00:00:00Z"), found[0].startMillis)
         assertTrue(found[0].allDay)
+    }
+
+    @Test
+    fun versionNumbersAreNotDates() {
+        for (text in listOf("Version 1.2.10", "v2.3.14.1 released", "build 10.12.26.4", "1.08.12.26"))
+            assertEquals(text, 0, Dates.find(text, now, dayFirst = true).size)
+    }
+
+    @Test
+    fun twoDigitYearNumericDateUsesThisCentury() {
+        val found = Dates.find("do 08.12.26", now, zone)
+        assertEquals(1, found.size)
+        assertEquals(millis("2026-12-08T00:00:00Z"), found[0].startMillis)
+        assertTrue(found[0].allDay)
+    }
+
+    @Test
+    fun monthNameDateFollowedBy24HourTimeKeepsTheTime() {
+        val found = Dates.find("Deadline Dec 12 09:00", now, zone)
+        assertEquals(1, found.size)
+        assertEquals(millis("2026-12-12T09:00:00Z"), found[0].startMillis)
+        assertTrue(!found[0].allDay)
+        assertEquals("Dec 12 09:00", found[0].text)
+        assertTrue(found[0].hasDate)
+    }
+
+    @Test
+    fun dayMonthDateFollowedBy24HourTimeKeepsTheTime() {
+        val found = Dates.find("Meeting 8 December 19:30", now, zone)
+        assertEquals(1, found.size)
+        assertEquals(millis("2026-12-08T19:30:00Z"), found[0].startMillis)
+        assertTrue(!found[0].allDay)
+    }
+
+    @Test
+    fun timeOnlyEntriesHaveNoDate() {
+        val relative = Dates.find("Dinner tomorrow at 7:30 PM", now, zone)
+        assertEquals(1, relative.size)
+        assertTrue(!relative[0].hasDate)
+        val clock = Dates.find("12:34", now, zone)
+        assertEquals(1, clock.size)
+        assertTrue(!clock[0].hasDate)
     }
 
     @Test

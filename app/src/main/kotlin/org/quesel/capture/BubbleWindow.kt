@@ -53,6 +53,8 @@ internal class BubbleWindow(
     private var springY: SpringAnimation? = null
     private var tracker: VelocityTracker? = null
     private var longPress: Runnable? = null
+    /** The display area cached for the duration of a drag and its settle springs. */
+    private var dragArea = area(wm)
 
     /** Builds and adds the bubble, at the saved side and height. */
     fun show(): Boolean {
@@ -176,10 +178,11 @@ internal class BubbleWindow(
                         startX = p.x; startY = p.y
                         downX = e.rawX; downY = e.rawY
                         dragging = true
+                        dragArea = area(wm)
                         target?.let { t -> t.visibility = View.VISIBLE; t.animate().alpha(1f).setDuration(120).start() }
                     }
                     if (dragging) {
-                        val a = area(wm)
+                        val a = dragArea
                         val dragX = e.rawX - downX; val dragY = e.rawY - downY
                         p.x = (startX + dragX).roundToInt().coerceIn(a.left, (a.right - p.width).coerceAtLeast(a.left))
                         p.y = (startY + dragY).roundToInt().coerceIn(a.top, (a.bottom - p.height).coerceAtLeast(a.top))
@@ -218,7 +221,7 @@ internal class BubbleWindow(
                 .withEndAction { onDismiss() }.start()
             return
         }
-        val a = area(wm)
+        val a = dragArea
         val targetX = when {
             vx <= -FLING -> a.left
             vx >= FLING -> (a.right - p.width).coerceAtLeast(a.left)
@@ -235,7 +238,7 @@ internal class BubbleWindow(
 
     /** The place is saved only after the spring settles; these keys do not rebuild the bubble. */
     private fun savePosition(x: Int, y: Int) {
-        val a = area(wm)
+        val a = dragArea
         Prefs.put("bubble_side", if (x == a.left) "left" else "right")
         Prefs.put("bubble_pos", ((y - a.top) * 100f / (a.height() - win).coerceAtLeast(1)).roundToInt().coerceIn(0, 100))
     }
@@ -250,7 +253,7 @@ internal class BubbleWindow(
     private fun xProp(p: WindowManager.LayoutParams) = object : FloatPropertyCompat<View>("bubbleX") {
         override fun getValue(v: View) = p.x.toFloat()
         override fun setValue(v: View, value: Float) {
-            val a = area(wm)
+            val a = dragArea
             p.x = value.roundToInt().coerceIn(a.left, (a.right - p.width).coerceAtLeast(a.left))
             runCatching { wm.updateViewLayout(v, p) }
         }
@@ -259,7 +262,7 @@ internal class BubbleWindow(
     private fun yProp(p: WindowManager.LayoutParams) = object : FloatPropertyCompat<View>("bubbleY") {
         override fun getValue(v: View) = p.y.toFloat()
         override fun setValue(v: View, value: Float) {
-            val a = area(wm)
+            val a = dragArea
             p.y = value.roundToInt().coerceIn(a.top, (a.bottom - p.height).coerceAtLeast(a.top))
             runCatching { wm.updateViewLayout(v, p) }
         }

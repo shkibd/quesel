@@ -64,7 +64,7 @@ abstract class QueselTile : TileService() {
     override fun onClick() {
         super.onClick()
         // The shade and its tiles can be opened over the keyguard; unlock before capturing.
-        if (isLocked || isSecure) {
+        if (isLocked) {
             unlockAndRun { runAction() }
         } else {
             runAction()

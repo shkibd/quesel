@@ -6,8 +6,8 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
-/** A date, or a date and time, found in text. */
-class FoundDate(val startMillis: Long, val allDay: Boolean, val text: String, val start: Int, val end: Int)
+/** A date, or a date and time, found in text. [hasDate] is false when only a clock time was found. */
+class FoundDate(val startMillis: Long, val allDay: Boolean, val text: String, val start: Int, val end: Int, val hasDate: Boolean)
 
 /**
  * Finds dates and times in the common forms found on screens: "2026-12-08", "08.12.2026",
@@ -27,13 +27,15 @@ object Dates {
 
     private val iso = Regex("""(?<![\d])(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?![\d])""")
     private val numeric = Regex("""(?<![\d])(\d{1,2})([-/.])(\d{1,2})\2(\d{4})(?![\d])""")
-    private val numericShort = Regex("""(?<![\d])(\d{1,2})([/-])(\d{1,2})\2(\d{2})(?![\d])""")
+    // With dots only as dd.MM.yy, so version numbers ("1.2.10", "v2.3.14.1") are not dates.
+    private val numericShort = Regex(
+        """(?<!\d)(?<!\d\.)(?=\d{2}\.\d{2}\.\d{2}(?!\d|\.\d)|\d{1,2}[-/])(\d{1,2})([-/.])(\d{1,2})\2(\d{2})(?!\d|\.\d)""")
     private val dayMonth = Regex(
-        """(?<![\p{L}\d])(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?($MONTH_NAMES)\.?(?:,?\s+(\d{4}|\d{2}))?(?![\p{L}\d])""",
+        """(?<![\p{L}\d])(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?($MONTH_NAMES)\.?(?:,?\s+(\d{4}|\d{2}(?![\d:])))?(?![\p{L}\d])""",
         RegexOption.IGNORE_CASE,
     )
     private val monthDay = Regex(
-        """(?<![\p{L}\d])($MONTH_NAMES)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}|\d{2}))?(?![\p{L}\d])""",
+        """(?<![\p{L}\d])($MONTH_NAMES)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}|\d{2}(?![\d:])))?(?![\p{L}\d])""",
         RegexOption.IGNORE_CASE,
     )
     private val clock = Regex(
@@ -72,9 +74,9 @@ object Dates {
                 val start = minOf(d.start, t.start)
                 val end = maxOf(d.end, t.end)
                 val millis = LocalDateTime.of(d.date, t.time).atZone(zone).toInstant().toEpochMilli()
-                out += FoundDate(millis, false, text.substring(start, end), start, end)
+                out += FoundDate(millis, false, text.substring(start, end), start, end, true)
             } else {
-                out += FoundDate(d.date.atStartOfDay(zone).toInstant().toEpochMilli(), true, text.substring(d.start, d.end), d.start, d.end)
+                out += FoundDate(d.date.atStartOfDay(zone).toInstant().toEpochMilli(), true, text.substring(d.start, d.end), d.start, d.end, true)
             }
         }
         // A time on its own: today, or tomorrow once it is more than an hour in the past.
@@ -86,7 +88,7 @@ object Dates {
                 date = date.plusDays(1)
                 millis = LocalDateTime.of(date, t.time).atZone(zone).toInstant().toEpochMilli()
             }
-            out += FoundDate(millis, false, text.substring(t.start, t.end), t.start, t.end)
+            out += FoundDate(millis, false, text.substring(t.start, t.end), t.start, t.end, false)
         }
         return out.sortedBy { it.start }
     }

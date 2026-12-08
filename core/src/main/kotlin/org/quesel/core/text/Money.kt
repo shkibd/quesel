@@ -3,6 +3,7 @@ package org.quesel.core.text
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Currency
+import java.util.Locale
 
 /** A currency amount found in text: [text] as written, the value and its ISO 4217 code. */
 class FoundMoney(val text: String, val amount: BigDecimal, val currency: String, val start: Int, val end: Int)
@@ -26,10 +27,10 @@ object Money {
         "KRW", "ILS", "THB", "IDR", "MYR", "PHP", "VND", "UAH",
     )
 
-    // Digits with either space-grouped thousands ("1 234,56") or separator-grouped thousands
-    // ("1,234.56"), optionally with one or two decimal digits.
+    // Digits with either space- or apostrophe-grouped thousands ("1 234,56", "1'234.56") or
+    // separator-grouped thousands ("1,234.56"), optionally with one or two decimal digits.
     private const val NUMBER =
-        """(?:\d{1,3}(?:[ \u00A0\u202F]\d{3})+(?:[.,]\d{1,2})?|\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)"""
+        """(?:\d{1,3}(?:[ \u00A0\u202F'’]\d{3})+(?:[.,]\d{1,2})?|\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)"""
 
     private val symbolAlt = SYMBOLS.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
     private val codeAlt = CODES.sortedByDescending { it.length }.joinToString("|")
@@ -39,7 +40,11 @@ object Money {
     private val codePrefix = Regex("""(?<![\p{L}\d])($codeAlt)\s?($NUMBER)(?![\d])""")
     private val codeSuffix = Regex("""(?<![\d])($NUMBER)\s?($codeAlt)(?![\p{L}\d])""")
 
-    fun find(text: String): List<FoundMoney> {
+    /**
+     * Amounts in [text]. Ambiguous symbols (`kr`, `$`, `¥`) resolve by [country], an ISO 3166
+     * country code, so "40 kr" is DKK on a Danish phone rather than SEK.
+     */
+    fun find(text: String, country: String = Locale.getDefault().country): List<FoundMoney> {
         val out = ArrayList<FoundMoney>()
         fun add(start: Int, end: Int, raw: String, currency: String) {
             val amount = parseAmount(raw) ?: return
@@ -47,11 +52,19 @@ object Money {
             if (out.any { it.currency == currency && it.start < end && start < it.end }) return
             out += FoundMoney(text.substring(start, end), amount, currency, start, end)
         }
-        for (m in symbolPrefix.findAll(text)) add(m.range.first, m.range.last + 1, m.groupValues[2], SYMBOLS.getValue(m.groupValues[1]))
-        for (m in symbolSuffix.findAll(text)) add(m.range.first, m.range.last + 1, m.groupValues[1], SYMBOLS.getValue(m.groupValues[2]))
+        for (m in symbolPrefix.findAll(text)) add(m.range.first, m.range.last + 1, m.groupValues[2], currency(m.groupValues[1], country))
+        for (m in symbolSuffix.findAll(text)) add(m.range.first, m.range.last + 1, m.groupValues[1], currency(m.groupValues[2], country))
         for (m in codePrefix.findAll(text)) add(m.range.first, m.range.last + 1, m.groupValues[2], m.groupValues[1])
         for (m in codeSuffix.findAll(text)) add(m.range.first, m.range.last + 1, m.groupValues[1], m.groupValues[2])
         return out.sortedBy { it.start }
+    }
+
+    /** `kr`, `$` and `¥` are used by several currencies; the device's country picks one. */
+    private fun currency(symbol: String, country: String): String = when (symbol) {
+        "kr" -> when (country) { "NO" -> "NOK"; "DK" -> "DKK"; "IS" -> "ISK"; else -> "SEK" }
+        "$" -> when (country) { "CA" -> "CAD"; "AU" -> "AUD"; "NZ" -> "NZD"; "HK" -> "HKD"; "SG" -> "SGD"; else -> "USD" }
+        "¥" -> if (country == "CN") "CNY" else "JPY"
+        else -> SYMBOLS.getValue(symbol)
     }
 
     /**
@@ -67,12 +80,8 @@ object Money {
         val last = seps.last()
         val after = s.length - last - 1
         var decimal = -1
-        if (seps.size == 1) {
-            if (after in 1..2) decimal = last
-        } else {
-            // Several separators: a short tail is the decimal part, the rest group thousands.
-            if (after in 1..2) decimal = last
-        }
+        // A short tail is the decimal part, the rest group thousands.
+        if (after in 1..2) decimal = last
         val digits = s.filterIndexed { i, _ -> i != decimal && s[i] != ',' && s[i] != '.' }
         if (digits.isEmpty()) return null
         val value = if (decimal >= 0) {
