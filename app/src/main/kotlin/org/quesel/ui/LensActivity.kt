@@ -58,6 +58,7 @@ import org.quesel.core.net.ProviderOrder
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.PaddleOcr
 import org.quesel.core.ocr.TextLine
+import org.quesel.core.vision.TapTarget
 import org.quesel.history.HistoryStore
 import org.quesel.ml.Code
 import org.quesel.ml.LocalOcr
@@ -247,7 +248,7 @@ class LensActivity : AppCompatActivity() {
             visibility = if (Prefs.showSettings) View.VISIBLE else View.GONE
             setOnClickListener { openSettings() }
         }
-        findViewById<View>(R.id.history).setOnClickListener { startActivity(Intent(this, HistoryActivity::class.java)) }
+        findViewById<View>(R.id.more).setOnClickListener { showMoreMenu(it) }
         findViewById<View>(R.id.lang_chip).setOnClickListener { showLanguagePicker() }
         findViewById<View>(R.id.web_close).setOnClickListener { closeWeb() }
         findViewById<View>(R.id.web_browser).setOnClickListener { web?.url?.let { open(it) } }
@@ -575,7 +576,7 @@ class LensActivity : AppCompatActivity() {
     }
 
     /** Closes with the controls sliding away and the frozen screen fading into the live one. */
-    private fun dismiss() {
+    internal fun dismiss() {
         if (closing) return
         closing = true; smartGen++
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(query.windowToken, 0)
@@ -707,26 +708,18 @@ class LensActivity : AppCompatActivity() {
         codeChips.clearAreas(); areas.clear(); syncAreas(); selText = null
         results.removeAllViews(); lens.setSelection(null); unreveal()
         selectionMenu.hide()
-        val list = mutableListOf(
+        // Whole-screen actions (long screenshot, live translation, save, share) live in the More menu.
+        setActions(
             Triple("Text", R.drawable.ic_text) { modes.check(R.id.mode_text) },
             Triple("Translate", R.drawable.ic_translate) { modes.check(R.id.mode_translate) },
+            Triple("Search screen", R.drawable.ic_image_search) { searchImage(null) },
         )
-        EdgeService.instance?.let { svc ->
-            list += Triple("Long screenshot", R.drawable.ic_layers) {
-                if (EdgeModes.startLongShot(svc)) dismiss() else toast("A long screenshot is already running")
-            }
-            list += Triple("Live translate", R.drawable.ic_translate) { startLiveTranslate() }
-        }
-        list += Triple("Search screen", R.drawable.ic_image_search) { searchImage(null) }
-        list += Triple("Save", R.drawable.ic_save) { saveImage(null) }
-        list += Triple("Share", R.drawable.ic_share) { shareImage(null) }
-        setActions(*list.toTypedArray())
         note("Circle, scribble or tap anything to select it.")
         idlePanel()
     }
 
     /** Live translation runs in the edge service after this overlay closes (on device only). */
-    private fun startLiveTranslate() {
+    internal fun startLiveTranslate() {
         val svc = EdgeService.instance ?: return
         if (!LocalOcr.ready) {
             raise()
@@ -918,9 +911,12 @@ class LensActivity : AppCompatActivity() {
     private fun newSelection(r: RectF, after: (() -> Unit)? = null, add: Boolean = adding) {
         adding = false; lens.addMode = false
         if (add && !areas.canAdd) return
+        val wasBusy = busyNow
+        // Changing the selection cancels any read, upload or answer still in flight for the old set.
+        gen++; busy(false, null)
         if (add) {
             val old = areas.current
-            if (busyNow) markInterrupted(old)
+            if (wasBusy) markInterrupted(old)
             old?.stash(results)
             if (webKind != null) closeWeb(quiet = true)
         }
@@ -931,6 +927,8 @@ class LensActivity : AppCompatActivity() {
 
     private fun editSelection(r: RectF) {
         val a = areas.current ?: return
+        // A changed region cancels any read, upload or answer still in flight for the old region.
+        gen++; busy(false, null)
         a.rectF = RectF(r); a.rect = r.toImageRect()
         syncAreas(); onSelection(r)
     }
@@ -991,7 +989,9 @@ class LensActivity : AppCompatActivity() {
     private fun removeArea(i: Int) {
         adding = false; lens.addMode = false
         val wasActive = i == areas.active
-        if (wasActive) { if (webKind != null) closeWeb(quiet = true); gen++; busy(false, null) }
+        if (wasActive && webKind != null) closeWeb(quiet = true)
+        // Removing any area invalidates what was computed or sent for the old set, active or not.
+        gen++; busy(false, null)
         val gone = areas.remove(i)
         gone?.let { codeChips.drop(it) }
         if (areas.size == 0) { showIdle(); return }
@@ -1028,7 +1028,9 @@ class LensActivity : AppCompatActivity() {
         val r = revealed?.let { lens.mapToView(it) }
         val shift = if (r == null) 0f else (r.bottom - (top - dp(16))).coerceIn(0f, maxOf(0f, minOf(r.top - dp(72), h - top - dp(28))))
         host.animate().cancel()
-        if (animate) host.animate().translationY(-shift).setDuration(300).setInterpolator(EMPHASIZED).start() else host.translationY = -shift
+        if (animate) host.animate().translationY(-shift).setDuration(300).setInterpolator(EMPHASIZED)
+            .withEndAction { selectionMenu.reposition() }.start()
+        else { host.translationY = -shift; selectionMenu.reposition() }
     }
 
     /** Where the panel's top edge will be once it settles (0 if unknown). */
@@ -1144,7 +1146,9 @@ class LensActivity : AppCompatActivity() {
         val f = frame ?: return
         val frameArea = f.width.toFloat() * f.height
         // Pictures from this overlay's own capture only; a read that has not arrived yet gives none.
+        // A picture covering most of the screen is a window or a container, not the object tapped.
         val region = appRead?.getNow(null)?.imageAt(tapX, tapY)
+            ?.takeIf { TapTarget.isPicture(it.width(), it.height(), f.width, f.height) }
         fun show(r: RectF) { if (r != square) lens.refineSelection(r) }
         fun prompt() {
             if (!SmartSelect.ready)
@@ -1241,8 +1245,12 @@ class LensActivity : AppCompatActivity() {
     }
 
     private fun setSelectionActions() {
-        val list = mutableListOf(Triple("Search image", R.drawable.ic_image_search) { searchImage(selRect) })
-        if (areas.canAdd) list += Triple("Add another area", R.drawable.ic_layers) { startAdd() }
+        val many = areas.size > 1
+        val list = mutableListOf(
+            Triple(if (many) "Search all areas" else "Search image", R.drawable.ic_image_search) {
+                if (many) searchImage(null, all = true) else searchImage(selRect)
+            },
+        )
         if (Engines.aiConfigured) list += Triple("Ask AI", R.drawable.ic_ai) { askAi(query.text?.toString().orEmpty()) }
         val t = selText
         if (t != null) {
@@ -1259,8 +1267,10 @@ class LensActivity : AppCompatActivity() {
         val region = selRectF ?: return
         selectionMenu.show(
             lens.mapToView(region),
-            listOf(SelectionMenu.Item("Pin", R.drawable.ic_pin) { pinSelection(region) }) +
-                list.map { SelectionMenu.Item(it.first, it.second, it.third) },
+            listOf(
+                SelectionMenu.Item("Pin", R.drawable.ic_pin) { pinSelection(region) },
+                SelectionMenu.Item("Select more", R.drawable.ic_layers, enabled = areas.canAdd) { startAdd() },
+            ),
         )
     }
 
@@ -1278,6 +1288,7 @@ class LensActivity : AppCompatActivity() {
         lens.getLocationOnScreen(loc)
         val screenX = (loc[0] + view.left).toInt()
         val screenY = (loc[1] + view.top).toInt()
+        val revealRect = RectF(loc[0] + view.left, loc[1] + view.top, loc[0] + view.right, loc[1] + view.bottom)
         val screen = windowManager.currentWindowMetrics.bounds
         val maxW = (screen.width() * 0.55f * 2f).toInt().coerceAtLeast(1)
         val maxH = (screen.height() * 0.5f * 2f).toInt().coerceAtLeast(1)
@@ -1290,7 +1301,7 @@ class LensActivity : AppCompatActivity() {
             if (pinned !== crop) crop.recycle()
             App.ui {
                 if (isDestroyed) { pinned.recycle(); return@ui }
-                if (!Pins.add(pinned, screenX, screenY)) {
+                if (!Pins.add(pinned, screenX, screenY, revealRect)) {
                     pinned.recycle()
                     toast(if (Pins.full) "You can pin up to ${Pins.MAX} images" else "Turn on the Quesel accessibility service to pin")
                 } else toast("Pinned")
@@ -1391,9 +1402,10 @@ class LensActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------ online actions (explicit)
-    private fun selectionJpeg(rect: Rect?): ByteArray {
+    private fun selectionJpeg(rect: Rect?, rects: List<Rect> = listOfNotNull(rect)): ByteArray {
+        if (rects.size > 1) return MultiSearch.jpeg(rects.map { pixels(it) })
         val f = frame ?: throw IllegalStateException("no frame")
-        val r = rect ?: Rect(0, 0, f.width, f.height)
+        val r = rects.firstOrNull() ?: Rect(0, 0, f.width, f.height)
         val crop = cropOf(f, r)
         val max = Prefs.imageMaxSide
         val s = minOf(1f, max / maxOf(crop.width, crop.height).toFloat())
@@ -1405,14 +1417,19 @@ class LensActivity : AppCompatActivity() {
     }
 
     /**
-     * Uploads the selection to [engine] and shows that provider's results in the panel; [q]
-     * refines the image search with words where the provider supports it.
+     * Uploads the selection (or every selected area when [all]) to [engine] and shows that
+     * provider's results in the panel; [q] refines the image search with words where the provider
+     * supports it.
      */
-    private fun searchImage(rect: Rect?, engine: String = Prefs.imageEngine, q: String = "", picked: Boolean = false) {
-        val owner = if (rect != null) areas.current else null
+    private fun searchImage(
+        rect: Rect?, engine: String = Prefs.imageEngine, q: String = "", picked: Boolean = false, all: Boolean = false,
+    ) {
+        val rects = if (all) areas.areas.map { Rect(it.rect) } else listOfNotNull(rect)
+        val many = rects.size > 1
+        val owner = if (rect != null || all) areas.current else null
         if (!Net.allowed(Net.IMAGE)) { fail(BlockedException("Image search is disabled in settings")) {}; return }
         val engines = Engines.imageOrder.filter { it != "custom" || Prefs.imageCustomUrl.isNotBlank() }
-        showWeb("image", engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, engine) { e -> searchImage(rect, e, q, picked = true) }
+        showWeb("image", engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, engine) { e -> searchImage(rect, e, q, picked = true, all = all) }
         Web.cookies("https://lens.google.com") // loads the WebView cookie store on the UI thread
         // An engine that is not set up must fail, not hand the image to the next provider.
         if (engine !in engines) {
@@ -1426,9 +1443,10 @@ class LensActivity : AppCompatActivity() {
         val fallback = if (!picked && Prefs.imageFallbackOn) ProviderOrder.next(engines, engine) else null
         val tried = listOfNotNull(engine, fallback)
         var consentEngine: String? = null
-        workGuarded(if (q.isBlank()) "Uploading the selection to ${Engines.IMAGE_NAMES[engine]}…" else "Searching ${Engines.IMAGE_NAMES[engine]} for the selection + “${q.take(40)}”…", { isCurrent ->
+        val what = if (many) "${rects.size} areas" else "the selection"
+        workGuarded(if (q.isBlank()) "Uploading $what to ${Engines.IMAGE_NAMES[engine]}…" else "Searching ${Engines.IMAGE_NAMES[engine]} for $what + “${q.take(40)}”…", { isCurrent ->
             if (!isCurrent()) throw CancellationException("image search superseded")
-            val jpeg = selectionJpeg(rect)
+            val jpeg = if (all) selectionJpeg(null, rects) else selectionJpeg(rect)
             var last: Exception? = null
             for (e in tried) {
                 if (!isCurrent()) throw CancellationException("image search superseded")
@@ -1440,17 +1458,21 @@ class LensActivity : AppCompatActivity() {
         }) { r ->
             r.onSuccess { (e, url, size) ->
                 selectProvider(e)
+                // A combined search has no single thumbnail; the text names the area count instead.
+                val thumb = rects.singleOrNull()
                 HistoryStore.record(source,
-                    if (q.isBlank()) HistoryKind.IMAGE else HistoryKind.IMAGE_TEXT, e, q,
-                    url = Engines.withQuery(e, url, q), frame = frame, rect = rect)
+                    if (q.isBlank()) HistoryKind.IMAGE else HistoryKind.IMAGE_TEXT, e,
+                    if (many && q.isBlank()) "${rects.size} areas" else q,
+                    url = Engines.withQuery(e, url, q), frame = if (thumb != null) frame else null, rect = thumb)
                 toast("${Engines.IMAGE_NAMES[e]} · ${Formatter.formatShortFileSize(this, size.toLong())} sent" +
                     if (q.isNotBlank() && !Engines.takesQuery(e)) " · ${Engines.IMAGE_NAMES[e]} cannot add words" else "")
                 if (Prefs.resultsInBrowser) { closeWeb(); browserTab(Engines.withQuery(e, url, q)) }
                 else {
-                    // The pick closure reads the area's rectangle when it is tapped, so a resized
-                    // area uploads its current region rather than the one from page creation.
+                    // The pick closure reads the current areas when it is tapped, so resized or
+                    // removed areas upload their current regions rather than the ones at page creation.
                     val page = SelectionAreas.Page("image", engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, e, Engines.withQuery(e, url, q)) { x ->
-                        owner?.let { searchImage(it.rect, x, q, picked = true) }
+                        if (many) searchImage(null, x, q, picked = true, all = true)
+                        else owner?.let { searchImage(it.rect, x, q, picked = true) }
                     }
                     owner?.page = page; loadWeb(page.url)
                 }
@@ -1458,9 +1480,9 @@ class LensActivity : AppCompatActivity() {
                 if (err is ConsentNeeded) {
                     // Show the provider's consent page; once the user has answered it and the page
                     // moves on, upload again to the same provider with the choice they made.
-                    afterConsent = { searchImage(rect, consentEngine ?: engine, q, picked = true) }
+                    afterConsent = { searchImage(rect, consentEngine ?: engine, q, picked = true, all = all) }
                     loadWeb(err.url)
-                } else webError(err) { searchImage(rect, engine, q, picked) }
+                } else webError(err) { searchImage(rect, engine, q, picked, all) }
             }
         }
     }
@@ -1581,13 +1603,21 @@ class LensActivity : AppCompatActivity() {
     }
 
     private fun askAi(q: String) {
-        val rect = selRect
+        val rects = if (areas.size > 1) areas.areas.map { Rect(it.rect) } else listOfNotNull(selRect)
+        if (rects.isEmpty()) return
         val prompt = q.ifBlank { "Identify what is shown and give the most useful short answer about it." }
+        // Separate crops go as separate images in one request; the API accepts several image parts.
+        val full = if (rects.size > 1) "These ${rects.size} images are separate selected areas of the same screen. $prompt" else prompt
         val sent0 = Net.sent.get()
-        work("Asking ${Prefs.aiModel}…", { Engines.ask(prompt, selectionJpeg(rect)) }) { r ->
+        workGuarded("Asking ${Prefs.aiModel}…", { isCurrent ->
+            val jpegs = rects.map { selectionJpeg(it) }
+            // An area removed while the crops were encoded must not reach the endpoint.
+            if (!isCurrent()) throw CancellationException("AI request superseded")
+            Engines.ask(full, jpegs)
+        }) { r ->
             r.onSuccess { a ->
-                HistoryStore.record(source, HistoryKind.AI, Prefs.aiModel, prompt,
-                    frame = if (rect != null) frame else null, rect = rect)
+                HistoryStore.record(source, HistoryKind.AI, Prefs.aiModel, full,
+                    frame = if (rects.size == 1) frame else null, rect = rects.singleOrNull())
                 results.removeAllViews(); section("Answer")
                 status("${Prefs.aiModel} · ${Formatter.formatShortFileSize(this, Net.sent.get() - sent0)} sent")
                 textCard(a, markdown = true); panel(BottomSheetBehavior.STATE_EXPANDED)
@@ -1661,7 +1691,7 @@ class LensActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT < 33) toast("Copied")
     }
 
-    private fun shareImage(rect: Rect?) {
+    internal fun shareImage(rect: Rect?) {
         bg {
             val jpeg = runCatching { selectionJpeg(rect) }.getOrNull() ?: return@bg
             val uri = ShareProvider.offer(packageName, jpeg)
@@ -1676,7 +1706,7 @@ class LensActivity : AppCompatActivity() {
      * Saves the selection (or the whole screen) at full resolution as PNG to Pictures/Quesel.
      * MediaStore insert of the app's own file: no storage permission needed.
      */
-    private fun saveImage(rect: Rect?) {
+    internal fun saveImage(rect: Rect?) {
         val f = frame ?: return
         bg {
             val r = runCatching {

@@ -12,6 +12,7 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.core.ocr.Quad
 import org.quesel.core.ocr.TextLine
+import org.quesel.core.vision.TapTarget
 import java.util.concurrent.CompletableFuture
 
 /**
@@ -37,12 +38,12 @@ object ScreenText {
     fun start(svc: AccessibilityService) {
         if (!Prefs.appText && !Prefs.smartSelect) { pending = null; return }
         val windows = runCatching { svc.windows }.getOrNull().orEmpty()
-        val size = svc.resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) }
+        val metrics = svc.resources.displayMetrics
         val f = CompletableFuture<Read>()
         pending = f; startedAt = SystemClock.elapsedRealtime()
         App.io.execute {
             val t0 = SystemClock.elapsedRealtime()
-            val r = runCatching { read(windows, size) }.getOrElse { Read(emptyList(), emptyList()) }
+            val r = runCatching { read(windows, metrics.widthPixels, metrics.heightPixels) }.getOrElse { Read(emptyList(), emptyList()) }
             Shot.mark("app text ${r.lines.size} lines, ${r.images.size} images in ${SystemClock.elapsedRealtime() - t0} ms")
             f.complete(r)
         }
@@ -54,7 +55,7 @@ object ScreenText {
         return f?.takeIf { SystemClock.elapsedRealtime() - startedAt < 10_000 }
     }
 
-    private fun read(windows: List<AccessibilityWindowInfo>, screen: Int): Read {
+    private fun read(windows: List<AccessibilityWindowInfo>, frameWidth: Int, frameHeight: Int): Read {
         val out = ArrayList<TextLine>()
         val found = ArrayList<RectF>()
         val deadline = SystemClock.elapsedRealtime() + 600
@@ -69,9 +70,9 @@ object ScreenText {
                 while (stack.isNotEmpty() && budget-- > 0 && SystemClock.elapsedRealtime() < deadline) {
                     val n = stack.removeLast()
                     if (!n.isVisibleToUser) continue
-                    if (Prefs.smartSelect) image(n, found, covered, screen)
+                    if (Prefs.smartSelect) image(n, found, covered, frameWidth, frameHeight)
                     val t = n.text
-                    if (Prefs.appText && !t.isNullOrBlank() && !n.isPassword) lines(n, t.toString(), covered, screen, out)
+                    if (Prefs.appText && !t.isNullOrBlank() && !n.isPassword) lines(n, t.toString(), covered, maxOf(frameWidth, frameHeight), out)
                     for (i in n.childCount - 1 downTo 0) n.getChild(i)?.let(stack::add)
                 }
             }
@@ -86,7 +87,7 @@ object ScreenText {
      * are taken. Toolbar icons match too, but a tap on one is a reasonable request to select it,
      * and the smallest containing region wins.
      */
-    private fun image(n: AccessibilityNodeInfo, out: MutableList<RectF>, covered: Region, screen: Int) {
+    private fun image(n: AccessibilityNodeInfo, out: MutableList<RectF>, covered: Region, frameWidth: Int, frameHeight: Int) {
         val nb = Rect(); n.getBoundsInScreen(nb)
         if (nb.isEmpty || covered.contains(nb.centerX(), nb.centerY())) return
         val cls = n.className?.toString().orEmpty()
@@ -94,9 +95,10 @@ object ScreenText {
             (n.contentDescription != null && n.text.isNullOrBlank() && n.childCount == 0 &&
                 (cls == "android.view.View" || cls.endsWith("Image")))
         if (!image) return
-        val min = screen * 0.025f
+        val min = maxOf(frameWidth, frameHeight) * 0.025f
         if (nb.width() < min || nb.height() < min) return
-        if (nb.width().toLong() * nb.height() > screen.toLong() * screen * 0.9) return
+        // A window-sized node is a container, not a picture: selecting it would select the screen.
+        if (!TapTarget.isPicture(nb.width().toFloat(), nb.height().toFloat(), frameWidth, frameHeight)) return
         out += RectF(nb)
     }
 

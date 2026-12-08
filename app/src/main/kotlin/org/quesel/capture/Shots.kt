@@ -77,34 +77,45 @@ fun EdgeService.takeShot(after: (Bitmap?, Int) -> Unit) {
     }, delay)
 }
 
-/** Takes a screenshot straight into RAM (HardwareBuffer -> hardware Bitmap, no copy). */
-fun EdgeService.capture(mode: String?) {
+/**
+ * Takes a screenshot straight into RAM (HardwareBuffer -> hardware Bitmap, no copy). [done] runs
+ * when this capture is over, whatever the result; the system bubble uses it to come back only
+ * after the frame is safe.
+ */
+fun EdgeService.capture(mode: String?, done: (() -> Unit)? = null) {
     // One capture at a time: a trigger ends live translation or a long capture first.
     EdgeModes.stopAllForCapture(this)
     val wait = 1000 - (SystemClock.elapsedRealtime() - lastShot)
     if (wait > 0) {
+        done?.let { pendingCaptureDone += it }
         if (capturePending) return
         capturePending = true
-        App.main.postDelayed({ capturePending = false; capture(mode) }, wait)
+        App.main.postDelayed({
+            capturePending = false
+            val queued = pendingCaptureDone.toList()
+            pendingCaptureDone.clear()
+            capture(mode) { queued.forEach { it() } }
+        }, wait)
         return
     }
     dropPending = false
     // The app on screen now: kept with the history entry, and checked against the exclusions.
     val source = appOnScreen()
-    if (excludedOnScreen()) return
+    if (excludedOnScreen()) { done?.invoke(); return }
     Shot.t0 = SystemClock.elapsedRealtime()
     ScreenText.start(this)
     takeShot { bmp, code ->
         if (bmp == null) {
-            if (code == Shots.EXCLUDED) return@takeShot
-            Toast.makeText(this,
+            if (code != Shots.EXCLUDED) Toast.makeText(this,
                 if (code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) "This app blocks screenshots" else "Screenshot failed ($code)",
                 Toast.LENGTH_SHORT).show()
+            done?.invoke()
             return@takeShot
         }
         Shot.mark("screenshot")
         // A capture cancelled before it finished, or a service that stopped meanwhile, opens nothing.
-        if (dropPending || EdgeService.instance !== this) { dropPending = false; bmp.recycle(); return@takeShot }
+        if (dropPending || EdgeService.instance !== this) { dropPending = false; bmp.recycle(); done?.invoke(); return@takeShot }
         if (holding) { held = bmp; heldSource = source; heldMode = mode } else Shot.open(this, bmp, mode, source)
+        done?.invoke()
     }
 }

@@ -49,9 +49,7 @@ internal fun LensActivity.options(group: ViewGroup, items: List<Opt>) {
                 if (o.selected == true) setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setPadding(optDp(10), optDp(10), optDp(10), optDp(10))
                 // A pill-shaped ripple bounded by the word (a borderless one spills far around it).
-                val pill = android.graphics.drawable.GradientDrawable().apply { cornerRadius = optDp(12).toFloat(); setColor(0xFFFFFFFF.toInt()) }
-                background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(
-                    MaterialColors.getColor(this, androidx.appcompat.R.attr.colorControlHighlight, 0x1F000000)), null, pill)
+                background = pillRipple(12)
                 isClickable = true; setOnClickListener { o.onClick() }
             })
             if (o.onClose != null) group.addView(tv("×", com.google.android.material.R.attr.textAppearanceLabelLarge,

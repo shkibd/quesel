@@ -29,6 +29,8 @@ object Prefs {
 
     // Floating bubble and Quick Settings tiles
     val bubbleOn get() = b("bubble_on", false)
+    /** overlay | system: Quesel's own accessibility overlay or the platform's bubble notification. */
+    val bubbleStyle get() = s("bubble_style", "overlay")
     val bubbleSizeDp get() = i("bubble_size", 56)
     val bubbleOpacity get() = i("bubble_opacity", 90)
     val bubbleSide get() = s("bubble_side", "right")

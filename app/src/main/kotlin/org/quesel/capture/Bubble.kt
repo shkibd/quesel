@@ -1,45 +1,38 @@
 package org.quesel.capture
 
+import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.Rect
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
-import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.google.android.material.color.MaterialColors
 import org.quesel.App
 import org.quesel.Prefs
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
- * The floating bubble: a small round button drawn by [EdgeService] as an accessibility overlay
- * window (never as a system alert window), off by default.
+ * The floating button: either a chat-head-like overlay bubble drawn by [EdgeService] (never as a
+ * system alert window, no extra permission) or, when the Bubble style setting says so, a platform
+ * bubble notification (see [SystemBubble]). Off by default.
  *
- * - Drag it anywhere; on release it snaps to the nearest side and the side and height are saved.
+ * - Drag it anywhere; on release it flings or snaps to a side and the side and height are saved.
  * - A tap captures the screen and opens the overlay in the configured start mode.
  * - A long press opens a small menu with the actions configured for the Quick Settings tiles.
+ * - While dragging, the dismiss target at the bottom turns the bubble off when it is dropped on.
  * - It hides while the overlay is open, in excluded apps, and in landscape when the triggers'
  *   "Hide in landscape" switch is on.
  *
- * Every window here is TYPE_ACCESSIBILITY_OVERLAY; no permission beyond the accessibility
- * service is involved. The bubble is removed before Quesel's own captures and while an assistant
- * session is shown. An OS-supplied assistant screenshot can still contain it if the system took
- * the frame before the session was shown; there is no way to remove it from an already-taken
- * bitmap.
+ * The overlay bubble is removed before Quesel's own captures and while an assistant session is
+ * shown. An OS-supplied assistant screenshot can still contain it if the system took the frame
+ * before the session was shown; there is no way to remove it from an already-taken bitmap.
  */
 class Bubble(private val svc: EdgeService) {
     private val wm = svc.getSystemService(WindowManager::class.java)
-    private val d = svc.resources.displayMetrics.density
-    private var button: TextView? = null
+    private var window: BubbleWindow? = null
     private var menu: View? = null
     private var inOverlay = false
     private var inExcludedApp = false
@@ -53,18 +46,19 @@ class Bubble(private val svc: EdgeService) {
         if (EdgeService.instance !== svc) return
         detach()
         if (!Prefs.bubbleOn) return
-        if (svc.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+        if (svc.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
             Prefs.edgeHideLandscape) return
         inExcludedApp = svc.foreground in Prefs.excludedApps
+        if (Prefs.bubbleStyle == SystemBubble.STYLE) { updateVisibility(); return }
         addButton()
     }
 
     fun detach() {
         cancelTasks()
         dismissMenu()
-        button?.let { runCatching { wm.removeViewImmediate(it) } }
-        button = null
+        window?.detach(); window = null
         hiddenForShot = false
+        SystemBubble.hide(svc)
     }
 
     private fun cancelTasks() {
@@ -77,13 +71,17 @@ class Bubble(private val svc: EdgeService) {
      * screen, so the caller waits for the window to leave the display only then.
      */
     fun hideForCapture(): Boolean {
-        val wasShown = button != null
         cancelTasks()
         hiddenForShot = true
         dismissMenu()
-        button?.let { runCatching { wm.removeViewImmediate(it) } }
-        button = null
-        return wasShown
+        if (Prefs.bubbleStyle == SystemBubble.STYLE) {
+            val was = SystemBubble.shown()
+            SystemBubble.hide(svc)
+            return was
+        }
+        val was = window != null
+        window?.detach(); window = null
+        return was
     }
 
     /** Brings the bubble back shortly after a capture, unless the overlay is still covering it. */
@@ -93,7 +91,7 @@ class Bubble(private val svc: EdgeService) {
             restoreTask = null
             if (EdgeService.instance !== svc) return@Runnable
             hiddenForShot = false
-            if (button == null) attach() else updateVisibility()
+            if (window == null) attach() else updateVisibility()
         }
         restoreTask = task
         App.main.postDelayed(task, RESTORE_MS)
@@ -112,108 +110,21 @@ class Bubble(private val svc: EdgeService) {
         updateVisibility()
     }
 
-    /** The display area not covered by the status/navigation bars or a display cutout. */
-    private fun area(): Rect {
-        val m = wm.currentWindowMetrics
-        val i = m.windowInsets.getInsetsIgnoringVisibility(
-            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-        return Rect(i.left, i.top, m.bounds.width() - i.right, m.bounds.height() - i.bottom)
-    }
-
     private fun addButton() {
-        val a = area()
-        val size = (Prefs.bubbleSizeDp.coerceIn(40, 80) * d).toInt()
-        val v = TextView(svc).apply {
-            text = "Q"
-            setTextColor(MaterialColors.getColor(svc, com.google.android.material.R.attr.colorOnPrimary, Color.WHITE))
-            setTypeface(Typeface.DEFAULT_BOLD)
-            textSize = 20f * size / (56 * d)
-            gravity = Gravity.CENTER
-            contentDescription = "Quesel"
-            isClickable = true
-            isLongClickable = true
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                val rgb = MaterialColors.getColor(svc, androidx.appcompat.R.attr.colorPrimary, 0xFF6750A4.toInt()) and 0x00FFFFFF
-                val alpha = (Prefs.bubbleOpacity.coerceIn(20, 100) * 255 / 100) shl 24
-                setColor(rgb or alpha)
-                setStroke((1.5f * d).toInt().coerceAtLeast(1), 0x40FFFFFF)
-            }
-            elevation = 4 * d
-        }
-        val lp = WindowManager.LayoutParams(size, size,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            android.graphics.PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.TOP or Gravity.LEFT
-            x = if (Prefs.bubbleSide == "left") a.left else a.right - size
-            y = a.top + (Prefs.bubblePos.coerceIn(0, 100) / 100f * (a.height() - size)).toInt()
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            setFitInsetsTypes(0)
-        }
-        // Keep the system back gesture from stealing drags that start on the bubble.
-        v.addOnLayoutChangeListener { view, l, t, r, b, _, _, _, _ ->
-            view.systemGestureExclusionRects = listOf(Rect(0, 0, r - l, b - t))
-        }
-
-        val slop = ViewConfiguration.get(svc).scaledTouchSlop
-        val longTimeout = ViewConfiguration.getLongPressTimeout().toLong()
-        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
-        var moved = false; var longFired = false; var dragArea = a
-        val longPress = Runnable {
-            if (!moved) {
-                longFired = true
-                v.performLongClick()
-            }
-        }
-        v.setOnClickListener { tap() }
-        v.setOnLongClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            showMenu()
-            true
-        }
-        v.setOnTouchListener { _, e ->
-            val p = v.layoutParams as WindowManager.LayoutParams
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY; startX = p.x; startY = p.y
-                    moved = false; longFired = false; dragArea = area()
-                    v.postDelayed(longPress, longTimeout)
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = e.rawX - downX; val dy = e.rawY - downY
-                    if (!moved && (abs(dx) > slop || abs(dy) > slop)) {
-                        moved = true; v.removeCallbacks(longPress)
-                    }
-                    if (moved) {
-                        p.x = (startX + dx).roundToInt().coerceIn(dragArea.left, (dragArea.right - p.width).coerceAtLeast(dragArea.left))
-                        p.y = (startY + dy).roundToInt().coerceIn(dragArea.top, (dragArea.bottom - p.height).coerceAtLeast(dragArea.top))
-                        runCatching { wm.updateViewLayout(v, p) }
-                    }
-                }
-                MotionEvent.ACTION_UP -> {
-                    v.removeCallbacks(longPress)
-                    if (moved) snap(v, p) else if (!longFired && e.eventTime - e.downTime < longTimeout) v.performClick()
-                }
-                MotionEvent.ACTION_CANCEL -> v.removeCallbacks(longPress)
-            }
-            true
-        }
-        runCatching { wm.addView(v, lp) }
-        button = v
+        val w = BubbleWindow(svc,
+            onTap = { tap() },
+            onLongPress = { showMenu() },
+            onDismiss = { dismissed() },
+        )
+        w.show().let { if (it) window = w else w.detach() }
         updateVisibility()
     }
 
-    /** Snaps to the nearest side and remembers the place as a percentage of the free height. */
-    private fun snap(v: View, p: WindowManager.LayoutParams) {
-        val a = area()
-        val left = p.x + p.width / 2f < (a.left + a.right) / 2f
-        p.x = if (left) a.left else (a.right - p.width).coerceAtLeast(a.left)
-        p.y = p.y.coerceIn(a.top, (a.bottom - p.height).coerceAtLeast(a.top))
-        runCatching { wm.updateViewLayout(v, p) }
-        Prefs.put("bubble_side", if (left) "left" else "right")
-        Prefs.put("bubble_pos", ((p.y - a.top) * 100f / (a.height() - p.height).coerceAtLeast(1)).roundToInt().coerceIn(0, 100))
+    /** The bubble was dropped on the dismiss target: turn the setting off and say how to undo. */
+    private fun dismissed() {
+        window?.detach(); window = null
+        Prefs.put("bubble_on", false)
+        Toast.makeText(svc, SystemBubble.OFF_MESSAGE, Toast.LENGTH_LONG).show()
     }
 
     /** A tap: capture in the configured start mode, with the bubble out of the frame. */
@@ -245,28 +156,27 @@ class Bubble(private val svc: EdgeService) {
 
     /** The long-press menu: the distinct actions configured for the three tiles. */
     private fun showMenu() {
-        val anchor = button ?: return
         if (menu != null) return
+        val anchor = window?.anchor() ?: return
         val actions = (1..3).map { Prefs.tileAction(it) }.distinct().filter { TileActions.mode(it) != null }
         if (actions.isEmpty()) return
-        val a = area()
-        val width = (240 * d).toInt()
-        val rowH = (46 * d).toInt()
-        val pad = (6 * d).toInt()
+        val a = BubbleWindow.area(wm)
+        val width = (240 * density()).toInt()
+        val rowH = (46 * density()).toInt()
+        val pad = (6 * density()).toInt()
         val height = rowH * actions.size + pad * 2
-        val ap = anchor.layoutParams as WindowManager.LayoutParams
-        val gap = (8 * d).toInt()
-        val left = (if (ap.x + ap.width / 2f < (a.left + a.right) / 2f) ap.x + ap.width + gap else ap.x - width - gap)
+        val gap = (8 * density()).toInt()
+        val left = (if (anchor.centerX() < a.centerX()) anchor.right + gap else anchor.left - width - gap)
             .coerceIn(a.left, (a.right - width).coerceAtLeast(a.left))
-        val top = ap.y.coerceIn(a.top, (a.bottom - height).coerceAtLeast(a.top))
+        val top = anchor.top.coerceIn(a.top, (a.bottom - height).coerceAtLeast(a.top))
         val card = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
             background = GradientDrawable().apply {
-                cornerRadius = 16 * d
+                cornerRadius = 16 * density()
                 setColor(MaterialColors.getColor(svc, com.google.android.material.R.attr.colorSurface, Color.WHITE))
             }
-            elevation = 8 * d
+            elevation = 8 * density()
         }
         for (action in actions) {
             card.addView(TextView(svc).apply {
@@ -274,7 +184,7 @@ class Bubble(private val svc: EdgeService) {
                 setTextColor(MaterialColors.getColor(svc, com.google.android.material.R.attr.colorOnSurface, Color.BLACK))
                 textSize = 15f
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding((14 * d).toInt(), 0, (14 * d).toInt(), 0)
+                setPadding((14 * density()).toInt(), 0, (14 * density()).toInt(), 0)
                 isClickable = true
                 setOnClickListener { dismissMenu(); act(action) }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, rowH))
@@ -302,14 +212,15 @@ class Bubble(private val svc: EdgeService) {
         menu = null
     }
 
+    private fun density() = svc.resources.displayMetrics.density
+
     private fun updateVisibility() {
-        val v = button ?: return
-        val p = v.layoutParams as? WindowManager.LayoutParams ?: return
         val hidden = hiddenForShot || inOverlay || inExcludedApp || svc.foreground in Prefs.excludedApps
-        p.flags = if (hidden) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        v.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
-        runCatching { wm.updateViewLayout(v, p) }
+        if (Prefs.bubbleStyle == SystemBubble.STYLE) {
+            if (hidden || !Prefs.bubbleOn) SystemBubble.hide(svc) else SystemBubble.show(svc)
+            return
+        }
+        window?.setHidden(hidden)
     }
 
     companion object {

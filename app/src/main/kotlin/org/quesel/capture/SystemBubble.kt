@@ -1,0 +1,178 @@
+package org.quesel.capture
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Person
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
+import org.quesel.Prefs
+import org.quesel.R
+import org.quesel.ui.LensActivity
+
+/**
+ * The platform bubble ("chat head") form of the floating button, chosen with the Bubble style
+ * setting. It is a conversation-style notification with a long-lived shortcut and
+ * [Notification.BubbleMetadata]; tapping the bubble opens [BubbleActivity], which asks the
+ * accessibility service for a capture. This form needs POST_NOTIFICATIONS on Android 13+.
+ *
+ * [Bubble] calls [show] and [hide] according to the same visibility rules as the overlay bubble;
+ * the Settings screen uses [status] to explain a platform refusal and to offer the system bubble
+ * settings.
+ */
+object SystemBubble {
+    const val STYLE = "system"
+    const val OFF_MESSAGE = "Bubble off. Turn it back on in Quesel settings, under Activation and Floating bubble."
+    private const val CHANNEL = "bubble"
+    private const val SHORTCUT = "quesel_capture"
+    private const val ID = 0x51E1
+    private const val TAG = "quesel.bubble"
+
+    /** Whether a bubble notification was posted (and not cancelled) in this process. */
+    @Volatile private var posted = false
+
+    fun shown() = posted
+
+    /** Posts or updates the bubble notification; silently does nothing when it cannot appear. */
+    fun show(context: Context) {
+        if (!Prefs.bubbleOn || Prefs.bubbleStyle != STYLE) { hide(context); return }
+        if (LensActivity.current != null || Shot.bitmap != null) { hide(context); return }
+        val svc = EdgeService.instance
+        if (svc != null && svc.appOnScreen() in Prefs.excludedApps) { hide(context); return }
+        if (posted && active(context)) return
+        if (!canNotify(context)) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        ensureChannel(nm)
+        val person = person(context)
+        if (!pushShortcut(context, person)) return
+        val pi = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, BubbleActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val delete = PendingIntent.getBroadcast(
+            context, 1,
+            Intent(context, BubbleDismissReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val bubble = Notification.BubbleMetadata.Builder(SHORTCUT)
+            .setDesiredHeight((280 * context.resources.displayMetrics.density).toInt())
+            .setAutoExpandBubble(false)
+            .setSuppressNotification(false)
+            .setDeleteIntent(delete)
+            .build()
+        val n = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_tile)
+            .setContentTitle("Quesel")
+            .setContentText("Tap the bubble to capture the screen")
+            .setStyle(Notification.MessagingStyle(person)
+                .addMessage("Tap the bubble to capture the screen", System.currentTimeMillis(), person))
+            .setCategory(Notification.CATEGORY_MESSAGE)
+            .setShortcutId(SHORTCUT)
+            .setBubbleMetadata(bubble)
+            .setContentIntent(pi)
+            .setDeleteIntent(delete)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .build()
+        runCatching { nm.notify(TAG, ID, n) }.onSuccess { posted = true }
+    }
+
+    /** Cancels the bubble, if any. Safe when the style is the overlay one. */
+    fun hide(context: Context) {
+        runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(TAG, ID) }
+        posted = false
+    }
+
+    /** Whether the bubble can be posted at all right now. */
+    fun canNotify(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+        return nm.areNotificationsEnabled()
+    }
+
+    /** Whether this app's bubble notification is still active. */
+    private fun active(context: Context): Boolean = runCatching {
+        context.getSystemService(NotificationManager::class.java)?.activeNotifications
+            ?.any { it.id == ID && it.tag == TAG } == true
+    }.getOrDefault(false)
+
+    /** The user dismissed the bubble, so turn the setting off like the overlay's dismiss target. */
+    fun dismissed(context: Context) {
+        posted = false
+        Prefs.put("bubble_on", false)
+        Toast.makeText(context, OFF_MESSAGE, Toast.LENGTH_LONG).show()
+    }
+
+    /** A short explanation for the Settings row, and whether tapping it can help. */
+    fun status(context: Context): String {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            return "Notifications are off for Quesel, so the bubble cannot appear."
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return "Notifications are unavailable."
+        if (!nm.areNotificationsEnabled()) return "Notifications are off for Quesel, so the bubble cannot appear."
+        if (!nm.areBubblesAllowed()) return "Bubbles are off for Quesel. Tap to allow them in the system settings."
+        ensureChannel(nm)
+        if (nm.getNotificationChannel(CHANNEL)?.canBubble() == false)
+            return "The Quesel bubble channel does not allow bubbles. Tap to change it in the system settings."
+        return "Android bubbles are allowed. If no bubble appears, check the system bubble settings."
+    }
+
+    /** Opens this app's system bubble settings, falling back to its notification settings. */
+    fun openSettings(context: Context) {
+        val app = Intent(Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(app) }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    private fun ensureChannel(nm: NotificationManager) {
+        if (nm.getNotificationChannel(CHANNEL) != null) return
+        val ch = NotificationChannel(CHANNEL, "Capture bubble", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "A floating bubble that opens the Quesel capture"
+            setShowBadge(false)
+            setAllowBubbles(true)
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
+        nm.createNotificationChannel(ch)
+    }
+
+    private fun person(context: Context) = Person.Builder()
+        .setName("Quesel")
+        .setImportant(true)
+        .setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
+        .build()
+
+    private fun pushShortcut(context: Context, person: Person): Boolean = runCatching {
+        val shortcut = ShortcutInfo.Builder(context, SHORTCUT)
+            .setShortLabel("Capture")
+            .setLongLabel("Capture the screen with Quesel")
+            .setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
+            .setIntent(Intent(context, BubbleActivity::class.java)
+                .setAction(Intent.ACTION_VIEW)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            .setLongLived(true)
+            .setPerson(person)
+            .setRank(0)
+            .build()
+        context.getSystemService(ShortcutManager::class.java)?.pushDynamicShortcut(shortcut)
+        true
+    }.getOrDefault(false)
+}

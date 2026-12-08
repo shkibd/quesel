@@ -15,12 +15,17 @@
     <PreferenceCategory app:title="Floating bubble" app:iconSpaceReserved="false">
         <SwitchPreferenceCompat app:key="bubble_on" app:defaultValue="false" app:iconSpaceReserved="false"
             app:title="Show the bubble" app:summary="A round button you can drag anywhere. Tap to capture; long press for the actions below." />
+        <ListPreference app:key="bubble_style" app:defaultValue="overlay" app:entries="@array/bubble_style_names"
+            app:entryValues="@array/bubble_style_values" app:iconSpaceReserved="false" app:title="Bubble style"
+            app:useSimpleSummaryProvider="true" />
         <org.quesel.ui.SliderPreference app:sliderMin="40" app:sliderMax="80" app:sliderStep="4" app:unit="dp"
             app:key="bubble_size" app:defaultValue="56" app:iconSpaceReserved="false" app:title="Size" />
         <org.quesel.ui.SliderPreference app:sliderMin="25" app:sliderMax="100" app:sliderStep="5" app:unit="%"
             app:key="bubble_opacity" app:defaultValue="90" app:iconSpaceReserved="false" app:title="Opacity" />
         <SwitchPreferenceCompat app:key="edge_hide_landscape" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="Hide in landscape" app:summary="Applies to the bubble and the screen-edge triggers" />
+        <Preference app:key="bubble_system_settings" app:iconSpaceReserved="false" app:title="System bubble settings"
+            app:summary="Android bubbles are allowed." />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="Quick Settings tiles" app:iconSpaceReserved="false">

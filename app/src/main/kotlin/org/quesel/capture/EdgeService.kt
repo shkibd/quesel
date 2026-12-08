@@ -43,6 +43,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     private var shotHidden = false
     internal var shotInFlight = false
     internal var capturePending = false
+    /** Callers waiting for the rate-limited capture that is already pending. */
+    internal val pendingCaptureDone = ArrayList<() -> Unit>()
     /** Whether any strip is drawn (not just a touch area), so a screenshot must wait for it to hide. */
     private var stripsVisible = false
     // The launcher's own bottom-edge gesture handling also sees the hold and, on release, may bring
@@ -69,6 +71,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         EdgeModes.stopAll(this)
         instance = null
         held?.recycle(); held = null; Pins.clear()
+        pendingCaptureDone.clear()
         Prefs.sp.unregisterOnSharedPreferenceChangeListener(this)
         bubble?.detach(); bubble = null; detach()
         super.onDestroy()
@@ -88,7 +91,10 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     override fun onInterrupt() = Unit
 
     override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
-        if (key == null || key.startsWith("edge_") || key.startsWith("trig_") || key == "triggers" || key.startsWith("bubble_")) { applyEventFilter(); attach() }
+        // Position-only keys are written when a drag settles; rebuilding the bubble for them
+        // would remove the window from under its own spring animation.
+        val bubbleShape = key == "bubble_on" || key == "bubble_style" || key == "bubble_size" || key == "bubble_opacity"
+        if (key == null || key.startsWith("edge_") || key.startsWith("trig_") || key == "triggers" || bubbleShape) { applyEventFilter(); attach() }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -248,7 +254,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
 
     /** Hides the strips and the bubble while the overlay is showing, so touches reach the overlay. */
     fun suspend(on: Boolean) {
-        suspended = on; bubble?.suspend(on); Pins.setVisible(!on)
+        // Pins stay movable over the overlay; only the strips and the bubble step aside.
+        suspended = on; bubble?.suspend(on)
         applyHandles()
     }
 
@@ -274,7 +281,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         shotHidden = true
         applyHandles()
         EdgeModes.hideForShot()
-        Pins.setVisible(false)
+        Pins.hideForShot()
         val bubbleWasShown = bubble?.hideForCapture() == true
         return wasVisible || bubbleWasShown
     }
@@ -283,7 +290,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         shotHidden = false
         applyHandles()
         EdgeModes.showAfterShot()
-        Pins.setVisible(!suspended)
+        Pins.showAfterShot()
         bubble?.restoreAfterCapture()
     }
 

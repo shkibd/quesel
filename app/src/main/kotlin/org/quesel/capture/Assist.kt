@@ -51,13 +51,15 @@ class AssistSession(c: Context) : VoiceInteractionSession(c) {
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
         // Best effort: the OS takes the assistant screenshot around session start, so remove the
-        // bubble before it can be composited into the frame.
+        // bubble and the pins before they can be composited into the frame.
         EdgeService.instance?.bubble?.hideForCapture()
+        Pins.hideForAssistant()
         if (showFlags and SHOW_WITH_SCREENSHOT == 0) onHandleScreenshot(null)
     }
 
     override fun onHide() {
         super.onHide()
+        Pins.showAfterAssistant()
         EdgeService.instance?.bubble?.restoreAfterCapture()
     }
 }

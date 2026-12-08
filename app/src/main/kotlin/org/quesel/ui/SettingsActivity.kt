@@ -1,8 +1,11 @@
 package org.quesel.ui
 
+import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
@@ -38,6 +41,7 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.Vault
+import org.quesel.capture.SystemBubble
 import org.quesel.capture.accessibilityOn
 import org.quesel.history.HistoryStore
 import org.quesel.net.Net
@@ -267,6 +271,16 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         }
     }
 
+    /**
+     * The Android 13+ notification permission; asked only when the Android bubble style is picked.
+     * A refusal keeps the overlay bubble.
+     */
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!isAdded) return@registerForActivityResult
+        Prefs.put("bubble_style", if (granted) SystemBubble.STYLE else "overlay")
+        if (!granted) toast("Notifications are off, so Quesel keeps its overlay bubble.")
+    }
+
     private fun confirmImport(raw: String, changes: Map<String, String>) {
         fun apply(withSensitive: Boolean) = runCatching { org.quesel.SettingsFile.importJson(raw, withSensitive) }
             .onSuccess { n -> toast("Imported $n settings"); requireActivity().recreate() }
@@ -331,6 +345,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
                 val mode = Theming.nightMode()
                 if (mode != AppCompatDelegate.getDefaultNightMode()) AppCompatDelegate.setDefaultNightMode(mode) else activity?.recreate()
             }
+            "bubble_style" -> { refresh(); if (Prefs.bubbleOn) SystemBubble.show(requireContext()) }
         }
     }
 
@@ -338,6 +353,12 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
     override fun onStop() { Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); super.onStop() }
 
     private fun setup() {
+        findPreference<Preference>("bubble_system_settings")?.isVisible = false
+        findPreference<ListPreference>("bubble_style")?.setOnPreferenceChangeListener { _, v ->
+            if (v != SystemBubble.STYLE || Build.VERSION.SDK_INT < 33 ||
+                requireContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) true
+            else { notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS); false }
+        }
         findPreference<EditTextPreference>("web_block_urls")?.summaryProvider = Preference.SummaryProvider<EditTextPreference> { p ->
             val n = p.text?.lineSequence()?.count { it.trim().let { l -> l.isNotEmpty() && !l.startsWith("#") } } ?: 0
             if (n == 0) "None" else "$n list${if (n == 1) "" else "s"}"
@@ -509,6 +530,15 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         findPreference<Preference>("edge_excluded")?.summary =
             Prefs.excludedApps.size.let { if (it == 0) "None" else "$it app${if (it == 1) "" else "s"}" }
         findPreference<Preference>("web_block_update")?.summary = blocklistSummary()
+        val style = Prefs.bubbleStyle
+        findPreference<ListPreference>("bubble_style")?.value = style // its summary is the simple provider from the XML
+        findPreference<Preference>("bubble_system_settings")?.apply {
+            isVisible = style == SystemBubble.STYLE
+            if (isVisible) {
+                summary = SystemBubble.status(c)
+                setOnPreferenceClickListener { SystemBubble.openSettings(c); true }
+            }
+        }
     }
 }
 

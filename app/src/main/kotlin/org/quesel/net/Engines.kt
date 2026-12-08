@@ -212,7 +212,7 @@ object Engines {
                     val numbered = texts.mapIndexed { i, t -> "[$i] $t" }.joinToString("\n")
                     val out = ask(
                         "Translate each numbered segment into language '$target'. Reply with the same [n] numbering, one segment per line, nothing else.\n\n$numbered",
-                        null, feature = Net.TRANSLATE,
+                        emptyList(), feature = Net.TRANSLATE,
                     )
                     val map = Regex("""^\[(\d+)]\s?(.*)$""", RegexOption.MULTILINE).findAll(out)
                         .associate { it.groupValues[1].toInt() to it.groupValues[2] }
@@ -226,11 +226,11 @@ object Engines {
     // ---------------------------------------------------------------- AI (OpenAI-compatible)
     val aiConfigured get() = Prefs.aiUrl.isNotEmpty() && Prefs.aiModel.isNotEmpty()
 
-    /** One chat completion, optionally with an image. Works with OpenAI, OpenRouter, Ollama, llama.cpp, vLLM... */
-    fun ask(prompt: String, jpeg: ByteArray?, feature: String = Net.AI): String {
+    /** One chat completion; [jpegs] are sent as separate image parts. Works with OpenAI, OpenRouter, Ollama, llama.cpp, vLLM... */
+    fun ask(prompt: String, jpegs: List<ByteArray>, feature: String = Net.AI): String {
         if (!aiConfigured) throw IOException("No AI endpoint configured")
         val content = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
-        if (jpeg != null) content.put(JSONObject().put("type", "image_url").put("image_url",
+        for (jpeg in jpegs) content.put(JSONObject().put("type", "image_url").put("image_url",
             JSONObject().put("url", "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP))))
         val body = JSONObject().put("model", Prefs.aiModel).put("max_tokens", 2048).put("temperature", 0.2)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))

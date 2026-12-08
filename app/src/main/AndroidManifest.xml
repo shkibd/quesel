@@ -7,6 +7,9 @@
     <!-- Normal (install-time) permission: only to tell Wi-Fi/unmetered from metered networks for the
          per-feature "unmetered only" rules. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Only for the optional "Android bubble" style: the bubble is a notification on Android 13+.
+         Requested when that style is chosen; the overlay bubble needs no permission. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Browsers / dialers / mail apps the overlay may hand a link to (Android 11+ visibility). -->
     <queries>
@@ -73,6 +76,18 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Launched by the optional Android bubble: transparent, leaves at once, then captures. -->
+        <activity
+            android:name=".capture.BubbleActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Delete intent of the optional Android bubble: a user dismissal turns the setting off. -->
+        <receiver android:name=".capture.BubbleDismissReceiver" android:exported="false" />
 
         <!-- Bottom-edge trigger. Screenshots only on long-press; no window content access. -->
         <service

@@ -128,7 +128,13 @@ class LiveTranslate(private val svc: EdgeService) {
                             lastProcessed = sig
                             overlay?.blocks = blocks
                         }.onFailure { e ->
-                            if (e is NeedsModelException) stop(e.message ?: "No offline translation model")
+                            // A language without an installed model must not end the mode: leave
+                            // this frame untranslated, say so once, and wait for the screen to change.
+                            if (e is NeedsModelException) {
+                                lastProcessed = sig
+                                overlay?.blocks = emptyList()
+                                if (!warnedMissing) { warnedMissing = true; Toast.makeText(svc, e.message ?: "No offline translation model for this language", Toast.LENGTH_LONG).show() }
+                            }
                         }
                     }
                     processing = false
@@ -229,6 +235,8 @@ class LiveTranslate(private val svc: EdgeService) {
         overlay?.visibility = View.VISIBLE
         control?.showAgain()
     }
+
+    private var warnedMissing = false
 
     fun stop(reason: String? = null) {
         if (!run) return

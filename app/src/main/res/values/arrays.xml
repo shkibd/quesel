@@ -11,6 +11,8 @@
     <string-array name="tr_fallback_values"><item>none</item><item>local</item><item>deepl</item><item>google</item><item>microsoft</item><item>libretranslate</item><item>ai</item></string-array>
     <string-array name="edge_open_names"><item>As soon as the hold is recognised</item><item>When the finger is lifted</item></string-array>
     <string-array name="edge_open_values"><item>hold</item><item>release</item></string-array>
+    <string-array name="bubble_style_names"><item>Quesel overlay (no extra permission)</item><item>Android bubble</item></string-array>
+    <string-array name="bubble_style_values"><item>overlay</item><item>system</item></string-array>
     <string-array name="after_select_names"><item>Read the text</item><item>Read and translate the text</item><item>Search the image</item><item>Nothing (choose an action)</item></string-array>
     <string-array name="after_select_values"><item>text</item><item>translate</item><item>image</item><item>none</item></string-array>
     <string-array name="theme_mode_names"><item>Follow the system</item><item>Light</item><item>Dark</item></string-array>
