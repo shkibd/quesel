@@ -10,13 +10,14 @@ object EdgeModes {
     private var live: LiveTranslate? = null
 
     val liveActive: Boolean get() = live != null
+    val longActive: Boolean get() = longShot != null
     val modeActive: Boolean get() = live != null || longShot != null
 
     /** Starts a long capture; false when one is already running. */
     fun startLongShot(svc: EdgeService): Boolean {
         if (longShot != null) return false
         live?.stop(reason = null)
-        LongCapture(svc).also { longShot = it; it.start() }
+        LongCapture(svc).also { longShot = it; svc.refreshEventFilter(); it.start() }
         return true
     }
 
@@ -43,6 +44,7 @@ object EdgeModes {
     /** Clears the long capture reference; an old session cannot clear a newer one. */
     fun longFinished(capture: LongCapture? = null) {
         if (capture == null || longShot === capture) longShot = null
+        EdgeService.instance?.let { runCatching { it.refreshEventFilter() } }
     }
 
     fun liveFinished(svc: EdgeService, mode: LiveTranslate? = null) {

@@ -131,8 +131,9 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
 
     internal fun applyEventFilter() {
         serviceInfo = serviceInfo?.apply {
-            // Window changes are needed for exclusions and live; scrolling hides misplaced boxes.
-            eventTypes = if (Prefs.excludedApps.isEmpty() && !EdgeModes.liveActive) 0
+            // Window changes are needed for exclusions, live translation and long screenshots (which
+            // app is in front); scrolling hides misplaced boxes.
+            eventTypes = if (Prefs.excludedApps.isEmpty() && !EdgeModes.liveActive && !EdgeModes.longActive) 0
             else AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 (if (EdgeModes.liveActive) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0) or
                 // Before Android 14 live translation shoots only after a change; on 14+ a change

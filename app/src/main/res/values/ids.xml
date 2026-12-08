@@ -5,4 +5,5 @@
     <!-- Accessibility actions on a provider row: move it one place up or down. -->
     <item name="action_move_up" type="id" />
     <item name="action_move_down" type="id" />
+    <item name="long_control_root" type="id" />
 </resources>

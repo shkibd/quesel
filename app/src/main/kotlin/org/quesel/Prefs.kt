@@ -57,6 +57,10 @@ object Prefs {
     val animations get() = b("animations", true)
     /** While text is being read in Text mode: off | scan (a band sweeping down) | glow (a light around the edge). */
     val readingAnim get() = s("reading_anim", "glow")
+    /** Long screenshot direction: ask (a menu before it starts) | down | up | both (the whole page, from the top). */
+    val longDirection get() = s("capture_long_direction", "ask")
+    /** Long screenshot: wait longer after each scroll, for pages that load content as they scroll. */
+    val longSlow get() = s("capture_long_pace", "normal") == "slow"
 
     // Appearance
     val themeMode get() = s("theme_mode", "system")

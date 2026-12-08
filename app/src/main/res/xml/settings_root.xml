@@ -10,7 +10,7 @@
             <extra android:name="xml" android:value="pref_activation" />
         </Preference>
         <Preference app:key="sec_overlay" app:icon="@drawable/ic_layers" app:title="Overlay"
-            app:summary="Start mode, switches, what happens after selecting, QR codes" app:fragment="org.quesel.ui.SectionFragment">
+            app:summary="Start mode, switches, what happens after selecting, QR codes, long screenshot" app:fragment="org.quesel.ui.SectionFragment">
             <extra android:name="xml" android:value="pref_overlay" />
         </Preference>
         <Preference app:key="sec_appearance" app:icon="@drawable/ic_palette" app:title="Appearance"

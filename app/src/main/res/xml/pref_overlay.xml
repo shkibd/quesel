@@ -53,4 +53,13 @@
             app:title="Use Android's text classifier"
             app:summary="Gives selected text to Android's text classifier to find more dates and addresses, and text to translate to tell its language. That is another app on the phone: Android System Intelligence on phones with Google services, otherwise the maker's. Off: only Quesel's own patterns, and on-device translation guesses the language from the script" />
     </PreferenceCategory>
+    <PreferenceCategory app:title="Long screenshot" app:iconSpaceReserved="false">
+        <ListPreference app:key="capture_long_direction" app:defaultValue="ask" app:entries="@array/long_direction_names"
+            app:entryValues="@array/long_direction_values" app:iconSpaceReserved="false" app:title="Scroll direction"
+            app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="capture_long_pace" app:defaultValue="normal" app:entries="@array/long_pace_names"
+            app:entryValues="@array/long_pace_values" app:iconSpaceReserved="false" app:title="Scrolling pace"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
 </PreferenceScreen>

@@ -29,25 +29,33 @@ object LongShot {
     private const val MIN_EXACT_RATIO = 0.7f
     private const val MIN_COARSE_RATIO = 0.55f
 
-    /** Frame rows 0..[header] and [height]-[footer]..[height] are fixed: excluded from matching. */
-    fun match(prev: ArgbImage, next: ArgbImage): Match {
+    /**
+     * Frame rows 0..[Match.header] and [height]-[Match.footer]..[height] are fixed: excluded from
+     * matching. [top] and [bottom] rows are fixed whatever they show (the status and navigation
+     * bars, whose clock or icons can change between frames); the fixed bands grow from there over
+     * the rows that are the same in both frames (a pinned toolbar).
+     */
+    fun match(prev: ArgbImage, next: ArgbImage, top: Int = 0, bottom: Int = 0): Match {
         require(prev.width == next.width && prev.height == next.height) { "frames must have the same size" }
-        return match(rows(prev), rows(next))
+        return match(rows(prev), rows(next), top, bottom)
     }
 
-    internal fun match(a: Rows, b: Rows): Match {
+    internal fun match(a: Rows, b: Rows, top: Int = 0, bottom: Int = 0): Match {
         val h = a.height
-        val same = BooleanArray(h) { a.exact[it] == b.exact[it] }
-        if (same.all { it }) return Match(0, h, 0) // identical: nothing new to append
-        var header = 0
-        while (header < h && same[header]) header++
-        var footer = 0
-        while (footer < h - header && same[h - 1 - footer]) footer++
         // A blank page can have long runs of identical rows; keep the exclusions to a plausible
         // title bar and toolbar instead of treating the whole screen as fixed furniture.
         val cap = max(1, h / 3)
-        header = header.coerceAtMost(cap)
-        footer = footer.coerceAtMost(cap)
+        val bar0 = top.coerceIn(0, cap)
+        val bar1 = bottom.coerceIn(0, cap)
+        val same = BooleanArray(h) { a.exact[it] == b.exact[it] }
+        // Identical apart from the system bars: nothing new to append.
+        if ((bar0 until h - bar1).all { same[it] }) return Match(0, h, 0)
+        var header = bar0
+        while (header < h && same[header]) header++
+        var footer = bar1
+        while (footer < h - header && same[h - 1 - footer]) footer++
+        header = header.coerceAtMost(max(cap, bar0))
+        footer = footer.coerceAtMost(max(cap, bar1))
         val content = h - header - footer
         if (content < 32) return Match(-1, header, footer)
         val minOverlap = max(16, content / 20)
@@ -132,8 +140,25 @@ object LongShot {
      * Streaming stitcher: add frames in capture order. It keeps the previous frame's row hashes
      * (so each frame is hashed once), the first frame until the first overlap is known, and the
      * growing output pixels, capped at [maxPixels] to protect the app's heap.
+     *
+     * [upward] is for frames taken while scrolling towards the top of a page: the content moves
+     * down between frames and new rows appear at the top. Such a sequence is the downward case
+     * upside down, so every frame is read with its rows reversed, the same matching and appending
+     * run unchanged, and the output's rows are reversed once at the end. With [jumps] false, a
+     * frame that shares no rows with the previous one (a dialog, a refresh, another screen) is
+     * left out and reported with offset -1, instead of being appended as a new page.
      */
-    class Stitcher(private val maxPixels: Int = DEFAULT_MAX_PIXELS) {
+    class Stitcher(
+        private val maxPixels: Int = DEFAULT_MAX_PIXELS,
+        private val upward: Boolean = false,
+        private val jumps: Boolean = true,
+        /** Screen rows always fixed at the top and bottom (system bars); see [match]. */
+        top: Int = 0,
+        bottom: Int = 0,
+    ) {
+        // In reading order: an upward stitch reads every frame bottom row first.
+        private val barFirst = if (upward) bottom else top
+        private val barLast = if (upward) top else bottom
         /** What one [add] did: [offset] as in [Match], [added] rows appended, [done] when capped. */
         class Step(val offset: Int, val added: Int, val first: Boolean, val done: Boolean)
 
@@ -160,14 +185,15 @@ object LongShot {
                 height = frame.height
                 first = frame
                 prev = frame
-                prevRows = rows(frame)
+                prevRows = rowsOf(frame)
                 last = frame
                 frames = 1
                 return Step(0, 0, first = true, done = false)
             }
             require(frame.width == width && frame.height == height) { "frames must have the same size" }
-            val nextRows = rows(frame)
-            val m = match(prevRows!!, nextRows)
+            val nextRows = rowsOf(frame)
+            val m = match(prevRows!!, nextRows, barFirst, barLast)
+            if (m.offset < 0 && !jumps) return Step(-1, 0, first = false, done = false)
             prev = frame
             prevRows = nextRows
             last = frame
@@ -194,6 +220,7 @@ object LongShot {
             if (outHeight == 0 || out == null) return first.also { stitched = it }
             val lastFrame = last
             if (lastFrame != null && footer > 0) append(lastFrame, height - footer, height)
+            flipOutput()
             val h = outHeight
             val pixels = out!!.copyOf(width * h)
             out = null
@@ -213,12 +240,34 @@ object LongShot {
                 release(); return Raw(f.width, f.height, f.pixels)
             }
             if (lastFrame != null && footer > 0) append(lastFrame, height - footer, height)
+            flipOutput()
             val raw = out?.let { Raw(width, outHeight, it) }
             release(); out = null
             return raw
         }
 
         private fun release() { first = null; prev = null; prevRows = null; last = null }
+
+        /** Row features in reading order: bottom row first for an [upward] stitch. */
+        private fun rowsOf(frame: ArgbImage): Rows {
+            val r = rows(frame)
+            return if (upward) Rows(r.height, r.exact.reversedArray(), r.coarse.reversedArray()) else r
+        }
+
+        /** An [upward] stitch built its output bottom row first: put the rows in screen order, in place. */
+        private fun flipOutput() {
+            val o = out ?: return
+            if (!upward || outHeight < 2) return
+            val tmp = IntArray(width)
+            var a = 0
+            var b = outHeight - 1
+            while (a < b) {
+                System.arraycopy(o, a * width, tmp, 0, width)
+                System.arraycopy(o, b * width, o, a * width, width)
+                System.arraycopy(tmp, 0, o, b * width, width)
+                a++; b--
+            }
+        }
 
         private fun append(src: ArgbImage, y0: Int, y1: Int): Int {
             var n = y1 - y0
@@ -232,7 +281,10 @@ object LongShot {
                 if (cap > maxPixels) cap = maxPixels
                 out = out!!.copyOf(cap)
             }
-            System.arraycopy(src.pixels, y0 * width, out!!, outHeight * width, n * width)
+            if (upward) {
+                // Reading row r of the reversed frame is screen row height - 1 - r.
+                for (k in 0 until n) System.arraycopy(src.pixels, (height - 1 - y0 - k) * width, out!!, (outHeight + k) * width, width)
+            } else System.arraycopy(src.pixels, y0 * width, out!!, outHeight * width, n * width)
             outHeight += n
             return n
         }
@@ -242,7 +294,8 @@ object LongShot {
     class Raw(val width: Int, val height: Int, val pixels: IntArray)
 
     /** A streaming stitcher for callers that receive frames one at a time; [stitch] is its batch form. */
-    fun stitch(): Stitcher = Stitcher()
+    fun stitch(upward: Boolean = false, jumps: Boolean = true, top: Int = 0, bottom: Int = 0): Stitcher =
+        Stitcher(upward = upward, jumps = jumps, top = top, bottom = bottom)
 
     /**
      * Stitches [frames] (in capture order) into one tall image: the fixed header of the first

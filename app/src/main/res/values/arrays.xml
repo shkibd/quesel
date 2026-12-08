@@ -43,4 +43,8 @@
     <string-array name="lang_values"><item>en</item><item>pl</item><item>de</item><item>fr</item><item>es</item><item>it</item><item>nl</item><item>ru</item><item>uk</item><item>cs</item><item>zh</item><item>ar</item><item>fi</item><item>sv</item><item>da</item><item>hu</item><item>id</item><item>vi</item><item>hi</item><item>ro</item><item>ja</item><item>ko</item><item>tr</item></string-array>
     <string-array name="history_days_names"><item>Never</item><item>1 day</item><item>7 days</item><item>30 days</item><item>90 days</item></string-array>
     <string-array name="history_days_values"><item>0</item><item>1</item><item>7</item><item>30</item><item>90</item></string-array>
+    <string-array name="long_direction_names"><item>Ask each time</item><item>Down, from here to the end</item><item>Up, from here to the top</item><item>Both ways, the whole page from the top</item></string-array>
+    <string-array name="long_direction_values"><item>ask</item><item>down</item><item>up</item><item>both</item></string-array>
+    <string-array name="long_pace_names"><item>Normal</item><item>Slow, for pages that load as they scroll</item></string-array>
+    <string-array name="long_pace_values"><item>normal</item><item>slow</item></string-array>
 </resources>
