@@ -29,15 +29,21 @@ fun EdgeService.excludedOnScreen(): Boolean {
     if ((rootInActiveWindow?.packageName?.toString() ?: foreground) in excluded) return true
     return runCatching {
         windows.any { w ->
+            // An app window whose tree is not available (starting, redrawing, not responding) is
+            // unknown, and so treated as excluded.
             w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
-                w.root?.packageName?.toString() in excluded
+                (w.root?.packageName?.toString() ?: return@any true) in excluded
         }
     }.getOrDefault(true) // unknown window state: do not capture
 }
 
-/** The app in the focused window, or the last package reported by a window change. */
+/**
+ * The app in the focused window, or the last package reported by a window change. Quesel's own
+ * windows (the assistant session, a closing overlay) are never the source: empty means unknown.
+ */
 fun EdgeService.appOnScreen(): String =
-    rootInActiveWindow?.packageName?.toString().orEmpty().ifEmpty { foreground }
+    rootInActiveWindow?.packageName?.toString().orEmpty().takeIf { it != packageName }.orEmpty()
+        .ifEmpty { foreground.takeIf { it != packageName }.orEmpty() }
 
 /**
  * The one screenshot path for triggers and the two modes: rate-limited by elapsed real time,
@@ -50,14 +56,16 @@ fun EdgeService.takeShot(after: (Bitmap?, Int) -> Unit) {
     if (shotInFlight) { App.main.postDelayed({ takeShot(after) }, 100); return }
     val wait = 1000 - (SystemClock.elapsedRealtime() - lastShot)
     if (wait > 0) { App.main.postDelayed({ takeShot(after) }, wait); return }
+    // Claimed from the start of the hide delay, so a second request cannot slip in while the first
+    // one's overlays are leaving, nor shoot after they came back.
+    shotInFlight = true
     // Wait for hidden overlays to leave the display only when something was visible.
     val delay = if (hideForShot()) Shots.HIDE_MS else 0L
     App.main.postDelayed({
-        if (EdgeService.instance !== this) { showAfterShot(); after(null, Shots.FAILED); return@postDelayed }
+        if (EdgeService.instance !== this) { shotInFlight = false; showAfterShot(); after(null, Shots.FAILED); return@postDelayed }
         // Re-check right before the platform call: the screen may have changed while hidden.
-        if (excludedOnScreen()) { showAfterShot(); after(null, Shots.EXCLUDED); return@postDelayed }
+        if (excludedOnScreen()) { shotInFlight = false; showAfterShot(); after(null, Shots.EXCLUDED); return@postDelayed }
         lastShot = SystemClock.elapsedRealtime()
-        shotInFlight = true
         takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
             override fun onSuccess(s: AccessibilityService.ScreenshotResult) {
                 val hb = s.hardwareBuffer
@@ -120,23 +128,40 @@ fun EdgeService.takeAppWindowShot(after: (Bitmap?, android.graphics.Rect?, Int) 
  * when this capture is over, whatever the result; the system bubble uses it to come back only
  * after the frame is safe.
  */
-fun EdgeService.capture(mode: String?, done: (() -> Unit)? = null) {
+fun EdgeService.capture(mode: String?, done: (() -> Unit)? = null) = capture(mode, done, ++captureSeq, 0L)
+
+/**
+ * [id] identifies the request, so a hold cancelled while its capture waits for the rate limit
+ * still drops it; [since] is when this request started waiting for the overlay to close.
+ */
+private fun EdgeService.capture(mode: String?, done: (() -> Unit)?, id: Int, since: Long) {
     // One capture at a time: a trigger ends live translation or a long capture first.
     EdgeModes.stopAllForCapture(this)
-    val wait = 1000 - (SystemClock.elapsedRealtime() - lastShot)
+    // The overlay itself must not be captured (a tile pulled down over it, the assistant gesture):
+    // close it and capture the app beneath once it has left the screen.
+    val now = SystemClock.elapsedRealtime()
+    val lens = org.quesel.ui.LensActivity.current
+    if (lens != null || (since > 0 && now - since < OVERLAY_GONE_MS)) {
+        if (since == 0L) lens?.dismiss()
+        if (since > 0 && now - since > OVERLAY_WAIT_MS) { done?.invoke(); return }
+        App.main.postDelayed({ capture(mode, done, id, if (since == 0L) now else since) }, 80)
+        return
+    }
+    val wait = 1000 - (now - lastShot)
     if (wait > 0) {
         done?.let { pendingCaptureDone += it }
+        // The latest request decides the mode, and a cancel of it drops the shot.
+        pendingCaptureId = id; pendingCaptureMode = mode
         if (capturePending) return
         capturePending = true
         App.main.postDelayed({
             capturePending = false
             val queued = pendingCaptureDone.toList()
             pendingCaptureDone.clear()
-            capture(mode) { queued.forEach { it() } }
+            capture(pendingCaptureMode, { queued.forEach { it() } }, pendingCaptureId, 0L)
         }, wait)
         return
     }
-    dropPending = false
     // The app on screen now: kept with the history entry, and checked against the exclusions.
     val source = appOnScreen()
     if (excludedOnScreen()) { done?.invoke(); return }
@@ -152,8 +177,13 @@ fun EdgeService.capture(mode: String?, done: (() -> Unit)? = null) {
         }
         Shot.mark("screenshot")
         // A capture cancelled before it finished, or a service that stopped meanwhile, opens nothing.
-        if (dropPending || EdgeService.instance !== this) { dropPending = false; bmp.recycle(); done?.invoke(); return@takeShot }
+        if (droppedCapture == id || EdgeService.instance !== this) { bmp.recycle(); done?.invoke(); return@takeShot }
         if (holding) { held = bmp; heldSource = source; heldMode = mode } else Shot.open(this, bmp, mode, source)
         done?.invoke()
     }
 }
+
+/** At least this long after the overlay was asked to close, so its exit animation is off screen. */
+private const val OVERLAY_GONE_MS = 250L
+/** An overlay that has not closed by then: the capture is given up. */
+private const val OVERLAY_WAIT_MS = 4000L

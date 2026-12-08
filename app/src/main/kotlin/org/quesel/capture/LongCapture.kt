@@ -7,7 +7,6 @@ import android.graphics.Path
 import android.os.SystemClock
 import android.widget.Toast
 import org.quesel.App
-import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.LongShot
 import org.quesel.ml.argb
 import org.quesel.ui.LensActivity
@@ -140,13 +139,17 @@ class LongCapture(private val svc: EdgeService) {
         control?.destroy(); control = null
         val st = stitcher
         worker {
-            val bmp = runCatching { st.result()?.toBitmap() }.getOrNull()
             stitcher = LongShot.stitch()
+            // One copy of the stitched rows (into the Bitmap); the frames are let go before it.
+            val composed = runCatching { st.finishRaw()?.toBitmap() }
+            val bmp = composed.getOrNull()
+            val failed = bmp == null && st.frameCount > 0
             App.ui {
                 if (!cancelled) {
                     EdgeModes.longFinished(this)
                     if (reason != null) Toast.makeText(svc, reason, Toast.LENGTH_SHORT).show()
                     if (bmp != null) Shot.open(svc, bmp, null, startPackage)
+                    else if (failed) Toast.makeText(svc, "The long screenshot is too large to open on this phone", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -186,7 +189,7 @@ class LongCapture(private val svc: EdgeService) {
         return now
     }
 
-    private fun ArgbImage.toBitmap(): Bitmap {
+    private fun LongShot.Raw.toBitmap(): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         bmp.setPixels(pixels, 0, width, 0, 0, width, height)
         return bmp

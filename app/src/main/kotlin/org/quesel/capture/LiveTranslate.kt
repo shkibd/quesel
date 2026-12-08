@@ -57,6 +57,8 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     private var processing = false
     private var lastShotAt = 0L
     private var lastProcessed: IntArray? = null
+    /** Window shots in a row that found nothing new: the timer slows down (Android 14+). */
+    private var unchanged = 0
     private var next: Runnable? = null
     private var startedAt = 0L
     /** Invalidates progressive block updates when a newer frame starts. */
@@ -107,16 +109,21 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         else handler.postDelayed({ waitForOverlay() }, 80)
     }
 
+    /** The open language picker, dismissed with the mode. */
+    private var picker: android.app.Dialog? = null
+
     private fun label() = org.quesel.core.mt.MtLanguages.pairLabel(source, Prefs.targetLang)
 
     /** The floating bar's language picker, over the running app; shots wait while it is open. */
     private fun pickLanguage() {
         val c = control ?: return
         paused = true
-        org.quesel.ui.LanguagePicker.show(c.context, "local", source, overlay = true, dismissed = {
+        picker = org.quesel.ui.LanguagePicker.show(c.context, "local", source, overlay = true, dismissed = {
+            picker = null
             paused = false
             if (run) schedule(0)
         }) { src, target ->
+            if (!run) return@show
             if (target != null) Prefs.put("target_lang", target) else source = src
             control?.setLabel(label())
             // Everything on screen is translated again into the new pair.
@@ -162,9 +169,11 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
                 val img = runCatching { bmp.argb() }.getOrNull()
                 bmp.recycle()
                 if (img == null) { App.ui { processing = false; schedule() }; return@execute }
-                val sig = signature(img)
+                // A whole-display shot starts with the status bar, whose clock is no news.
+                val sig = signature(img, if (bounds == null) (TOP_DP * svc.resources.displayMetrics.density / map.sy).toInt() else 0)
                 val changed = lastProcessed?.let { meaningful(it, sig) } ?: true
-                if (!changed) { App.ui { processing = false; schedule() }; return@execute }
+                if (!changed) { App.ui { unchanged++; processing = false; schedule() }; return@execute }
+                App.ui { unchanged = 0 }
                 val result = runCatching { translate(img, map, my) }
                 App.ui {
                     if (run && my == gen) {
@@ -227,13 +236,18 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     private fun LensView.Overlay.with(text: String) = LensView.Overlay(rect, text, bg, fg, lineH, angle)
 
     /**
-     * The next shot: on Android 14+ every [INTERVAL_MS]; on older versions only once the screen
-     * changed ([dirty]), after [delay] or the interval.
+     * The next shot: on Android 14+ every [INTERVAL_MS], slowing down to [IDLE_MS] while the
+     * screen stays the same (any reported change brings it back); on older versions only once the
+     * screen changed ([dirty]), after [delay] or the interval.
      */
     private fun schedule(delay: Long? = null) {
         if (!run || (!windowShots && !dirty && delay == null)) return
         next?.let { handler.removeCallbacks(it) }
-        val gap = if (windowShots || quick) INTERVAL_MS else CONTENT_GAP_MS
+        val gap = when {
+            windowShots -> if (unchanged < 2) INTERVAL_MS else minOf(IDLE_MS, INTERVAL_MS * unchanged)
+            quick -> INTERVAL_MS
+            else -> CONTENT_GAP_MS
+        }
         val wait = delay ?: (gap - (SystemClock.elapsedRealtime() - lastShotAt)).coerceAtLeast(150)
         next = Runnable { next = null; tick() }.also { handler.postDelayed(it, wait) }
     }
@@ -244,7 +258,14 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
      * plain content changes (a blinking cursor, an animation) are taken at most every few seconds.
      */
     fun onChanged(settled: Boolean) {
-        if (!run || windowShots) return
+        if (!run) return
+        if (windowShots) {
+            // The timer had slowed down on a still screen: back to the normal pace.
+            if (unchanged < 2) return
+            unchanged = 0
+            if (!processing && !paused) schedule(maxOf(SETTLE_MS, INTERVAL_MS - (SystemClock.elapsedRealtime() - lastShotAt)))
+            return
+        }
         dirty = true
         if (settled) quick = true
         if (processing) return // the end of the running frame schedules the next one
@@ -257,32 +278,44 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         }
     }
 
-    /** A changed screen: a page scroll or new window moves many of the sampled cells. */
-    private fun signature(img: ArgbImage): IntArray {
-        val n = 32
-        val out = IntArray(n * n)
-        for (by in 0 until n) for (bx in 0 until n) {
-            var sum = 0
-            for (k in 0 until 4) {
-                val x = ((bx + 0.25f + (k % 2) * 0.5f) * img.width / n).toInt().coerceIn(0, img.width - 1)
-                val y = ((by + 0.25f + (k / 2) * 0.5f) * img.height / n).toInt().coerceIn(0, img.height - 1)
-                val p = img.pixels[y * img.width + x]
-                sum += (((p shr 16) and 0xff) * 299 + ((p shr 8) and 0xff) * 587 + (p and 0xff) * 114) / 1000
+    /**
+     * The mean brightness of cells [SIG_COLS] wide and about [SIG_ROW_PX] tall, below [skipTop]
+     * rows, from every second pixel: a single changed line of text changes several cells in a row,
+     * which point samples could miss between them.
+     */
+    private fun signature(img: ArgbImage, skipTop: Int): IntArray {
+        val top = skipTop.coerceIn(0, img.height - 1)
+        val rows = ((img.height - top) / SIG_ROW_PX).coerceIn(1, 256)
+        val out = IntArray(rows * SIG_COLS)
+        val count = IntArray(out.size)
+        val h = img.height - top
+        var y = top
+        while (y < img.height) {
+            val row = ((y - top).toLong() * rows / h).toInt() * SIG_COLS
+            val base = y * img.width
+            var x = 0
+            while (x < img.width) {
+                val p = img.pixels[base + x]
+                val cell = row + (x.toLong() * SIG_COLS / img.width).toInt()
+                out[cell] += (((p shr 16) and 0xff) * 299 + ((p shr 8) and 0xff) * 587 + (p and 0xff) * 114) / 1000
+                count[cell]++
+                x += 2
             }
-            out[by * n + bx] = sum / 4
+            y += 2
         }
+        for (i in out.indices) if (count[i] > 0) out[i] /= count[i]
         return out
     }
 
+    /**
+     * Screenshots of a still screen are identical, so small differences count: a few cells (a new
+     * line of text) mean a change, one or two (a blinking cursor) do not.
+     */
     private fun meaningful(a: IntArray, b: IntArray): Boolean {
+        if (a.size != b.size) return true
         var changed = 0
-        var total = 0
-        for (i in a.indices) {
-            val d = abs(a[i] - b[i])
-            if (d > 8) changed++
-            total += d
-        }
-        return changed >= 8 || total >= a.size * 6
+        for (i in a.indices) if (abs(a[i] - b[i]) >= 3) changed++
+        return changed >= 4
     }
 
     /** An excluded app became visible (called from the accessibility service on a window change). */
@@ -322,6 +355,9 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         overlay = null
         control?.destroy()
         control = null
+        // The picker is a window of its own: it must not outlive the mode.
+        picker?.let { runCatching { it.dismiss() } }
+        picker = null
         runCatching { svc.unregisterReceiver(screenOff) }
         if (reason != null) Toast.makeText(svc, reason, Toast.LENGTH_SHORT).show()
         EdgeModes.liveFinished(svc, this)
@@ -331,6 +367,10 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         private const val INTERVAL_MS = 1500L
         private const val SETTLE_MS = 450L
         private const val CONTENT_GAP_MS = 3000L
+        /** The slowest pace of window shots on a still screen. */
+        private const val IDLE_MS = 6000L
+        private const val SIG_COLS = 24
+        private const val SIG_ROW_PX = 16
         private const val TIMEOUT_MS = 10 * 60 * 1000L
         private const val TOP_DP = 24
     }

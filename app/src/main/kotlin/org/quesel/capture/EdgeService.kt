@@ -56,8 +56,12 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     internal var held: Bitmap? = null
     internal var heldSource = ""
     internal var heldMode: String? = null
-    /** Set when a hold is cancelled before its screenshot arrives: that screenshot is dropped. */
-    internal var dropPending = false
+    /** Every capture request gets the next id; a rate-limited retry carries the latest one. */
+    internal var captureSeq = 0
+    internal var pendingCaptureId = 0
+    internal var pendingCaptureMode: String? = null
+    /** The id of a hold cancelled before its screenshot arrived: that screenshot is dropped. */
+    internal var droppedCapture = 0
 
     override fun onServiceConnected() {
         instance = this
@@ -110,8 +114,9 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
             eventTypes = if (Prefs.excludedApps.isEmpty() && !EdgeModes.liveActive) 0
             else AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 (if (EdgeModes.liveActive) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0) or
-                // Before Android 14 live translation shoots only after a change (see LiveTranslate).
-                (if (EdgeModes.liveActive && android.os.Build.VERSION.SDK_INT < 34) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0)
+                // Before Android 14 live translation shoots only after a change; on 14+ a change
+                // ends the slower pace of a still screen (see LiveTranslate).
+                (if (EdgeModes.liveActive) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0)
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
         }
     }
@@ -239,7 +244,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
             return
         }
         // Screenshot not back yet: its callback opens it, unless this release cancelled the capture.
-        val b = held ?: run { if (!open) dropPending = true; return }
+        val b = held ?: run { if (!open) droppedCapture = captureSeq; return }
         held = null
         val source = heldSource; val mode = heldMode
         heldSource = ""; heldMode = null

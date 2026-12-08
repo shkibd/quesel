@@ -27,23 +27,23 @@ class AssistSession(c: Context) : VoiceInteractionSession(c) {
     override fun onHandleScreenshot(screenshot: Bitmap?) {
         if (got) return
         got = true
-        // The OS screenshot may already contain a live overlay or Stop pill: discard it and take
-        // a clean one through the service after ending the mode.
         val svc = EdgeService.instance
-        if (svc != null && EdgeModes.modeActive) {
-            EdgeModes.stopAllForCapture(svc)
+        if (svc != null) {
+            // With the accessibility service on, the OS screenshot is not used: it may already
+            // contain a live overlay, the Stop pill or pins, and it would skip the excluded-apps
+            // check. The service ends a running mode, closes an open overlay, hides Quesel's
+            // windows, checks the exclusions and then takes its own frame.
+            restore()
             svc.capture(null)
         } else if (screenshot != null) {
-            svc?.let { ScreenText.start(it) }
-            // The assistant hands over no package name: the source stays unknown (a guess from the
-            // accessibility service could be stale and attribute the screen to the wrong app).
+            // Without the service nothing can tell which app is on screen: the source stays
+            // unknown and the exclusions cannot apply.
             Shot.set(screenshot.copy(screenshot.config ?: Bitmap.Config.ARGB_8888, false) ?: screenshot)
             startAssistantActivity(Intent(context, org.quesel.ui.LensActivity::class.java))
         } else {
-            // "Use screenshot" is off in the assistant settings: fall back to the accessibility
-            // service if it is enabled, otherwise explain what to switch on.
-            if (svc != null) svc.capture(null)
-            else startAssistantActivity(Intent(context, org.quesel.ui.LensActivity::class.java).putExtra("no_screenshot", true))
+            // "Use screenshot" is off in the assistant settings and the service is off: explain
+            // what to switch on.
+            startAssistantActivity(Intent(context, org.quesel.ui.LensActivity::class.java).putExtra("no_screenshot", true))
         }
         finish()
     }
@@ -54,11 +54,27 @@ class AssistSession(c: Context) : VoiceInteractionSession(c) {
         // bubble and the pins before they can be composited into the frame.
         EdgeService.instance?.bubble?.hideForCapture()
         Pins.hideForAssistant()
+        hidden = true
         if (showFlags and SHOW_WITH_SCREENSHOT == 0) onHandleScreenshot(null)
     }
 
     override fun onHide() {
         super.onHide()
+        restore()
+    }
+
+    // finish() does not promise onHide: restore on destroy as well.
+    override fun onDestroy() {
+        restore()
+        super.onDestroy()
+    }
+
+    private var hidden = false
+
+    /** Brings the pins and the bubble back once (the service's own capture hides them again). */
+    private fun restore() {
+        if (!hidden) return
+        hidden = false
         Pins.showAfterAssistant()
         EdgeService.instance?.bubble?.restoreAfterCapture()
     }

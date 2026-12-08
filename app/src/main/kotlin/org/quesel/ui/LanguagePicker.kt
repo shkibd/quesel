@@ -34,7 +34,7 @@ object LanguagePicker {
     fun show(
         c: Context, engine: String?, source: String?, overlay: Boolean = false, dismissed: (() -> Unit)? = null,
         done: (String?, String?) -> Unit,
-    ) {
+    ): android.app.Dialog {
         val dialog = BottomSheetDialog(c)
         if (overlay) dialog.window?.setType(android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
         if (dismissed != null) dialog.setOnDismissListener { dismissed() }
@@ -97,6 +97,7 @@ object LanguagePicker {
         }
         dialog.setContentView(root)
         dialog.show()
+        return dialog
     }
 
     /** Language codes the translator [engine] offers as a source or as a [target]. */

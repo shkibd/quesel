@@ -2,6 +2,7 @@ package org.quesel.core.ocr
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LongShotTest {
@@ -107,6 +108,30 @@ class LongShotTest {
         val batch = LongShot.stitch(frames)
         assertEquals(batch.height, streamed!!.height)
         assertRows(streamed, 0, batch, 0, batch.height)
+    }
+
+    @Test
+    fun rawResultHasTheSameRowsWithoutTheCopy() {
+        val base = page(64, 600)
+        val frames = listOf(cut(base, 0, 300), cut(base, 210, 300), cut(base, 300, 300))
+        val batch = LongShot.stitch(frames)
+        val stitcher = LongShot.stitch()
+        frames.forEach { stitcher.add(it) }
+        val raw = stitcher.finishRaw()!!
+        assertEquals(batch.width, raw.width)
+        assertEquals(batch.height, raw.height)
+        assertTrue(raw.pixels.size >= raw.width * raw.height)
+        assertRows(ArgbImage(raw.width, raw.height, raw.pixels.copyOf(raw.width * raw.height)), 0, batch, 0, batch.height)
+    }
+
+    @Test
+    fun rawResultOfOneFrameIsThatFrame() {
+        val frame = cut(page(64, 600), 0, 300)
+        val stitcher = LongShot.stitch()
+        stitcher.add(frame)
+        val raw = stitcher.finishRaw()!!
+        assertEquals(300, raw.height)
+        assertTrue(raw.pixels === frame.pixels)
     }
 
     @Test

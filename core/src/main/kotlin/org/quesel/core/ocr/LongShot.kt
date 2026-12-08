@@ -200,6 +200,26 @@ object LongShot {
             return ArgbImage(width, h, pixels).also { stitched = it }
         }
 
+        /**
+         * The stitched rows without the exact-size copy [result] makes, for a caller that copies
+         * them once more anyway (into a Bitmap): [Raw.pixels] holds [Raw.height] rows of
+         * [Raw.width] from its start and may be longer. The frames are let go first, so only the
+         * output buffer stays alive; the stitcher is spent afterwards.
+         */
+        fun finishRaw(): Raw? {
+            stitched?.let { return Raw(it.width, it.height, it.pixels) }
+            val lastFrame = last
+            first.takeIf { outHeight == 0 || out == null }?.let { f ->
+                release(); return Raw(f.width, f.height, f.pixels)
+            }
+            if (lastFrame != null && footer > 0) append(lastFrame, height - footer, height)
+            val raw = out?.let { Raw(width, outHeight, it) }
+            release(); out = null
+            return raw
+        }
+
+        private fun release() { first = null; prev = null; prevRows = null; last = null }
+
         private fun append(src: ArgbImage, y0: Int, y1: Int): Int {
             var n = y1 - y0
             if (n <= 0 || width <= 0) return 0
@@ -217,6 +237,9 @@ object LongShot {
             return n
         }
     }
+
+    /** Rows of [width] pixels, [height] of them from the start of [pixels] (see [Stitcher.finishRaw]). */
+    class Raw(val width: Int, val height: Int, val pixels: IntArray)
 
     /** A streaming stitcher for callers that receive frames one at a time; [stitch] is its batch form. */
     fun stitch(): Stitcher = Stitcher()
