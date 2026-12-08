@@ -54,6 +54,9 @@ object EdgeModes {
 
     fun onScroll() { live?.onScroll() }
 
+    /** The app's content changed (live translation on Android 13 and older takes shots only then). */
+    fun onContentChanged() { live?.onChanged(settled = false) }
+
     /** The modes hide their overlay windows and Stop pills for a screenshot. */
     fun hideForShot() {
         live?.hideForShot()

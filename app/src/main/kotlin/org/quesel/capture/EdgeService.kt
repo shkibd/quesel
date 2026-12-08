@@ -85,6 +85,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
                 EdgeModes.onForeground()
             }
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> EdgeModes.onScroll()
+            // Quesel's own windows (live translation's control and picker) change too: not news.
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> if (e.packageName != packageName) EdgeModes.onContentChanged()
         }
     }
 
@@ -107,7 +109,9 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
             // Window changes are needed for exclusions and live; scrolling hides misplaced boxes.
             eventTypes = if (Prefs.excludedApps.isEmpty() && !EdgeModes.liveActive) 0
             else AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-                (if (EdgeModes.liveActive) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0)
+                (if (EdgeModes.liveActive) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0) or
+                // Before Android 14 live translation shoots only after a change (see LiveTranslate).
+                (if (EdgeModes.liveActive && android.os.Build.VERSION.SDK_INT < 34) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0)
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
         }
     }

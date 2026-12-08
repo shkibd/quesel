@@ -51,6 +51,21 @@ object Theming {
         else if (Prefs.themeBlack && dark) a.theme.applyStyle(R.style.ThemeOverlay_Quesel_Black, true)
     }
 
+    /**
+     * A context with the app's theme and accent for windows the accessibility service shows
+     * itself (live translation's control and language picker), which have no activity theme.
+     */
+    fun themed(c: android.content.Context): android.content.Context {
+        val base = android.view.ContextThemeWrapper(c, R.style.Theme_Quesel)
+        return when (val col = Prefs.themeColor) {
+            "wallpaper" -> DynamicColors.wrapContextIfAvailable(base)
+            "default" -> base
+            else -> (if (col == "custom") parseColor(Prefs.themeCustom) else ACCENTS[col])?.let { seed ->
+                DynamicColors.wrapContextIfAvailable(base, DynamicColorsOptions.Builder().setContentBasedSource(seed).build())
+            } ?: base
+        }
+    }
+
     private fun customBgMode() = if (ColorUtils.calculateLuminance(parseColor(Prefs.themeBgCustom) ?: Color.BLACK) > 0.4) "light" else "dark"
 
     /**

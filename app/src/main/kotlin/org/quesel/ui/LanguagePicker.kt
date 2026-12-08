@@ -1,6 +1,6 @@
 package org.quesel.ui
 
-import android.app.Activity
+import android.content.Context
 import android.util.TypedValue
 import android.view.View
 import android.widget.ArrayAdapter
@@ -26,9 +26,18 @@ import java.util.Locale
  * report an unsupported pair themselves.
  */
 object LanguagePicker {
-    /** [done] gets (source, null) for a new source (null: detect) or (null, target) for a new target. */
-    fun show(a: Activity, engine: String?, source: String?, done: (String?, String?) -> Unit) {
-        val dialog = BottomSheetDialog(a)
+    /**
+     * [done] gets (source, null) for a new source (null: detect) or (null, target) for a new target.
+     * [overlay]: [c] is the accessibility service (live translation), so the sheet is shown as an
+     * accessibility overlay window over the running app; [dismissed] runs however it closes.
+     */
+    fun show(
+        c: Context, engine: String?, source: String?, overlay: Boolean = false, dismissed: (() -> Unit)? = null,
+        done: (String?, String?) -> Unit,
+    ) {
+        val dialog = BottomSheetDialog(c)
+        if (overlay) dialog.window?.setType(android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+        if (dismissed != null) dialog.setOnDismissListener { dismissed() }
         val ctx = dialog.context
         val display = Locale.getDefault()
         fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()

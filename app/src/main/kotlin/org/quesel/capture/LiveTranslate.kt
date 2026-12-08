@@ -27,18 +27,33 @@ import org.quesel.ui.OverlayStyle
 import kotlin.math.abs
 
 /**
- * Live screen translation: every ~1.5 s it screenshots the screen, and when the picture changed
- * meaningfully it reads and translates the text on device and draws the translation over the
- * original positions in a transparent, non-touchable accessibility overlay. It stops when the
- * user taps Stop, when the screen turns off, when an excluded app is visible, when the service is
- * rebound, or after ten minutes. Frames and translations live in RAM only; nothing is uploaded.
+ * Live screen translation: it screenshots the screen, and when the picture changed meaningfully
+ * it reads and translates the text on device and draws the translation over the original
+ * positions in a transparent, non-touchable accessibility overlay. It stops when the user closes
+ * it, when the screen turns off, when an excluded app is visible, when the service is rebound, or
+ * after ten minutes. Frames and translations live in RAM only; nothing is uploaded.
+ *
+ * On Android 14+ only the app's window is captured, every ~1.5 s, so the translations and the
+ * control stay on screen. Older versions can only capture the whole display, which means hiding
+ * Quesel's windows for each shot; there a shot is taken only after the app reports a change
+ * (a scroll, new content, another window), so the translations do not blink while the screen
+ * stands still.
  */
 class LiveTranslate(private val svc: EdgeService) {
     private val handler = App.main
     private val wm = svc.getSystemService(WindowManager::class.java)
     private var run = false
     private var overlay: LiveOverlayView? = null
-    private var control: StopControl? = null
+    private var control: LiveControl? = null
+    private val windowShots = android.os.Build.VERSION.SDK_INT >= 34
+    /** The screen may have changed since the last shot (older Android: shots only then). */
+    private var dirty = true
+    /** The language picker is open: no shots, which would contain it. */
+    private var paused = false
+    /** A fixed source language chosen in the picker; null identifies each block. */
+    private var source: String? = null
+    /** The change was a scroll or a new window, worth a quick shot; plain content changes wait. */
+    private var quick = false
     private var processing = false
     private var lastShotAt = 0L
     private var lastProcessed: IntArray? = null
@@ -72,9 +87,11 @@ class LiveTranslate(private val svc: EdgeService) {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             setFitInsetsTypes(0)
+            // Over the status bar and the camera cutout too, so the view's origin is the screen's.
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
         runCatching { wm.addView(view, lp) }.onSuccess { overlay = view }
-        control = StopControl(svc, "Stop") { stop("Live translation stopped") }.also { it.show() }
+        control = LiveControl(svc, onLanguage = { pickLanguage() }, onClose = { stop("Live translation stopped") }).also { it.show(label()) }
         runCatching {
             // ACTION_SCREEN_OFF is a protected system broadcast; exported is safe and ensures delivery.
             ContextCompat.registerReceiver(svc, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_EXPORTED)
@@ -90,30 +107,57 @@ class LiveTranslate(private val svc: EdgeService) {
         else handler.postDelayed({ waitForOverlay() }, 80)
     }
 
+    private fun label() = org.quesel.core.mt.MtLanguages.pairLabel(source, Prefs.targetLang)
+
+    /** The floating bar's language picker, over the running app; shots wait while it is open. */
+    private fun pickLanguage() {
+        val c = control ?: return
+        paused = true
+        org.quesel.ui.LanguagePicker.show(c.context, "local", source, overlay = true, dismissed = {
+            paused = false
+            if (run) schedule(0)
+        }) { src, target ->
+            if (target != null) Prefs.put("target_lang", target) else source = src
+            control?.setLabel(label())
+            // Everything on screen is translated again into the new pair.
+            gen++; lastProcessed = null; dirty = true
+            overlay?.blocks = emptyList()
+        }
+    }
+
     private fun tick() {
-        if (!run || processing) return
+        if (!run || processing || paused) return
+        if (!windowShots && !dirty) return
         if (EdgeService.instance !== svc) { stop("Live translation stopped: accessibility service restarted") ; return }
         if (svc.excludedOnScreen()) { stop("Live translation stopped: excluded app") ; return }
         val since = SystemClock.elapsedRealtime() - lastShotAt
         if (lastShotAt != 0L && since < INTERVAL_MS) { schedule(INTERVAL_MS - since) ; return }
         processing = true
+        dirty = false; quick = false
         gen++
         val my = gen
-        val dm = svc.resources.displayMetrics
-        val vw = overlay?.width?.takeIf { it > 0 } ?: dm.widthPixels
-        val vh = overlay?.height?.takeIf { it > 0 } ?: dm.heightPixels
-        svc.takeShot { bmp, code ->
-            if (!run) { bmp?.recycle(); processing = false; return@takeShot }
+        // Where the overlay view sits on screen: picture positions are moved into its coordinates.
+        val loc = IntArray(2).also { overlay?.getLocationOnScreen(it) }
+        if (windowShots) svc.takeAppWindowShot { bmp, bounds, code -> onShot(bmp, bounds, code, loc, my) }
+        else svc.takeShot { bmp, code -> onShot(bmp, null, code, loc, my) }
+    }
+
+    /** [bounds]: the captured window on screen; null for a whole-display shot. */
+    private fun onShot(bmp: android.graphics.Bitmap?, bounds: android.graphics.Rect?, code: Int, loc: IntArray, my: Int) {
+            if (!run) { bmp?.recycle(); processing = false; return }
             if (bmp == null) {
                 processing = false
                 if (code == Shots.EXCLUDED) stop("Live translation stopped: excluded app")
                 else if (code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) stop("Live translation stopped: this app blocks screenshots")
-                else schedule(500)
-                return@takeShot
+                else { dirty = true; schedule(500) }
+                return
             }
-            // Check before the pixel copy: the screen can change while the shot is hidden.
-            if (svc.excludedOnScreen()) { bmp.recycle(); processing = false; stop("Live translation stopped: excluded app"); return@takeShot }
+            // Check before the pixel copy: the screen can change while the shot is taken.
+            if (svc.excludedOnScreen()) { bmp.recycle(); processing = false; stop("Live translation stopped: excluded app"); return }
             lastShotAt = SystemClock.elapsedRealtime()
+            val screen = bounds ?: wm.maximumWindowMetrics.bounds
+            val map = Mapping(screen.left - loc[0].toFloat(), screen.top - loc[1].toFloat(),
+                screen.width().toFloat() / bmp.width, screen.height().toFloat() / bmp.height)
             App.bg.execute {
                 val img = runCatching { bmp.argb() }.getOrNull()
                 bmp.recycle()
@@ -121,7 +165,7 @@ class LiveTranslate(private val svc: EdgeService) {
                 val sig = signature(img)
                 val changed = lastProcessed?.let { meaningful(it, sig) } ?: true
                 if (!changed) { App.ui { processing = false; schedule() }; return@execute }
-                val result = runCatching { translate(img, vw, vh, my) }
+                val result = runCatching { translate(img, map, my) }
                 App.ui {
                     if (run && my == gen) {
                         result.onSuccess { blocks ->
@@ -141,25 +185,27 @@ class LiveTranslate(private val svc: EdgeService) {
                     schedule()
                 }
             }
-        }
     }
 
+    /** Picture pixels to overlay-view pixels: scale, then shift by the picture's place on screen. */
+    private class Mapping(val dx: Float, val dy: Float, val sx: Float, val sy: Float)
+
     /** OCR and translation off the main thread; blocks are drawn as each one arrives. */
-    private fun translate(img: ArgbImage, viewW: Int, viewH: Int, my: Int): List<LensView.Overlay> {
+    private fun translate(img: ArgbImage, m: Mapping, my: Int): List<LensView.Overlay> {
+        // Status bar text (clock, carrier) is not translated; in view coordinates, so it also
+        // holds for a window shot that starts below the status bar.
         val top = TOP_DP * svc.resources.displayMetrics.density
         val lines = LocalOcr.run(img, 1280).filter { l ->
             val b = l.quad.bounds()
-            l.confidence >= 0.5f && l.text.count { it.isLetter() } >= 2 && b[1] >= top
+            l.confidence >= 0.5f && l.text.count { it.isLetter() } >= 2 && b[1] * m.sy + m.dy >= top
         }
         if (lines.isEmpty()) return emptyList()
         val blocks = PaddleOcr.groupBlocks(lines)
         val texts = blocks.map { OverlayStyle.paragraph(it.lines) }
-        val sx = if (img.width > 0) viewW.toFloat() / img.width else 1f
-        val sy = if (img.height > 0) viewH.toFloat() / img.height else 1f
-        val templates = blocks.map { screenOverlay(OverlayStyle.overlayFor(img, it, ""), "", sx, sy) }
+        val templates = blocks.map { screenOverlay(OverlayStyle.overlayFor(img, it, ""), "", m) }
         val shown = arrayOfNulls<LensView.Overlay>(blocks.size)
         fun publish(i: Int, text: String) {
-            val o = screenOverlay(templates[i], text, 1f, 1f)
+            val o = templates[i].with(text)
             App.ui {
                 if (run && my == gen) {
                     shown[i] = o
@@ -167,22 +213,48 @@ class LiveTranslate(private val svc: EdgeService) {
                 }
             }
         }
-        val out = Translation.translate(texts, engine = "local", each = { i, text -> publish(i, text) })
+        val out = Translation.translate(texts, engine = "local", source = source, each = { i, text -> publish(i, text) })
         if (out.engine == "none") return emptyList() // already in the target language
-        return blocks.indices.map { screenOverlay(templates[it], out.texts[it], 1f, 1f) }
+        return blocks.indices.map { templates[it].with(out.texts[it]) }
     }
 
-    private fun screenOverlay(o: LensView.Overlay, text: String, sx: Float, sy: Float): LensView.Overlay {
+    private fun screenOverlay(o: LensView.Overlay, text: String, m: Mapping): LensView.Overlay {
         val r = o.rect
-        return LensView.Overlay(RectF(r.left * sx, r.top * sy, r.right * sx, r.bottom * sy),
-            text, o.bg, o.fg, o.lineH * sy, o.angle)
+        return LensView.Overlay(RectF(r.left * m.sx + m.dx, r.top * m.sy + m.dy, r.right * m.sx + m.dx, r.bottom * m.sy + m.dy),
+            text, o.bg, o.fg, o.lineH * m.sy, o.angle)
     }
 
+    private fun LensView.Overlay.with(text: String) = LensView.Overlay(rect, text, bg, fg, lineH, angle)
+
+    /**
+     * The next shot: on Android 14+ every [INTERVAL_MS]; on older versions only once the screen
+     * changed ([dirty]), after [delay] or the interval.
+     */
     private fun schedule(delay: Long? = null) {
-        if (!run) return
+        if (!run || (!windowShots && !dirty && delay == null)) return
         next?.let { handler.removeCallbacks(it) }
-        val wait = delay ?: (INTERVAL_MS - (SystemClock.elapsedRealtime() - lastShotAt)).coerceAtLeast(150)
-        next = Runnable { tick() }.also { handler.postDelayed(it, wait) }
+        val gap = if (windowShots || quick) INTERVAL_MS else CONTENT_GAP_MS
+        val wait = delay ?: (gap - (SystemClock.elapsedRealtime() - lastShotAt)).coerceAtLeast(150)
+        next = Runnable { next = null; tick() }.also { handler.postDelayed(it, wait) }
+    }
+
+    /**
+     * The app reported a change (older Android only matters: newer ones capture on a timer).
+     * [settled] waits for a burst of events (a scroll, a page load) to end before the shot;
+     * plain content changes (a blinking cursor, an animation) are taken at most every few seconds.
+     */
+    fun onChanged(settled: Boolean) {
+        if (!run || windowShots) return
+        dirty = true
+        if (settled) quick = true
+        if (processing) return // the end of the running frame schedules the next one
+        val since = SystemClock.elapsedRealtime() - lastShotAt
+        when {
+            // Each event of a burst moves the shot back, so it is taken once the burst ends.
+            settled -> schedule(maxOf(SETTLE_MS, INTERVAL_MS - since))
+            next != null -> Unit // a shot is already planned; steady changes must not delay it
+            else -> schedule(maxOf(SETTLE_MS, CONTENT_GAP_MS - since))
+        }
     }
 
     /** A changed screen: a page scroll or new window moves many of the sampled cells. */
@@ -216,6 +288,7 @@ class LiveTranslate(private val svc: EdgeService) {
     /** An excluded app became visible (called from the accessibility service on a window change). */
     fun checkExcluded() {
         if (run && svc.excludedOnScreen()) stop("Live translation stopped: excluded app")
+        else onChanged(settled = true)
     }
 
     /** The screen scrolled: old boxes are misplaced now, so hide them until the next frame. */
@@ -223,6 +296,7 @@ class LiveTranslate(private val svc: EdgeService) {
         if (!run) return
         gen++
         overlay?.blocks = emptyList()
+        onChanged(settled = true)
     }
 
     fun hideForShot() {
@@ -255,6 +329,8 @@ class LiveTranslate(private val svc: EdgeService) {
 
     companion object {
         private const val INTERVAL_MS = 1500L
+        private const val SETTLE_MS = 450L
+        private const val CONTENT_GAP_MS = 3000L
         private const val TIMEOUT_MS = 10 * 60 * 1000L
         private const val TOP_DP = 24
     }

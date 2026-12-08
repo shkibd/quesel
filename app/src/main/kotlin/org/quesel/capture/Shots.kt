@@ -78,6 +78,44 @@ fun EdgeService.takeShot(after: (Bitmap?, Int) -> Unit) {
 }
 
 /**
+ * Android 14+: a screenshot of the active app's window alone, for live translation. Quesel's own
+ * overlay windows are not part of it, so they stay on screen instead of blinking for every frame.
+ * [after] gets the picture and the window's bounds on screen, or null and an error code. Same rate
+ * limit and exclusion checks as [takeShot]; a window that blocks screenshots fails with
+ * ERROR_TAKE_SCREENSHOT_SECURE_WINDOW.
+ */
+@androidx.annotation.RequiresApi(34)
+fun EdgeService.takeAppWindowShot(after: (Bitmap?, android.graphics.Rect?, Int) -> Unit) {
+    EdgeService.instance?.let { if (it !== this) { it.takeAppWindowShot(after); return } }
+    if (shotInFlight) { App.main.postDelayed({ takeAppWindowShot(after) }, 100); return }
+    val wait = 1000 - (SystemClock.elapsedRealtime() - lastShot)
+    if (wait > 0) { App.main.postDelayed({ takeAppWindowShot(after) }, wait); return }
+    if (excludedOnScreen()) { after(null, null, Shots.EXCLUDED); return }
+    val apps = runCatching { windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } }.getOrDefault(emptyList())
+    val bounds = android.graphics.Rect()
+    fun area(w: android.view.accessibility.AccessibilityWindowInfo) = bounds.also { w.getBoundsInScreen(it) }.let { it.width().toLong() * it.height() }
+    val w = apps.firstOrNull { it.isActive } ?: apps.maxByOrNull { area(it) }
+    if (w == null) { after(null, null, Shots.FAILED); return }
+    w.getBoundsInScreen(bounds)
+    lastShot = SystemClock.elapsedRealtime()
+    shotInFlight = true
+    takeScreenshotOfWindow(w.id, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
+        override fun onSuccess(s: AccessibilityService.ScreenshotResult) {
+            val hb = s.hardwareBuffer
+            val bmp = Bitmap.wrapHardwareBuffer(hb, s.colorSpace)
+            hb.close()
+            shotInFlight = false
+            after(bmp, bounds, 0)
+        }
+
+        override fun onFailure(code: Int) {
+            shotInFlight = false
+            after(null, null, code)
+        }
+    })
+}
+
+/**
  * Takes a screenshot straight into RAM (HardwareBuffer -> hardware Bitmap, no copy). [done] runs
  * when this capture is over, whatever the result; the system bubble uses it to come back only
  * after the frame is safe.

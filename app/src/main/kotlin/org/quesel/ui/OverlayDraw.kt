@@ -7,6 +7,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import kotlin.math.max
+import kotlin.math.min
 
 /** Draws one translated block, shared by the frozen overlay and the live translation layer. */
 object OverlayDraw {
@@ -36,7 +37,12 @@ object OverlayDraw {
             o.layout = layout; o.layoutW = rect.width().toInt()
         }
         canvas.save()
-        canvas.translate(rect.left, rect.top + max(0f, (rect.height() - layout!!.height) / 2))
+        // A one-line block is centred on its line. A paragraph starts where the original's first line
+        // did: a shorter translation centred in the paragraph's box would float below it.
+        val gap = max(0f, rect.height() - layout!!.height)
+        val scale = rect.height() / max(1f, o.rect.height() + 4 * d)
+        val top = if (o.rect.height() > 1.6f * o.lineH) min(gap / 2, max(0f, (o.lineH * scale - layout.getLineBottom(0)) / 2)) else gap / 2
+        canvas.translate(rect.left, rect.top + top)
         canvas.clipRect(0f, 0f, rect.width(), rect.height() + 4 * d)
         layout!!.draw(canvas)
         canvas.restore()
