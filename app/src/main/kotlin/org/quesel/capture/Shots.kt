@@ -137,6 +137,8 @@ fun EdgeService.capture(mode: String?, done: (() -> Unit)? = null) = capture(mod
 private fun EdgeService.capture(mode: String?, done: (() -> Unit)?, id: Int, since: Long) {
     // One capture at a time: a trigger ends live translation or a long capture first.
     EdgeModes.stopAllForCapture(this)
+    // Nothing is captured over the lock screen (an edge strip held there); tiles unlock first.
+    if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true) { done?.invoke(); return }
     // The overlay itself must not be captured (a tile pulled down over it, the assistant gesture):
     // close it and capture the app beneath once it has left the screen.
     val now = SystemClock.elapsedRealtime()

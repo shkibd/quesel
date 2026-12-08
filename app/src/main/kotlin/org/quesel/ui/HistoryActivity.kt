@@ -124,7 +124,7 @@ class HistoryActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        web?.let { it.stopLoading(); (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
+        web?.let { Web.release(it); it.stopLoading(); (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
         web = null
         if (!Prefs.webKeepCookies) runCatching { Web.clearData() }
     }

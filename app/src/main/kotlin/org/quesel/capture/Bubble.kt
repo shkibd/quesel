@@ -98,6 +98,15 @@ class Bubble(private val svc: EdgeService) {
         App.main.postDelayed(task, RESTORE_MS)
     }
 
+    private var hiddenForLock = false
+
+    /** Hidden from screen-off until the user unlocks: it would float over the lock screen. */
+    fun setLocked(locked: Boolean) {
+        hiddenForLock = locked
+        if (locked) dismissMenu()
+        updateVisibility()
+    }
+
     /** The overlay opened or closed: keep the bubble out of its way. */
     fun suspend(on: Boolean) {
         inOverlay = on
@@ -229,11 +238,12 @@ class Bubble(private val svc: EdgeService) {
     private fun updateVisibility() {
         val hidden = hiddenForShot || inOverlay || inExcludedApp || svc.foreground in Prefs.excludedApps ||
             (svc.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && Prefs.edgeHideLandscape)
+        // Android's own bubbles stay off the lock screen by themselves.
         if (Prefs.bubbleStyle == SystemBubble.STYLE) {
             if (hidden || !Prefs.bubbleOn) SystemBubble.hide(svc) else SystemBubble.show(svc)
             return
         }
-        window?.setHidden(hidden)
+        window?.setHidden(hidden || hiddenForLock)
     }
 
     companion object {

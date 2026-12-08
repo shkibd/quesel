@@ -13,6 +13,7 @@ The patches do not change translation behaviour:
 """
 
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,6 +31,25 @@ def patch(path, old, new, marker):
     with open(path, "w", encoding="utf-8") as f:
         f.write(text.replace(old, new, 1))
     print(f"patched: {os.path.relpath(path, SRC)}")
+
+
+PCRE2_VERSION = "10.46"
+PCRE2_SHA256 = "8d28d7f2c3b970c3a4bf3776bcbb5adfc923183ce74bc8df1ebaad8c1985bd07"
+
+
+def pin(path, pattern, new):
+    """Rewrites the one match of [pattern] to [new], whatever value an earlier run left there."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    found = re.findall(pattern, text)
+    if len(found) != 1:
+        raise SystemExit(f"expected one match of {pattern!r} in {path}, found {len(found)}")
+    if found[0] == new:
+        print(f"already pinned: {os.path.relpath(path, SRC)}")
+        return
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(re.sub(pattern, lambda _: new, text, count=1))
+    print(f"pinned: {os.path.relpath(path, SRC)}")
 
 
 def main():
@@ -61,13 +81,13 @@ def main():
         "CMAKE_POLICY_VERSION_MINIMUM",
     )
     pcre2 = os.path.join(SRC, "3rd_party", "ssplit-cpp", "cmake", "FindPCRE2.cmake")
-    patch(pcre2, 'set(PCRE2_VERSION "10.39")', 'set(PCRE2_VERSION "10.46")', '"10.46"')
+    # Whatever version an earlier run of this script left (10.39 upstream, 10.45 before), the
+    # version and its pinned hash are rewritten together to the current pair.
+    pin(pcre2, r'set\(PCRE2_VERSION "[0-9.]+"\)', f'set(PCRE2_VERSION "{PCRE2_VERSION}")')
     patch(pcre2, "https://github.com/PhilipHazel/pcre2/releases/download/",
           "https://github.com/PCRE2Project/pcre2/releases/download/", "PCRE2Project")
-    patch(pcre2, "    URL ${PCRE2_URL}\n",
-          "    URL ${PCRE2_URL}\n"
-          "    URL_HASH SHA256=8d28d7f2c3b970c3a4bf3776bcbb5adfc923183ce74bc8df1ebaad8c1985bd07\n",
-          "URL_HASH SHA256")
+    pin(pcre2, r"    URL \$\{PCRE2_URL\}\n(?:    URL_HASH SHA256=[0-9a-f]+\n)?",
+        "    URL ${PCRE2_URL}\n    URL_HASH SHA256=" + PCRE2_SHA256 + "\n")
     # Clang 21 rejects a constexpr enum value outside the enum's range; the
     # sentencepiece trainer (not used for inference) has exactly that.
     patch(

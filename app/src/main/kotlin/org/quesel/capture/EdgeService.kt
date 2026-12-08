@@ -69,10 +69,31 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         Prefs.sp.registerOnSharedPreferenceChangeListener(this)
         applyEventFilter()
         attach()
+        // Pins and the bubble are accessibility overlays, which Android draws above the lock
+        // screen: they leave with the screen and come back only once the user has unlocked.
+        androidx.core.content.ContextCompat.registerReceiver(this, lockReceiver,
+            android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) },
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        setLocked(getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true)
+    }
+
+    private val lockReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context?, i: Intent?) {
+            when (i?.action) {
+                Intent.ACTION_SCREEN_OFF -> setLocked(true)
+                Intent.ACTION_USER_PRESENT -> setLocked(false)
+            }
+        }
+    }
+
+    private fun setLocked(locked: Boolean) {
+        Pins.setLocked(locked)
+        bubble?.setLocked(locked)
     }
 
     override fun onDestroy() {
         EdgeModes.stopAll(this)
+        runCatching { unregisterReceiver(lockReceiver) }
         instance = null
         held?.recycle(); held = null; Pins.clear()
         pendingCaptureDone.clear()

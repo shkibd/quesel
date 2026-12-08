@@ -19,7 +19,9 @@ object Pins {
     private val reveals = ArrayList<PinReveal>()
     private var hiddenForShot = false
     private var hiddenForAssistant = false
-    private val shown get() = !hiddenForShot && !hiddenForAssistant
+    /** Accessibility overlays are drawn above the lock screen: pinned crops wait for the unlock. */
+    private var hiddenForLock = false
+    private val shown get() = !hiddenForShot && !hiddenForAssistant && !hiddenForLock
 
     val full: Boolean get() = pins.size >= MAX
 
@@ -67,7 +69,11 @@ object Pins {
         pins.clear()
         hiddenForShot = false
         hiddenForAssistant = false
+        hiddenForLock = false
     }
+
+    /** The screen went off or locked ([locked]), or the user unlocked it. */
+    fun setLocked(locked: Boolean) { hiddenForLock = locked; applyVisibility() }
 
     fun any() = pins.isNotEmpty() && shown
 

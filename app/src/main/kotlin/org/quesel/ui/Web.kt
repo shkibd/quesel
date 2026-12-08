@@ -52,7 +52,7 @@ object Web {
      * the offline switch, not only the first request.
      */
     fun create(
-        ctx: Context, feature: () -> String, onExternal: (Uri) -> Unit, onPage: (String?) -> Unit, onLoaded: (String?) -> Unit = {},
+        ctx: Context, feature: () -> String?, onExternal: (Uri) -> Unit, onPage: (String?) -> Unit, onLoaded: (String?) -> Unit = {},
         pageColor: () -> Int? = { null },
     ): WebView = WebView(ctx).apply {
         settings.apply {
@@ -76,7 +76,7 @@ object Web {
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                 val u = req.url
-                if (!Net.allowed(feature())) return true
+                if (feature()?.let { Net.allowed(it) } != true) return true
                 return when {
                     u.scheme != "https" && u.scheme != "http" -> true // intent:, market:, … are not followed
                     !Net.isAllowedUrl(u.toString()) -> true // plain HTTP only to the local network
@@ -96,7 +96,7 @@ object Web {
             }
 
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
-                if (!Net.allowed(feature()) || !Net.isAllowedUrl(req.url.toString())) return blocked()
+                if (feature()?.let { Net.allowed(it) } != true || !Net.isAllowedUrl(req.url.toString())) return blocked()
                 if (req.isForMainFrame || !Prefs.webBlock || !Blocklist.blocks(req.url)) return null
                 Blocklist.blocked.incrementAndGet()
                 if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "blocked ${req.url.host}${req.url.path}")
@@ -104,24 +104,30 @@ object Web {
             }
         }
         if (Prefs.webBlock) App.bg.execute { Blocklist.load() }
-        // Service workers fetch outside the WebViewClient: give them the same checks. (Redirects
-        // of a page's resources cannot be intercepted by Android at all; mixed content is off.)
-        activeFeature = feature
+        // Service workers fetch outside the WebViewClient, and Android does not say for which
+        // WebView: a worker request must be allowed for every open result page (the strictest
+        // wins), and with none open it is blocked. (Redirects of a page's resources cannot be
+        // intercepted by Android at all; mixed content is off.)
+        synchronized(open) { open[this] = feature }
         android.webkit.ServiceWorkerController.getInstance().apply {
             serviceWorkerWebSettings.allowContentAccess = false
             serviceWorkerWebSettings.allowFileAccess = false
             setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
                 override fun shouldInterceptRequest(req: WebResourceRequest): WebResourceResponse? {
-                    val f = activeFeature ?: return blocked()
-                    if (!Net.allowed(f()) || !Net.isAllowedUrl(req.url.toString())) return blocked()
+                    val features = synchronized(open) { open.values.toList() }
+                    if (features.isEmpty() || features.any { f -> f()?.let { Net.allowed(it) } != true } ||
+                        !Net.isAllowedUrl(req.url.toString())) return blocked()
                     return if (Prefs.webBlock && Blocklist.blocks(req.url)) blocked() else null
                 }
             })
         }
     }
 
-    /** The feature of the result panel shown last; service-worker requests are checked against it. */
-    @Volatile private var activeFeature: (() -> String)? = null
+    /** The live result WebViews and their features (null: no page shown); see [release]. */
+    private val open = java.util.WeakHashMap<WebView, () -> String?>()
+
+    /** Before destroying a WebView from [create]: its feature no longer counts, nor holds its activity. */
+    fun release(view: WebView) { synchronized(open) { open.remove(view) } }
 
     private fun blocked() = WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
 

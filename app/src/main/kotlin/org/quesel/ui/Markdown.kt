@@ -15,6 +15,7 @@ import android.text.style.TypefaceSpan
  */
 object Markdown {
     // Compiled once: render() runs for every line of an answer.
+    private const val CELL = 28
     private val HEADING = Regex("#{1,6} .*")
     private val BULLET = Regex("[-*+] .*")
     private val NUMBERED = Regex("\\d+[.)] .*")
@@ -61,20 +62,40 @@ object Markdown {
         return out
     }
 
-    /** Cells padded to their column's width, in monospace, so the table reads as a grid. */
+    /**
+     * Cells padded to their column's width, in monospace, so the table reads as a grid. A cell
+     * wider than [CELL] wraps onto further lines of its row: nothing is cut (Copy takes this text).
+     */
     private fun table(out: SpannableStringBuilder, rows: List<List<String>>) {
         if (rows.isEmpty()) return
         val cols = rows.maxOf { it.size }
-        val width = IntArray(cols) { c -> rows.maxOf { it.getOrNull(c)?.length ?: 0 }.coerceAtMost(28) }
+        val wrapped = rows.map { row -> (0 until cols).map { c -> wrap(row.getOrNull(c).orEmpty()) } }
+        val width = IntArray(cols) { c -> wrapped.maxOf { r -> r[c].maxOf { it.length } } }
         val start = out.length
-        rows.forEachIndexed { r, row ->
+        wrapped.forEachIndexed { r, row ->
             val lineStart = out.length
-            out.append((0 until cols).joinToString("  ") { c -> (row.getOrNull(c) ?: "").take(28).padEnd(width[c]) }.trimEnd())
+            for (k in 0 until row.maxOf { it.size }) {
+                out.append((0 until cols).joinToString("  ") { c -> row[c].getOrElse(k) { "" }.padEnd(width[c]) }.trimEnd())
+                out.append('\n')
+            }
             if (r == 0) out.setSpan(StyleSpan(Typeface.BOLD), lineStart, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            out.append('\n')
         }
         out.setSpan(TypefaceSpan("monospace"), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         out.setSpan(RelativeSizeSpan(0.85f), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    /** [cell] in lines of at most [CELL] characters, broken at spaces where possible. */
+    private fun wrap(cell: String): List<String> {
+        if (cell.length <= CELL) return listOf(cell)
+        val lines = ArrayList<String>()
+        var rest = cell
+        while (rest.length > CELL) {
+            val cut = rest.lastIndexOf(' ', CELL).takeIf { it > CELL / 2 } ?: CELL
+            lines += rest.substring(0, cut).trimEnd()
+            rest = rest.substring(cut).trimStart()
+        }
+        if (rest.isNotEmpty()) lines += rest
+        return lines
     }
 
     /** The plain text of a cell: emphasis markers removed. */

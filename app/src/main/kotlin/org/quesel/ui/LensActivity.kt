@@ -367,7 +367,7 @@ class LensActivity : AppCompatActivity() {
         screenRead?.cancel(true)
         released = true; recycleIfIdle()
         synchronized(pixelLock) { pixelCache = null }
-        web?.let { it.stopLoading(); (it.parent as? ViewGroup)?.removeView(it); it.destroy() }; web = null
+        web?.let { Web.release(it); it.stopLoading(); (it.parent as? ViewGroup)?.removeView(it); it.destroy() }; web = null
         if (!Prefs.webKeepCookies) runCatching { Web.clearData() }
         // Only this overlay's own download prompts: the settings screen may still be listening.
         downloadListeners.forEach { Models.listeners -= it }; downloadListeners.clear()
@@ -1572,7 +1572,7 @@ class LensActivity : AppCompatActivity() {
         findViewById<View>(R.id.actions).parent.let { (it as View).visibility = View.GONE }
         val host = findViewById<ViewGroup>(R.id.web_host)
         host.visibility = View.VISIBLE
-        if (web == null) web = Web.create(this, feature = { when (webKind) { "image" -> Net.IMAGE; "translate" -> Net.TRANSLATE; "chat" -> Net.AI; else -> Net.SEARCH } },
+        if (web == null) web = Web.create(this, feature = { when (webKind) { null -> null; "image" -> Net.IMAGE; "translate" -> Net.TRANSLATE; "chat" -> Net.AI; else -> Net.SEARCH } },
             onExternal = { open(it.toString()) }, onLoaded = { url -> chatFill?.onLoaded(url) },
             pageColor = { if (Prefs.pageTheme) MaterialColors.getColor(sheetView, com.google.android.material.R.attr.colorSurfaceContainerLow) else null }, onPage = { url ->
             val host = url?.let { Uri.parse(it).host }

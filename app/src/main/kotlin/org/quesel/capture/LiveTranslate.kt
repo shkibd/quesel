@@ -57,6 +57,8 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     private var processing = false
     private var lastShotAt = 0L
     private var lastProcessed: IntArray? = null
+    /** The boxes of [lastProcessed], put back when a scroll cleared them but nothing moved. */
+    private var lastBlocks: List<LensView.Overlay> = emptyList()
     /** Window shots in a row that found nothing new: the timer slows down (Android 14+). */
     private var unchanged = 0
     private var next: Runnable? = null
@@ -166,25 +168,37 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             val map = Mapping(screen.left - loc[0].toFloat(), screen.top - loc[1].toFloat(),
                 screen.width().toFloat() / bmp.width, screen.height().toFloat() / bmp.height)
             App.bg.execute {
+                // Stopped (or superseded) while this frame waited for the pool: no OCR for it.
+                if (!run || my != gen) { bmp.recycle(); App.ui { processing = false; schedule() }; return@execute }
                 val img = runCatching { bmp.argb() }.getOrNull()
                 bmp.recycle()
                 if (img == null) { App.ui { processing = false; schedule() }; return@execute }
                 // A whole-display shot starts with the status bar, whose clock is no news.
                 val sig = signature(img, if (bounds == null) (TOP_DP * svc.resources.displayMetrics.density / map.sy).toInt() else 0)
                 val changed = lastProcessed?.let { meaningful(it, sig) } ?: true
-                if (!changed) { App.ui { unchanged++; processing = false; schedule() }; return@execute }
+                if (!changed) {
+                    App.ui {
+                        unchanged++
+                        // A scroll cleared the boxes but the picture came back the same: they fit again.
+                        if (run && overlay?.blocks.isNullOrEmpty()) overlay?.blocks = lastBlocks
+                        processing = false; schedule()
+                    }
+                    return@execute
+                }
                 App.ui { unchanged = 0 }
                 val result = runCatching { translate(img, map, my) }
                 App.ui {
                     if (run && my == gen) {
                         result.onSuccess { blocks ->
                             lastProcessed = sig
+                            lastBlocks = blocks
                             overlay?.blocks = blocks
                         }.onFailure { e ->
                             // A language without an installed model must not end the mode: leave
                             // this frame untranslated, say so once, and wait for the screen to change.
                             if (e is NeedsModelException) {
                                 lastProcessed = sig
+                                lastBlocks = emptyList()
                                 overlay?.blocks = emptyList()
                                 if (!warnedMissing) { warnedMissing = true; Toast.makeText(svc, e.message ?: "No offline translation model for this language", Toast.LENGTH_LONG).show() }
                             }
@@ -208,7 +222,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             val b = l.quad.bounds()
             l.confidence >= 0.5f && l.text.count { it.isLetter() } >= 2 && b[1] * m.sy + m.dy >= top
         }
-        if (lines.isEmpty()) return emptyList()
+        if (lines.isEmpty() || !run || my != gen) return emptyList()
         val blocks = PaddleOcr.groupBlocks(lines)
         val texts = blocks.map { OverlayStyle.paragraph(it.lines) }
         val templates = blocks.map { screenOverlay(OverlayStyle.overlayFor(img, it, ""), "", m) }
