@@ -232,7 +232,7 @@ object Engines {
         val content = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
         if (jpeg != null) content.put(JSONObject().put("type", "image_url").put("image_url",
             JSONObject().put("url", "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP))))
-        val body = JSONObject().put("model", Prefs.aiModel).put("max_tokens", 800).put("temperature", 0.2)
+        val body = JSONObject().put("model", Prefs.aiModel).put("max_tokens", 2048).put("temperature", 0.2)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
         val headers = Vault.get(App.instance, "ai_key")?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
         val key = "ai:${Prefs.aiUrl}:$feature:" + Net.sha256(body.toString().toByteArray())
@@ -240,7 +240,10 @@ object Engines {
             val r = Net.request(feature, "${Prefs.aiUrl}/chat/completions", "POST", headers,
                 body.toString().toByteArray(), "application/json", 2 shl 20)
             if (r.code != 200) throw IOException("AI endpoint: HTTP ${r.code} ${r.text.take(200)}")
-            JSONObject(r.text).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim()
+            // Reasoning models spend part of the token budget thinking; say so when the answer was cut.
+            val choice = JSONObject(r.text).getJSONArray("choices").getJSONObject(0)
+            val text = choice.getJSONObject("message").optString("content").trim()
+            if (choice.optString("finish_reason") == "length") "$text …\n\n(The answer was cut off at the length limit.)" else text
         }
     }
 }

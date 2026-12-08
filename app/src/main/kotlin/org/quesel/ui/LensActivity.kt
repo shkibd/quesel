@@ -273,7 +273,11 @@ class LensActivity : AppCompatActivity() {
             Haptics.tick(findViewById(R.id.root), HapticFeedbackConstants.CLOCK_TICK)
             when (id) { R.id.mode_text -> enterText(); R.id.mode_translate -> enterTranslate() }
         }
-        query.setOnEditorActionListener { _, a, _ -> if (a == EditorInfo.IME_ACTION_SEARCH) { submitQuery(); true } else false }
+        // The keyboard's search key, or Enter from a hardware keyboard or a keyboard without one.
+        query.setOnEditorActionListener { _, a, e ->
+            val enter = e?.keyCode == android.view.KeyEvent.KEYCODE_ENTER && e.action == android.view.KeyEvent.ACTION_DOWN
+            if (a == EditorInfo.IME_ACTION_SEARCH || enter) { submitQuery(); true } else false
+        }
         findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.query_layout).setEndIconOnClickListener { submitQuery() }
         // Typing keeps the panel at half height (the field sits above the keyboard); drag up for more.
         query.setOnFocusChangeListener { _, has -> if (has && sheet.state == BottomSheetBehavior.STATE_HIDDEN) panel(BottomSheetBehavior.STATE_HALF_EXPANDED) }
@@ -371,7 +375,21 @@ class LensActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ panel, bar, animations
     /** Shows the panel in [state]; the floating bar steps aside for it. */
+    /**
+     * Paints the panel. BottomSheetBehavior replaces the card's background with its own shape
+     * drawable on first layout, tinted with a colour it resolves itself; on some Android 12 builds
+     * that tint is nearly transparent and the frozen screen showed through the panel. Both the
+     * card and that drawable get [color].
+     */
+    private fun paintSheet(color: Int = MaterialColors.getColor(sheetView, com.google.android.material.R.attr.colorSurfaceContainerLow)) {
+        sheetView.setCardBackgroundColor(color)
+        (sheetView.background as? com.google.android.material.shape.MaterialShapeDrawable)?.let {
+            it.setTintList(null); it.fillColor = android.content.res.ColorStateList.valueOf(color)
+        }
+    }
+
     private fun panel(state: Int) {
+        paintSheet()
         if (state != BottomSheetBehavior.STATE_HIDDEN && morphOpen(state)) return
         if (state != BottomSheetBehavior.STATE_HIDDEN) bar(false)
         if (state == BottomSheetBehavior.STATE_HIDDEN && !sheet.isHideable) return
@@ -412,7 +430,7 @@ class LensActivity : AppCompatActivity() {
         sheet.state = state
         sheetView.translationY = (target - sheetView.top).toFloat()
         content.alpha = 0f
-        sheetView.setCardBackgroundColor(c0)
+        paintSheet(c0)
         sheetView.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(v: View, o: android.graphics.Outline) =
                 o.setRoundRect(cur.left.toInt(), cur.top.toInt(), cur.right.toInt(), cur.bottom.toInt(), rad)
@@ -430,13 +448,13 @@ class LensActivity : AppCompatActivity() {
                 cur.set(lerp(from.left, 0f, t), lerp(from.top, 0f, t), lerp(from.right, w, t), lerp(from.bottom, bottom, t))
                 rad = lerp(r0, r1, t)
                 sheetView.invalidateOutline()
-                sheetView.setCardBackgroundColor(androidx.core.graphics.ColorUtils.blendARGB(c0, c1, t))
+                paintSheet(androidx.core.graphics.ColorUtils.blendARGB(c0, c1, t))
                 content.alpha = ((t - 0.25f) / 0.75f).coerceIn(0f, 1f)
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(a: android.animation.Animator) {
                     sheetView.outlineProvider = provider; sheetView.clipToOutline = clip
-                    sheetView.setCardBackgroundColor(c1); content.alpha = 1f
+                    paintSheet(c1); content.alpha = 1f
                 }
             })
         }.start()
@@ -1555,10 +1573,11 @@ class LensActivity : AppCompatActivity() {
     private fun submitQuery() {
         val q = query.text?.toString()?.trim().orEmpty()
         (getSystemService(InputMethodManager::class.java)).hideSoftInputFromWindow(query.windowToken, 0)
-        if (selRect != null && Engines.aiConfigured) askAi(q)
+        // The search field searches the web; only "Ask AI" sends anything to the AI endpoint.
         // A region and words: search by the image, refined with the words (like the system lens).
-        else if (selRect != null && q.isNotEmpty() && Net.allowed(Net.IMAGE)) searchImage(selRect, q = q)
+        if (selRect != null && q.isNotEmpty() && Net.allowed(Net.IMAGE)) searchImage(selRect, q = q)
         else if (q.isNotEmpty()) textSearch(listOfNotNull(selText?.take(200)?.takeIf { selRect != null }, q).joinToString(" "))
+        else selText?.takeIf { selRect != null && it.isNotBlank() }?.let { textSearch(it.take(200)) }
     }
 
     private fun askAi(q: String) {
@@ -1571,7 +1590,7 @@ class LensActivity : AppCompatActivity() {
                     frame = if (rect != null) frame else null, rect = rect)
                 results.removeAllViews(); section("Answer")
                 status("${Prefs.aiModel} · ${Formatter.formatShortFileSize(this, Net.sent.get() - sent0)} sent")
-                textCard(a); panel(BottomSheetBehavior.STATE_EXPANDED)
+                textCard(a, markdown = true); panel(BottomSheetBehavior.STATE_EXPANDED)
             }.onFailure { fail(it) { askAi(q) } }
         }
     }
@@ -1737,12 +1756,14 @@ class LensActivity : AppCompatActivity() {
             text = label; icon?.let { setIconResource(it) }; setOnClickListener { fn() }
         }
 
-    private fun textCard(text: String) {
+    /** A result card; [markdown] renders an AI answer's formatting (Copy still copies plain text). */
+    private fun textCard(text: String, markdown: Boolean = false) {
         val (_, inner) = cardView()
-        inner.addView(tv(text, com.google.android.material.R.attr.textAppearanceBodyLarge).apply { setTextIsSelectable(true) })
+        val shown = if (markdown) Markdown.render(text) else text
+        inner.addView(tv(shown, com.google.android.material.R.attr.textAppearanceBodyLarge).apply { setTextIsSelectable(true) })
         inner.addView(LinearLayout(this).apply {
             gravity = Gravity.END
-            addView(button("Copy", R.drawable.ic_copy) { copy(text) })
+            addView(button("Copy", R.drawable.ic_copy) { copy(shown.toString()) })
         })
     }
 
