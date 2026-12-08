@@ -40,7 +40,9 @@ object AiEndpoints {
 
     /**
      * Adds or updates one endpoint. A blank [key] keeps the stored key, [removeKey] deletes it;
-     * [id] null adds a new endpoint. Returns the saved endpoint.
+     * [id] null adds a new endpoint. A key never follows its endpoint to another server: when the
+     * address's scheme, host or port changes, a stored key is deleted unless a new one is given.
+     * Returns the saved endpoint.
      */
     fun save(id: String?, name: String, url: String, model: String, key: String?, removeKey: Boolean): AiEndpoint {
         val list = all.toMutableList()
@@ -51,14 +53,37 @@ object AiEndpoints {
             url = url.trim().trimEnd('/'),
             model = model.trim(),
         )
+        val moved = existing != null && !sameServer(list[existing].url, endpoint.url)
         if (existing == null) list += endpoint else list[existing] = endpoint
         store(list)
         val ctx = App.instance
         when {
-            removeKey -> Vault.put(ctx, keyName(endpoint.id), null)
+            removeKey || (moved && key.isNullOrBlank()) -> Vault.put(ctx, keyName(endpoint.id), null)
             !key.isNullOrBlank() -> Vault.put(ctx, keyName(endpoint.id), key)
         }
         return endpoint
+    }
+
+    /** Whether two endpoint addresses reach the same server (scheme, host and port). */
+    fun sameServer(a: String, b: String): Boolean {
+        fun origin(u: String) = runCatching {
+            val x = java.net.URI(u.trim())
+            Triple(x.scheme?.lowercase(), x.host?.lowercase(), if (x.port >= 0) x.port else if (x.scheme.equals("http", true)) 80 else 443)
+        }.getOrNull()
+        return origin(a)?.let { it.second != null && it == origin(b) } == true
+    }
+
+    /**
+     * After a settings import replaced the endpoint list: the keys of endpoints that are gone, or
+     * whose address now points at another server, are deleted, so an imported file cannot send a
+     * stored key somewhere else.
+     */
+    fun dropMovedKeys(before: List<AiEndpoint>) {
+        val now = all.associateBy { it.id }
+        for (old in before) {
+            val new = now[old.id]
+            if (new == null || !sameServer(old.url, new.url)) Vault.put(App.instance, keyName(old.id), null)
+        }
     }
 
     /** Deletes an endpoint and the API key it stored. */

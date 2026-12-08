@@ -245,7 +245,11 @@ object Engines {
             JSONObject().put("url", "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP))))
         val body = JSONObject().put("model", endpoint.model).put("max_tokens", 2048).put("temperature", 0.2)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
-        val headers = key?.takeIf { it.isNotBlank() }?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
+        val bearer = key?.takeIf { it.isNotBlank() }
+        // A key never travels unencrypted, whatever an imported settings file says.
+        if (bearer != null && !endpoint.url.startsWith("https://", ignoreCase = true))
+            throw IOException("This endpoint uses plain HTTP: use HTTPS or remove its API key")
+        val headers = bearer?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
         val cacheKey = "ai:${endpoint.url}:${endpoint.model}:$feature:" + Net.sha256(body.toString().toByteArray())
         return Net.cached(cacheKey) {
             val r = Net.request(feature, "${endpoint.url}/chat/completions", "POST", headers,
@@ -253,7 +257,13 @@ object Engines {
             if (r.code != 200) throw IOException("AI endpoint: HTTP ${r.code} ${r.text.take(200)}")
             // Reasoning models spend part of the token budget thinking; say so when the answer was cut.
             val choice = JSONObject(r.text).getJSONArray("choices").getJSONObject(0)
-            val text = choice.getJSONObject("message").optString("content").trim()
+            val message = choice.getJSONObject("message")
+            // No content (a tool call, a refusal, an empty reply) is a failure, so nothing is cached.
+            val text = (if (message.isNull("content")) "" else message.optString("content")).trim()
+            if (text.isEmpty()) {
+                val refusal = if (message.isNull("refusal")) "" else message.optString("refusal").take(200)
+                throw IOException(refusal.ifBlank { "AI endpoint returned no answer (${choice.optString("finish_reason").ifBlank { "no reason" }})" })
+            }
             if (choice.optString("finish_reason") == "length") "$text …\n\n(The answer was cut off at the length limit.)" else text
         }
     }

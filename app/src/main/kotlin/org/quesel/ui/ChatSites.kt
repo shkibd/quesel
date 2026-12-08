@@ -12,8 +12,8 @@ import org.json.JSONObject
  * the page is ready, a short script puts the images in the page's own upload field, types the
  * question and presses the page's own send button. Nothing else on the page is touched: terms or
  * consent dialogs are left for the user to answer, and the script waits for them. Where pressing
- * send would itself accept the site's terms (Duck.ai says so under its box until they are
- * accepted), the script fills in the box and leaves the press to the user.
+ * send could itself accept the site's terms (Duck.ai), the script fills in the box and leaves the
+ * press to the user until the user has pressed it once there.
  *
  * The selectors are the pages' own (a name, a test id, an aria-label). When a site changes them,
  * the script reports what it could not find instead of guessing.
@@ -122,7 +122,13 @@ object ChatSites {
             st.state = 'filled';
             var send = await wait(function () { type(); var b = q(sel.send); return b && !b.disabled ? b : null; }, 60000);
             if (!send) { st.state = 'not-ready'; return; }
-            if (sel.terms && q(sel.terms)) { st.state = 'terms'; return; }
+            // On a site whose send button can accept its terms, the script presses it only after
+            // the user has pressed it themselves once here: a missing disclaimer alone (the site
+            // may have renamed it) is not taken as acceptance.
+            if (sel.terms && (q(sel.terms) || localStorage.getItem('quesel-terms-ok') !== '1')) {
+              send.addEventListener('click', function (e) { if (e.isTrusted) localStorage.setItem('quesel-terms-ok', '1'); }, { once: true });
+              st.state = 'terms'; return;
+            }
             sessionStorage.setItem(key, '1');
             send.click();
             st.state = 'sent';

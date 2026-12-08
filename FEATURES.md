@@ -1,13 +1,7 @@
 # Quesel features and settings
-
-Quesel freezes the screen so you can select anything on it and read, translate, scan or search
-that. This page lists every user-facing feature and every setting. The order follows the settings
-screens: Activation, Overlay, Appearance, On-device models, Search, History, Translation, AI
-assistant, Network and privacy, and Backup and reset. Features that have no settings of their own
-are described with the settings that affect them.
+Quesel freezes the screen to select, read, translate, scan or search anything on it.
 
 ## Contents
-
 - [Activation](#activation)
 - [Overlay and selection](#overlay-and-selection)
 - [Appearance](#appearance)
@@ -23,27 +17,9 @@ are described with the settings that affect them.
 - [About Quesel](#about-quesel)
 
 ## Activation
-
-Quesel has no launcher screen of its own. The settings app is the launcher entry; the features run
-in the overlay. A capture can start from a screen-edge trigger, the floating bubble, a Quick
-Settings tile or the system assistant gesture.
-
-### Setup
-
-The first row (titled **Setup** in the layout, shown as **Turn on Quesel** when not set up and
-**Ready** when it is) opens the Android accessibility settings. Once the accessibility service is
-on, or Quesel is the default digital assistant, the row is titled **Ready** and its summary says
-which path is available. The accessibility service is needed for screen-edge triggers, the
-floating bubble, Quick Settings tiles, long screenshots, live translation and pins. The assistant
-gesture does not need it because Android supplies the screenshot.
-
+- No launcher screen, with the settings app as the launcher entry; captures start from a screen-edge trigger, floating bubble, Quick Settings tile or assistant gesture; **Setup** shows **Turn on Quesel** or **Ready**; the accessibility service is needed for triggers, bubble, tiles, long screenshots, live translation and pins, while the assistant gesture uses Android's screenshot.
 ### Screen-edge triggers
-
-Each trigger is a strip on one screen edge. A long press, a double tap or an inward swipe on the
-strip opens the overlay. Triggers are independent: each has its own edge, gesture, size, position
-and start mode. **Add a trigger** asks for an edge (Bottom, Top, Left or Right) and adds a new
-strip. Every trigger is listed under **Screen-edge triggers** as **Trigger 1**, **Trigger 2**, and
-so on.
+- A strip on any edge; each trigger has its own edge, gesture, size, position and start mode; **Add a trigger** asks for the edge and adds **Trigger 1**, **Trigger 2**, and so on.
 
 | Setting | Choices | Default |
 |---|---|---|
@@ -61,24 +37,10 @@ so on.
 | **Haptic feedback** | on, off | on |
 | **Remove this trigger** | action | — |
 
-**Hold duration** and **Open the overlay** apply to the Long press gesture. **Show the strip** off
-leaves an invisible but active strip. **Pass short taps through** sends taps on the strip to the app
-underneath; with a double-tap trigger the tap is passed after the double-tap wait. A swipe trigger
-on the left or right edge also asks Android to keep that strip out of the system back gesture.
-**Haptic feedback** gives a short tick when the trigger fires.
-
-**Excluded apps** opens a searchable list of installed apps. In a chosen app the triggers and the
-bubble stay inactive, captures are refused, live translation stops, and history does not record
-the screen. The exclusion is checked for the focused window and for other visible app windows,
-including split screen.
-
+- **Hold duration** and **Open the overlay** apply to Long press; **Show the strip** off leaves an invisible active strip; **Pass short taps through** sends taps underneath (after the double-tap wait); a left or right swipe trigger stays out of the system back gesture; **Haptic feedback** ticks when the trigger fires.
+- **Excluded apps**: triggers and bubble inactive, captures refused, live translation stops and history records nothing; checked for focused and other visible windows, including split screen.
 ### Floating bubble
-
-The bubble is a round button drawn by the accessibility service. Drag it anywhere; on release it
-snaps to a side. A tap captures the screen in the start mode. A long press opens a menu with the
-distinct actions configured for **Quesel 1**, **Quesel 2** and **Quesel 3**. Dropping the bubble on
-the dismiss target at the bottom turns the setting off. The bubble hides while the overlay is
-open, in excluded apps, and in landscape when **Hide in landscape** is on.
+- Draggable round button that snaps to a side on release; a tap captures in the start mode, a long press opens the **Quesel 1**, **Quesel 2** and **Quesel 3** actions, and dropping it on the dismiss target turns it off; hidden while the overlay is open, in excluded apps and in landscape with **Hide in landscape** (bubble and triggers).
 
 | Setting | Choices | Default |
 |---|---|---|
@@ -89,68 +51,29 @@ open, in excluded apps, and in landscape when **Hide in landscape** is on.
 | **Hide in landscape** | on, off | on |
 | **System bubble settings** | action, shown for the Android bubble | — |
 
-The Android bubble is a platform conversation bubble and needs the notification permission on
-Android 13 and newer. If the permission is refused, Quesel keeps its overlay bubble.
-**System bubble settings** explains the platform state and opens the system bubble settings for
-Quesel.
-
+- The Android bubble needs notification permission on Android 13 and newer; if refused, the overlay bubble stays; **System bubble settings** shows the platform state and opens the system settings.
 ### Quick Settings tiles
-
-Three tiles are available: **Quesel 1**, **Quesel 2** and **Quesel 3**. Each has one action.
+- Three tiles, one action each; a tap collapses the shade and captures the screen in that mode; without the accessibility service a tile opens Activation settings.
 
 | Setting | Choices | Default |
 |---|---|---|
 | **Quesel 1** | Select (circle to search), Select text, Translate screen | Select (circle to search) |
 | **Quesel 2** | Select (circle to search), Select text, Translate screen | Select text |
 | **Quesel 3** | Select (circle to search), Select text, Translate screen | Translate screen |
-
-A tile tap collapses the notification shade and captures the screen in the chosen mode. If the
-accessibility service is off, Quesel opens the Activation settings and explains what to turn on.
-
 ### Use as digital assistant
-
-**Use as digital assistant** opens the system's voice input settings, where Quesel can be chosen as
-the default assistant. The assistant gesture then starts Quesel with a screenshot supplied by
-Android. If the assistant is set not to use screenshots, Quesel falls back to the accessibility
-service when it is on, or explains what to enable.
+- **Use as digital assistant** opens the system voice input settings; with the accessibility service on, the assistant gesture captures through the service (excluded apps refused, pins and bubble left out); without it, Quesel uses Android's assistant screenshot, where excluded apps cannot be checked.
 
 ## Overlay and selection
-
-The overlay shows a frozen screenshot of the screen at the moment of capture. A circle, a scribble
-or a tap makes a selection. The selection has corner handles for resizing. **Select more** appends
-another area; up to four areas can be selected, each with its own tab, text, codes and results.
-The search field at the bottom searches the web. With a selected region and words in the field,
-it performs an image search refined with those words. Back closes an open result page first, then
-leaves the selection or mode, then closes the overlay.
-
-### Modes
-
-- **Select (circle to search)** is the normal mode: circle, scribble or tap a region.
-- **Select text** makes every word on screen selectable. Tap or drag over words; the handles adjust
-  the range. The floating text bar offers Copy, Search, Translate, Share and Select all, plus an
-  action for a detected link, address, date, price or other item.
-- **Translate screen** reads the screen, translates it and draws the translation over the original
-  text. Tap the screen to compare with the original.
-
-The top row has **Close**, **Settings** (when enabled), **More**, the Text / Translate switch and
-the On device / Online switch. The **More** menu contains **Long screenshot** and **Live
-translate** when the accessibility service is running, then **Save**, **Share** and **History**.
-
-### Selection actions
-
-The chips under a selection follow the order set in **Action order**. Only actions that apply are
-shown. The actions are **Search image**, **AI chat**, **Copy text**, **Read text**, **Translate**,
-**Search text**, **Save** and **Share**. The small toolbar above the selection has **Pin** and
-**Select more**.
-
-**Pin** keeps a small copy of the selection above other apps (see [Capture modes and
-pins](#capture-modes-and-pins)). **Save** writes the selection, or the whole screen when nothing
-is selected, as a PNG to Pictures/Quesel. **Share** sends a JPEG through the system share sheet;
-the bytes are served from memory and dropped after two minutes. Neither action needs a storage
-permission.
-
+- Frozen screenshot; circle, scribble or tap selects with corner handles; **Select more** appends an area (up to four, each with its own tab, text, codes and results); back closes an open result page, then the selection or mode, then the overlay.
+- Modes:
+  - **Select (circle to search)**: circle, scribble or tap a region.
+  - **Select text**: every word selectable; the text bar has Copy, Search, Translate, Share, Select all and an action for a detected link, address, date, price or other item.
+  - **Translate screen**: translation drawn over the original text; tap to compare.
+- **More** menu, growing out of its button: **Long screenshot**, **Live translate** (service running), **Save**, **Share**, **History**, **Settings**; starting **Live translate** from the floating bar turns the bar into the live translation bar.
+- A capture started while the overlay is open (a tile, the assistant gesture) closes the overlay first and captures the app underneath.
+- Chips follow **Action order**, only applicable: **Search image**, **AI chat**, **Copy text**, **Read text**, **Translate**, **Search text**, **Save**, **Share**; the toolbar has **Pin** and **Select more**.
+- **Save** writes the selection or whole screen as PNG to Pictures/Quesel; **Share** sends a JPEG through the system share sheet from memory, dropped after two minutes; no storage permission.
 ### Overlay settings
-
 | Setting | Choices | Default |
 |---|---|---|
 | **When activated** | Select (circle to search), Select text, Translate screen | Select (circle to search) |
@@ -166,29 +89,11 @@ permission.
 | **Haptic feedback** | on, off | on |
 | **Search results open at** | Half height (pull up for more), Full height | Half height (pull up for more) |
 
-**When activated** is the start mode used by a capture that does not name another mode.
-**Text / Translate switch** shows the mode switch at the top. **On device / Online switch** chooses
-per use whether text recognition and translation use the configured online services instead of the
-on-device path. With the switch off, on-device recognition and the translators configured under
-Translation are used.
-
-**After selecting a region** decides what runs immediately after a selection. **Nothing (choose an
-action)** only shows the action chips. QR and barcode scanning is still attempted alongside the
-text read in the other actions; the automatic whole-screen scan is separate. **Screen button in the
-search bar** changes the button at the right of the search field; the default searches the whole
-screen as an image.
-
-**Panel style** chooses a bottom panel or a floating bar that grows into the panel when needed.
-**Show the panel when opened** off leaves the bottom of the screen clear until something is
-selected or a mode is picked. **Close button** off leaves the back gesture as the only way to
-close the overlay. **Settings button in the overlay** adds a gear that opens Quesel's settings and
-closes the overlay. **Haptic feedback** covers ticks for opening, lasso start and finish, snapping
-a selection and crossing a word; it follows the system touch feedback setting. **Search results
-open at** sets the height of in-app results; in a browser, the Custom Tab opens at half height when
-Half height is chosen and the browser supports it.
-
+- **When activated** is the start mode for captures that do not name one; **Text / Translate switch** shows the mode switch; **On device / Online switch** chooses online or on-device recognition and translation per use.
+- **After selecting a region** runs automatically; **Nothing** shows only the chips; QR and barcode scanning still runs alongside text reading, while the whole-screen scan is separate.
+- **Panel style** is a bottom panel or a floating bar that grows into the panel; **Show the panel when opened** off leaves the bottom clear; **Close button** off leaves the back gesture; **Settings button in the overlay** adds a gear that opens settings and closes the overlay; **Search results open at** sets in-app height (browser Custom Tab half height when chosen and supported).
+- **Haptic feedback** covers opening, lasso start and finish, selection snapping and word crossing, following system touch feedback.
 ### On-device analysis settings
-
 | Setting | Choices | Default |
 |---|---|---|
 | **Use the apps' own text** | on, off | on |
@@ -196,30 +101,14 @@ Half height is chosen and the browser supports it.
 | **Smart selection on tap** | on, off | on |
 | **Find QR codes and barcodes** | on, off | on |
 
-**Use the apps' own text** takes the text the app on screen exposes to accessibility services at
-the moment of capture. It is exact and instant, stays on the device, and text inside pictures is
-still read with OCR. **Read the screen in advance** recognises the whole screen on device as soon
-as the overlay opens, so text, translation and selections answer sooner; it uses extra battery on
-each capture. **Smart selection on tap** selects the object under the finger (a product, plant,
-face or picture) instead of a fixed square, falling back to the square when nothing is found; the
-object model is a one-time download. **Find QR codes and barcodes** scans the frozen screen on
-device as soon as it opens and outlines the codes it finds.
-
+- **Use the apps' own text**: exact accessibility text at capture, on device; text in pictures is still read with OCR. **Read the screen in advance**: whole-screen OCR on open, using extra battery.
+- **Smart selection on tap**: object under the finger instead of a square, with fallback; the object model is a one-time download. **Find QR codes and barcodes**: scans and outlines codes on open.
 ### Codes and detected details
-
-The automatic scan finds QR codes and the common barcode formats (QR Code, Data Matrix, Aztec,
-PDF417, EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39 and ITF). A found code is outlined on the
-screen; tapping its preview opens a card with the decoded text, actions for opening the payload
-(a link, e-mail, phone number, Wi-Fi settings and so on) and **Copy**.
-
-Text results also get action chips for detected details: links, e-mail addresses, phone numbers,
-addresses, dates and prices. A link, number or address in the text selection adds the same action
-to the floating text bar.
+- Formats: QR Code, Data Matrix, Aztec, PDF417, EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39 and ITF.
+- A found code is outlined; its card has the decoded text, payload actions (link, e-mail, phone number, Wi-Fi settings and so on) and **Copy**; text chips cover links, e-mail addresses, phone numbers, addresses, dates and prices, and a detected item in a text selection adds the action to the text bar.
 
 ## Appearance
-
 ### Theme
-
 | Setting | Choices | Default |
 |---|---|---|
 | **Light or dark** | Follow the system, Light, Dark | Follow the system |
@@ -230,29 +119,16 @@ to the floating text bar.
 | **Pure black (AMOLED)** | on, off | off |
 | **Match search pages to the theme (experimental)** | on, off | off |
 
-**Light or dark** sets the app theme. **Accent colour** seeds Material's dynamic colour scheme;
-the generated scheme needs Android 12 or newer, and Android 11 keeps Quesel's default purple.
-**Custom accent colour** opens the colour picker when Custom is chosen. **Background** can replace
-the theme background with one colour; with a custom background, light or dark text is chosen from
-the background's luminance, and **Light or dark** and **Pure black (AMOLED)** are disabled.
-**Pure black (AMOLED)** uses black instead of dark grey in the dark theme. **Match search pages to
-the theme (experimental)** repaints the background of search and AI chat pages in the panel with
-the app's colour; only the look changes, and some sites may look odd.
-
+- Dynamic colour needs Android 12 or newer (Android 11 keeps Quesel's purple); a custom background chooses text colour by luminance and disables **Light or dark** and **Pure black (AMOLED)**; **Pure black (AMOLED)** uses black instead of dark grey; **Match search pages to the theme (experimental)** repaints search and AI page backgrounds only, so some sites may look odd.
 ### Overlay appearance
-
 | Setting | Choices | Default |
 |---|---|---|
 | **Option style** | Chips, Compact text (Text \| Translate \| …) | Chips |
 | **Animations** | on, off | on |
 | **While text is being read** | Nothing, A scan down the screen, A soft light around the edge | A soft light around the edge |
 
-**Option style** chooses chips or compact text for the overlay's actions. **Animations** controls
-opening, closing and panel animations; the system animation speed still applies. **While text is
-being read** is the effect shown in Text mode while the screen is still being read.
-
+- **Option style** chooses chips or compact text; **Animations** covers opening, closing and panel animations, with the system animation speed still applying; **While text is being read** is the effect shown in Text mode while the screen is still being read.
 ### Filter over the captured screen
-
 | Setting | Choices | Default |
 |---|---|---|
 | **Filter** | None, Colour glow, Dim, Greyscale, Sepia, Warm, Cool, High contrast, Inverted, Colour tint | Colour glow |
@@ -269,100 +145,45 @@ being read** is the effect shown in Text mode while the screen is still being re
 | **Brightness** | 30–150%, steps of 5% | 100% |
 | **Grain** | 0–100%, steps of 5% | 35% |
 
-The filter changes only how the frozen screen looks in the overlay. Text recognition, codes,
-saving and searches use the original pixels. **Glow colours** is shown for Colour glow; the three
-colour rows are shown when Custom is chosen there. The single colour rows are shown for their own
-filter. **Filter strength** and **Grain** are hidden for None. **Grain** adds film grain over the
-filter.
+- The filter changes only the frozen screen; text recognition, codes, saving and searches use the original pixels; **Glow colours** shows for Colour glow, the three colour rows for Custom and the single rows for their own filter; **Filter strength** and **Grain** are hidden for None, and **Grain** adds film grain.
 
 ## Text recognition and on-device models
+- Text recognition (experimental): on-device PP-OCRv5 and PP-OCRv6; each enabled script recognizer reads the lines and the most confident reading per line wins; scripts can be mixed without choosing a language.
+- **Use the apps' own text** supplies available text and OCR reads the rest, including text in pictures; long screenshots are always read on device.
+- The online path uses Google Cloud Vision when the **On device / Online switch** is on, visible and a Google Cloud API key with Vision is set; it uploads a JPEG of the whole screen or selection, longest side 1600 px and quality 90, and never a long screenshot.
 
-Text recognition is experimental: expect misreadings, especially with mixed scripts. Recognition
-runs on device with PP-OCRv5 and PP-OCRv6 models on ncnn. The detector finds lines, each enabled
-script recognizer reads them, and the most confident reading per line wins. Scripts can be mixed
-on one screen without choosing a language. When **Use the apps' own text** is on, that text is used
-where available and OCR reads the rest, including text inside pictures. Long screenshots are
-always read on device.
-
-The optional online path uses Google Cloud Vision when the **On device / Online switch** is on,
-the switch is visible, and a Google Cloud API key with the Vision API is configured. The
-recognition upload is a JPEG of the whole screen or the selection, longest side 1600 px and quality
-90. A long screenshot is not sent to the online service.
-
+- **On-device models** page: **Text recognition**, **Translation languages**, **Any language → English (Opus-MT)** and **General**.
 ### Text recognition page
-
-The **On-device models** page has four entries: **Text recognition**, **Translation languages**,
-**Any language → English (Opus-MT)** and **General**. **Text recognition** contains these settings.
-
 | Setting | Choices | Default |
 |---|---|---|
 | **Text recognition speed** | Fast, Balanced, Accurate | Balanced |
 | **Scripts to recognize** | Latin script: English, Polish, German, French, Spanish, Italian, Czech, Turkish, … (32 languages); Chinese, Japanese + English; Cyrillic: Russian, Ukrainian, Belarusian + English; Korean + English; Arabic, Persian, Urdu; Greek + English; Thai + English; Hindi, Marathi, Nepali (Devanagari) (multi-select) | Latin script |
 
-**Text recognition speed**:
-
-- **Fast** uses PP-OCRv6 tiny detection and recognition. It is about three times faster than
-  Balanced, with about twice the errors; Japanese is not supported.
-- **Balanced** uses PP-OCRv5 mobile detection and the script recognizers. This is the default.
-- **Accurate** uses PP-OCRv5 detection and the PP-OCRv6 small recognizer. It is the most accurate
-  and 1.2–1.4 times slower than Balanced, and covers Japanese.
-
-**Scripts to recognize** enables the PP-OCRv5 script models. Each enabled script needs its pack.
-The offered scripts are the pack titles: Latin script (32 languages), Chinese, Japanese + English,
-Cyrillic (Russian, Ukrainian, Belarusian) + English, Korean + English, Arabic, Persian, Urdu, Greek
-+ English, Thai + English, and Hindi, Marathi, Nepali (Devanagari).
-
-The page also lists each script pack as a row, the PP-OCRv6 speed models (tiny detection, tiny
-Latin and Chinese, small Latin and Chinese), and the PP-OCRv5 mobile detection model. A row shows
-whether the pack is installed, its size, and a download or remove action. Downloads start only
-from a tap; a running download can be cancelled and resumes later. Files are checked against
-pinned SHA-256 hashes before they are used and are stored in app-private storage.
-
+- **Fast**: PP-OCRv6 tiny, about three times faster than Balanced with about twice the errors, no Japanese; **Balanced**: PP-OCRv5 mobile and the script recognizers (default); **Accurate**: PP-OCRv5 detection with the PP-OCRv6 small recognizer, most accurate, 1.2–1.4 times slower than Balanced, covers Japanese.
+- **Scripts to recognize** enables the PP-OCRv5 packs; each script needs its pack; offered packs are Latin (32 languages), Chinese, Japanese + English, Cyrillic (Russian, Ukrainian, Belarusian) + English, Korean + English, Arabic, Persian, Urdu, Greek + English, Thai + English, and Hindi, Marathi, Nepali (Devanagari).
+- Rows list each script pack, the PP-OCRv6 speed models (tiny detection, tiny Latin and Chinese, small Latin and Chinese) and the PP-OCRv5 mobile detection model, with installed state, size and download or remove; downloads start only on tap, can be cancelled and resume, and files are checked against pinned SHA-256 hashes in app-private storage.
 ### Translation models
-
-**Translation languages** lists the Firefox Translations (Bergamot) packs. There are 114 pairs
-covering 57 languages to and from English; other pairs go through English. Installed packs are
-listed first, then the available ones. Each row downloads or removes one pair. The page shows the
-installed count and size.
-
-**Any language → English (Opus-MT)** is the optional fallback for languages without a Firefox
-Translations model. It contains the downloadable ONNX Runtime engine and the multilingual
-Opus-MT model. The ONNX Runtime entry is fetched from Maven Central, verified by SHA-256, and used
-only for these models; text recognition and Firefox Translations have their own built-in engines.
+- **Translation languages** lists the Firefox Translations (Bergamot) packs: 114 pairs covering 57 languages to and from English, other pairs through English, installed first; each row downloads or removes a pair and the page shows installed count and size; **Any language → English (Opus-MT)** adds, for languages without a Firefox Translations model, a downloadable ONNX Runtime engine from Maven Central and a multilingual Opus-MT model, SHA-256 verified and used only for these models.
 
 | Setting | Choices | Default |
 |---|---|---|
 | **Translation acceleration** | CPU (default), XNNPACK (optimized CPU kernels), NNAPI (NPU/GPU where supported) | CPU (default) |
 
-Changing **Translation acceleration** unloads the loaded models.
-
+- Changing **Translation acceleration** unloads the loaded models.
 ### General model settings
-
 | Setting | Choices | Default |
 |---|---|---|
 | **Threads** | Automatic, 1 (lowest power), 2, 4 | Automatic |
 | **Free model memory after idle (s)** | 5–600 seconds, steps of 5 | 60 seconds |
 | **Benchmark** | action | — |
 
-**Threads** sets the inference thread count; changing it unloads the models. **Free model memory
-after idle (s)** is how long loaded models stay in memory after the last use. **Benchmark**
-measures on-device latency and memory with synthetic content and shows the result in its summary.
-The page also lists the object-selection model (PP-PicoDet, Apache-2.0) used by **Smart selection
-on tap**.
-
-The **On-device models** overview shows the number of installed packs, the space used, how many
-models are in memory, and a summary of each page. Models are stored in app-private storage that is
-excluded from Android backups. Removing a pack is done from its row.
+- **Threads** sets the inference thread count and unloads models when changed; **Free model memory after idle (s)** is how long models stay loaded after the last use; **Benchmark** measures latency and memory and shows the result in its summary.
+- The object-selection model (PP-PicoDet, Apache-2.0) is used by **Smart selection on tap**; the **On-device models** overview shows installed packs, space used, models in memory and a summary per page; models are app-private and excluded from Android backups, and a pack is removed from its row.
 
 ## Web search
-
-Web search opens the chosen provider with the query. The result page can be shown inside the
-overlay in a locked-down WebView, or in the default browser as a Custom Tab. In the overlay the
-provider row lets you switch to another provider in the row; the query stays the same. A selection
-search sends the selected text; the search field can also search the selected image with words.
-
+- Web search opens the chosen provider with the query, in a locked-down in-app WebView or as a Custom Tab in the default browser; the result page's provider row switches provider while keeping the query.
+- A selection search sends the selected text; the search field can also search the selected image with words.
 ### Web search settings
-
 | Setting | Choices | Default |
 |---|---|---|
 | **Web search** | DuckDuckGo, Google, Bing, Startpage, Brave Search, Ecosia, Qwant, SearXNG, Custom | DuckDuckGo |
@@ -370,15 +191,8 @@ search sends the selected text; the search field can also search the selected im
 | **SearXNG instance** | base URL, for example `https://searx.example.org` | empty |
 | **Show results in the app** | on, off | off |
 
-**Custom search URL** is used by the Custom provider and must contain `%s`; without a valid
-template the provider falls back to DuckDuckGo. **SearXNG instance** is used by the SearXNG
-provider and by **Show results in the app**. **Show results in the app** fetches only the JSON
-result list from the configured SearXNG instance (15 results, safe search on) and shows the
-results as cards; it needs a SearXNG URL. If it is off, the provider's own page is shown in the
-overlay or the browser.
-
+- **Custom search URL** needs `%s`, otherwise the provider falls back to DuckDuckGo; **SearXNG instance** serves the SearXNG provider and **Show results in the app**, which fetches only the JSON result list (15 results, safe search on) as cards and needs a SearXNG URL, otherwise the provider's own page is shown.
 ### Result pages, blocklists and cookies
-
 | Setting | Choices | Default |
 |---|---|---|
 | **Show result pages** | In the overlay, In the browser (Custom Tab; half height in Chrome-based browsers) | In the overlay |
@@ -390,38 +204,15 @@ overlay or the browser.
 | **Remember search site choices** | on, off | on |
 | **Clear search site data** | action | — |
 
-**Show result pages** chooses the in-app WebView or the browser. **Block ads and trackers** applies
-to in-app result pages only. It uses a built-in list of ad, analytics and tracking hosts plus the
-user's lists. **Add a preset list** offers StevenBlack unified hosts (ads, trackers and malware,
-hosts-file format, about 80,000 entries), HaGeZi Light (basic ads, trackers and telemetry,
-`||host^` rules), HaGeZi Multi Pro (extended ads, trackers, malware and scams, `||host^` rules) and
-OISD small (small ads and tracking list, plain domains). Tapping a preset adds its URL and
-downloads that list. **Your blocklist URLs** accepts hosts files (`0.0.0.0 host`), one host per line
-and Adblock rules of the form `||host^`; other lines are ignored. Lists download only with **Update
-lists** or when a preset is added, and use the Model downloads network rule. **Extra hosts to
-block** accepts the same formats and keeps the entries in the settings.
-
-**Remember search site choices** keeps first-party cookies and site storage of the in-app result
-pages, so a consent choice made once is not asked again. With it off, the cookies and site storage
-are cleared when the overlay closes. **Clear search site data** deletes the cookies and site
-storage of the in-app result pages immediately.
-
-Web search sends the query to the chosen provider. SearXNG receives the query at the configured
-instance. In-app pages load provider content in the WebView; blocked hosts are not requested.
-Links to other sites open in the default browser.
+- **Block ads and trackers** applies to in-app result pages only and adds a built-in ad, analytics and tracking host list to the user's lists.
+- **Add a preset list** offers StevenBlack unified hosts (ads, trackers, malware, hosts format, about 80,000 entries), HaGeZi Light (ads, trackers, telemetry, `||host^`), HaGeZi Multi Pro (extended ads, trackers, malware, scams, `||host^`) and OISD small (plain domains), adding its URL and downloading the list.
+- **Your blocklist URLs** accepts hosts files (`0.0.0.0 host`), one host per line and `||host^` rules, and downloads lists only with **Update lists** or a preset, under the Model downloads rule; **Extra hosts to block** takes the same formats, keeps the entries in the settings and blocks the host and subdomains.
+- **Remember search site choices** keeps first-party cookies and site storage of in-app result pages, cleared when the overlay closes when off; **Clear search site data** deletes them immediately; privacy: the query goes to the chosen provider (SearXNG: the configured instance), in-app pages load provider content and blocked hosts are not requested, and links to other sites open in the default browser.
 
 ## Image search
-
-Image search uploads the selected image to a reverse image search provider and shows that
-provider's own result page. It runs from an image search action: the **Search image** chip, the
-screen button when it is set to image search, or **After selecting a region** set to Search the
-image. The upload is the cropped selection, downscaled to the size set below and re-encoded as JPEG
-without EXIF or other metadata. With several selected areas, the areas are combined into one
-image. Words in the search field are passed to Google Lens, Bing and Yandex where those providers
-support a query; TinEye and custom endpoints do not take words.
-
+- Image search uploads the selection to a reverse image search provider and shows that provider's result page; it runs from **Search image**, the screen button set to image search, or **After selecting a region** set to Search the image.
+- The upload is the cropped selection, downscaled and re-encoded as JPEG without EXIF or other metadata; several areas are combined into one image; words in the search field are passed to Google Lens, Bing and Yandex, while TinEye and custom endpoints take no words.
 ### Image search settings
-
 | Setting | Choices | Default |
 |---|---|---|
 | **Image search** | Bing Visual Search, Yandex Images, TinEye, Google Lens, Custom | Bing Visual Search |
@@ -432,28 +223,13 @@ support a query; TinEye and custom endpoints do not take words.
 | **Uploaded image size (longest side)** | 256–2048 px, steps of 64 px | 1024 px |
 | **Uploaded JPEG quality** | 40–95%, steps of 1% | 80% |
 
-**If the upload fails, try the next provider in the order** tries only the provider after the
-chosen one, and only when you did not pick a provider chip for this search. **Custom image search
-endpoint** must answer the multipart POST with a redirect to the result page; **Custom endpoint
-file field** is the form field used for the image. If Google answers with a consent page, the page
-is shown; after you answer it, the upload is retried with the same provider.
-
-The upload goes to the chosen provider: Google Lens, Bing, Yandex, TinEye or the custom endpoint.
-The selection leaves the device only for this action. The result page then loads from the provider
-in the in-app WebView or in the browser, per **Show result pages**. The image search also appears in
-[History](#history).
+- The fallback tries only the next provider and only when no provider chip was picked; **Custom image search endpoint** must answer the multipart POST with a redirect, and **Custom endpoint file field** names the form field; a Google consent page is shown and the upload retried with the same provider after it is answered.
+- Privacy: the selection leaves the device only for this action, to the chosen provider; the result page loads in the WebView or browser per **Show result pages**; image searches appear in History.
 
 ## History
-
-Quesel keeps a local history of searches, translations, image searches, AI chats and opened codes.
-The **Search history** row in Settings opens the local history. It is stored in app-private storage
-that is excluded from Android backups and from the settings export. Entries are grouped by day in
-the **History** screen. Search the list with the toolbar search; tap an entry to open its result page again (in the overlay or browser, per the settings)
-or to copy a translation; long-press or swipe an entry to delete it. The toolbar also has clear
-history and a shortcut to the history settings.
-
+- Local history of searches, translations, image searches, AI chats and opened codes; the **Search history** row opens it; it is grouped by day and stored app-private, excluded from Android backups and the settings export.
+- Toolbar search; tap to reopen a result page (overlay or browser, per settings) or copy a translation; long-press or swipe deletes; the toolbar has clear history and a settings shortcut.
 ### History settings
-
 | Setting | Choices | Default |
 |---|---|---|
 | **Keep history** | on, off | on |
@@ -461,139 +237,57 @@ history and a shortcut to the history settings.
 | **Delete history older than** | Never, 1 day, 7 days, 30 days, 90 days | 30 days |
 | **Clear history** | action | — |
 
-**Keep history** records those actions on this device only; nothing is sent anywhere. Turning it
-off asks whether to delete what is already saved. **Save thumbnails of selections** keeps a small
-JPEG of the selected area with each entry in app-private storage; with it off only text is kept.
-**Delete history older than** removes older entries automatically; the default is 30 days, and
-Never disables age-based deletion. The history also has an entry limit of 1000. **Clear
-history** deletes every entry and thumbnail and clears the in-memory result and translation caches. The history is excluded from backups and from the settings export. Screens
-from excluded apps are not recorded, and when an exclusion list is in use, a screen whose app is
-unknown is not recorded either.
+- **Keep history** records on this device only and asks whether to delete existing entries when turned off; **Save thumbnails of selections** keeps a small JPEG per entry, otherwise only text; screens from excluded apps are not recorded, and with an exclusion list, screens from unknown apps are not recorded either.
+- **Delete history older than** removes older entries automatically, with Never disabling age-based deletion and an entry limit of 1000; **Clear history** deletes entries and thumbnails and clears the in-memory result and translation caches.
 
 ## Translation
-
-Translation can translate a selection, a text selection, the whole screen, or run live over other
-apps. On-device translation uses the Firefox Translations models (57 languages to and from
-English); other language pairs pivot through English. The optional Opus-MT model translates any
-language to English. Online translators can be chosen per use with the **Translate with** chips,
-or set as the default. **Translate screen** draws each translated block over the original text in
-the same position; tap the screen to compare with the original. The language picker has **From**
-and **To** lists; the target is remembered and the source applies to the current overlay only.
-Automatic source detection works per text, so mixed-language screens are handled.
-
+- Translates a selection, a text selection, the whole screen, or live over other apps; on-device translation uses Firefox Translations (57 languages to and from English, other pairs through English) and the optional Opus-MT model for any language to English.
+- Online translators are chosen per use with the **Translate with** chips or set as the default; **Translate screen** draws translated blocks over the original text in place, and a tap compares.
+- The language picker has **From** and **To**; the target is remembered and the source applies to the current overlay only; automatic source detection works per text, so mixed-language screens are handled.
 ### Translation settings
-
 | Setting | Choices | Default |
 |---|---|---|
 | **Translate into** | English, Polish, German, French, Spanish, Italian, Dutch, Russian, Ukrainian, Czech, Chinese, Arabic, Finnish, Swedish, Danish, Hungarian, Indonesian, Vietnamese, Hindi, Romanian, Japanese, Korean, Turkish | the device language, or English when unknown |
 | **Translator** | On device, DeepL, Google Cloud Translation, Microsoft Translator, LibreTranslate, AI assistant | On device |
 | **Translator fallback** | None, On device, DeepL, Google Cloud Translation, Microsoft Translator, LibreTranslate, AI assistant | None |
 
-The **Translate into** list is the settings list. The overlay's language picker offers the
-languages of the installed or catalogued Firefox Translations packs for the local engine, and the
-platform's language list for cloud engines; a cloud engine reports an unsupported pair itself.
-**On device** uses the Firefox Translations models, and the Opus-MT model for languages they do
-not cover. **Translator** is the first engine tried. **Translator fallback** is tried when the first one
-fails; with None there is no fallback. Choosing an engine from the **Translate with** chips uses
-that engine for the current text without the configured fallback.
-
+- **Translate into** is the settings list; the overlay picker offers installed or catalogued Firefox packs for the local engine and the platform language list for cloud engines; **On device** uses Firefox models plus Opus-MT for uncovered languages.
+- **Translator** is tried first and **Translator fallback** when it fails, with None disabling fallback; a **Translate with** chip uses that engine for the current text without the configured fallback.
 ### Online translators
+| Setting | Choices | Default |
+|---|---|---|
+| **LibreTranslate URL** | self-hosted or public instance, for example `https://libretranslate.example.org` | empty |
+| **LibreTranslate API key** | optional key for the instance | empty |
+| **DeepL API key** | free plan: 500,000 characters a month | empty |
+| **Google Cloud API key** | Cloud Translation (500,000 characters a month free) and, for online text recognition, Cloud Vision (1,000 images a month free) | empty |
+| **Microsoft Translator key** | free tier: 2 million characters a month (Azure AI Translator) | empty |
+| **Microsoft Translator region** | the resource's region, for example `westeurope`; empty for global resources | empty |
 
-| Setting | Notes |
-|---|---|
-| **LibreTranslate URL** | Self-hosted or public instance, for example `https://libretranslate.example.org`. |
-| **LibreTranslate API key** | Optional key for the instance. |
-| **DeepL API key** | Free plan: 500,000 characters a month. |
-| **Google Cloud API key** | Enable Cloud Translation (500,000 characters a month free) and, for online text recognition, Cloud Vision (1,000 images a month free) on the key. |
-| **Microsoft Translator key** | Free tier: 2 million characters a month (Azure AI Translator). |
-| **Microsoft Translator region** | The resource's region, for example `westeurope`; leave empty for global resources. |
-
-API keys are stored encrypted with a non-exportable Android Keystore key and are never written to
-the settings export. The key rows show whether a key is stored.
-
-Online translation sends the text to the chosen service: DeepL, Google Cloud Translation,
-Microsoft Translator, LibreTranslate or the AI endpoint. The fallback can also send the text.
-**Google Translate (web)** opens Google Translate's page in the result panel with the text in the
-page URL; this is a web page, not an API call. **Google Lens** opens an image search of the
-screen. With on-device translation selected, text, models and results stay on the device.
+- API keys are encrypted with a non-exportable Android Keystore key, never written to the settings export; the key rows show whether a key is stored.
+- Privacy: online translation sends the text to DeepL, Google Cloud Translation, Microsoft Translator, LibreTranslate or the AI endpoint, and the fallback can also send it; **Google Translate (web)** puts the text in the page URL, while **Google Lens** opens an image search of the screen; on-device translation keeps text, models and results on the device.
 
 ## AI assistant
-
-Quesel can ask an OpenAI-compatible model about a selection or the whole screen, or hand the
-selection to a web AI chat. Custom endpoints are OpenAI-compatible services with a base URL, a
-model and an optional key. The web chats are Duck.ai and Ask Brave: they have no API, so the
-selection is put into the page's own upload field and the question into its own box, and the page's
-own send button is pressed. If sending would accept the site's terms, Quesel fills in the box and
-leaves the press to you. The answer from a custom endpoint is shown as a Markdown card. AI chat
-uses the selection, or the whole screen when opened from the screen button, and records the chat
-in the history.
-
+- Ask an OpenAI-compatible model about a selection or the whole screen, or hand the selection to a web AI chat; custom endpoints use a base URL, a model and an optional key; the answer is a Markdown card and the chat is recorded in the history.
+- Duck.ai and Ask Brave have no API: the selection goes into the page's upload field, the question into its box and the page's send button is pressed; if sending would accept the site's terms, Quesel fills the box and leaves the press to the user.
 ### AI settings
-
-| Setting | Notes | Default |
+| Setting | Choices | Default |
 |---|---|---|
-| **Endpoints** | Opens the endpoint list; add, edit or delete services | none |
-| **AI chat order** | Drag to reorder Duck.ai, Ask Brave and the custom endpoints | Duck.ai, Ask Brave |
-| **Default question** | Sent with the selection when the search bar is empty | What is this? |
+| **Endpoints** | opens the endpoint list; add, edit or delete services | none |
+| **AI chat order** | drag to reorder Duck.ai, Ask Brave and the custom endpoints | Duck.ai, Ask Brave |
+| **Default question** | sent with the selection when the search bar is empty | What is this? |
 
-**Endpoints** opens a page listing the configured services. **Add endpoint** asks for a name, a
-base URL (for example `https://host/v1`), a model and an optional API key. The app calls
-`<base URL>/chat/completions` and sends the images as base64 JPEG data URLs. The URL must be HTTPS,
-or plain HTTP only on a local network. Editing an endpoint can replace or remove its stored key;
-deleting an endpoint deletes its key too. An endpoint without a model cannot be used.
-
-**AI chat order** sets the provider order. The first provider answers when you tap **AI chat**; the
-others can be picked in the panel. **Default question** is used when the search field is empty.
-The AI assistant can also be chosen as the translation engine; it then uses the first custom
-endpoint in the chat order.
-
-AI chats send the selected image or images and the question to the chosen service: Duck.ai, Ask
-Brave or the custom endpoint. The web chat pages are shown in the in-app WebView. Terms and consent
-dialogs are left for you. No AI request is made unless you choose an AI action or set AI as the
-translator; the network policy **AI assistant and chats** applies.
+- **Add endpoint** asks for a name, a base URL (for example `https://host/v1`), a model and an optional API key; the app calls `<base URL>/chat/completions` with images as base64 JPEG data URLs; the URL must be HTTPS, or plain HTTP only on a local network and without an API key; a stored key is deleted when the base URL moves to another server (also on settings import) unless a new key is entered.
+- Editing replaces or removes the stored key and deleting an endpoint deletes its key; an endpoint without a model cannot be used; **AI chat order** puts the first provider on **AI chat** and the others in the panel; **Default question** is used when the search field is empty; AI as the translation engine uses the first custom endpoint in the chat order.
+- Privacy: AI chats send the selected image or images and the question to Duck.ai, Ask Brave or the custom endpoint, with web pages in the in-app WebView and terms or consent left to the user; no AI request is made unless an AI action is chosen or AI is the translator; the **AI assistant and chats** network policy applies.
 
 ## Capture modes and pins
-
-### Long screenshot
-
-**More → Long screenshot** starts a scrolling capture. Quesel swipes the app up by about 70% of
-the screen, waits for the list to settle, takes another frame and stitches the frames in memory.
-It stops at the end of the scroll (two identical frames), after 12 frames, when you tap **Stop**,
-when the app on screen changes, when a secure or excluded window appears, or when the
-accessibility service stops. The stitched image opens in the normal overlay. Nothing is written to
-disk during the capture. The accessibility service is required.
-
-### Live translation
-
-**More → Live translate** translates the screen continuously and draws the translation over the
-app in a transparent, non-touchable accessibility overlay. It uses on-device text recognition and
-on-device translation only. The floating control has a language picker and a close button. It
-stops after ten minutes, when the screen turns off, when an excluded app is shown, when the
-accessibility service restarts, or when you close it. On Android 14 and newer it captures the
-active app window about every 1.5 seconds; on older versions it takes a whole-display shot after
-the app reports a change, so the translations do not blink while the screen stands still. Frames
-and translations stay in memory. The accessibility service and the on-device OCR and translation
-models are required.
-
-### Pins
-
-**Pin** in the selection toolbar keeps a small copy of the selection above other apps. Up to five
-pins can exist. Drag a pin to move it, pinch it or drag its bottom-right grip to resize it,
-long-press it to dim it, and use its close button to remove it. Pins live in memory only and are
-cleared when the accessibility service stops or is turned off. They are hidden during captures and
-while the system assistant takes its screenshot. The accessibility service is required.
-
-### Bubble, tiles and assistant
-
-The floating bubble, Quick Settings tiles and the assistant gesture are described under
-[Activation](#activation). Captures made through the accessibility service share the same screenshot
-and exclusion checks; the assistant path uses the screenshot Android supplies, or falls back to the
-service.
+- **Long screenshot**: **More → Long screenshot** scrolls and stitches the screen into one tall image; it stops at the end (two identical frames), after 12 frames, on **Stop**, when the app changes, when a secure or excluded window appears, or when the accessibility service stops; the image opens in the normal overlay and nothing is written to disk; the service is required.
+- **Live translation**: **More → Live translate** translates the screen continuously over another app in a transparent, non-touchable accessibility overlay, using on-device OCR and translation only, with a floating language picker and close button; stops after ten minutes, on screen off, in an excluded app, on service restart or on close; Android 14+ captures the active app window about every 1.5 seconds, older versions take a whole-display shot after a change; frames and translations stay in memory; the service and models are required.
+- **Pins**: **Pin** in the selection toolbar keeps a small copy of the selection above other apps; up to five pins, dragged, pinched or resized by the bottom-right grip, long-pressed to dim and closed by their close button; memory only, cleared when the accessibility service stops or is turned off; hidden during captures and the assistant screenshot; the service is required.
+- Bubble, tile and assistant captures share the same screenshot and exclusion checks; the assistant path uses Android's screenshot or falls back to the service.
 
 ## Network and privacy
-
 ### Network settings
-
 | Setting | Choices | Default |
 |---|---|---|
 | **Offline mode** | on, off | off |
@@ -606,77 +300,36 @@ service.
 | **Keep results in memory** | 0–240 minutes, steps of 5 | 30 minutes |
 | **Data used** | tap to reset the counters | — |
 
-**Offline mode** blocks every request the app could make, including model and blocklist downloads.
-The per-feature rows apply their own rule before any connection is opened. **Model downloads**
-also covers blocklist downloads and the optional ONNX Runtime. **Keep results in memory** reuses
-identical in-memory answers for web, image and AI results and for translations; 0 disables the
-cache.
-**Data used** shows sent and received bytes, including model downloads, and tapping it resets the
-counters.
-
+- **Offline mode** blocks every request, including model and blocklist downloads; the per-feature rows apply before any connection; **Model downloads** also covers blocklists and the optional ONNX Runtime.
+- **Keep results in memory** reuses identical answers for web, image and AI results and for translations, and 0 disables the cache; **Data used** shows sent and received bytes including model downloads and resets on tap.
 ### What stays on the device
-
-- Screenshots are held in memory and discarded when the overlay closes. The exceptions are the
-  optional history thumbnails, an explicit **Save** to Pictures/Quesel, **Share**, which serves the
-  JPEG from memory and drops it after two minutes, and pins, which stay in memory until the
-  accessibility service stops.
-- Text recognition and on-device translation run on the device. The apps' own text is read only at
-  capture time and is not kept.
-- The history is local and is excluded from Android backups and from the settings export.
-- API keys are encrypted with a non-exportable Android Keystore key.
-- Models and the ONNX Runtime are downloaded only after an explicit tap, from pinned URLs, and are
-  verified by SHA-256 before use.
-- No accounts, telemetry, analytics, ads, crash reporting, Google Play services or Firebase.
-- No background work and no background requests.
-
+- Screenshots stay in memory and are discarded when the overlay closes, except history thumbnails, an explicit **Save**, **Share** (JPEG from memory, dropped after two minutes) and pins (until the service stops); text recognition and on-device translation run on the device, and the apps' own text is read at capture time only.
+- The history is local and excluded from Android backups and the settings export; API keys are encrypted with a non-exportable Android Keystore key; models and the ONNX Runtime download only after an explicit tap, from pinned URLs, verified by SHA-256.
+- No accounts, telemetry, analytics, ads, crash reporting, Google Play services or Firebase; no background work or requests.
 ### What leaves the device
+- **Web search**: the query goes to the chosen provider; an in-app result page then loads from that provider.
+- **Image search**: the cropped, downscaled, re-encoded JPEG goes to the chosen reverse image search provider.
+- **Online text recognition**: the screenshot or selection JPEG goes to Google Cloud Vision, only when the On device / Online switch is on and a Google Cloud key is set.
+- **Online translation**: the text goes to DeepL, Google Cloud Translation, Microsoft Translator, LibreTranslate or the AI endpoint; the fallback can also send it; Google Translate (web) puts the text in the page URL.
+- **AI assistant**: the selected image or images and the question go to Duck.ai, Ask Brave or the custom endpoint; AI chat pages are third-party pages in the app's WebView.
+- **Blocklists**: the configured list URLs are fetched only with **Update lists** or when a preset is added.
 
-- **Web search**: the query goes to the chosen provider; an in-app result page then loads from that
-  provider.
-- **Image search**: the cropped, downscaled, re-encoded JPEG goes to the chosen reverse image
-  search provider.
-- **Online text recognition**: the screenshot or selection JPEG goes to Google Cloud Vision. This
-  happens only when the On device / Online switch is on and a Google Cloud key is set.
-- **Online translation**: the text goes to DeepL, Google Cloud Translation, Microsoft Translator,
-  LibreTranslate or the AI endpoint. The fallback can also send it. Google Translate (web) puts
-  the text in the page URL.
-- **AI assistant**: the selected image or images and the question go to Duck.ai, Ask Brave or the
-  custom endpoint. AI chat pages are third-party pages shown in the app's WebView.
-- **Blocklists**: the configured list URLs are fetched only with **Update lists** or when a preset
-  is added.
-
-Network access is centralized in `net/Net.kt`. It accepts HTTPS, or plain HTTP only for
-local-network hosts (self-hosted SearXNG, LibreTranslate, Ollama and similar). It sends no cookies
-of its own, keeps no persistent connections beyond the JDK pool, and uses a generic browser
-User-Agent. The in-app WebView disables file and content access, geolocation, camera and
-microphone grants, pop-up windows, third-party cookies and mixed content. It opts out of WebView
-metrics and Safe Browsing URL checks. First-party cookies are kept only when **Remember search site
-choices** is on. Links to other sites open in the default browser. **Clear search site data**
-deletes the WebView's cookies and site storage.
-
-Android permissions are `INTERNET` and `ACCESS_NETWORK_STATE`, plus `POST_NOTIFICATIONS` for the
-optional Android bubble. The accessibility service and the assistant role are special Android
-accesses, not normal permissions. Quesel does not use `SYSTEM_ALERT_WINDOW`; its strips, overlay
-bubble and pins are accessibility overlay windows. The Android bubble style uses a notification
-bubble instead. Protected windows (banking apps, DRM video) capture as black.
+- Network access uses HTTPS, or plain HTTP only for local-network hosts; it sends no cookies of its own and uses a generic browser User-Agent.
+- The in-app WebView disables file and content access, geolocation, camera and microphone grants, pop-up windows, third-party cookies and mixed content; it opts out of WebView metrics and Safe Browsing URL checks; first-party cookies are kept only when **Remember search site choices** is on.
+- Links to other sites open in the default browser; **Clear search site data** deletes cookies and site storage; permissions are `INTERNET`, `ACCESS_NETWORK_STATE` and `POST_NOTIFICATIONS` for the optional Android bubble, the accessibility service and assistant role are special accesses, not normal permissions, and there is no `SYSTEM_ALERT_WINDOW` (the strips, overlay bubble and pins are accessibility overlay windows; the Android bubble uses a notification bubble).
+- Protected windows (banking apps, DRM video) capture as black.
 
 ## Backup and reset
+| Setting | Choices | Default |
+|---|---|---|
+| **Export settings** | action | — |
+| **Import settings** | action | — |
+| **Reset to defaults** | action | — |
 
-| Setting | What it does |
-|---|---|
-| **Export settings** | Writes a JSON settings file. API keys are never exported. |
-| **Import settings** | Reads a Quesel settings file. Unknown keys, wrong types and values outside a setting's choices or slider range are skipped. |
-| **Reset to defaults** | Clears every setting after a confirmation. API keys and downloaded models are kept. |
-
-The settings export contains the app's preference values, not the history, models or API keys.
-Import shows a separate confirmation for settings that decide where data is sent (service URLs,
-engines, network rules and similar); those values are applied only if you accept them. The history
-is not part of either file. Android backup and device transfer exclude the app's data
-(`allowBackup` is false and a no-backup rule is set).
+- **Export settings** writes a JSON settings file with preference values only, not history, models or API keys; keys are never exported.
+- **Import settings** reads a Quesel settings file and skips unknown keys, wrong types and values outside a setting's choices or slider range; it asks separately to confirm settings that decide where data is sent (service URLs, engines, network rules) and applies them only if accepted.
+- **Reset to defaults** clears every setting after confirmation and keeps API keys and downloaded models; neither file contains the history; Android backup and device transfer exclude the app's data.
 
 ## About Quesel
-
-The **About Quesel** row shows the app version and the privacy summary: no accounts, analytics,
-ads, crash reporting or Google Play services; screenshots stay in memory and are discarded when
-the overlay closes. Quesel is licensed under AGPL-3.0-or-later; third-party components and models
-keep their own licenses.
+- **About Quesel** shows the app version and the privacy summary: no accounts, analytics, ads, crash reporting or Google Play services; screenshots stay in memory and are discarded when the overlay closes.
+- Quesel is licensed under AGPL-3.0-or-later; third-party components and models keep their own licenses.

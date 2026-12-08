@@ -70,7 +70,7 @@ class AiEndpointsFragment : M3PreferenceFragment() {
         val url = field("Base URL", endpoint?.url.orEmpty())
         val model = field("Model", endpoint?.model.orEmpty())
         val hasKey = endpoint != null && Vault.has(ctx, AiEndpoints.keyName(endpoint.id))
-        val key = field(if (hasKey) "New API key (leave empty to keep the stored one)" else "API key (optional)", "", secret = true)
+        val key = field(if (hasKey) "New API key (empty keeps the stored one for this server)" else "API key (optional)", "", secret = true)
         val remove = CheckBox(ctx).apply {
             text = "Remove the stored key"
             isChecked = false
@@ -92,6 +92,13 @@ class AiEndpointsFragment : M3PreferenceFragment() {
                     url.first.error = "Use an HTTPS address; plain HTTP only on your local network"
                     return@setOnClickListener
                 }
+                val typedKey = !key.second.text.isNullOrBlank()
+                val keepsKey = hasKey && !remove.isChecked && AiEndpoints.sameServer(endpoint!!.url, address)
+                if (!address.startsWith("https://", ignoreCase = true) && (typedKey || keepsKey)) {
+                    url.first.error = "Plain HTTP would send the API key unencrypted: use HTTPS, or remove the key"
+                    return@setOnClickListener
+                }
+                val dropsKey = hasKey && !typedKey && !remove.isChecked && !keepsKey
                 val modelName = model.second.text?.toString()?.trim().orEmpty()
                 if (modelName.isEmpty()) {
                     model.first.error = "Add the model name"
@@ -99,6 +106,7 @@ class AiEndpointsFragment : M3PreferenceFragment() {
                 }
                 AiEndpoints.save(endpoint?.id, name.second.text?.toString().orEmpty(), address, modelName,
                     key.second.text?.toString(), remove.isChecked)
+                if (dropsKey) android.widget.Toast.makeText(ctx, "The stored key was removed: the address points at another server", android.widget.Toast.LENGTH_LONG).show()
                 dialog.dismiss()
                 render()
             }

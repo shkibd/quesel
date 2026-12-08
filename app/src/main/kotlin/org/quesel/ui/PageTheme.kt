@@ -42,21 +42,31 @@ object PageTheme {
             st.textContent = 'html,body{background-color:' + css + ' !important}' +
               '.quesel-bg{background-color:transparent !important}';
             (document.head || document.documentElement).appendChild(st);
-            function pass() {
-              var els = document.body.getElementsByTagName('*');
-              for (var i = 0; i < els.length && i < 5000; i++) {
-                var e = els[i];
-                if (e.classList.contains('quesel-bg')) continue;
-                if (near(rgb(getComputedStyle(e).backgroundColor), base)) e.classList.add('quesel-bg');
-              }
+            // Each element is looked at once; later results are checked as they are added, not by
+            // scanning the whole page again.
+            var seen = new WeakSet();
+            function check(e) {
+              if (seen.has(e)) return;
+              seen.add(e);
+              if (near(rgb(getComputedStyle(e).backgroundColor), base)) e.classList.add('quesel-bg');
             }
-            pass();
-            // Results that arrive later get the same treatment, at most a few times a second.
-            var queued = false;
-            new MutationObserver(function () {
-              if (queued) return;
-              queued = true;
-              setTimeout(function () { queued = false; pass(); }, 300);
+            function under(root) {
+              check(root);
+              var els = root.getElementsByTagName('*');
+              for (var i = 0; i < els.length; i++) check(els[i]);
+            }
+            under(document.body);
+            var added = [];
+            new MutationObserver(function (records) {
+              records.forEach(function (r) {
+                r.addedNodes.forEach(function (n) { if (n.nodeType === 1) added.push(n); });
+              });
+              if (added.length === 0 || added.queued) return;
+              added.queued = true;
+              setTimeout(function () {
+                var batch = added; added = [];
+                batch.forEach(function (n) { if (n.isConnected) under(n); });
+              }, 300);
             }).observe(document.body, { childList: true, subtree: true });
           }
           if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);

@@ -14,7 +14,8 @@ object SettingsFile {
      * applies them only after the user has seen and accepted them ([importChanges]).
      */
     private val SAFE_PREFIXES = listOf("theme_", "capture_", "anim", "haptic", "reading_anim", "option_style", "panel_",
-        "results_height", "close_button", "show_modes", "hide_landscape", "ocr_scripts", "ocr_speed")
+        "results_height", "close_button", "show_modes", "hide_landscape", "ocr_scripts", "ocr_speed",
+        "bubble_", "show_settings", "page_theme", "action_order")
     private val SAFE_TRIGGER = setOf("enabled", "edge", "gesture", "length", "thickness", "offset", "hold", "visible",
         "passthrough", "haptic", "open")
 
@@ -122,6 +123,7 @@ object SettingsFile {
      */
     fun importJson(raw: String, withSensitive: Boolean): Int {
         val values = importValues(raw)
+        val endpointsBefore = AiEndpoints.all
         val e = Prefs.sp.edit()
         var n = 0
         for ((k, v) in values) {
@@ -138,6 +140,7 @@ object SettingsFile {
         if (!o.has("after_select") && (o.has("auto_image_search") || o.has("auto_ocr_selection"))) e.remove("after_select")
         e.apply()
         Prefs.migrate()
+        AiEndpoints.dropMovedKeys(endpointsBefore)
         return n
     }
 }

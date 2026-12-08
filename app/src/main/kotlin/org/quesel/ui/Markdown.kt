@@ -14,6 +14,12 @@ import android.text.style.TypefaceSpan
  * stays as written. No links are made clickable and no HTML is interpreted.
  */
 object Markdown {
+    // Compiled once: render() runs for every line of an answer.
+    private val HEADING = Regex("#{1,6} .*")
+    private val BULLET = Regex("[-*+] .*")
+    private val NUMBERED = Regex("\\d+[.)] .*")
+    private val TOKEN = Regex("""\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])|(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)""")
+
     fun render(md: String): CharSequence {
         val out = SpannableStringBuilder()
         val lines = md.replace("\r\n", "\n").lines()
@@ -33,19 +39,19 @@ object Markdown {
                     table(out, rows)
                     continue
                 }
-                trimmed.matches(Regex("#{1,6} .*")) -> {
+                trimmed.matches(HEADING) -> {
                     val level = trimmed.takeWhile { it == '#' }.length
                     val start = out.length
                     inline(out, trimmed.drop(level).trim())
                     out.setSpan(StyleSpan(Typeface.BOLD), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     out.setSpan(RelativeSizeSpan(if (level <= 2) 1.15f else 1.05f), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                trimmed.matches(Regex("[-*+] .*")) -> {
+                trimmed.matches(BULLET) -> {
                     val start = out.length
                     inline(out, trimmed.drop(2))
                     out.setSpan(BulletSpan(16), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                trimmed.matches(Regex("\\d+[.)] .*")) -> inline(out, trimmed)
+                trimmed.matches(NUMBERED) -> inline(out, trimmed)
                 else -> inline(out, line)
             }
             out.append('\n')
@@ -76,7 +82,7 @@ object Markdown {
 
     /** Appends [s] with **bold**, *italic* / _italic_ and `code` turned into spans. */
     private fun inline(out: SpannableStringBuilder, s: String) {
-        val token = Regex("""\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])|(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)""")
+        val token = TOKEN
         var last = 0
         for (m in token.findAll(s)) {
             out.append(s, last, m.range.first)
