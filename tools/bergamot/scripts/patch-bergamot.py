@@ -7,7 +7,9 @@ The patches do not change translation behaviour:
   2. marian/quicksand.h: include <cstdint> (GCC 16 no longer gets it transitively);
   3. top-level CMake: add the optional C-API directory (BT_API_DIR);
   4. ssplit/FindPCRE2.cmake: propagate CMAKE_POLICY_VERSION_MINIMUM to the
-     ExternalProject that builds bundled PCRE2 (CMake >= 3.5 requirement).
+     ExternalProject that builds bundled PCRE2 (CMake >= 3.5 requirement);
+  5. ssplit/FindPCRE2.cmake: bundle PCRE2 10.45 instead of 10.39 (CVE-2022-1586 and
+     CVE-2022-1587 were fixed in 10.40), with the tarball pinned by SHA-256.
 """
 
 import os
@@ -58,6 +60,14 @@ def main():
         "    -DCMAKE_BUILD_TYPE=Release\n    -DCMAKE_POLICY_VERSION_MINIMUM=3.5\n",
         "CMAKE_POLICY_VERSION_MINIMUM",
     )
+    pcre2 = os.path.join(SRC, "3rd_party", "ssplit-cpp", "cmake", "FindPCRE2.cmake")
+    patch(pcre2, 'set(PCRE2_VERSION "10.39")', 'set(PCRE2_VERSION "10.45")', '"10.45"')
+    patch(pcre2, "https://github.com/PhilipHazel/pcre2/releases/download/",
+          "https://github.com/PCRE2Project/pcre2/releases/download/", "PCRE2Project")
+    patch(pcre2, "    URL ${PCRE2_URL}\n",
+          "    URL ${PCRE2_URL}\n"
+          "    URL_HASH SHA256=0e138387df7835d7403b8351e2226c1377da804e0737db0e071b48f07c9d12ee\n",
+          "URL_HASH SHA256")
     # Clang 21 rejects a constexpr enum value outside the enum's range; the
     # sentencepiece trainer (not used for inference) has exactly that.
     patch(

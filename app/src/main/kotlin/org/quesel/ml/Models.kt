@@ -166,6 +166,7 @@ object Models {
         val info = runtimeInfo.getJSONObject("abis").getJSONObject(abi)
         val url = runtimeInfo.getString("url")
         val entryName = info.getString("entry"); val sha = info.getString("sha256"); val size = info.getLong("size")
+        val pinnedCsize = info.getLong("csize")
 
         fun range(from: Long, to: Long): ByteArray {
             val r = Net.request(Net.MODELS, url, headers = mapOf("Range" to "bytes=$from-$to"), maxBytes = (to - from + 1).toInt())
@@ -177,6 +178,8 @@ object Models {
         val tail = range(maxOf(0, total - 65_557), total - 1)
         val eocd = (tail.size - 22 downTo 0).firstOrNull { le32(tail, it) == 0x06054b50L } ?: throw IOException("Bad AAR")
         val cdSize = le32(tail, eocd + 12); val cdOff = le32(tail, eocd + 16)
+        // Offsets and sizes come from the server: bound them before using them for requests.
+        if (cdSize !in 46..(4L shl 20) || cdOff < 0 || cdOff + cdSize > total) throw IOException("Bad AAR directory")
         val cd = range(cdOff, cdOff + cdSize - 1)
         var p = 0; var locOff = -1L; var csize = 0L; var method = 0
         while (p + 46 <= cd.size && le32(cd, p) == 0x02014b50L) {
@@ -187,6 +190,8 @@ object Models {
             p += 46 + nameLen + extra + comment
         }
         if (locOff < 0) throw IOException("$entryName not found in AAR")
+        // The catalogue pins the compressed size too: anything else is not the pinned library.
+        if (csize != pinnedCsize || locOff + 30 + csize > total) throw IOException("$entryName has an unexpected size")
         val lh = range(locOff, locOff + 29)
         val dataOff = locOff + 30 + le16(lh, 26) + le16(lh, 28)
 
@@ -204,6 +209,7 @@ object Models {
                 while (inp.read(buf).also { n = it } >= 0) {
                     if (Thread.interrupted() || RUNTIME in cancelled) throw IOException("Cancelled")
                     out.write(buf, 0, n); md.update(buf, 0, n); w += n
+                    if (w > size) throw IOException("Runtime larger than its pinned size")
                     if (w - last > (512 shl 10)) { last = w; notifyChanged(RUNTIME, w, size) }
                 }
             } }

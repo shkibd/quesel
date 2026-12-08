@@ -1279,7 +1279,8 @@ class LensActivity : AppCompatActivity() {
         findViewById<View>(R.id.actions).parent.let { (it as View).visibility = View.GONE }
         val host = findViewById<ViewGroup>(R.id.web_host)
         host.visibility = View.VISIBLE
-        if (web == null) web = Web.create(this, onExternal = { open(it.toString()) }, onPage = { url ->
+        if (web == null) web = Web.create(this, feature = { when (webKind) { "image" -> Net.IMAGE; "translate" -> Net.TRANSLATE; else -> Net.SEARCH } },
+            onExternal = { open(it.toString()) }, onPage = { url ->
             val host = url?.let { Uri.parse(it).host }
             if (afterConsent != null && host != null && !host.startsWith("consent.")) {
                 val next = afterConsent; afterConsent = null

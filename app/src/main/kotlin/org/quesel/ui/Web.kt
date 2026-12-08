@@ -44,7 +44,12 @@ object Web {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(ctx: Context, onExternal: (Uri) -> Unit, onPage: (String?) -> Unit): WebView = WebView(ctx).apply {
+    /**
+     * [feature] names the network feature the panel currently serves (image search, web search,
+     * translation...): every navigation and every page resource is checked against its policy and
+     * the offline switch, not only the first request.
+     */
+    fun create(ctx: Context, feature: () -> String, onExternal: (Uri) -> Unit, onPage: (String?) -> Unit): WebView = WebView(ctx).apply {
         settings.apply {
             javaScriptEnabled = true // Lens, Bing and Yandex render their results with script
             domStorageEnabled = true
@@ -66,7 +71,7 @@ object Web {
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                 val u = req.url
-                if (!Net.allowed(Net.IMAGE) && !Net.allowed(Net.SEARCH)) return true
+                if (!Net.allowed(feature())) return true
                 return when {
                     u.scheme != "https" && u.scheme != "http" -> true // intent:, market:, … are not followed
                     !Net.isAllowedUrl(u.toString()) -> true // plain HTTP only to the local network
@@ -78,6 +83,7 @@ object Web {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = onPage(url)
 
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
+                if (!Net.allowed(feature()) || !Net.isAllowedUrl(req.url.toString())) return blocked()
                 if (req.isForMainFrame || !Prefs.webBlock || !Blocklist.blocks(req.url)) return null
                 Blocklist.blocked.incrementAndGet()
                 if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "blocked ${req.url.host}${req.url.path}")
@@ -87,8 +93,11 @@ object Web {
         if (Prefs.webBlock) App.bg.execute { Blocklist.load() }
     }
 
+    private fun blocked() = WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+
     /** Opens [url] in the default browser as a Custom Tab, at half height where the browser supports it. */
     fun customTab(a: android.app.Activity, url: String, heightPx: Int) {
+        if (!Net.isAllowedUrl(url)) return // configured search URLs reach here too: web addresses only
         val i = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))
             // A Custom Tab without a session: the extra must be present (null binder).
             .putExtras(android.os.Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })

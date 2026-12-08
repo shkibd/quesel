@@ -109,7 +109,7 @@ class AppPickerFragment : Fragment() {
 
     private fun updateCount() {
         val n = Prefs.excludedApps.size
-        count.text = if (n == 0) "None: Quesel works in every app" else "$n app${if (n == 1) "" else "s"} excluded: triggers stay inactive there"
+        count.text = if (n == 0) "None: Quesel works in every app" else "$n app${if (n == 1) "" else "s"} excluded: the screen-edge triggers stay inactive there (the assistant gesture is controlled by Android)"
     }
 
     private fun toggle(app: Entry) {

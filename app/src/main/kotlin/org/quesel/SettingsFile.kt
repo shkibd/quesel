@@ -13,9 +13,21 @@ object SettingsFile {
      * point them at someone else's server (the stored API keys would then go there), so import
      * applies them only after the user has seen and accepted them ([importChanges]).
      */
-    private val SENSITIVE = setOf("text_engine", "text_custom_url", "searx_url", "image_engine", "image_custom_url",
-        "translate_engine", "libre_url", "ai_url", "ai_model", "offline", "after_select", "source_online", "web_block_urls")
-    private fun sensitive(k: String) = k in SENSITIVE || k.startsWith("net_")
+    private val SAFE_PREFIXES = listOf("theme_", "capture_", "anim", "haptic", "reading_anim", "option_style", "panel_",
+        "results_height", "close_button", "show_modes", "hide_landscape", "ocr_scripts", "ocr_speed")
+    private val SAFE_TRIGGER = setOf("enabled", "edge", "gesture", "length", "thickness", "offset", "hold", "visible",
+        "passthrough", "haptic", "open")
+
+    /**
+     * Everything except appearance, layout and on-device recognition choices counts: service URLs,
+     * engines and fallbacks, network rules, start modes (they decide what runs, maybe online, on
+     * activation), tracker and cookie settings, and anything this list does not know yet.
+     */
+    private fun sensitive(k: String): Boolean {
+        if (k.startsWith("trig_")) return k.substringAfterLast('_') !in SAFE_TRIGGER
+        if (k == org.quesel.capture.Triggers.KEY) return false
+        return SAFE_PREFIXES.none { k.startsWith(it) }
+    }
 
     /** The settings file's values, checked: only known keys with the type the app stores for them. */
     private fun importValues(raw: String): Map<String, Any> {

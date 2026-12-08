@@ -20,4 +20,5 @@ fi
 sha256sum -c <<'SUMS'
 a8dc8836acbacb1258c9a391675326186cface6dde95ba6f916f8014af645963  picodet.bin
 bd1c2a5ea3b6e6cbf6eecacb5dd074965367798e804b87a79b0a0d2c92f6535a  picodet.param
+751c4e8a00bfe2cc61787263a28bfa6baeb17a9f41d14708c3fc2af18d54f558  libncnn.so
 SUMS

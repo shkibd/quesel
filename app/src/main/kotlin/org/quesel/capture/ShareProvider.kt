@@ -16,19 +16,18 @@ import org.quesel.App
 class ShareProvider : ContentProvider() {
     companion object {
         const val AUTHORITY_SUFFIX = ".share"
-        @Volatile private var bytes: ByteArray? = null
-        /** The file name of the current share: an older URI (still granted to an earlier target) gets nothing. */
-        @Volatile private var name: String? = null
-        private val drop = Runnable { bytes = null; name = null }
+        /** The current share: its file name and bytes, swapped together. An older URI gets nothing. */
+        @Volatile private var current: Pair<String, ByteArray>? = null
+        private val drop = Runnable { current = null }
 
         fun offer(pkg: String, jpeg: ByteArray): Uri {
             val n = "selection-${java.util.UUID.randomUUID()}.jpg"
-            bytes = jpeg; name = n
+            current = n to jpeg
             App.main.removeCallbacks(drop); App.main.postDelayed(drop, 120_000)
             return Uri.parse("content://$pkg$AUTHORITY_SUFFIX/$n")
         }
 
-        private fun current(uri: Uri): ByteArray? = bytes.takeIf { uri.lastPathSegment != null && uri.lastPathSegment == name }
+        private fun current(uri: Uri): ByteArray? = current?.takeIf { it.first == uri.lastPathSegment }?.second
     }
 
     override fun onCreate() = true

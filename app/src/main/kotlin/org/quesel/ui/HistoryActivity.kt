@@ -195,6 +195,7 @@ class HistoryActivity : AppCompatActivity() {
             // when it was first searched.
             val feature = featureOf(entry.kind)
             if (!Net.allowed(feature)) { toast(if (Prefs.offline) "Offline mode is on" else "Network for “$feature” is turned off in settings"); return }
+            webFeature = feature
             if (Prefs.resultsInBrowser) Web.customTab(this, url, (resources.displayMetrics.heightPixels * 0.6f).toInt())
             else showWeb(url)
         } else {
@@ -203,6 +204,9 @@ class HistoryActivity : AppCompatActivity() {
             if (android.os.Build.VERSION.SDK_INT < 33) toast("Copied")
         }
     }
+
+    /** The network feature of the result shown in the panel, checked on every page request. */
+    private var webFeature = Net.SEARCH
 
     private fun featureOf(kind: String) = when (kind) {
         HistoryKind.IMAGE, HistoryKind.IMAGE_TEXT -> Net.IMAGE
@@ -213,7 +217,7 @@ class HistoryActivity : AppCompatActivity() {
 
     private fun showWeb(url: String) {
         if (web == null) {
-            web = Web.create(this, onExternal = { openBrowser(it.toString()) }, onPage = { _ -> }).also {
+            web = Web.create(this, feature = { webFeature }, onExternal = { openBrowser(it.toString()) }, onPage = { _ -> }).also {
                 webHost.addView(it, ViewGroup.LayoutParams(-1, -1))
             }
         }

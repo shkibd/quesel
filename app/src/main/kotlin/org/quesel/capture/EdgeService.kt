@@ -262,6 +262,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         lastShot = now
         // The app on screen now: kept with the history entry, and checked against the exclusions.
         val source = rootInActiveWindow?.packageName?.toString().orEmpty().ifEmpty { foreground }
+        // The touch handler checks a cached package; check the one on screen now before capturing.
+        if (source in Prefs.excludedApps) return
         Shot.t0 = android.os.SystemClock.elapsedRealtime()
         ScreenText.start(this)
         takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
