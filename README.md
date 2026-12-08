@@ -17,6 +17,8 @@ Chromebooks).
 - Or the system assistant gesture, with Quesel as the default assistant
 
 ### Text recognition (OCR)
+OCR is experimental and still being improved: expect misreadings, especially on mixed scripts.
+
 - On device: PP-OCRv5/v6 on ncnn
 - Scripts: Latin (30+ languages), Cyrillic, Chinese, Japanese, Korean, Arabic, Greek, Thai,
   Devanagari

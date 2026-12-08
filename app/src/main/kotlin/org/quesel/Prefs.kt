@@ -67,6 +67,8 @@ object Prefs {
     /** Pure black backgrounds in the dark theme (AMOLED); ignored with a custom background. */
     val themeBlack get() = b("theme_black", false)
     val themeBgCustom get() = s("theme_bg_custom", "#101418")
+    /** Experimental: result pages in the panel get the panel's background colour ([org.quesel.ui.PageTheme]). */
+    val pageTheme get() = b("page_theme", false)
     val captureFilter get() = s("capture_filter", "glow")
     val captureTint get() = s("capture_tint", "#FF9800")
     val captureStrength get() = i("capture_strength", 35)

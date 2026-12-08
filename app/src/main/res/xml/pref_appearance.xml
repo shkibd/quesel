@@ -15,6 +15,9 @@
             app:title="Background colour" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="theme_black" app:defaultValue="false" app:iconSpaceReserved="false"
             app:title="Pure black (AMOLED)" app:summary="Black instead of dark grey backgrounds in the dark theme" />
+        <SwitchPreferenceCompat app:key="page_theme" app:defaultValue="false" app:iconSpaceReserved="false"
+            app:title="Match search pages to the theme (experimental)"
+            app:summary="Repaints the background of search and AI chat pages in the panel with the app's colour. Only the look changes; some sites may look odd" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="Overlay" app:iconSpaceReserved="false">

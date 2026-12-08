@@ -23,12 +23,13 @@ import org.quesel.net.Net
  * their pages (Lens especially) are script-rendered, so a locked-down WebView is the smallest
  * honest way to show them in-app.
  *
- * Locked down: no file/content access, no JS bridge (the only script the app runs is the AI chat
- * hand-over in [ChatSites], on that chat site's own pages), no geolocation/camera/mic grants, no pop-up
- * windows, no third-party cookies, no mixed content, metrics and Safe Browsing pings opted out in
- * the manifest. Links to other sites (a clicked result) open in the user's browser. Cookies are
- * first-party only and kept only if "Remember search site choices" is on (needed so a consent
- * choice made once on Google/Bing is not asked again).
+ * Locked down: no file/content access, no JS bridge (the only scripts the app runs are the AI
+ * chat hand-over in [ChatSites], on that chat site's own pages, and the opt-in [PageTheme]
+ * colours), no geolocation/camera/mic grants, no pop-up windows, no third-party cookies, no mixed
+ * content, metrics and Safe Browsing pings opted out in the manifest. Links to other sites (a
+ * clicked result) open in the user's browser. Cookies are first-party only and kept only if
+ * "Remember search site choices" is on (needed so a consent choice made once on Google/Bing is
+ * not asked again).
  */
 object Web {
     // Country domains are matched as google.<cc>, google.com.<cc> or google.co.<cc> only, so a name
@@ -52,6 +53,7 @@ object Web {
      */
     fun create(
         ctx: Context, feature: () -> String, onExternal: (Uri) -> Unit, onPage: (String?) -> Unit, onLoaded: (String?) -> Unit = {},
+        pageColor: () -> Int? = { null },
     ): WebView = WebView(ctx).apply {
         settings.apply {
             javaScriptEnabled = true // Lens, Bing and Yandex render their results with script
@@ -84,7 +86,14 @@ object Web {
                 }
             }
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = onPage(url)
-            override fun onPageFinished(view: WebView, url: String?) = onLoaded(url)
+            override fun onPageFinished(view: WebView, url: String?) { theme(view, url); onLoaded(url) }
+            override fun onPageCommitVisible(view: WebView, url: String?) = theme(view, url)
+
+            /** "Match search pages to the theme" (experimental): provider pages only, see [PageTheme]. */
+            private fun theme(view: WebView, url: String?) {
+                val c = pageColor() ?: return
+                if (isProvider(url?.let { Uri.parse(it).host })) view.evaluateJavascript(PageTheme.script(c), null)
+            }
 
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
                 if (!Net.allowed(feature()) || !Net.isAllowedUrl(req.url.toString())) return blocked()

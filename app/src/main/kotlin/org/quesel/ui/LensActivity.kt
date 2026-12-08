@@ -1569,7 +1569,8 @@ class LensActivity : AppCompatActivity() {
         val host = findViewById<ViewGroup>(R.id.web_host)
         host.visibility = View.VISIBLE
         if (web == null) web = Web.create(this, feature = { when (webKind) { "image" -> Net.IMAGE; "translate" -> Net.TRANSLATE; "chat" -> Net.AI; else -> Net.SEARCH } },
-            onExternal = { open(it.toString()) }, onLoaded = { url -> chatFill?.onLoaded(url) }, onPage = { url ->
+            onExternal = { open(it.toString()) }, onLoaded = { url -> chatFill?.onLoaded(url) },
+            pageColor = { if (Prefs.pageTheme) MaterialColors.getColor(sheetView, com.google.android.material.R.attr.colorSurfaceContainerLow) else null }, onPage = { url ->
             val host = url?.let { Uri.parse(it).host }
             if (afterConsent != null && host != null && !host.startsWith("consent.")) {
                 val next = afterConsent; afterConsent = null
