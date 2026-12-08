@@ -96,6 +96,7 @@ object Prefs {
 
     /** Carries settings of older versions over (also after importing an old export). */
     fun migrate() {
+        AiEndpoints.migrate()
         if (!sp.contains("after_select") && (sp.contains("auto_image_search") || sp.contains("auto_ocr_selection"))) {
             put("after_select", when { b("auto_image_search", false) -> "image"; !b("auto_ocr_selection", true) -> "none"; else -> "text" })
         }
@@ -161,9 +162,10 @@ object Prefs {
     val webKeepCookies get() = b("web_keep_cookies", true)
 
     // AI (OpenAI-compatible)
-    val aiUrl get() = s("ai_url", "").trimEnd('/')
-    val aiModel get() = s("ai_model", "")
-    val chatSite get() = s("chat_site", "duckai")
+    /** Action chips under a selection, in the user's order. */
+    val actionOrder get() = s("action_order", "image,chat,copy,read,translate,search_text,save,share")
+    /** AI chat providers (duckai, brave, ai:<endpoint id>) in the user's order. */
+    val chatOrder get() = s("chat_order", "duckai,brave")
     val chatPrompt get() = s("chat_prompt", org.quesel.ui.ChatSites.DEFAULT_PROMPT)
 
     // Local models

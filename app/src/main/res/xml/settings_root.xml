@@ -32,7 +32,7 @@
             <extra android:name="xml" android:value="pref_translation" />
         </Preference>
         <Preference app:key="sec_ai" app:icon="@drawable/ic_ai" app:title="AI assistant"
-            app:summary="Optional OpenAI-compatible endpoint" app:fragment="org.quesel.ui.SectionFragment">
+            app:summary="Optional OpenAI-compatible endpoints and AI chat" app:fragment="org.quesel.ui.SectionFragment">
             <extra android:name="xml" android:value="pref_ai" />
         </Preference>
         <Preference app:key="sec_network" app:icon="@drawable/ic_shield" app:title="Network and privacy"

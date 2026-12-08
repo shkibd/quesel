@@ -2,7 +2,6 @@ package org.quesel.ui
 
 import android.content.Context
 import android.util.AttributeSet
-import androidx.preference.Preference
 import org.quesel.net.Engines
 
 /**
@@ -13,10 +12,7 @@ import org.quesel.net.Engines
 class ImageOrderPreference @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
-) : Preference(context, attrs) {
-    init { isPersistent = false }
-
-    /** Computed on read: setting it while the list binds would ask the list to redraw itself. */
-    override fun getSummary(): CharSequence =
-        Engines.imageOrder.joinToString(" › ") { Engines.IMAGE_NAMES[it] ?: it }
+) : OrderSummaryPreference(context, attrs) {
+    override fun order() = Engines.imageOrder
+    override fun label(id: String) = Engines.IMAGE_NAMES[id] ?: id
 }

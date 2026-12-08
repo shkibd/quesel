@@ -87,6 +87,7 @@ class LensActivity : AppCompatActivity() {
     private lateinit var sheet: BottomSheetBehavior<View>
     private lateinit var results: LinearLayout
     private lateinit var actions: ChipGroup
+    private lateinit var aiChat: AiChat
     private lateinit var selectionMenu: SelectionMenu
     private lateinit var progress: LinearProgressIndicator
     private lateinit var query: TextInputEditText
@@ -190,6 +191,7 @@ class LensActivity : AppCompatActivity() {
         lens.frame = f
         selectionMenu = SelectionMenu(this, findViewById(R.id.canvas_host))
         results = findViewById(R.id.results); actions = findViewById(R.id.actions)
+        aiChat = AiChat(this, results, { id -> chat(id) }, { rect -> selectionJpeg(rect) }, ::recordAiChat)
         areaBar = findViewById(R.id.area_bar)
         areaTabs = AreaTabs(findViewById(R.id.area_tabs)) { g, items -> options(g, items) }
         codeChips = CodeChips(this, findViewById(R.id.canvas_host), lens, areas)
@@ -299,7 +301,7 @@ class LensActivity : AppCompatActivity() {
             when (Prefs.screenButton) {
                 "transcribe" -> transcribeScreen()
                 "translate" -> modes.check(R.id.mode_translate)
-                "chat" -> chatSite(whole = true)
+                "chat" -> chat(whole = true)
                 else -> searchImage(null)
             }
         }
@@ -696,7 +698,7 @@ class LensActivity : AppCompatActivity() {
      * wanted, so a superseded upload does not continue after the user chose another provider or
      * closed the overlay.
      */
-    private fun <T> workGuarded(label: String?, task: (isCurrent: () -> Boolean) -> T, done: (Result<T>) -> Unit) {
+    internal fun <T> workGuarded(label: String?, task: (isCurrent: () -> Boolean) -> T, done: (Result<T>) -> Unit) {
         val my = ++gen
         busy(true, label)
         bg {
@@ -1278,24 +1280,22 @@ class LensActivity : AppCompatActivity() {
 
     private fun setSelectionActions() {
         val many = areas.size > 1
-        val list = mutableListOf(
-            Triple(if (many) "Search all areas" else "Search image", R.drawable.ic_image_search) {
-                if (many) searchImage(null, all = true) else searchImage(selRect)
-            },
-        )
-        if (Engines.aiConfigured) list += Triple("Ask AI", R.drawable.ic_ai) { askAi(query.text?.toString().orEmpty()) }
-        list += Triple("AI chat", R.drawable.ic_chat) { chatSite() }
         val t = selText
-        if (t != null) {
-            list += Triple("Copy text", R.drawable.ic_copy) { copy(t) }
-            list += Triple("Translate", R.drawable.ic_translate) { translateText(t) }
-            list += Triple("Search text", R.drawable.ic_search) { textSearch(t) }
-        } else {
-            list += Triple("Read text", R.drawable.ic_ocr) { selRectF?.let { onSelection(it, "text") } }
-            list += Triple("Translate", R.drawable.ic_translate) { selRectF?.let { onSelection(it, "translate") } }
+        val list = ArrayList<Triple<String, Int, () -> Unit>>()
+        for (id in SelectionActions.order()) when (id) {
+            "image" -> list += Triple(if (many) "Search all areas" else "Search image", R.drawable.ic_image_search) {
+                if (many) searchImage(null, all = true) else searchImage(selRect)
+            }
+            "chat" -> list += Triple("AI chat", R.drawable.ic_chat) { chat() }
+            "copy" -> if (t != null) list += Triple("Copy text", R.drawable.ic_copy) { copy(t) }
+            "read" -> if (t == null) list += Triple("Read text", R.drawable.ic_ocr) { selRectF?.let { onSelection(it, "text") } }
+            "translate" -> list += Triple("Translate", R.drawable.ic_translate) {
+                if (t != null) translateText(t) else selRectF?.let { onSelection(it, "translate") }
+            }
+            "search_text" -> if (t != null) list += Triple("Search text", R.drawable.ic_search) { textSearch(t) }
+            "save" -> list += Triple("Save", R.drawable.ic_save) { saveImage(selRect) }
+            "share" -> list += Triple("Share", R.drawable.ic_share) { shareImage(selRect) }
         }
-        list += Triple("Save", R.drawable.ic_save) { saveImage(selRect) }
-        list += Triple("Share", R.drawable.ic_share) { shareImage(selRect) }
         setActions(*list.toTypedArray())
         val region = selRectF ?: return
         selectionMenu.show(
@@ -1435,7 +1435,7 @@ class LensActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------ online actions (explicit)
-    private fun selectionJpeg(rect: Rect?, rects: List<Rect> = listOfNotNull(rect)): ByteArray {
+    internal fun selectionJpeg(rect: Rect?, rects: List<Rect> = listOfNotNull(rect)): ByteArray {
         if (rects.size > 1) return MultiSearch.jpeg(rects.map { pixels(it) })
         val f = frame ?: throw IllegalStateException("no frame")
         val r = rects.firstOrNull() ?: Rect(0, 0, f.width, f.height)
@@ -1561,9 +1561,8 @@ class LensActivity : AppCompatActivity() {
     /** Opens the result panel with a provider switcher; [onPick] runs when another provider is chosen. */
     private fun showWeb(kind: String, providers: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
         webKind = kind
-        providerRow = { cur -> options(findViewById(R.id.providers), providers.map { (id, name) -> Opt(name, null, id == cur) { if (id != cur) onPick(id) } }) }
-        providerRow?.invoke(current)
-        findViewById<View>(R.id.web_bar).visibility = View.VISIBLE
+        showProviders(providers, current, onPick)
+        findViewById<View>(R.id.web_browser).visibility = View.VISIBLE
         findViewById<View>(R.id.scroll).visibility = View.GONE
         findViewById<View>(R.id.actions).parent.let { (it as View).visibility = View.GONE }
         val host = findViewById<ViewGroup>(R.id.web_host)
@@ -1586,6 +1585,13 @@ class LensActivity : AppCompatActivity() {
     }
 
     private var providerRow: ((String) -> Unit)? = null
+
+    /** Shows a provider row; the caller decides whether a page or a result card sits under it. */
+    private fun showProviders(providers: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
+        providerRow = { cur -> options(findViewById(R.id.providers), providers.map { (id, name) -> Opt(name, null, id == cur) { if (id != cur) onPick(id) } }) }
+        providerRow?.invoke(current)
+        findViewById<View>(R.id.web_bar).visibility = View.VISIBLE
+    }
 
     /** Marks [id] as the provider shown (a fallback may have answered instead of the one tapped). */
     private fun selectProvider(id: String) { providerRow?.invoke(id) }
@@ -1630,51 +1636,60 @@ class LensActivity : AppCompatActivity() {
     private fun submitQuery() {
         val q = query.text?.toString()?.trim().orEmpty()
         (getSystemService(InputMethodManager::class.java)).hideSoftInputFromWindow(query.windowToken, 0)
-        // The search field searches the web; only "Ask AI" sends anything to the AI endpoint.
+        // The search field searches the web; AI actions take the selection from their own chips.
         // A region and words: search by the image, refined with the words (like the system lens).
         if (selRect != null && q.isNotEmpty() && Net.allowed(Net.IMAGE)) searchImage(selRect, q = q)
         else if (q.isNotEmpty()) textSearch(listOfNotNull(selText?.take(200)?.takeIf { selRect != null }, q).joinToString(" "))
         else selText?.takeIf { selRect != null && it.isNotBlank() }?.let { textSearch(it.take(200)) }
     }
 
-    private fun askAi(q: String) {
-        val rects = if (areas.size > 1) areas.areas.map { Rect(it.rect) } else listOfNotNull(selRect)
+    /** Opens the first provider in the AI chat order, or [id] when one was picked in the panel. */
+    private fun chat(id: String? = null, whole: Boolean? = null) {
+        // A provider picked in the panel, or a retry, keeps what the first request sent.
+        val all = whole ?: (id != null && chatWhole)
+        chatWhole = all
+        val rects = if (all) listOfNotNull(frame?.let { Rect(0, 0, it.width, it.height) })
+            else if (areas.size > 1) areas.areas.map { Rect(it.rect) } else listOfNotNull(selRect)
         if (rects.isEmpty()) return
-        val prompt = q.ifBlank { "Identify what is shown and give the most useful short answer about it." }
-        // Separate crops go as separate images in one request; the API accepts several image parts.
-        val full = if (rects.size > 1) "These ${rects.size} images are separate selected areas of the same screen. $prompt" else prompt
-        val sent0 = Net.sent.get()
-        workGuarded("Asking ${Prefs.aiModel}…", { isCurrent ->
-            val jpegs = rects.map { selectionJpeg(it) }
-            // An area removed while the crops were encoded must not reach the endpoint.
-            if (!isCurrent()) throw CancellationException("AI request superseded")
-            Engines.ask(full, jpegs)
-        }) { r ->
-            r.onSuccess { a ->
-                HistoryStore.record(source, HistoryKind.AI, Prefs.aiModel, full,
-                    frame = if (rects.size == 1) frame else null, rect = rects.singleOrNull())
-                results.removeAllViews(); section("Answer")
-                status("${Prefs.aiModel} · ${Formatter.formatShortFileSize(this, Net.sent.get() - sent0)} sent")
-                textCard(a, markdown = true); panel(BottomSheetBehavior.STATE_EXPANDED)
-            }.onFailure { fail(it) { askAi(q) } }
+        if (!Net.allowed(Net.AI)) { fail(BlockedException("AI is disabled in settings")) {}; return }
+        val target = id ?: ChatProviders.first()
+        val endpoint = ChatProviders.endpoint(target)
+        val q = query.text?.toString()?.trim().orEmpty().ifBlank { Prefs.chatPrompt }
+        if (endpoint != null) {
+            unloadChatPage()
+            aiChat.open(endpoint, rects, q)
+            return
         }
+        // A stale id (its endpoint was deleted) must not be handed to ChatSites.site(), whose
+        // fallback is Duck.ai: the wrong provider would get the selection.
+        if (ChatSites.ALL.none { it.id == target }) {
+            closeWeb(quiet = true)
+            results.removeAllViews()
+            card("This AI provider is no longer set up", "Settings") { openSettings() }
+            raise()
+            return
+        }
+        chatSite(target, rects, q)
+    }
+
+    /** Stops a web chat page's hand-over script from sending after the user switched away. */
+    private fun unloadChatPage() {
+        chatFill?.cancel(); chatFill = null
+        web?.apply { stopLoading(); loadUrl("about:blank"); clearHistory() }
     }
 
     /** The hand-over to the AI chat page shown in the panel, until it has sent or given up. */
     private var chatFill: ChatSites.Fill? = null
+    /** The current AI chat was asked about the whole screen (the screen button), not a selection. */
+    private var chatWhole = false
 
-    /** Opens an AI chat site in the panel and gives it the selected areas, or the whole screen, and the question there. */
-    private fun chatSite(id: String = Prefs.chatSite, whole: Boolean = false) {
-        val rects = if (whole) listOfNotNull(frame?.let { Rect(0, 0, it.width, it.height) })
-            else if (areas.size > 1) areas.areas.map { Rect(it.rect) } else listOfNotNull(selRect)
-        if (rects.isEmpty()) return
-        if (!Net.allowed(Net.AI)) { fail(BlockedException("AI is disabled in settings")) {}; return }
+    /** Opens an AI chat site in the panel and gives it the selected areas and the question there. */
+    private fun chatSite(id: String, rects: List<Rect>, q: String) {
         val site = ChatSites.site(id)
-        val q = query.text?.toString()?.trim().orEmpty().ifBlank { Prefs.chatPrompt }
         val separate = site.manyImages && rects.size > 1
         val prompt = if (separate) "These ${rects.size} images are separate selected areas of the same screen. $q" else q
         chatFill?.cancel(); chatFill = null
-        showWeb("chat", ChatSites.ALL.map { it.id to it.name }, site.id) { chatSite(it, whole) }
+        showWeb("chat", ChatProviders.pairs(), site.id) { chat(it) }
         panel(BottomSheetBehavior.STATE_EXPANDED)
         workGuarded("Opening ${site.name}…", { isCurrent ->
             val jpegs = if (separate) rects.map { selectionJpeg(it) } else listOf(selectionJpeg(null, rects))
@@ -1685,13 +1700,29 @@ class LensActivity : AppCompatActivity() {
                 val w = web ?: return@onSuccess
                 chatFill = ChatSites.Fill(w, site, ChatSites.script(site, jpegs, prompt)) { state ->
                     if (state != "sent") { toast(ChatSites.problem(state, site)); return@Fill }
-                    HistoryStore.record(source, HistoryKind.AI, site.name, prompt,
-                        frame = if (!whole && rects.size == 1) frame else null,
-                        rect = if (whole) null else rects.singleOrNull())
+                    recordAiChat(site.name, prompt, rects)
                 }
                 loadWeb(site.url)
-            }.onFailure { webError(it) { chatSite(id, whole) } }
+            }.onFailure { e -> webError(e) { chat(id) } }
         }
+    }
+
+    /** Puts the AI chat provider row above the result card; there is no page under it. */
+    internal fun chatPanel(current: String, providers: List<Pair<String, String>>, pick: (String) -> Unit) {
+        webKind = "chat"
+        showProviders(providers, current, pick)
+        findViewById<View>(R.id.web_browser).visibility = View.GONE
+        findViewById<View>(R.id.web_host).visibility = View.GONE
+        findViewById<View>(R.id.scroll).visibility = View.VISIBLE
+        findViewById<View>(R.id.actions).parent.let { (it as View).visibility = View.GONE }
+        panel(BottomSheetBehavior.STATE_EXPANDED)
+        fitWeb()
+    }
+
+    /** A whole-screen chat keeps no thumbnail: the setting promises one of the selected area only. */
+    private fun recordAiChat(provider: String, prompt: String, rects: List<Rect>) {
+        HistoryStore.record(source, HistoryKind.AI, provider, prompt,
+            frame = if (!chatWhole && rects.size == 1) frame else null, rect = if (chatWhole) null else rects.singleOrNull())
     }
 
     private fun translateText(t: String, engine: String? = null) {
@@ -1811,7 +1842,7 @@ class LensActivity : AppCompatActivity() {
     /** "Nothing found": a short rejection tick, like the system's selection feedback. */
     private fun reject() = Haptics.tick(findViewById(R.id.root), HapticFeedbackConstants.REJECT)
 
-    private fun fail(e: Throwable, retry: () -> Unit) {
+    internal fun fail(e: Throwable, retry: () -> Unit) {
         reject()
         results.removeAllViews()
         when (e) {
@@ -1836,13 +1867,13 @@ class LensActivity : AppCompatActivity() {
         val tv = android.util.TypedValue(); theme.resolveAttribute(attr, tv, true); return tv.resourceId
     }
 
-    private fun section(title: String) = results.addView(tv(title, com.google.android.material.R.attr.textAppearanceTitleSmall,
+    internal fun section(title: String) = results.addView(tv(title, com.google.android.material.R.attr.textAppearanceTitleSmall,
         androidx.appcompat.R.attr.colorPrimary).apply { updatePadding(top = dp(16), bottom = dp(6)) })
 
     private fun note(text: String) = results.addView(tv(text, com.google.android.material.R.attr.textAppearanceBodyMedium,
         com.google.android.material.R.attr.colorOnSurfaceVariant).apply { updatePadding(top = dp(12)) })
 
-    private fun status(text: String) = results.addView(tv(text, com.google.android.material.R.attr.textAppearanceLabelSmall,
+    internal fun status(text: String) = results.addView(tv(text, com.google.android.material.R.attr.textAppearanceLabelSmall,
         com.google.android.material.R.attr.colorOnSurfaceVariant).apply { updatePadding(top = dp(8)) })
 
     internal fun cardView(): Pair<MaterialCardView, LinearLayout> {
@@ -1860,7 +1891,7 @@ class LensActivity : AppCompatActivity() {
         }
 
     /** A result card; [markdown] renders an AI answer's formatting (Copy still copies plain text). */
-    private fun textCard(text: String, markdown: Boolean = false, share: Boolean = false) {
+    internal fun textCard(text: String, markdown: Boolean = false, share: Boolean = false) {
         val (_, inner) = cardView()
         val shown = if (markdown) Markdown.render(text) else text
         inner.addView(tv(shown, com.google.android.material.R.attr.textAppearanceBodyLarge).apply { setTextIsSelectable(true) })

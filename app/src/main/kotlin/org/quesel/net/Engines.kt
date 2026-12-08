@@ -5,6 +5,8 @@ import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import org.quesel.App
+import org.quesel.AiEndpoint
+import org.quesel.AiEndpoints
 import org.quesel.Prefs
 import org.quesel.Vault
 import org.quesel.core.net.ProviderOrder
@@ -164,7 +166,12 @@ object Engines {
     /** Translates a batch of texts. [source] may be null (auto). */
     fun translateCloud(engine: String, texts: List<String>, target: String, source: String?): List<String> {
         // Everything that changes the answer is in the key: engine, its server, both languages.
-        val server = when (engine) { "libretranslate" -> Prefs.libreUrl; "ai" -> Prefs.aiUrl + "|" + Prefs.aiModel; "microsoft" -> Prefs.msRegion; else -> "" }
+        val server = when (engine) {
+            "libretranslate" -> Prefs.libreUrl
+            "ai" -> AiEndpoints.firstInChatOrder()?.let { "${it.url}|${it.model}" }.orEmpty()
+            "microsoft" -> Prefs.msRegion
+            else -> ""
+        }
         val key = "tr:$engine:$server:${source ?: "auto"}:$target:" + Net.sha256(texts.joinToString("\u0000").toByteArray())
         return Net.cached(key) {
             when (engine) {
@@ -209,8 +216,11 @@ object Engines {
                     (0 until arr.length()).map { arr.getJSONObject(it).getJSONArray("translations").getJSONObject(0).getString("text") }
                 }
                 "ai" -> {
+                    val endpoint = AiEndpoints.firstInChatOrder() ?: throw IOException("No AI endpoint configured")
                     val numbered = texts.mapIndexed { i, t -> "[$i] $t" }.joinToString("\n")
                     val out = ask(
+                        endpoint,
+                        AiEndpoints.key(endpoint.id),
                         "Translate each numbered segment into language '$target'. Reply with the same [n] numbering, one segment per line, nothing else.\n\n$numbered",
                         emptyList(), feature = Net.TRANSLATE,
                     )
@@ -224,20 +234,21 @@ object Engines {
     }
 
     // ---------------------------------------------------------------- AI (OpenAI-compatible)
-    val aiConfigured get() = Prefs.aiUrl.isNotEmpty() && Prefs.aiModel.isNotEmpty()
+    /** Whether at least one endpoint is set up; the AI translation engine and the chat need one. */
+    val aiConfigured get() = AiEndpoints.usable.isNotEmpty()
 
     /** One chat completion; [jpegs] are sent as separate image parts. Works with OpenAI, OpenRouter, Ollama, llama.cpp, vLLM... */
-    fun ask(prompt: String, jpegs: List<ByteArray>, feature: String = Net.AI): String {
-        if (!aiConfigured) throw IOException("No AI endpoint configured")
+    fun ask(endpoint: AiEndpoint, key: String?, prompt: String, jpegs: List<ByteArray>, feature: String = Net.AI): String {
+        if (endpoint.url.isEmpty() || endpoint.model.isEmpty()) throw IOException("No AI endpoint configured")
         val content = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
         for (jpeg in jpegs) content.put(JSONObject().put("type", "image_url").put("image_url",
             JSONObject().put("url", "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP))))
-        val body = JSONObject().put("model", Prefs.aiModel).put("max_tokens", 2048).put("temperature", 0.2)
+        val body = JSONObject().put("model", endpoint.model).put("max_tokens", 2048).put("temperature", 0.2)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
-        val headers = Vault.get(App.instance, "ai_key")?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
-        val key = "ai:${Prefs.aiUrl}:$feature:" + Net.sha256(body.toString().toByteArray())
-        return Net.cached(key) {
-            val r = Net.request(feature, "${Prefs.aiUrl}/chat/completions", "POST", headers,
+        val headers = key?.takeIf { it.isNotBlank() }?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
+        val cacheKey = "ai:${endpoint.url}:${endpoint.model}:$feature:" + Net.sha256(body.toString().toByteArray())
+        return Net.cached(cacheKey) {
+            val r = Net.request(feature, "${endpoint.url}/chat/completions", "POST", headers,
                 body.toString().toByteArray(), "application/json", 2 shl 20)
             if (r.code != 200) throw IOException("AI endpoint: HTTP ${r.code} ${r.text.take(200)}")
             // Reasoning models spend part of the token budget thinking; say so when the answer was cut.

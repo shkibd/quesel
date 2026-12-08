@@ -3,16 +3,13 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <PreferenceCategory app:title="AI assistant" app:iconSpaceReserved="false">
-        <EditTextPreference app:key="ai_url" app:iconSpaceReserved="false" app:title="OpenAI-compatible endpoint"
-            app:summary="Base URL ending in /v1 — OpenAI, OpenRouter, Mistral, a local Ollama (http://192.168.x.x:11434/v1) …" />
-        <EditTextPreference app:key="ai_model" app:iconSpaceReserved="false" app:title="Model" app:summary="A vision-capable model name" />
-        <EditTextPreference app:key="secret_ai_key" app:iconSpaceReserved="false" app:title="API key" />
-    </PreferenceCategory>
-
-    <PreferenceCategory app:title="AI chat sites" app:iconSpaceReserved="false">
-        <ListPreference app:key="chat_site" app:defaultValue="duckai" app:entries="@array/chat_site_names" app:entryValues="@array/chat_site_values"
-            app:iconSpaceReserved="false" app:title="AI chat" app:useSimpleSummaryProvider="true" />
+        <Preference app:key="ai_endpoints" app:iconSpaceReserved="false" app:title="Endpoints"
+            app:summary="OpenAI-compatible services, each with a name, a base URL ending in /v1, a model and an optional API key"
+            app:fragment="org.quesel.ui.AiEndpointsFragment" />
+        <org.quesel.ui.ChatOrderPreference app:key="chat_order" app:fragment="org.quesel.ui.ChatOrderFragment"
+            app:iconSpaceReserved="false" app:title="AI chat order"
+            app:summary="The first provider answers; the others can be picked in the panel" />
         <EditTextPreference app:key="chat_prompt" app:iconSpaceReserved="false" app:title="Default question"
-            app:summary="Sent with the selection when the search bar is empty. No account needed; the site's own page opens in the panel and the selection is attached there" />
+            app:summary="Sent with the selection when the search bar is empty" />
     </PreferenceCategory>
 </PreferenceScreen>

@@ -14,6 +14,9 @@
             app:iconSpaceReserved="false" app:title="After selecting a region" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="screen_button" app:defaultValue="image" app:entries="@array/screen_button_names" app:entryValues="@array/screen_button_values"
             app:iconSpaceReserved="false" app:title="Screen button in the search bar" app:useSimpleSummaryProvider="true" />
+        <org.quesel.ui.ActionOrderPreference app:key="action_order" app:fragment="org.quesel.ui.ActionOrderFragment"
+            app:iconSpaceReserved="false" app:title="Action order"
+            app:summary="The order of the chips under a selection; only the actions that apply are shown" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="Layout" app:iconSpaceReserved="false">

@@ -387,7 +387,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
             true
         }
         findPreference<ListPreference>("target_lang")?.let { if (it.value == null) it.value = Prefs.targetLang }
-        for (k in listOf("secret_ai_key", "secret_deepl_key", "secret_libre_key", "secret_google_key", "secret_ms_key")) findPreference<EditTextPreference>(k)?.apply {
+        for (k in listOf("secret_deepl_key", "secret_libre_key", "secret_google_key", "secret_ms_key")) findPreference<EditTextPreference>(k)?.apply {
             val name = k.removePrefix("secret_")
             summaryProvider = Preference.SummaryProvider<EditTextPreference> {
                 if (Vault.has(requireContext(), name)) "Stored encrypted with an Android Keystore key" else "Not set"
@@ -398,7 +398,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
                 p.summaryProvider = p.summaryProvider; false
             }
         }
-        listOf("text_custom_url", "searx_url", "image_custom_url", "libre_url", "ai_url", "ai_model").forEach { k ->
+        listOf("text_custom_url", "searx_url", "image_custom_url", "libre_url").forEach { k ->
             findPreference<EditTextPreference>(k)?.let { p ->
                 val base = p.summary
                 p.summaryProvider = Preference.SummaryProvider<EditTextPreference> { it.text?.takeIf { t -> t.isNotBlank() } ?: base }

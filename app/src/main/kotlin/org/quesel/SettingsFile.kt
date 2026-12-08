@@ -67,7 +67,8 @@ object SettingsFile {
     /** Value types of the settings screens' keys, read from their XML. */
     private val knownTypes: Map<String, Char> by lazy {
         val out = HashMap<String, Char>(mapOf("ocr_scripts" to 'S', org.quesel.capture.Triggers.KEY to 's',
-            "ocr_speed" to 's', "accel" to 's', "threads" to 's', "idle_unload" to 'i'))
+            "ocr_speed" to 's', "accel" to 's', "threads" to 's', "idle_unload" to 'i', "ai_endpoints" to 's',
+            "ai_url" to 's', "ai_model" to 's', "chat_site" to 's'))
         val ns = "http://schemas.android.com/apk/res-auto"
         val res = App.instance.resources
         for (name in listOf("settings_root", "pref_activation", "pref_ai", "pref_appearance", "pref_backup", "pref_history",
@@ -90,8 +91,8 @@ object SettingsFile {
                         p.name.endsWith("SwitchPreferenceCompat") -> 'b'
                         p.name.endsWith("SliderPreference") -> 'i'
                         p.name.endsWith("ListPreference") || p.name.endsWith("EditTextPreference") -> 's'
-                        // The image provider order: one comma-separated string, edited by dragging.
-                        p.name.endsWith("ImageOrderPreference") -> 's'
+                        // Reorderable lists: one comma-separated string, edited by dragging.
+                        p.name.endsWith("OrderPreference") -> 's'
                         else -> continue
                     }
                 }
