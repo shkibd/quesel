@@ -24,6 +24,10 @@ internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, then: (
     val btn = button("Download", R.drawable.ic_download) {}
     inner.addView(LinearLayout(this).apply { gravity = Gravity.END; addView(btn) })
     var promptListener: Models.Listener? = null
+    // The prompt belongs to the areas and mode it was made for: by the time the download ends
+    // the user may have selected, switched to or removed another area, and the retry must not
+    // then run its captured rects against whatever is active.
+    val stillWanted = selectionGuard()
     btn.setOnClickListener {
         btn.isEnabled = false; bar.visibility = View.VISIBLE
         val pending = ids.filter { !Models.installed(it) }.toMutableList()
@@ -36,12 +40,15 @@ internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, then: (
                 if (total > 0) bar.setProgressCompat((done * 1000 / total).toInt(), true)
                 if (Models.installed(id)) {
                     pending.remove(id)
-                    if (pending.isEmpty()) { Models.listeners -= this; downloadListeners -= this; then() } else Models.download(pending[0])
+                    if (pending.isEmpty()) {
+                        Models.listeners -= this; downloadListeners -= this
+                        if (stillWanted()) then()
+                    } else Models.download(pending[0])
                 }
             }
         }
         promptListener = l
         Models.listeners += l; downloadListeners += l
-        if (pending.isEmpty()) then() else Models.download(pending[0])
+        if (pending.isEmpty()) { if (stillWanted()) then() } else Models.download(pending[0])
     }
 }

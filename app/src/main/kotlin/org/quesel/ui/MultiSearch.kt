@@ -3,7 +3,8 @@ package org.quesel.ui
 import android.graphics.Bitmap
 import org.quesel.Prefs
 import org.quesel.core.ocr.ArgbImage
-import org.quesel.core.ocr.composeCrops
+import org.quesel.core.ocr.Region
+import org.quesel.core.ocr.composeRegions
 import java.io.ByteArrayOutputStream
 
 /**
@@ -12,8 +13,13 @@ import java.io.ByteArrayOutputStream
  * one scene. It is encoded like any single selection, within the usual upload limit.
  */
 object MultiSearch {
-    fun jpeg(parts: List<ArgbImage>, maxSide: Int = Prefs.imageMaxSide, quality: Int = Prefs.imageQuality): ByteArray {
-        val combined = composeCrops(parts, maxSide, gap = maxOf(2, maxSide / 128))
+    /** [rects] of [frame] (its software pixels), each scaled straight into the composition. */
+    fun jpeg(frame: ArgbImage, rects: List<android.graphics.Rect>, maxSide: Int = Prefs.imageMaxSide, quality: Int = Prefs.imageQuality): ByteArray {
+        val regions = rects.map {
+            val l = it.left.coerceIn(0, frame.width - 1); val t = it.top.coerceIn(0, frame.height - 1)
+            Region(l, t, (it.right.coerceAtMost(frame.width) - l).coerceAtLeast(1), (it.bottom.coerceAtMost(frame.height) - t).coerceAtLeast(1))
+        }
+        val combined = composeRegions(frame, regions, maxSide, gap = maxOf(2, maxSide / 128))
         val bitmap = Bitmap.createBitmap(combined.width, combined.height, Bitmap.Config.ARGB_8888)
         val out = ByteArrayOutputStream()
         try {

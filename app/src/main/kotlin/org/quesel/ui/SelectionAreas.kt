@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
+import com.google.android.material.chip.ChipGroup
 import org.quesel.ml.Code
 
 /** [this] in image pixels, the form the actions take. */
@@ -28,6 +29,8 @@ class SelectionAreas {
         /** QR/barcode highlights found in this area, and their floating chips on the canvas. */
         val codes = ArrayList<Code>()
         val chipViews = ArrayList<Pair<Code, View>>()
+        /** The entity chips built from this area's text; each area has its own, never a shared one. */
+        var entityGroup: ChipGroup? = null
 
         /** Detaches the panel views from [results] to keep them while another area is shown. */
         fun stash(results: ViewGroup) {

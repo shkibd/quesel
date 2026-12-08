@@ -143,6 +143,8 @@ class LensActivity : AppCompatActivity() {
     private lateinit var codeChips: CodeChips
     private var screenLines: List<TextLine>? = null
     private var gen = 0
+    /** The areas the running [work] belongs to; removing one of them cancels that work. */
+    private var busyAreas: List<SelectionAreas.Area> = emptyList()
     /** Invalidates object-selection inference when the tap, mode or overlay changes. */
     private var smartGen = 0
     /** The app this overlay's screenshot shows (empty when unknown); kept for the history. */
@@ -153,7 +155,7 @@ class LensActivity : AppCompatActivity() {
     private var afterConsent: (() -> Unit)? = null
     /** Download listeners this overlay registered, removed when it closes. */
     internal val downloadListeners = ArrayList<Models.Listener>()
-    private var webKind: String? = null // "image" | "text" | "translate" while the result panel is open
+    private var webKind: String? = null // "image" | "text" | "translate" | "chat" while the result panel is open
     private lateinit var sheetView: MaterialCardView
     private lateinit var floatBar: ViewGroup
     /** Whole-screen text read on device right after opening ("Read the screen in advance"). */
@@ -511,16 +513,22 @@ class LensActivity : AppCompatActivity() {
         codeChips.sync()
         findViewById<MaterialButton>(R.id.float_text).isChecked = lens.mode == LensView.Mode.TEXT
         findViewById<MaterialButton>(R.id.float_translate).isChecked = lens.mode == LensView.Mode.TRANSLATE
-        val transcribe = findViewById<View>(R.id.float_transcribe)
+        val transcribe = findViewById<MaterialButton>(R.id.float_transcribe)
         val lang = findViewById<View>(R.id.float_lang)
         val live = findViewById<View>(R.id.float_live)
         val wantText = lens.mode == LensView.Mode.TEXT
         val wantTranslate = lens.mode == LensView.Mode.TRANSLATE
-        val wantLive = wantTranslate && EdgeService.instance != null
+        // On a narrow screen (320 dp) the mode's buttons and the search field do not fit with
+        // their labels: Transcribe shows its icon alone, the language its target, and live
+        // translation stays in the More menu.
+        val narrow = resources.configuration.screenWidthDp <= NARROW_DP
+        val wantLive = wantTranslate && EdgeService.instance != null && resources.configuration.screenWidthDp > 320
         val changed = (transcribe.visibility == View.VISIBLE) != wantText ||
             (lang.visibility == View.VISIBLE) != wantTranslate || (live.visibility == View.VISIBLE) != wantLive
-        val labelChanged = findViewById<MaterialButton>(R.id.float_lang).text?.toString() != languageLabel()
+        val labelChanged = findViewById<MaterialButton>(R.id.float_lang).text?.toString() != barLanguageLabel()
         animateBar(changed || labelChanged)
+        transcribe.text = if (narrow) null else "Transcribe"
+        transcribe.iconPadding = if (narrow) 0 else dp(4)
         transcribe.visibility = if (wantText) View.VISIBLE else View.GONE
         lang.visibility = if (wantTranslate) View.VISIBLE else View.GONE
         live.visibility = if (wantLive) View.VISIBLE else View.GONE
@@ -529,6 +537,10 @@ class LensActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ language control
     private fun languageLabel() = MtLanguages.pairLabel(translateSource, Prefs.targetLang)
+
+    /** "Auto → EN", or just the target on a narrow bar where the full label does not fit. */
+    private fun barLanguageLabel() = if (resources.configuration.screenWidthDp <= NARROW_DP)
+        Prefs.targetLang.substringBefore('-').uppercase(Locale.ROOT) else languageLabel()
 
     private fun floatBarShowing(): Boolean = Prefs.floatingBar && ::floatBar.isInitialized &&
         floatBar.visibility == View.VISIBLE && floatBar.tag != HIDING
@@ -547,7 +559,7 @@ class LensActivity : AppCompatActivity() {
      */
     private fun syncLanguage() {
         if (!::floatBar.isInitialized) return
-        animateBar(findViewById<MaterialButton>(R.id.float_lang).text?.toString() != languageLabel())
+        animateBar(findViewById<MaterialButton>(R.id.float_lang).text?.toString() != barLanguageLabel())
         applyLanguage()
     }
 
@@ -560,7 +572,7 @@ class LensActivity : AppCompatActivity() {
         // The floating bar carries the control itself while it is on screen; the sheet uses the chip.
         chip.visibility = if (active && !floatBarShowing()) View.VISIBLE else View.GONE
         val button = findViewById<MaterialButton>(R.id.float_lang)
-        button.text = label
+        button.text = barLanguageLabel()
         button.contentDescription = "Translation language, $label"
     }
 
@@ -684,8 +696,10 @@ class LensActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------ async helper
-    private fun <T> work(label: String?, task: () -> T, done: (Result<T>) -> Unit) {
+    private fun <T> work(label: String?, task: () -> T, watch: List<SelectionAreas.Area> = emptyList(),
+                         done: (Result<T>) -> Unit) {
         val my = ++gen
+        busyAreas = watch
         busy(true, label)
         bg {
             val r = runCatching(task)
@@ -698,12 +712,30 @@ class LensActivity : AppCompatActivity() {
      * wanted, so a superseded upload does not continue after the user chose another provider or
      * closed the overlay.
      */
-    internal fun <T> workGuarded(label: String?, task: (isCurrent: () -> Boolean) -> T, done: (Result<T>) -> Unit) {
+    internal fun <T> workGuarded(label: String?, task: (isCurrent: () -> Boolean) -> T,
+                                 watch: List<SelectionAreas.Area> = emptyList(), done: (Result<T>) -> Unit) {
         val my = ++gen
+        busyAreas = watch
         busy(true, label)
         bg {
             val r = runCatching { task { my == gen && !released } }
             App.ui { if (my == gen && !isDestroyed) { busy(false, null); done(r) } }
+        }
+    }
+
+    /**
+     * A check that the same area, with the same region and action, is still current and the mode
+     * is unchanged. A download prompt's retry uses it so its captured selection is not applied to
+     * another area or to a selection the user has since changed.
+     */
+    internal fun selectionGuard(): () -> Boolean {
+        val area = areas.current
+        val rect = area?.let { RectF(it.rectF) }
+        val action = area?.action
+        val mode = lens.mode
+        return {
+            !released && areas.current === area && lens.mode == mode &&
+                (area == null || (area.action == action && area.rectF == rect))
         }
     }
 
@@ -960,7 +992,13 @@ class LensActivity : AppCompatActivity() {
             if (webKind != null) closeWeb(quiet = true)
         }
         val rect = r.toImageRect()
-        if (add) areas.add(r, rect, Prefs.afterSelect) else areas.replace(r, rect, Prefs.afterSelect)
+        if (add) areas.add(r, rect, Prefs.afterSelect)
+        else {
+            // The chips are canvas children, not part of the Area objects: remove the old ones
+            // before replace() drops those objects.
+            codeChips.clearAreas()
+            areas.replace(r, rect, Prefs.afterSelect)
+        }
         syncAreas(); onSelection(r, after = after)
     }
 
@@ -1016,7 +1054,9 @@ class LensActivity : AppCompatActivity() {
         val wasBusy = busyNow
         if (webKind != null) closeWeb(quiet = true)
         if (wasBusy) markInterrupted(from)
-        gen++; busy(false, null)
+        // A pending smart selection belongs to the area it started in, even if the next one has
+        // exactly the same bounds.
+        gen++; smartGen++; busy(false, null)
         from?.stash(results)
         areas.active = i; selText = to.text
         lens.setSelection(RectF(to.rectF)); syncAreas(); reveal(to.rectF)
@@ -1027,14 +1067,28 @@ class LensActivity : AppCompatActivity() {
     /** Removes one area from its tab's close icon; removing the last one clears the selection. */
     private fun removeArea(i: Int) {
         adding = false; lens.addMode = false
+        val gone = areas.areas.getOrNull(i) ?: return
         val wasActive = i == areas.active
+        // Only work that uses the removed area (its own, or an upload of all areas) is cancelled;
+        // another area's running read or upload is left alone.
+        val affected = wasActive || (busyNow && gone in busyAreas)
+        if (affected) { gen++; busy(false, null) }
+        if (wasActive) smartGen++
         if (wasActive && webKind != null) closeWeb(quiet = true)
-        // Removing any area invalidates what was computed or sent for the old set, active or not.
-        gen++; busy(false, null)
-        val gone = areas.remove(i)
-        gone?.let { codeChips.drop(it) }
+        areas.remove(i)
+        codeChips.drop(gone)
         if (areas.size == 0) { showIdle(); return }
-        syncAreas(); if (!wasActive) { setSelectionActions(); return }
+        syncAreas()
+        if (!wasActive) {
+            if (affected) {
+                // The active area's all-areas page was stopped; its own views are still in the
+                // panel, so just drop the page and say why nothing arrives.
+                if (webKind != null) closeWeb()
+                results.removeAllViews()
+                note("The action on all areas was interrupted when an area was removed.")
+            }
+            setSelectionActions(); return
+        }
         val a = areas.current ?: return
         selText = a.text
         lens.setSelection(RectF(a.rectF)); setSelectionActions(); reveal(a.rectF); showResults(a)
@@ -1051,7 +1105,11 @@ class LensActivity : AppCompatActivity() {
                 if (areas.current === a) onSelection(a.rectF, a.action)
             }
         }
-        a.page?.let { p -> showWeb(p.kind, p.providers, p.current, p.pick); loadWeb(p.url) }
+        a.page?.let { p ->
+            // A custom endpoint has no page: show its provider row above the restored answer card.
+            if (p.kind == "chat" && p.url.isEmpty()) chatPanel(p.current, p.providers, p.pick)
+            else { showWeb(p.kind, p.providers, p.current, p.pick); loadWeb(p.url) }
+        }
     }
 
     /**
@@ -1143,7 +1201,7 @@ class LensActivity : AppCompatActivity() {
                 codesF.thenAccept { cs -> if (cs.isNotEmpty()) App.ui { if (g == gen && !isDestroyed) { showCodes(cs, false); codeChips.add(cs, a) } } }
                 emptyList<Code>() to lines
             } else codesF.get() to lines
-        }) { res ->
+        }, watch = listOf(a)) { res ->
             results.removeAllViews()
             res.onFailure { fail(it) { onSelection(r, action, after) }; return@work }
             val (codes, lines) = res.getOrThrow()
@@ -1291,7 +1349,7 @@ class LensActivity : AppCompatActivity() {
             "image" -> list += Triple(if (many) "Search all areas" else "Search image", R.drawable.ic_image_search) {
                 if (many) searchImage(null, all = true) else searchImage(selRect)
             }
-            "chat" -> list += Triple("AI chat", R.drawable.ic_chat) { chat() }
+            "chat" -> list += Triple(if (many) "Chat about all areas" else "AI chat", R.drawable.ic_chat) { chat() }
             "copy" -> if (t != null) list += Triple("Copy text", R.drawable.ic_copy) { copy(t) }
             "read" -> if (t == null) list += Triple("Read text", R.drawable.ic_ocr) { selRectF?.let { onSelection(it, "text") } }
             "translate" -> list += Triple("Translate", R.drawable.ic_translate) {
@@ -1328,8 +1386,10 @@ class LensActivity : AppCompatActivity() {
         val screenY = (loc[1] + view.top).toInt()
         val revealRect = RectF(loc[0] + view.left, loc[1] + view.top, loc[0] + view.right, loc[1] + view.bottom)
         val screen = windowManager.currentWindowMetrics.bounds
-        val maxW = (screen.width() * 0.55f * 2f).toInt().coerceAtLeast(1)
-        val maxH = (screen.height() * 0.5f * 2f).toInt().coerceAtLeast(1)
+        // PinWindow shows a new pin at 55 % × 50 % of the screen; storing a larger copy only
+        // wastes process memory, since the window draws it down at that size.
+        val maxW = (screen.width() * 0.55f).toInt().coerceAtLeast(1)
+        val maxH = (screen.height() * 0.5f).toInt().coerceAtLeast(1)
         bg {
             val crop = cropOf(f, Rect(left, top, right, bottom))
             val scale = minOf(1f, maxW.toFloat() / crop.width, maxH.toFloat() / crop.height)
@@ -1441,7 +1501,7 @@ class LensActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ online actions (explicit)
     internal fun selectionJpeg(rect: Rect?, rects: List<Rect> = listOfNotNull(rect)): ByteArray {
-        if (rects.size > 1) return MultiSearch.jpeg(rects.map { pixels(it) })
+        if (rects.size > 1) return MultiSearch.jpeg(pixels(), rects)
         val f = frame ?: throw IllegalStateException("no frame")
         val r = rects.firstOrNull() ?: Rect(0, 0, f.width, f.height)
         val crop = cropOf(f, r)
@@ -1493,7 +1553,7 @@ class LensActivity : AppCompatActivity() {
                 catch (x: BlockedException) { throw x } catch (x: Exception) { last = x }
             }
             throw last ?: IllegalStateException("No image search engine enabled")
-        }) { r ->
+        }, watch = if (all) areas.areas.toList() else listOfNotNull(owner)) { r ->
             r.onSuccess { (e, url, size) ->
                 selectProvider(e)
                 // A combined search has no single thumbnail; the text names the area count instead.
@@ -1528,7 +1588,7 @@ class LensActivity : AppCompatActivity() {
     private fun textSearch(q: String, engine: String = Prefs.textEngine) {
         if (q.isBlank()) return
         if (Prefs.textInApp && Prefs.searxUrl.isNotEmpty()) {
-            work("Searching…", { Engines.searxResults(q) }) { r ->
+            work("Searching…", { Engines.searxResults(q) }, watch = listOfNotNull(areas.current)) { r ->
                 r.onSuccess { list ->
                     val thumb = selectionThumbRect()
                     HistoryStore.record(source, HistoryKind.TEXT, "searxng", q, Engines.textSearchUrl(q, "searxng"),
@@ -1656,13 +1716,14 @@ class LensActivity : AppCompatActivity() {
         val rects = if (all) listOfNotNull(frame?.let { Rect(0, 0, it.width, it.height) })
             else if (areas.size > 1) areas.areas.map { Rect(it.rect) } else listOfNotNull(selRect)
         if (rects.isEmpty()) return
+        val watch = if (rects.size > 1) areas.areas.toList() else listOfNotNull(areas.current)
         if (!Net.allowed(Net.AI)) { fail(BlockedException("AI is disabled in settings")) {}; return }
         val target = id ?: ChatProviders.first()
         val endpoint = ChatProviders.endpoint(target)
         val q = query.text?.toString()?.trim().orEmpty().ifBlank { Prefs.chatPrompt }
         if (endpoint != null) {
             unloadChatPage()
-            aiChat.open(endpoint, rects, q)
+            aiChat.open(endpoint, rects, q, watch)
             return
         }
         // A stale id (its endpoint was deleted) must not be handed to ChatSites.site(), whose
@@ -1674,7 +1735,7 @@ class LensActivity : AppCompatActivity() {
             raise()
             return
         }
-        chatSite(target, rects, q)
+        chatSite(target, rects, q, watch)
     }
 
     /** Stops a web chat page's hand-over script from sending after the user switched away. */
@@ -1689,22 +1750,32 @@ class LensActivity : AppCompatActivity() {
     private var chatWhole = false
 
     /** Opens an AI chat site in the panel and gives it the selected areas and the question there. */
-    private fun chatSite(id: String, rects: List<Rect>, q: String) {
+    private fun chatSite(id: String, rects: List<Rect>, q: String, watch: List<SelectionAreas.Area>) {
         val site = ChatSites.site(id)
         val separate = site.manyImages && rects.size > 1
-        val prompt = if (separate) "These ${rects.size} images are separate selected areas of the same screen. $q" else q
+        val prompt = when {
+            separate -> "These ${rects.size} images are separate selected areas of the same screen. $q"
+            rects.size > 1 -> "This image combines ${rects.size} separate selected areas of the same screen. $q"
+            else -> q
+        }
+        val keepWhole = chatWhole
+        val pagePick = { next: String -> chat(next, if (keepWhole) true else null) }
         chatFill?.cancel(); chatFill = null
         showWeb("chat", ChatProviders.pairs(), site.id) { chat(it) }
+        // The chat belongs to this area: switching away and back reopens its page and provider row.
+        areas.current?.page = SelectionAreas.Page("chat", ChatProviders.pairs(), site.id, site.url, pagePick)
         panel(BottomSheetBehavior.STATE_EXPANDED)
         workGuarded("Opening ${site.name}…", { isCurrent ->
             val jpegs = if (separate) rects.map { selectionJpeg(it) } else listOf(selectionJpeg(null, rects))
             if (!isCurrent()) throw CancellationException("chat superseded")
             jpegs
-        }) { r ->
+        }, watch = watch) { r ->
             r.onSuccess { jpegs ->
                 val w = web ?: return@onSuccess
                 chatFill = ChatSites.Fill(w, site, ChatSites.script(site, jpegs, prompt)) { state ->
                     if (state != "sent") { toast(ChatSites.problem(state, site)); return@Fill }
+                    // Keep the conversation's address (when the page moved) for a return to the area.
+                    areas.current?.page = SelectionAreas.Page("chat", ChatProviders.pairs(), site.id, w.url ?: site.url, pagePick)
                     recordAiChat(site.name, prompt, rects)
                 }
                 loadWeb(site.url)
@@ -1715,6 +1786,7 @@ class LensActivity : AppCompatActivity() {
     /** Puts the AI chat provider row above the result card; there is no page under it. */
     internal fun chatPanel(current: String, providers: List<Pair<String, String>>, pick: (String) -> Unit) {
         webKind = "chat"
+        areas.current?.page = SelectionAreas.Page("chat", providers, current, "") { pick(it) }
         showProviders(providers, current, pick)
         findViewById<View>(R.id.web_browser).visibility = View.GONE
         findViewById<View>(R.id.web_host).visibility = View.GONE
@@ -1734,7 +1806,8 @@ class LensActivity : AppCompatActivity() {
         engineOverride = engine
         translateEngine = engine ?: runCatching { sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
         val sent0 = Net.sent.get()
-        work("Translating…", { Translation.translate(listOf(t), engine = engine ?: sourceTranslator(), source = translateSource) }) { r ->
+        work("Translating…", { Translation.translate(listOf(t), engine = engine ?: sourceTranslator(), source = translateSource) },
+            watch = listOfNotNull(areas.current)) { r ->
             r.onSuccess { out ->
                 if (out.engine != "none") {
                     val thumb = selectionThumbRect()
@@ -1913,18 +1986,19 @@ class LensActivity : AppCompatActivity() {
         if (action != null && fn != null) inner.addView(LinearLayout(this).apply { gravity = Gravity.END; addView(button(action, null, fn)) })
     }
 
-    private var entityGroup: ChipGroup? = null
-
     private fun entityChips(src: String) {
-        val group = entityGroup ?: ChipGroup(this).apply {
+        // One chip group per area: restoring another area's views must not bring its chips along.
+        val a = areas.current ?: return
+        val group = a.entityGroup ?: ChipGroup(this).apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
-        }.also { entityGroup = it }
+        }.also { a.entityGroup = it }
         (group.parent as? ViewGroup)?.removeView(group)
         renderEntityChips(group, Entities.find(src))
         if (group.childCount > 0) results.addView(group)
         val g = gen
         Entities.findAsync(src) { list ->
-            if (isDestroyed || g != gen || lens.mode != LensView.Mode.SELECT || selText != src) return@findAsync
+            if (isDestroyed || g != gen || lens.mode != LensView.Mode.SELECT || selText != src ||
+                areas.current !== a) return@findAsync
             renderEntityChips(group, list)
             if (group.parent == null && group.childCount > 0) results.addView(group)
         }
@@ -1973,6 +2047,8 @@ class LensActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** Screens this narrow (320 dp phones) get the compact floating bar labels. */
+        private const val NARROW_DP = 340
         private const val HIDING = "hiding"
         /** Material 3 "emphasized decelerate" easing, for things entering the screen. */
         private val EMPHASIZED = android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f)

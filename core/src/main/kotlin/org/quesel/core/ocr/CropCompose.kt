@@ -2,17 +2,46 @@ package org.quesel.core.ocr
 
 import kotlin.math.min
 
+/** A rectangle of a source image, in its pixels. */
+class Region(val left: Int, val top: Int, val width: Int, val height: Int) {
+    init { require(width > 0 && height > 0) { "region dimensions must be positive" } }
+}
+
 /**
  * Lays crops out for one upload: a row for one or two, a two-column grid for more. The crops
  * keep their aspect ratio and are only ever shrunk, so that the composition fits [maxSide] on the
  * longest side; [gap] pixels of white separate them, so a search service sees the separate
  * selections as distinct pictures rather than as one scene.
  */
-fun composeCrops(parts: List<ArgbImage>, maxSide: Int, gap: Int): ArgbImage {
+fun composeCrops(parts: List<ArgbImage>, maxSide: Int, gap: Int): ArgbImage =
+    compose(parts.map { it to Region(0, 0, it.width, it.height) }, maxSide, gap)
+
+/**
+ * [composeCrops] for [regions] of one [src] image: each region is scaled straight from the
+ * source into the result, so no full-size copy of any crop is made first.
+ */
+fun composeRegions(src: ArgbImage, regions: List<Region>, maxSide: Int, gap: Int): ArgbImage {
+    for (r in regions) require(r.left >= 0 && r.top >= 0 && r.left + r.width <= src.width && r.top + r.height <= src.height) {
+        "region outside the image"
+    }
+    return compose(regions.map { src to it }, maxSide, gap)
+}
+
+private fun compose(parts: List<Pair<ArgbImage, Region>>, maxSide: Int, gap: Int): ArgbImage {
     require(parts.isNotEmpty()) { "no crops to compose" }
     require(maxSide > 0) { "maxSide must be positive" }
     require(gap >= 0) { "gap must not be negative" }
-    if (parts.size == 1) return fit(parts[0], maxSide)
+    if (parts.size == 1) {
+        val (src, r) = parts[0]
+        val side = maxOf(r.width, r.height)
+        if (side <= maxSide && r.width == src.width && r.height == src.height) return src
+        val factor = min(1.0, maxSide.toDouble() / side)
+        val w = (r.width * factor).toInt().coerceAtLeast(1)
+        val h = (r.height * factor).toInt().coerceAtLeast(1)
+        val out = IntArray(w * h)
+        draw(src, r, out, w, 0, 0, w, h)
+        return ArgbImage(w, h, out)
+    }
 
     val rows = parts.chunked(2)
     val rowGap = gap * (rows.size - 1)
@@ -20,32 +49,24 @@ fun composeCrops(parts: List<ArgbImage>, maxSide: Int, gap: Int): ArgbImage {
     var factor = 1.0
     for (row in rows) {
         val widthLimit = maxSide - gap * (row.size - 1)
-        factor = min(factor, widthLimit.toDouble() / row.sumOf { it.width })
+        factor = min(factor, widthLimit.toDouble() / row.sumOf { it.second.width })
     }
-    factor = min(factor, (maxSide - rowGap).toDouble() / rows.sumOf { row -> row.maxOf { it.height } })
+    factor = min(factor, (maxSide - rowGap).toDouble() / rows.sumOf { row -> row.maxOf { it.second.height } })
     factor = factor.coerceIn(1e-3, 1.0)
 
-    val scaledRows = rows.map { row ->
-        row.map { src ->
-            val w = (src.width * factor).toInt().coerceIn(1, src.width)
-            val h = (src.height * factor).toInt().coerceIn(1, src.height)
-            scale(src, w, h)
-        }
-    }
-    val width = scaledRows.maxOf { row -> row.sumOf { it.width } + gap * (row.size - 1) }
-    val height = scaledRows.sumOf { row -> row.maxOf { it.height } } + rowGap
+    fun sizeOf(r: Region) = Pair((r.width * factor).toInt().coerceIn(1, r.width), (r.height * factor).toInt().coerceIn(1, r.height))
+    val sizes = rows.map { row -> row.map { sizeOf(it.second) } }
+    val width = sizes.maxOf { row -> row.sumOf { it.first } + gap * (row.size - 1) }
+    val height = sizes.sumOf { row -> row.maxOf { it.second } } + rowGap
     val out = IntArray(width * height) { GAP_COLOR }
     var y = 0
-    for (row in scaledRows) {
-        val rowHeight = row.maxOf { it.height }
-        val rowWidth = row.sumOf { it.width } + gap * (row.size - 1)
-        var x = (width - rowWidth) / 2
-        for (img in row) {
-            val top = y + (rowHeight - img.height) / 2
-            for (rowY in 0 until img.height) {
-                System.arraycopy(img.pixels, rowY * img.width, out, (top + rowY) * width + x, img.width)
-            }
-            x += img.width + gap
+    rows.forEachIndexed { i, row ->
+        val rowHeight = sizes[i].maxOf { it.second }
+        var x = (width - (sizes[i].sumOf { it.first } + gap * (row.size - 1))) / 2
+        row.forEachIndexed { j, (src, r) ->
+            val (w, h) = sizes[i][j]
+            draw(src, r, out, width, x, y + (rowHeight - h) / 2, w, h)
+            x += w + gap
         }
         y += rowHeight + gap
     }
@@ -54,22 +75,15 @@ fun composeCrops(parts: List<ArgbImage>, maxSide: Int, gap: Int): ArgbImage {
 
 private const val GAP_COLOR = 0xFFFFFFFF.toInt()
 
-/** The crop, shrunk to fit a [maxSide] square when it is larger; returned unchanged otherwise. */
-private fun fit(src: ArgbImage, maxSide: Int): ArgbImage {
-    val side = maxOf(src.width, src.height)
-    if (side <= maxSide) return src
-    val factor = maxSide.toDouble() / side
-    return scale(src, (src.width * factor).toInt().coerceAtLeast(1), (src.height * factor).toInt().coerceAtLeast(1))
-}
-
-/** Nearest-neighbour resize: uploads are compressed anyway and this stays cheap on a phone. */
-private fun scale(src: ArgbImage, width: Int, height: Int): ArgbImage {
-    if (width == src.width && height == src.height) return src
-    val out = IntArray(width * height)
-    for (y in 0 until height) {
-        val srcRow = (y.toLong() * src.height / height).toInt() * src.width
-        val dstRow = y * width
-        for (x in 0 until width) out[dstRow + x] = src.pixels[srcRow + (x.toLong() * src.width / width).toInt()]
+/**
+ * Region [r] of [src], resized to [w] × [h] (nearest neighbour: uploads are compressed anyway and
+ * this stays cheap on a phone), written into [out] (row length [stride]) at [x], [y].
+ */
+private fun draw(src: ArgbImage, r: Region, out: IntArray, stride: Int, x: Int, y: Int, w: Int, h: Int) {
+    for (dy in 0 until h) {
+        val srcRow = (r.top + (dy.toLong() * r.height / h).toInt()) * src.width + r.left
+        val dstRow = (y + dy) * stride + x
+        if (w == r.width) { System.arraycopy(src.pixels, srcRow, out, dstRow, w); continue }
+        for (dx in 0 until w) out[dstRow + dx] = src.pixels[srcRow + (dx.toLong() * r.width / w).toInt()]
     }
-    return ArgbImage(width, height, out)
 }

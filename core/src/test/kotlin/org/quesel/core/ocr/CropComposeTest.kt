@@ -1,5 +1,6 @@
 package org.quesel.core.ocr
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -77,5 +78,25 @@ class CropComposeTest {
         assertEquals(400, out.height)
         assertEquals(0xFFAA0000.toInt(), out.pixels[0])
         assertEquals(0xFF0000AA.toInt(), out.pixels[200 * 200 + 100])
+    }
+
+    @Test
+    fun regionsOfOneImageComposeLikeTheirCrops() {
+        val w = 300; val h = 200
+        val src = ArgbImage(w, h, IntArray(w * h) { it * 2654435761.toInt() })
+        val regions = listOf(Region(10, 20, 120, 80), Region(150, 0, 140, 190), Region(0, 100, 300, 100))
+        fun crop(r: Region): ArgbImage {
+            val px = IntArray(r.width * r.height)
+            for (y in 0 until r.height) System.arraycopy(src.pixels, (r.top + y) * w + r.left, px, y * r.width, r.width)
+            return ArgbImage(r.width, r.height, px)
+        }
+        for (max in listOf(1000, 256, 97)) {
+            val a = composeCrops(regions.map(::crop), max, 4)
+            val b = composeRegions(src, regions, max, 4)
+            assertEquals(a.width, b.width); assertEquals(a.height, b.height)
+            assertArrayEquals(a.pixels, b.pixels)
+        }
+        val one = composeRegions(src, listOf(Region(10, 20, 120, 80)), 1000, 4)
+        assertArrayEquals(crop(Region(10, 20, 120, 80)).pixels, one.pixels)
     }
 }

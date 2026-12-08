@@ -198,6 +198,10 @@ class LensView(c: Context) : View(c) {
     }
     private var downX = 0f; private var downY = 0f
     private val tmp = RectF(); private val pts = FloatArray(2)
+    /** Scratch rects for per-area drawing: onDraw must not allocate for every area and frame. */
+    private val areaTmp = RectF(); private val selView = RectF()
+    private val badgeFm = android.graphics.Paint.FontMetrics()
+    private val badgeLabels = arrayOf("1", "2", "3", "4")
     private var lastTickX = 0f; private var lastTickY = 0f
     private var lassoTicked = false
 
@@ -224,7 +228,8 @@ class LensView(c: Context) : View(c) {
     }
 
     private fun toImage(x: Float, y: Float): FloatArray { pts[0] = x; pts[1] = y; inv.mapPoints(pts); return pts }
-    private fun toView(r: RectF): RectF { m.mapRect(tmp, r); return tmp }
+    private fun toView(r: RectF): RectF = toView(r, tmp)
+    private fun toView(r: RectF, out: RectF): RectF { m.mapRect(out, r); return out }
 
     fun setSelection(r: RectF?) { selection = r; invalidate() }
 
@@ -273,13 +278,13 @@ class LensView(c: Context) : View(c) {
             }
             if (range != null && range.last < words.size) { layoutHandles(range); handles.forEach { it?.draw(c) } }
         } else if (sel != null) {
-            val r = RectF(toView(sel))
+            val r = toView(sel, selView)
             c.save()
-            if (areas.size > 1) areas.forEachIndexed { i, a -> c.clipOutRect(if (i == active) r else toView(RectF(a))) } else c.clipOutRect(r)
+            if (areas.size > 1) areas.forEachIndexed { i, a -> c.clipOutRect(if (i == active) r else toView(a, areaTmp)) } else c.clipOutRect(r)
             dimPaint.alpha = (0x66 * selT).toInt()
             c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint); dimPaint.alpha = 0x66; c.restore()
             if (areas.size > 1) for (i in areas.indices) if (i != active) {
-                val o = RectF(toView(areas[i])); c.drawRoundRect(o, 6 * d, 6 * d, cornerPaint)
+                val o = toView(areas[i], areaTmp); c.drawRoundRect(o, 6 * d, 6 * d, cornerPaint)
             }
             if (selT < 1f) r.inset(-(1 - selT) * 14 * d, -(1 - selT) * 14 * d) // brackets settle onto the region
             drawCorners(c, r)
@@ -356,13 +361,14 @@ class LensView(c: Context) : View(c) {
     /** A numbered dot in each area's top-left corner, the active one in the accent colour. */
     private fun drawBadges(c: Canvas) {
         val rad = 11 * d; badgeText.textSize = 13 * d
+        badgeText.getFontMetrics(badgeFm)
         areas.forEachIndexed { i, a ->
-            val r = if (i == active) toView(selection ?: a) else toView(a)
+            val r = toView((if (i == active) selection ?: a else a), areaTmp)
             val x = (r.left + 4 * d).coerceAtLeast(rad); val y = (r.top + 4 * d).coerceAtLeast(rad)
             badgePaint.color = if (i == active) primary else 0xB3000000.toInt()
             c.drawCircle(x, y, rad, badgePaint)
-            val fm = badgeText.fontMetrics
-            c.drawText("${i + 1}", x, y - (fm.ascent + fm.descent) / 2, badgeText)
+            val label = if (i < badgeLabels.size) badgeLabels[i] else (i + 1).toString()
+            c.drawText(label, x, y - (badgeFm.ascent + badgeFm.descent) / 2, badgeText)
         }
     }
 

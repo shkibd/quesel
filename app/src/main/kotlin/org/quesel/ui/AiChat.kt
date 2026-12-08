@@ -42,7 +42,8 @@ class AiChat(
     private val encode: (Rect) -> ByteArray,
     private val record: (provider: String, prompt: String, rects: List<Rect>) -> Unit,
 ) {
-    fun open(endpoint: AiEndpoint, rects: List<Rect>, question: String) {
+    fun open(endpoint: AiEndpoint, rects: List<Rect>, question: String,
+             watch: List<SelectionAreas.Area> = emptyList()) {
         val prompt = if (rects.size > 1) "These ${rects.size} images are separate selected areas of the same screen. $question" else question
         val sent0 = Net.sent.get()
         show(AiChatOrder.endpointId(endpoint.id))
@@ -51,7 +52,7 @@ class AiChat(
             val jpegs = rects.map(encode)
             if (!current()) throw CancellationException("AI request superseded")
             Engines.ask(endpoint, AiEndpoints.key(endpoint.id), prompt, jpegs)
-        }) { r ->
+        }, watch = watch) { r ->
             r.onSuccess { answer ->
                 results.removeAllViews()
                 show(AiChatOrder.endpointId(endpoint.id))
@@ -59,7 +60,7 @@ class AiChat(
                 lens.status("${endpoint.model} · ${Formatter.formatShortFileSize(lens, Net.sent.get() - sent0)} sent")
                 lens.textCard(answer, markdown = true)
                 record(endpoint.name, prompt, rects)
-            }.onFailure { lens.fail(it) { open(endpoint, rects, question) } }
+            }.onFailure { lens.fail(it) { open(endpoint, rects, question, watch) } }
         }
     }
 
