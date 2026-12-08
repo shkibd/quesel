@@ -195,7 +195,7 @@ class LensActivity : AppCompatActivity() {
         areaBar = findViewById(R.id.area_bar)
         areaTabs = AreaTabs(findViewById(R.id.area_tabs)) { g, items -> options(g, items) }
         codeChips = CodeChips(this, findViewById(R.id.canvas_host), lens, areas)
-        progress = findViewById(R.id.progress); query = findViewById(R.id.query); modes = findViewById(R.id.modes)
+        progress = findViewById(R.id.progress); query = findViewById<TextInputEditText>(R.id.query).keepText(); modes = findViewById(R.id.modes)
         sheetView = findViewById<MaterialCardView>(R.id.sheet)
         sheet = BottomSheetBehavior.from(sheetView)
         floatBar = findViewById(R.id.float_bar)
@@ -1899,7 +1899,7 @@ class LensActivity : AppCompatActivity() {
     internal fun textCard(text: String, markdown: Boolean = false, share: Boolean = false) {
         val (_, inner) = cardView()
         val shown = if (markdown) Markdown.render(text) else text
-        inner.addView(tv(shown, com.google.android.material.R.attr.textAppearanceBodyLarge).apply { setTextIsSelectable(true) })
+        inner.addView(tv(shown, com.google.android.material.R.attr.textAppearanceBodyLarge).apply { setTextIsSelectable(true); keepText() })
         inner.addView(LinearLayout(this).apply {
             gravity = Gravity.END
             addView(button("Copy", R.drawable.ic_copy) { copy(shown.toString()) })
@@ -1951,7 +1951,7 @@ class LensActivity : AppCompatActivity() {
         for (c in codes) {
             section(c.format.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() })
             val (_, inner) = cardView()
-            inner.addView(tv(c.text, com.google.android.material.R.attr.textAppearanceBodyLarge).apply { setTextIsSelectable(true) })
+            inner.addView(tv(c.text, com.google.android.material.R.attr.textAppearanceBodyLarge).apply { setTextIsSelectable(true); keepText() })
             inner.addView(LinearLayout(this).apply {
                 gravity = Gravity.END
                 Entities.forCode(c.text).take(2).forEach { a -> addView(button(a.label, R.drawable.ic_open) {
@@ -1981,4 +1981,12 @@ class LensActivity : AppCompatActivity() {
         @Volatile var resumedNow = false
             private set
     }
+}
+
+/**
+ * With "Use Android's text classifier" off, selecting text in this view must not hand it to the
+ * platform classifier either (Android's smart selection asks it on every selection).
+ */
+internal fun <T : android.widget.TextView> T.keepText(): T = apply {
+    if (!Prefs.textClassifier) setTextClassifier(android.view.textclassifier.TextClassifier.NO_OP)
 }

@@ -211,7 +211,7 @@ object LocalOcr {
 object LangId {
     private fun code(language: String) = if (language == "iw") "he" else if (language == "in") "id" else language
 
-    private fun hypotheses(text: String): TextLanguage? = runCatching {
+    private fun hypotheses(text: String): TextLanguage? = if (!org.quesel.Prefs.textClassifier) null else runCatching {
         val tc = App.instance.getSystemService(TextClassificationManager::class.java).textClassifier
         tc.detectLanguage(TextLanguage.Request.Builder(text.take(500)).build())
     }.getOrNull()

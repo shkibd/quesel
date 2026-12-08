@@ -201,7 +201,7 @@ object EntityFinder {
 
     private class Link(val start: Int, val end: Int, val type: String)
 
-    private fun classifyLinks(text: String): List<Link> = runCatching {
+    private fun classifyLinks(text: String): List<Link> = if (!org.quesel.Prefs.textClassifier) emptyList() else runCatching {
         val tc = App.instance.getSystemService(TextClassificationManager::class.java).textClassifier
         val request = TextLinks.Request.Builder(text)
             .setEntityConfig(TextClassifier.EntityConfig.Builder().setIncludedTypes(ENTITY_TYPES).build())

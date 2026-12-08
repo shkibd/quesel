@@ -49,5 +49,8 @@
             app:summary="Taps select the object under your finger (a product, plant, face or picture) instead of a fixed square. Falls back to the square when nothing is found; the object model is a one-time download" />
         <SwitchPreferenceCompat app:key="auto_qr" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="Find QR codes and barcodes" app:summary="Scans the frozen screen on device as soon as it opens" />
+        <SwitchPreferenceCompat app:key="text_classifier" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="Use Android's text classifier"
+            app:summary="Gives selected text to Android's text classifier to find more dates and addresses, and text to translate to tell its language. That is another app on the phone: Android System Intelligence on phones with Google services, otherwise the maker's. Off: only Quesel's own patterns, and on-device translation guesses the language from the script" />
     </PreferenceCategory>
 </PreferenceScreen>

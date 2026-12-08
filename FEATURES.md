@@ -100,9 +100,11 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Read the screen in advance** | on, off | on |
 | **Smart selection on tap** | on, off | on |
 | **Find QR codes and barcodes** | on, off | on |
+| **Use Android's text classifier** | on, off | on |
 
 - **Use the apps' own text**: exact accessibility text at capture, on device; text in pictures is still read with OCR. **Read the screen in advance**: whole-screen OCR on open, using extra battery.
 - **Smart selection on tap**: object under the finger instead of a square, with fallback; the object model is a one-time download. **Find QR codes and barcodes**: scans and outlines codes on open.
+- **Use Android's text classifier**: selected text goes to the platform classifier (Android System Intelligence on phones with Google services, otherwise the maker's service) for extra date and address chips, and text to translate for its language; off keeps text inside Quesel, with only its own patterns and a script-based language guess for on-device translation.
 ### Codes and detected details
 - Formats: QR Code, Data Matrix, Aztec, PDF417, EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39 and ITF.
 - A found code is outlined; its card has the decoded text, payload actions (link, e-mail, phone number, Wi-Fi settings and so on) and **Copy**; text chips cover links, e-mail addresses, phone numbers, addresses, dates and prices, and a detected item in a text selection adds the action to the text bar.
