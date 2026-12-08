@@ -21,7 +21,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import com.google.android.material.color.MaterialColors
-import org.quesel.core.ocr.TextLine
 import org.quesel.ml.Code
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -47,6 +46,11 @@ class LensView(c: Context) : View(c) {
     var frame: Bitmap? = null; set(v) { field = v; requestLayout(); invalidate() }
     var mode = Mode.SELECT; set(v) { field = v; textSel = null; invalidate() }
     var selection: RectF? = null; private set
+    /** Every selected area in image pixels and the one being edited; badges show when there are several. */
+    var areas: List<RectF> = emptyList(); set(v) { field = v; invalidate() }
+    var active = 0; set(v) { field = v; invalidate() }
+    /** The next gesture starts another area instead of moving the active one. */
+    var addMode = false
     var busy = false; set(v) { field = v; if (v) shimmer.start() else if (!reading || readStyle != "scan") shimmer.cancel(); invalidate() }
     var codes: List<Code> = emptyList(); set(v) { field = v; invalidate() }
     var words: List<Word> = emptyList(); set(v) {
@@ -97,6 +101,8 @@ class LensView(c: Context) : View(c) {
     private var readShader: android.graphics.SweepGradient? = null
 
     var onSelect: (RectF) -> Unit = {}
+    /** The active area's corners were dragged; it stays the same area. */
+    var onEdit: (RectF) -> Unit = {}
     /** A tap: the fixed square and the tapped point, both in frame pixels. The activity may replace the square with the object. */
     var onTapSelect: (RectF, Float, Float) -> Unit = { _, _, _ -> }
     /** Words were selected (finger lifted); the selection can then be changed with the handles. */
@@ -269,10 +275,16 @@ class LensView(c: Context) : View(c) {
             if (range != null && range.last < words.size) { layoutHandles(range); handles.forEach { it?.draw(c) } }
         } else if (sel != null) {
             val r = RectF(toView(sel))
-            c.save(); c.clipOutRect(r); dimPaint.alpha = (0x66 * selT).toInt()
+            c.save()
+            if (areas.size > 1) areas.forEachIndexed { i, a -> c.clipOutRect(if (i == active) r else toView(RectF(a))) } else c.clipOutRect(r)
+            dimPaint.alpha = (0x66 * selT).toInt()
             c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint); dimPaint.alpha = 0x66; c.restore()
+            if (areas.size > 1) for (i in areas.indices) if (i != active) {
+                val o = RectF(toView(areas[i])); c.drawRoundRect(o, 6 * d, 6 * d, cornerPaint)
+            }
             if (selT < 1f) r.inset(-(1 - selT) * 14 * d, -(1 - selT) * 14 * d) // brackets settle onto the region
             drawCorners(c, r)
+            if (areas.size > 1) drawBadges(c)
             if (busy) {
                 val y = r.top + r.height() * shimmerT
                 shimmerPaint.shader = LinearGradient(0f, y - 60 * d, 0f, y, 0x00FFFFFF, 0x55FFFFFF, Shader.TileMode.CLAMP)
@@ -339,6 +351,22 @@ class LensView(c: Context) : View(c) {
         c.drawPath(p, cornerPaint)
     }
 
+    private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val badgeText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD }
+
+    /** A numbered dot in each area's top-left corner, the active one in the accent colour. */
+    private fun drawBadges(c: Canvas) {
+        val rad = 11 * d; badgeText.textSize = 13 * d
+        areas.forEachIndexed { i, a ->
+            val r = if (i == active) toView(selection ?: a) else toView(a)
+            val x = (r.left + 4 * d).coerceAtLeast(rad); val y = (r.top + 4 * d).coerceAtLeast(rad)
+            badgePaint.color = if (i == active) primary else 0xB3000000.toInt()
+            c.drawCircle(x, y, rad, badgePaint)
+            val fm = badgeText.fontMetrics
+            c.drawText("${i + 1}", x, y - (fm.ascent + fm.descent) / 2, badgeText)
+        }
+    }
+
     private fun drawOverlays(c: Canvas) {
         for (o in overlays) {
             val r = RectF(toView(o.rect)).apply { inset(-3 * d, -2 * d) }
@@ -382,7 +410,7 @@ class LensView(c: Context) : View(c) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = x; downY = y
-                dragCorner = selection?.let { cornerAt(RectF(toView(it)), x, y) } ?: -1
+                dragCorner = if (addMode) -1 else selection?.let { cornerAt(RectF(toView(it)), x, y) } ?: -1
                 if (dragCorner >= 0) {
                     lastTickX = x; lastTickY = y
                     Haptics.tick(this, HapticFeedbackConstants.CLOCK_TICK)
@@ -421,7 +449,7 @@ class LensView(c: Context) : View(c) {
                 invalidate()
             }
             MotionEvent.ACTION_UP -> {
-                if (dragCorner >= 0) { selection?.let(onSelect) }
+                if (dragCorner >= 0) { selection?.let(onEdit) }
                 else if (drawing) {
                     drawing = false
                     val tap = pathBounds.width() < 24 * d && pathBounds.height() < 24 * d
@@ -548,45 +576,4 @@ class LensView(c: Context) : View(c) {
         return sb.toString()
     }
 
-    companion object {
-        /** Splits OCR lines into words with image-space rects using the CTC character positions. */
-        /**
-         * [lines] in reading order: rows top to bottom (lines that overlap vertically by half the
-         * smaller height share a row), left to right within a row. The apps' own text and text
-         * read from pictures arrive as separate lists; a selection range follows this order.
-         */
-        fun readingOrder(lines: List<TextLine>): List<TextLine> {
-            val sorted = lines.sortedBy { it.quad.bounds()[1] }
-            val rows = ArrayList<MutableList<TextLine>>()
-            var rowTop = 0f; var rowBottom = 0f
-            for (l in sorted) {
-                val b = l.quad.bounds()
-                val overlap = minOf(b[3], rowBottom) - maxOf(b[1], rowTop)
-                if (rows.isNotEmpty() && overlap >= 0.5f * minOf(b[3] - b[1], rowBottom - rowTop)) {
-                    rows.last() += l; rowBottom = maxOf(rowBottom, b[3])
-                } else { rows += mutableListOf(l); rowTop = b[1]; rowBottom = b[3] }
-            }
-            return rows.flatMap { r -> r.sortedBy { it.quad.bounds()[0] } }
-        }
-
-        fun wordsOf(lines: List<TextLine>, dx: Float = 0f, dy: Float = 0f): List<Word> {
-            val out = ArrayList<Word>()
-            readingOrder(lines).forEachIndexed { li, line ->
-                val b = line.quad.bounds(); val l = b[0] + dx; val t = b[1] + dy; val w = b[2] - b[0]; val h = b[3] - b[1]
-                val txt = line.text; var i = 0
-                while (i < txt.length) {
-                    if (txt[i] == ' ') { i++; continue }
-                    var j = i; while (j < txt.length && txt[j] != ' ') j++
-                    val pos = line.charPos; val n = txt.length
-                    val exact = pos.size == n
-                    // Word edges sit at the CTC positions of the surrounding spaces (or line ends).
-                    val left = if (i == 0) 0f else if (exact) pos[i - 1] else i / n.toFloat()
-                    val right = if (j >= n) 1f else if (exact) pos[j] else j / n.toFloat()
-                    out += Word(RectF(l + w * left, t, l + w * right, t + h), txt.substring(i, j), li)
-                    i = j
-                }
-            }
-            return out
-        }
-    }
 }
