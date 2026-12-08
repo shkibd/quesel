@@ -12,6 +12,8 @@ Chromebooks).
 
 ## Features
 
+Full list of features and settings: [FEATURES.md](FEATURES.md)
+
 ### Activation
 - Hold, double-tap or swipe in from a screen edge (configurable per edge)
 - Or the system assistant gesture, with Quesel as the default assistant

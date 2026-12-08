@@ -864,7 +864,8 @@ class LensActivity : AppCompatActivity() {
     /** Every text on screen in one card, in reading order: the bar's Transcribe and the screen button. */
     private fun transcribeScreen() {
         withScreenText { lines ->
-            val text = ScreenTranscription.text(lines)
+            // The captured status bar (clock, carrier) is not part of the app's text.
+            val text = ScreenTranscription.text(lines.filter { it.quad.bounds()[1] >= statusBarH })
             if (text.isBlank()) { reject(); note("No text found on screen."); raise(); return@withScreenText }
             results.removeAllViews(); section("Transcription")
             textCard(text, share = true)
