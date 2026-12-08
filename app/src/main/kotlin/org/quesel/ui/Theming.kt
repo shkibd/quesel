@@ -139,7 +139,7 @@ object Theming {
     )
 
     fun palette(): IntArray = if (Prefs.capturePalette == "custom")
-        listOf(Prefs.captureC1, Prefs.captureC2, Prefs.captureC3).mapNotNull { parseColor(it) }.toIntArray().takeIf { it.isNotEmpty() } ?: PALETTES.getValue("prism")
+        listOf(Prefs.captureC1, Prefs.captureC2, Prefs.captureC3).mapNotNull { parseColor(it) }.toIntArray().takeIf { it.size >= 2 } ?: PALETTES.getValue("prism") // gradients need two colours
         else PALETTES[Prefs.capturePalette] ?: PALETTES.getValue("prism")
 
     /**

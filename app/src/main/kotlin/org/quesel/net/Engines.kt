@@ -86,7 +86,7 @@ object Engines {
      * consent choice the user made there); cookies the provider sets come back via [setCookies].
      */
     fun reverseImage(engine: String, jpeg: ByteArray, cookies: (String) -> String? = { null },
-                     setCookies: (String, List<String>?) -> Unit = { _, _ -> }): String = Net.cached("img:$engine:" + Net.sha256(jpeg)) {
+                     setCookies: (String, List<String>?) -> Unit = { _, _ -> }): String = Net.cached("img:$engine:" + (if (engine == "custom") "${Prefs.imageCustomUrl}|${Prefs.imageCustomField}:" else "") + Net.sha256(jpeg)) {
         when (engine) {
             "bing" -> {
                 val mp = Multipart().field("imgurl", "").field("cbir", "sbi")
@@ -158,7 +158,9 @@ object Engines {
 
     /** Translates a batch of texts. [source] may be null (auto). */
     fun translateCloud(engine: String, texts: List<String>, target: String, source: String?): List<String> {
-        val key = "tr:$engine:$target:" + Net.sha256(texts.joinToString("\u0000").toByteArray())
+        // Everything that changes the answer is in the key: engine, its server, both languages.
+        val server = when (engine) { "libretranslate" -> Prefs.libreUrl; "ai" -> Prefs.aiUrl + "|" + Prefs.aiModel; "microsoft" -> Prefs.msRegion; else -> "" }
+        val key = "tr:$engine:$server:${source ?: "auto"}:$target:" + Net.sha256(texts.joinToString("\u0000").toByteArray())
         return Net.cached(key) {
             when (engine) {
                 "libretranslate" -> texts.map { t ->
@@ -228,7 +230,7 @@ object Engines {
         val body = JSONObject().put("model", Prefs.aiModel).put("max_tokens", 800).put("temperature", 0.2)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
         val headers = Vault.get(App.instance, "ai_key")?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
-        val key = "ai:" + Net.sha256(body.toString().toByteArray())
+        val key = "ai:${Prefs.aiUrl}:$feature:" + Net.sha256(body.toString().toByteArray())
         return Net.cached(key) {
             val r = Net.request(feature, "${Prefs.aiUrl}/chat/completions", "POST", headers,
                 body.toString().toByteArray(), "application/json", 2 shl 20)

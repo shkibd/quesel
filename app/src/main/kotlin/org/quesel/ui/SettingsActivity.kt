@@ -225,6 +225,9 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
 }
 
 /** One settings page, from the XML resource named in the "xml" argument (default: the start page). */
+/** Settings exports are a few kilobytes: anything this large is not one. */
+private const val MAX_IMPORT = 1 shl 20
+
 class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPreferenceChangeListener {
     private val xml get() = arguments?.getString("xml") ?: "settings_root"
     private var pickingAccent = false
@@ -237,15 +240,28 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
     }
     private val importer = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@registerForActivityResult
-        val raw = runCatching { requireContext().contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }
-            .getOrElse { toast("Import failed: ${it.message}"); return@registerForActivityResult }
+        val resolver = requireContext().contentResolver
+        // Read and parse off the UI thread, and refuse files far larger than any settings export.
+        org.quesel.App.io.execute {
+            val read = runCatching {
+                val raw = resolver.openInputStream(uri)!!.use { s ->
+                    val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(8192); var n = 0
+                    while (s.read(buf).also { n = it } >= 0) { out.write(buf, 0, n); require(out.size() <= MAX_IMPORT) { "the file is too large" } }
+                    out.toString(Charsets.UTF_8.name())
+                }
+                raw to org.quesel.SettingsFile.importChanges(raw)
+            }
+            org.quesel.App.ui { if (isAdded) read.fold({ (raw, changes) -> confirmImport(raw, changes) }, { toast("Import failed: ${it.message}") }) }
+        }
+    }
+
+    private fun confirmImport(raw: String, changes: Map<String, String>) {
         fun apply(withSensitive: Boolean) = runCatching { org.quesel.SettingsFile.importJson(raw, withSensitive) }
             .onSuccess { n -> toast("Imported $n settings"); requireActivity().recreate() }
             .onFailure { toast("Import failed: ${it.message}") }
         // Settings that decide where data is sent are applied only after the user has seen them:
         // a shared file could otherwise send selections, or the stored API keys, to its author.
-        val changes = runCatching { org.quesel.SettingsFile.importChanges(raw) }.getOrElse { toast("Import failed: ${it.message}"); return@registerForActivityResult }
-        if (changes.isEmpty()) { apply(false); return@registerForActivityResult }
+        if (changes.isEmpty()) { apply(false); return }
         com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
             .setTitle("Network settings in this file")
             .setMessage("These settings decide where your selections, text and API keys are sent. Apply them only if " +

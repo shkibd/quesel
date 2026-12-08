@@ -80,8 +80,10 @@ object HistoryStore {
     fun clear(done: (Boolean) -> Unit = {}) = io.execute {
         val ok = (!file().exists() || file().delete() || write(emptyList()))
         if (ok) cache = emptyList()
-        thumbs().listFiles()?.forEach { it.delete() }
-        App.ui { done(ok) }
+        val thumbsGone = thumbs().listFiles()?.all { it.delete() } ?: true
+        // Recent results kept in memory are part of what the user asked to forget.
+        org.quesel.net.Net.clearCache(); org.quesel.ml.LocalMt.clearCache()
+        App.ui { done(ok && thumbsGone) }
     }
 
     /** Applies the age and entry limits now (also done after every recorded entry). */

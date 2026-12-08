@@ -52,14 +52,21 @@ object Models {
     val runtimeSize: Long get() = abi?.let { runtimeInfo.getJSONObject("abis").getJSONObject(it).getLong("size") } ?: 0
     val runtimeDownloadSize: Long get() = abi?.let { runtimeInfo.getJSONObject("abis").getJSONObject(it).getLong("csize") } ?: 0
     fun runtimeFile() = File(dir(RUNTIME), "libonnxruntime.so")
-    val runtimeInstalled get() = runtimeFile().exists()
+    private val runtimeSha: String? get() = abi?.let { runtimeInfo.getJSONObject("abis").getJSONObject(it).getString("sha256") }
+    val runtimeInstalled get() = runtimeSha?.let { current(runtimeFile(), it) } == true
 
     // ---- install state ----
     private val root get() = File(App.instance.noBackupFilesDir, "models")
     fun dir(id: String) = File(root, id)
     fun file(id: String, name: String) = File(dir(id), name)
     fun installed(id: String) = if (id == RUNTIME) runtimeInstalled else
-        pack(id)?.files?.all { File(dir(id), it.name).exists() } == true
+        pack(id)?.files?.all { current(File(dir(id), it.name), it.sha256) } == true
+
+    private fun current(f: File, sha256: String) = ModelStamps.current(f, sha256)
+    private fun stamp(f: File, sha256: String) = ModelStamps.stamp(f, sha256)
+    /** Hashes unstamped installed files once (see [ModelStamps]); run in the background at start. */
+    fun verifyInstalled() = ModelStamps.verify(packs.flatMap { p -> p.files.map { File(dir(p.id), it.name) to it.sha256 } } +
+        listOfNotNull(runtimeSha?.let { runtimeFile() to it }))
     fun installedPacks() = packs.filter { installed(it.id) }
     fun usedBytes(): Long = root.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
 
@@ -84,7 +91,11 @@ object Models {
     private fun notifyChanged(id: String, done: Long = 0, total: Long = 0, err: String? = null) =
         App.ui { listeners.forEach { it.onChange(id, done, total, err) } }
 
-    fun cancel(id: String) { synchronized(jobs) { cancelled.add(id); jobs.remove(id)?.cancel(true) } }
+    /**
+     * Asks a download to stop. Its job stays registered until the worker has really finished, so
+     * a retry cannot start a second download over the same files in the meantime.
+     */
+    fun cancel(id: String) { synchronized(jobs) { cancelled.add(id); jobs[id]?.cancel(true) } }
 
     /** Starts (or resumes) an explicit, user-initiated download. */
     fun download(id: String) {
@@ -109,11 +120,15 @@ object Models {
         val total = p.size
         var base = 0L
         // Files an older catalog put here (e.g. the ONNX OCR models before ncnn) are dead weight.
-        val keep = p.files.flatMap { listOf(it.name, it.name + ".part") }.toSet()
+        val keep = p.files.flatMap { listOf(it.name, it.name + ".part", it.name + ".sha256") }.toSet()
         dir(p.id).listFiles()?.filter { it.name !in keep }?.forEach { it.deleteRecursively() }
         for (f in p.files) {
             val dest = File(dir(p.id), f.name)
-            if (!dest.exists()) fetchFile(p.id, f, dest) { n -> notifyChanged(p.id, base + n, total) }
+            if (!current(dest, f.sha256)) {
+                // A file from an older catalogue: replaced, not resumed.
+                if (dest.exists()) { Runtime.unloadAll(); dest.setWritable(true); dest.delete(); File(dest.path + ".part").delete() }
+                fetchFile(p.id, f, dest) { n -> notifyChanged(p.id, base + n, total) }
+            }
             base += f.size
         }
     }
@@ -154,6 +169,7 @@ object Models {
         if (!got.equals(f.sha256, true)) { part.delete(); throw SecurityException("Checksum mismatch for ${f.name}: download discarded") }
         if (!part.renameTo(dest)) throw IOException("Could not store ${f.name}")
         dest.setReadOnly()
+        stamp(dest, f.sha256)
         progress(have)
     }
 
@@ -217,8 +233,10 @@ object Models {
         } finally { c.disconnect() }
         val got = md.digest().joinToString("") { "%02x".format(it) }
         if (!got.equals(sha, true)) { tmp.delete(); throw SecurityException("Runtime checksum mismatch: discarded") }
+        if (dest.exists()) { dest.setWritable(true); dest.delete() }
         if (!tmp.renameTo(dest)) throw IOException("Could not store runtime")
         dest.setReadOnly()
+        stamp(dest, sha)
     }
 
     private fun le16(b: ByteArray, o: Int) = (b[o].toInt() and 0xff) or ((b[o + 1].toInt() and 0xff) shl 8)

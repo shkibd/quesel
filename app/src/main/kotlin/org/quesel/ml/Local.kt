@@ -309,10 +309,17 @@ object LocalMt {
         }
     }
 
-    /** Recent translations (route + text), so a screen seen again translates at once. RAM only. */
-    private val cache = object : LinkedHashMap<String, String>(256, 0.75f, true) {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>) = size > 2000
+    /**
+     * Recent translations (route + text), so a screen seen again translates at once. RAM only, kept
+     * for the "Keep results in memory" time like online results, and cleared with the history.
+     */
+    private class Hit(val at: Long, val text: String)
+    private val cache = object : LinkedHashMap<String, Hit>(256, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Hit>) = size > 2000
     }
+    fun clearCache() = synchronized(cache) { cache.clear() }
+    private fun cached(k: String): String? = cache[k]?.takeIf { System.currentTimeMillis() - it.at < Prefs.cacheMinutes * 60_000L }?.text
+        ?: run { cache.remove(k); null }
 
     /**
      * Nothing to translate: numbers, prices, times, links, e-mail addresses, symbols. A link
@@ -332,7 +339,7 @@ object LocalMt {
         val out = arrayOfNulls<String>(texts.size)
         val todo = ArrayList<Int>()
         synchronized(cache) {
-            texts.forEachIndexed { i, t -> (if (asIs(t)) t else cache[key + t])?.let { out[i] = it } ?: todo.add(i) }
+            texts.forEachIndexed { i, t -> (if (asIs(t)) t else cached(key + t))?.let { out[i] = it } ?: todo.add(i) }
         }
         out.forEachIndexed { i, r -> if (r != null) each?.invoke(i, r) }
         if (todo.isEmpty()) return out.map { it!! }
@@ -347,7 +354,8 @@ object LocalMt {
                 var cur = prepared.map { it.text }
                 for (t in ts) cur = t.translate(cur)
                 cur = cur.mapIndexed { j, t -> prepared[j].restore(t, targetLocale) }
-                synchronized(cache) { part.forEachIndexed { j, i -> cache[key + texts[i]] = cur[j] } }
+                val now = System.currentTimeMillis()
+                if (Prefs.cacheMinutes > 0) synchronized(cache) { part.forEachIndexed { j, i -> cache[key + texts[i]] = Hit(now, cur[j]) } }
                 part.forEachIndexed { j, i -> out[i] = cur[j]; each?.invoke(i, cur[j]) }
                 k += part.size; n = 16 // first lines early, then bigger batches
             }

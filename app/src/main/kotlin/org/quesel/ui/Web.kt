@@ -91,7 +91,24 @@ object Web {
             }
         }
         if (Prefs.webBlock) App.bg.execute { Blocklist.load() }
+        // Service workers fetch outside the WebViewClient: give them the same checks. (Redirects
+        // of a page's resources cannot be intercepted by Android at all; mixed content is off.)
+        activeFeature = feature
+        android.webkit.ServiceWorkerController.getInstance().apply {
+            serviceWorkerWebSettings.allowContentAccess = false
+            serviceWorkerWebSettings.allowFileAccess = false
+            setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
+                override fun shouldInterceptRequest(req: WebResourceRequest): WebResourceResponse? {
+                    val f = activeFeature ?: return blocked()
+                    if (!Net.allowed(f()) || !Net.isAllowedUrl(req.url.toString())) return blocked()
+                    return if (Prefs.webBlock && Blocklist.blocks(req.url)) blocked() else null
+                }
+            })
+        }
     }
+
+    /** The feature of the result panel shown last; service-worker requests are checked against it. */
+    @Volatile private var activeFeature: (() -> String)? = null
 
     private fun blocked() = WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
 

@@ -140,6 +140,8 @@ class LensActivity : AppCompatActivity() {
     private var statusBarH = 0
     private var web: android.webkit.WebView? = null
     private var afterConsent: (() -> Unit)? = null
+    /** Download listeners this overlay registered, removed when it closes. */
+    private val downloadListeners = ArrayList<Models.Listener>()
     private var webKind: String? = null // "image" | "text" | "translate" while the result panel is open
     private lateinit var sheetView: MaterialCardView
     private lateinit var floatBar: ViewGroup
@@ -331,7 +333,8 @@ class LensActivity : AppCompatActivity() {
         synchronized(pixelLock) { pixelCache = null }
         web?.let { it.stopLoading(); (it.parent as? ViewGroup)?.removeView(it); it.destroy() }; web = null
         if (!Prefs.webKeepCookies) runCatching { Web.clearData() }
-        Models.listeners.clear()
+        // Only this overlay's own download prompts: the settings screen may still be listening.
+        downloadListeners.forEach { Models.listeners -= it }; downloadListeners.clear()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -1455,8 +1458,10 @@ class LensActivity : AppCompatActivity() {
                 val cr = contentResolver
                 val uri = cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Could not create the file")
                 try {
-                    cr.openOutputStream(uri)!!.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                    cr.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+                    val written = cr.openOutputStream(uri)!!.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    check(written) { "Could not encode the image" }
+                    val published = cr.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+                    check(published == 1) { "Could not publish the file" }
                 } catch (e: Exception) { cr.delete(uri, null, null); throw e } finally { bmp.recycle() }
                 name
             }
@@ -1695,18 +1700,25 @@ class LensActivity : AppCompatActivity() {
         inner.addView(bar)
         val btn = button("Download", R.drawable.ic_download) {}
         inner.addView(LinearLayout(this).apply { gravity = Gravity.END; addView(btn) })
+        var promptListener: Models.Listener? = null
         btn.setOnClickListener {
             btn.isEnabled = false; bar.visibility = View.VISIBLE
             val pending = ids.filter { !Models.installed(it) }.toMutableList()
-            Models.listeners += Models.Listener { id, done, tot, err ->
-                if (id !in pending || isDestroyed) return@Listener
-                if (err != null) { btn.isEnabled = true; btn.text = "Retry"; toast(err); return@Listener }
-                if (tot > 0) bar.setProgressCompat((done * 1000 / tot).toInt(), true)
-                if (Models.installed(id)) {
-                    pending.remove(id)
-                    if (pending.isEmpty()) then() else Models.download(pending[0])
+            // One listener per prompt: a retry replaces it, and it goes away once the download is done.
+            promptListener?.let { Models.listeners -= it; downloadListeners -= it }
+            val l = object : Models.Listener {
+                override fun onChange(id: String, done: Long, total: Long, error: String?) {
+                    if (id !in pending || isDestroyed) return
+                    if (error != null) { btn.isEnabled = true; btn.text = "Retry"; toast(error); return }
+                    if (total > 0) bar.setProgressCompat((done * 1000 / total).toInt(), true)
+                    if (Models.installed(id)) {
+                        pending.remove(id)
+                        if (pending.isEmpty()) { Models.listeners -= this; downloadListeners -= this; then() } else Models.download(pending[0])
+                    }
                 }
             }
+            promptListener = l
+            Models.listeners += l; downloadListeners += l
             if (pending.isEmpty()) then() else Models.download(pending[0])
         }
     }

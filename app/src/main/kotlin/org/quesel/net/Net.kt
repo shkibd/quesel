@@ -144,7 +144,11 @@ object Net {
     fun <T : Any> cached(key: String, compute: () -> T): T {
         val ttl = Prefs.cacheMinutes * 60_000L
         synchronized(cache) {
-            cache[key]?.let { if (System.currentTimeMillis() - it.at < ttl) return it.value as T else cache.remove(key) }
+            // Expired results (screen text, translations, AI answers) are dropped now, not only
+            // when the same request comes again.
+            val now = System.currentTimeMillis()
+            cache.values.removeAll { now - it.at >= ttl }
+            cache[key]?.let { return it.value as T }
         }
         val task = FutureTask(Callable<Any> { compute() })
         val existing = inflight.putIfAbsent(key, task as Future<Any>)

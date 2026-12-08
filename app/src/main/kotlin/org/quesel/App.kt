@@ -17,6 +17,8 @@ class App : Application() {
         instance = this
         Prefs.migrate()
         androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(org.quesel.ui.Theming.nightMode())
+        // Models installed before files were stamped with their hash are checked once.
+        io.execute { runCatching { org.quesel.ml.Models.verifyInstalled() } }
     }
 
     companion object {

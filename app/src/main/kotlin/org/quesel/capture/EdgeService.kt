@@ -49,6 +49,9 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     private var suspended = false
     private var held: Bitmap? = null
     private var heldSource = ""
+    private var heldMode: String? = null
+    /** Set when a hold is cancelled before its screenshot arrives: that screenshot is dropped. */
+    private var dropPending = false
 
     override fun onServiceConnected() {
         instance = this
@@ -60,6 +63,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
 
     override fun onDestroy() {
         instance = null
+        held?.recycle(); held = null
         Prefs.sp.unregisterOnSharedPreferenceChangeListener(this)
         detach()
         super.onDestroy()
@@ -207,11 +211,13 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
             App.main.postDelayed({ refront() }, REFRONT_DELAY_MS)
             return
         }
-        val b = held ?: return // screenshot not back yet: its callback opens it
+        // Screenshot not back yet: its callback opens it, unless this release cancelled the capture.
+        val b = held ?: run { if (!open) dropPending = true; return }
         held = null
-        val source = heldSource
-        heldSource = ""
-        if (open) App.main.postDelayed({ Shot.open(this, b, null, source) }, RELEASE_DELAY_MS) else b.recycle()
+        val source = heldSource; val mode = heldMode
+        heldSource = ""; heldMode = null
+        if (open) App.main.postDelayed({ if (instance === this) Shot.open(this, b, mode, source) else b.recycle() }, RELEASE_DELAY_MS)
+        else b.recycle()
     }
 
     private fun refront() {
@@ -260,6 +266,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         val now = System.currentTimeMillis()
         if (now - lastShot < 1000) return // platform rate limit: ~1 screenshot per second
         lastShot = now
+        dropPending = false
         // The app on screen now: kept with the history entry, and checked against the exclusions.
         val source = rootInActiveWindow?.packageName?.toString().orEmpty().ifEmpty { foreground }
         // The touch handler checks a cached package; check the one on screen now before capturing.
@@ -273,7 +280,9 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
                 hb.close()
                 Shot.mark("screenshot")
                 if (bmp == null) return
-                if (holding) { held = bmp; heldSource = source } else Shot.open(this@EdgeService, bmp, mode, source)
+                // A capture cancelled before it finished, or a service that stopped meanwhile, opens nothing.
+                if (dropPending || instance !== this@EdgeService) { dropPending = false; bmp.recycle(); return }
+                if (holding) { held = bmp; heldSource = source; heldMode = mode } else Shot.open(this@EdgeService, bmp, mode, source)
             }
             override fun onFailure(code: Int) {
                 Toast.makeText(this@EdgeService,

@@ -34,6 +34,7 @@ object SettingsFile {
         val root = JSONObject(raw)
         require(root.optInt("quesel_settings") == 1) { "Not a Quesel settings file" }
         val o = root.getJSONObject("values")
+        val types = knownTypes // reading the XML also fills [allowed] and [ranges]
         val out = LinkedHashMap<String, Any>()
         for (k in o.keys()) {
             if (k.startsWith("stat_")) continue
@@ -43,17 +44,30 @@ object SettingsFile {
                 is org.json.JSONArray -> (0 until x.length()).map { x.getString(it) }.toSet()
                 else -> continue
             }
-            val want = Prefs.sp.all[k]?.let { typeOf(it) } ?: knownTypes[k] ?: triggerType(k) ?: continue
-            if (typeOf(v) == want) out[k] = v
+            val want = Prefs.sp.all[k]?.let { typeOf(it) } ?: types[k] ?: triggerType(k) ?: continue
+            if (typeOf(v) != want) continue
+            // Choices must be ones the screen offers, numbers within its slider's range.
+            if (v is String) allowed[k]?.let { if (v !in it) continue }
+            if (v is Int) ranges[k]?.let { if (v !in it) continue }
+            out[k] = v
         }
         return out
     }
 
     private fun typeOf(v: Any) = when (v) { is Boolean -> 'b'; is Int, is Long -> 'i'; is String -> 's'; is Set<*> -> 'S'; else -> '?' }
 
+    /** Allowed values of list settings ([knownTypes] reads them from the XML). */
+    private val allowed = HashMap<String, Set<String>>(mapOf(
+        // Settings the models page builds in code.
+        "ocr_speed" to setOf("fast", "balanced", "accurate"), "accel" to setOf("cpu", "xnnpack", "nnapi"),
+        "threads" to setOf("0", "1", "2", "4")))
+    /** Ranges of slider settings. */
+    private val ranges = HashMap<String, IntRange>(mapOf("idle_unload" to 5..600))
+
     /** Value types of the settings screens' keys, read from their XML. */
     private val knownTypes: Map<String, Char> by lazy {
-        val out = HashMap<String, Char>(mapOf("ocr_scripts" to 'S', org.quesel.capture.Triggers.KEY to 's'))
+        val out = HashMap<String, Char>(mapOf("ocr_scripts" to 'S', org.quesel.capture.Triggers.KEY to 's',
+            "ocr_speed" to 's', "accel" to 's', "threads" to 's', "idle_unload" to 'i'))
         val ns = "http://schemas.android.com/apk/res-auto"
         val res = App.instance.resources
         for (name in listOf("settings_root", "pref_activation", "pref_ai", "pref_appearance", "pref_backup", "pref_history",
@@ -64,6 +78,14 @@ object SettingsFile {
                 while (p.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
                     if (p.eventType != org.xmlpull.v1.XmlPullParser.START_TAG) continue
                     val key = p.getAttributeValue(ns, "key") ?: continue
+                    if (p.name.endsWith("ListPreference")) {
+                        val values = p.getAttributeResourceValue(ns, "entryValues", 0)
+                        if (values != 0) allowed[key] = res.getStringArray(values).toSet()
+                    }
+                    if (p.name.endsWith("SliderPreference")) {
+                        val lo = p.getAttributeIntValue(ns, "sliderMin", Int.MIN_VALUE); val hi = p.getAttributeIntValue(ns, "sliderMax", Int.MAX_VALUE)
+                        ranges[key] = lo..hi
+                    }
                     out[key] = when {
                         p.name.endsWith("SwitchPreferenceCompat") -> 'b'
                         p.name.endsWith("SliderPreference") -> 'i'
