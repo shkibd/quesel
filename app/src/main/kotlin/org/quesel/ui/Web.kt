@@ -23,7 +23,8 @@ import org.quesel.net.Net
  * their pages (Lens especially) are script-rendered, so a locked-down WebView is the smallest
  * honest way to show them in-app.
  *
- * Locked down: no file/content access, no JS bridge, no geolocation/camera/mic grants, no pop-up
+ * Locked down: no file/content access, no JS bridge (the only script the app runs is the AI chat
+ * hand-over in [ChatSites], on that chat site's own pages), no geolocation/camera/mic grants, no pop-up
  * windows, no third-party cookies, no mixed content, metrics and Safe Browsing pings opted out in
  * the manifest. Links to other sites (a clicked result) open in the user's browser. Cookies are
  * first-party only and kept only if "Remember search site choices" is on (needed so a consent
@@ -34,7 +35,7 @@ object Web {
     // such as google.example.com or google.com.example.net does not count as Google.
     private val PROVIDER = Regex("""(^|\.)(google\.(com|[a-z]{2}|com\.[a-z]{2}|co\.[a-z]{2})|gstatic\.com|googleusercontent\.com|""" +
         """bing\.com|microsoft\.com|msn\.com|yandex\.(com|[a-z]{2}|com\.[a-z]{2})|yastatic\.net|ya\.ru|tineye\.com|""" +
-        """duckduckgo\.com|startpage\.com|search\.brave\.com|ecosia\.org|qwant\.com|translate\.goog)$""")
+        """duckduckgo\.com|duck\.ai|startpage\.com|search\.brave\.com|ecosia\.org|qwant\.com|translate\.goog)$""")
 
     fun isProvider(host: String?): Boolean {
         if (host == null) return false
@@ -49,7 +50,9 @@ object Web {
      * translation...): every navigation and every page resource is checked against its policy and
      * the offline switch, not only the first request.
      */
-    fun create(ctx: Context, feature: () -> String, onExternal: (Uri) -> Unit, onPage: (String?) -> Unit): WebView = WebView(ctx).apply {
+    fun create(
+        ctx: Context, feature: () -> String, onExternal: (Uri) -> Unit, onPage: (String?) -> Unit, onLoaded: (String?) -> Unit = {},
+    ): WebView = WebView(ctx).apply {
         settings.apply {
             javaScriptEnabled = true // Lens, Bing and Yandex render their results with script
             domStorageEnabled = true
@@ -81,6 +84,7 @@ object Web {
                 }
             }
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = onPage(url)
+            override fun onPageFinished(view: WebView, url: String?) = onLoaded(url)
 
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
                 if (!Net.allowed(feature()) || !Net.isAllowedUrl(req.url.toString())) return blocked()

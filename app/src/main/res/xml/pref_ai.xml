@@ -8,4 +8,11 @@
         <EditTextPreference app:key="ai_model" app:iconSpaceReserved="false" app:title="Model" app:summary="A vision-capable model name" />
         <EditTextPreference app:key="secret_ai_key" app:iconSpaceReserved="false" app:title="API key" />
     </PreferenceCategory>
+
+    <PreferenceCategory app:title="AI chat sites" app:iconSpaceReserved="false">
+        <ListPreference app:key="chat_site" app:defaultValue="duckai" app:entries="@array/chat_site_names" app:entryValues="@array/chat_site_values"
+            app:iconSpaceReserved="false" app:title="AI chat" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="chat_prompt" app:iconSpaceReserved="false" app:title="Default question"
+            app:summary="Sent with the selection when the search bar is empty. No account needed; the site's own page opens in the panel and the selection is attached there" />
+    </PreferenceCategory>
 </PreferenceScreen>

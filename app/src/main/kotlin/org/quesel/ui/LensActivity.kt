@@ -347,6 +347,7 @@ class LensActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         gen++
+        chatFill?.cancel(); chatFill = null
         if (current === this) { current = null; EdgeService.instance?.suspend(false); Shot.graceUntil = 0 }
         if (isFinishing) Net.persistCounters()
         if (::lens.isInitialized) lens.frame = null
@@ -1252,6 +1253,7 @@ class LensActivity : AppCompatActivity() {
             },
         )
         if (Engines.aiConfigured) list += Triple("Ask AI", R.drawable.ic_ai) { askAi(query.text?.toString().orEmpty()) }
+        list += Triple("AI chat", R.drawable.ic_chat) { chatSite() }
         val t = selText
         if (t != null) {
             list += Triple("Copy text", R.drawable.ic_copy) { copy(t) }
@@ -1535,8 +1537,8 @@ class LensActivity : AppCompatActivity() {
         findViewById<View>(R.id.actions).parent.let { (it as View).visibility = View.GONE }
         val host = findViewById<ViewGroup>(R.id.web_host)
         host.visibility = View.VISIBLE
-        if (web == null) web = Web.create(this, feature = { when (webKind) { "image" -> Net.IMAGE; "translate" -> Net.TRANSLATE; else -> Net.SEARCH } },
-            onExternal = { open(it.toString()) }, onPage = { url ->
+        if (web == null) web = Web.create(this, feature = { when (webKind) { "image" -> Net.IMAGE; "translate" -> Net.TRANSLATE; "chat" -> Net.AI; else -> Net.SEARCH } },
+            onExternal = { open(it.toString()) }, onLoaded = { url -> chatFill?.onLoaded(url) }, onPage = { url ->
             val host = url?.let { Uri.parse(it).host }
             if (afterConsent != null && host != null && !host.startsWith("consent.")) {
                 val next = afterConsent; afterConsent = null
@@ -1576,6 +1578,7 @@ class LensActivity : AppCompatActivity() {
         if (webKind == null) return
         if (!quiet) areas.current?.page = null
         webKind = null; afterConsent = null; gen++; busy(false, null)
+        chatFill?.cancel(); chatFill = null
         web?.apply { stopLoading(); loadUrl("about:blank"); clearHistory() }
         findViewById<View>(R.id.web_bar).visibility = View.GONE
         findViewById<View>(R.id.web_host).visibility = View.GONE
@@ -1622,6 +1625,38 @@ class LensActivity : AppCompatActivity() {
                 status("${Prefs.aiModel} · ${Formatter.formatShortFileSize(this, Net.sent.get() - sent0)} sent")
                 textCard(a, markdown = true); panel(BottomSheetBehavior.STATE_EXPANDED)
             }.onFailure { fail(it) { askAi(q) } }
+        }
+    }
+
+    /** The hand-over to the AI chat page shown in the panel, until it has sent or given up. */
+    private var chatFill: ChatSites.Fill? = null
+
+    /** Opens an AI chat site in the panel and gives it the selected areas and the question there. */
+    private fun chatSite(id: String = Prefs.chatSite) {
+        val rects = if (areas.size > 1) areas.areas.map { Rect(it.rect) } else listOfNotNull(selRect)
+        if (rects.isEmpty()) return
+        if (!Net.allowed(Net.AI)) { fail(BlockedException("AI is disabled in settings")) {}; return }
+        val site = ChatSites.site(id)
+        val q = query.text?.toString()?.trim().orEmpty().ifBlank { Prefs.chatPrompt }
+        val separate = site.manyImages && rects.size > 1
+        val prompt = if (separate) "These ${rects.size} images are separate selected areas of the same screen. $q" else q
+        chatFill?.cancel(); chatFill = null
+        showWeb("chat", ChatSites.ALL.map { it.id to it.name }, site.id) { chatSite(it) }
+        panel(BottomSheetBehavior.STATE_EXPANDED)
+        workGuarded("Opening ${site.name}…", { isCurrent ->
+            val jpegs = if (separate) rects.map { selectionJpeg(it) } else listOf(selectionJpeg(null, rects))
+            if (!isCurrent()) throw CancellationException("chat superseded")
+            jpegs
+        }) { r ->
+            r.onSuccess { jpegs ->
+                val w = web ?: return@onSuccess
+                chatFill = ChatSites.Fill(w, site, ChatSites.script(site, jpegs, prompt)) { state ->
+                    if (state != "sent") { toast(ChatSites.problem(state, site)); return@Fill }
+                    HistoryStore.record(source, HistoryKind.AI, site.name, prompt,
+                        frame = if (rects.size == 1) frame else null, rect = rects.singleOrNull())
+                }
+                loadWeb(site.url)
+            }.onFailure { webError(it) { chatSite(id) } }
         }
     }
 

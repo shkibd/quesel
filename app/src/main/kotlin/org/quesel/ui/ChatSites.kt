@@ -1,0 +1,161 @@
+package org.quesel.ui
+
+import android.net.Uri
+import android.util.Base64
+import android.webkit.WebView
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * AI chats on the web that take pictures without an account: Duck.ai and Ask Brave. Neither has
+ * an API, so the selection goes in through the chat page itself, shown in the result panel. Once
+ * the page is ready, a short script puts the images in the page's own upload field, types the
+ * question and presses the page's own send button. Nothing else on the page is touched: terms or
+ * consent dialogs are left for the user to answer, and the script waits for them. Where pressing
+ * send would itself accept the site's terms (Duck.ai says so under its box until they are
+ * accepted), the script fills in the box and leaves the press to the user.
+ *
+ * The selectors are the pages' own (a name, a test id, an aria-label). When a site changes them,
+ * the script reports what it could not find instead of guessing.
+ */
+object ChatSites {
+    class Site(
+        val id: String, val name: String, val url: String, val host: String,
+        val box: String, val file: String, val send: String,
+        /** One element per attached picture, shown once the page has read it. */
+        val attached: String,
+        /** Shown while pressing send would accept the site's terms; null when it never does. */
+        val terms: String?,
+        /** Whether the upload field takes several pictures; otherwise the areas go as one picture. */
+        val manyImages: Boolean,
+    )
+
+    val ALL = listOf(
+        Site("duckai", "Duck.ai", "https://duck.ai/", "duck.ai",
+            box = "textarea[name=\"user-prompt\"]", file = "input[type=\"file\"][name=\"upload\"]",
+            send = "form[data-chat-footer] button[type=\"submit\"]", attached = "[data-testid=\"image-root\"]",
+            terms = "[data-testid=\"duckai-tos-inline-disclaimer\"]", manyImages = true),
+        Site("brave", "Ask Brave", "https://search.brave.com/ask", "search.brave.com",
+            box = "#tap-input-field", file = "input.tap-image-input",
+            send = "button.tap-input-primary-button", attached = ".tap-input-attachment", terms = null, manyImages = false),
+    )
+
+    fun site(id: String) = ALL.firstOrNull { it.id == id } ?: ALL[0]
+
+    const val DEFAULT_PROMPT = "What is this?"
+
+    /** What a finished script reports, other than "sent". */
+    fun problem(state: String, site: Site): String = when (state) {
+        "no-box" -> "${site.name} did not show its chat box"
+        "no-upload" -> "${site.name} has no picture upload here (its page may have changed)"
+        "no-attach" -> "${site.name} did not take the picture (its page may have changed)"
+        "terms" -> "Filled in. Sending accepts ${site.name}'s terms, so press its send button yourself"
+        "not-ready" -> "${site.name} did not accept the question; press its send button yourself"
+        "wrong-site" -> "${site.name} moved to another site; nothing was filled in"
+        else -> "${site.name}: $state"
+    }
+
+    /**
+     * The script for one hand-over. A nonce kept in the page's session storage marks it sent, so a
+     * page that reloads after sending does not get the question twice.
+     */
+    fun script(site: Site, images: List<ByteArray>, text: String): String {
+        val imgs = JSONArray().apply { images.forEach { put(Base64.encodeToString(it, Base64.NO_WRAP)) } }
+        val sel = JSONObject().put("box", site.box).put("file", site.file).put("send", site.send)
+            .put("attached", site.attached).put("terms", site.terms ?: JSONObject.NULL)
+        val nonce = java.util.UUID.randomUUID().toString()
+        return "($FILL)(${JSONObject.quote(site.host)}, $sel, $imgs, ${JSONObject.quote(text)}, ${JSONObject.quote(nonce)})"
+    }
+
+    private const val STATE = "window.__queselChat ? window.__queselChat.state : null"
+
+    private val FILL = """
+        function (host, sel, imgs, text, nonce) {
+          if (window.__queselChat) return;
+          var st = window.__queselChat = { state: 'waiting' };
+          var key = 'queselChat-' + nonce;
+          function q(s) { return document.querySelector(s); }
+          function wait(f, ms) {
+            return new Promise(function (res) {
+              var t0 = Date.now();
+              (function tick() { var v = f(); if (v || Date.now() - t0 > ms) res(v || null); else setTimeout(tick, 250); })();
+            });
+          }
+          (async function () {
+            if (location.hostname !== host) { st.state = 'wrong-site'; return; }
+            if (sessionStorage.getItem(key)) { st.state = 'sent'; return; }
+            var box = await wait(function () { return q(sel.box); }, 180000);
+            if (!box) { st.state = 'no-box'; return; }
+            if (imgs.length) {
+              var files = imgs.map(function (b64, i) {
+                var bin = atob(b64), u = new Uint8Array(bin.length);
+                for (var k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k);
+                return new File([u], 'selection-' + (i + 1) + '.jpg', { type: 'image/jpeg' });
+              });
+              function attached() { return document.querySelectorAll(sel.attached).length >= imgs.length; }
+              // A page that has just loaded may not listen yet and drop the files: hand them over
+              // again until the page shows them. It reads them on its own time; sending before
+              // that would send the words alone.
+              for (var tries = 0; tries < 6 && !attached(); tries++) {
+                var input = q(sel.file);
+                if (!input) { st.state = 'no-upload'; return; }
+                var dt = new DataTransfer();
+                files.forEach(function (f) { dt.items.add(f); });
+                input.files = dt.files;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                await wait(attached, 4000);
+              }
+              if (!attached()) { st.state = 'no-attach'; return; }
+            }
+            function type() {
+              box = q(sel.box) || box;
+              if (box.value === text) return;
+              box.focus();
+              Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, text);
+              box.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            type();
+            st.state = 'filled';
+            var send = await wait(function () { type(); var b = q(sel.send); return b && !b.disabled ? b : null; }, 60000);
+            if (!send) { st.state = 'not-ready'; return; }
+            if (sel.terms && q(sel.terms)) { st.state = 'terms'; return; }
+            sessionStorage.setItem(key, '1');
+            send.click();
+            st.state = 'sent';
+          })().catch(function (e) { st.state = 'error: ' + e; });
+        }
+    """.trimIndent()
+
+    /**
+     * Runs [script] on every page of [site] that [web] finishes loading, until the script reports
+     * that it sent or gave up; [done] gets "sent" or the reason. Pages of other hosts get nothing.
+     */
+    class Fill(private val web: WebView, val site: Site, private val script: String, private val done: (String) -> Unit) {
+        private var over = false
+        private var polling = false
+        private val start = System.currentTimeMillis()
+
+        fun onLoaded(url: String?) {
+            if (over || url == null || Uri.parse(url).host != site.host) return
+            web.evaluateJavascript(script, null)
+            if (!polling) { polling = true; poll() }
+        }
+
+        fun cancel() { over = true }
+
+        private fun poll() {
+            web.postDelayed({
+                if (over) return@postDelayed
+                web.evaluateJavascript(STATE) { v ->
+                    if (over) return@evaluateJavascript
+                    val s = v?.removeSurrounding("\"").orEmpty()
+                    when {
+                        s == "sent" || (s.isNotEmpty() && s != "null" && s != "waiting" && s != "filled") -> { over = true; done(s) }
+                        System.currentTimeMillis() - start > 5 * 60_000 -> { over = true; done("no-box") }
+                        else -> poll()
+                    }
+                }
+            }, 1000)
+        }
+    }
+}

@@ -17,7 +17,7 @@
         <ListPreference app:key="net_translate" app:defaultValue="any" app:entries="@array/policy_names" app:entryValues="@array/policy_values"
             app:iconSpaceReserved="false" app:title="Online translation" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="net_ai" app:defaultValue="any" app:entries="@array/policy_names" app:entryValues="@array/policy_values"
-            app:iconSpaceReserved="false" app:title="AI assistant" app:useSimpleSummaryProvider="true" />
+            app:iconSpaceReserved="false" app:title="AI assistant and chats" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="net_models" app:defaultValue="wifi" app:entries="@array/policy_names" app:entryValues="@array/policy_values"
             app:iconSpaceReserved="false" app:title="Model downloads" app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>

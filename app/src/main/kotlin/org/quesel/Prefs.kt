@@ -159,6 +159,8 @@ object Prefs {
     // AI (OpenAI-compatible)
     val aiUrl get() = s("ai_url", "").trimEnd('/')
     val aiModel get() = s("ai_model", "")
+    val chatSite get() = s("chat_site", "duckai")
+    val chatPrompt get() = s("chat_prompt", org.quesel.ui.ChatSites.DEFAULT_PROMPT)
 
     // Local models
     val ocrScripts: Set<String> get() = sp.getStringSet("ocr_scripts", null) ?: setOf("latin")
