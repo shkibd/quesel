@@ -7,7 +7,8 @@ package org.quesel.core.ocr
  * 1.0, and the Latin model reads Russian "об" as "06". So readings are scored by confidence plus
  * the script evidence:
  *  - a non-Latin model whose reading has no letter of its own script is only guessing Latin text:
- *    the Latin model's reading of that box is preferred;
+ *    on a Latin screen with a Latin model it does not compete, and a box only it read is junk;
+ *    on other screens the Latin model's reading of that box is preferred;
  *  - a model that does not know a script returns mostly blanks for it, with high confidence (the
  *    Latin model reads "Наибольшая глубина" as two spaces at 0.99): readings are penalised for
  *    every letter fewer than the fullest reading of the same box;
@@ -70,16 +71,22 @@ object ScriptMerge {
         val screen = screenScript(votes)
         val hasLatinModel = candidates.any { it.first == Script.LATIN }
 
-        return byQuad.values.map { readings ->
-            val most = readings.maxOf { r -> r.second.text.count { it.isLetter() } }
-            readings.maxByOrNull { (script, l) ->
+        return byQuad.values.mapNotNull { readings ->
+            // Latin letters from a non-Latin model are guesses on a Latin screen; its own-script
+            // readings still compete, and digits/punctuation alone ("12:30") are no guess.
+            val usable = if (screen == Script.LATIN && hasLatinModel) readings.filter { (script, line) ->
+                script == Script.LATIN || line.text.none { it.isLetter() } || line.text.any { c -> c.isLetter() && scriptOf(c) == script }
+            } else readings
+            if (usable.isEmpty()) return@mapNotNull null
+            val most = usable.maxOf { r -> r.second.text.count { it.isLetter() } }
+            usable.maxByOrNull { (script, l) ->
                 var s = l.confidence.toDouble()
                 val own = dominant(l.text)
                 if (script != Script.LATIN && hasLatinModel && l.text.none { it.isLetter() && scriptOf(it) == script }) s -= 0.3
                 if (own != null && own == screen) s += 0.25
                 if (most > 0) s -= 0.6 * (1.0 - l.text.count { it.isLetter() }.toDouble() / most)
                 s
-            }?.second ?: readings.first().second
+            }?.second ?: usable.first().second
         }
     }
 }

@@ -11,5 +11,7 @@ core/fixtures/mt-*/vocab.json
 core/fixtures/vision/*.param
 core/fixtures/vision/*.bin
 core/fixtures/vision/*.so
+# OCR ground-truth eval set (local, symlink to ~/Documents/ocr-bench/eval; see core/src/test/.../ocr/eval)
+core/fixtures/eval
 __pycache__/
 app/bergamot/

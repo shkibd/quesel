@@ -19,6 +19,17 @@ dependencies {
 tasks.test {
     // Model-backed tests are skipped unless fixtures were fetched with tools/fetch_test_models.sh
     systemProperty("quesel.fixtures", rootProject.file("core/fixtures").absolutePath)
+    // The ground-truth evaluation is opt-in: -Dquesel.ocrEval=true. Otherwise its tests are
+    // excluded, so the normal :core:test run does not run the eval harness.
+    val ocrEval = providers.systemProperty("quesel.ocrEval")
+    systemProperty("quesel.ocrEval", ocrEval.getOrElse("false"))
+    for (key in listOf(
+        "quesel.ocrEval.configs", "quesel.ocrEval.limit", "quesel.ocrEval.screens",
+        "quesel.ocrEvalOut", "quesel.ocrEval.verbose", "quesel.ocrEval.profile",
+    )) {
+        providers.systemProperty(key).orNull?.let { systemProperty(key, it) }
+    }
+    filter { if (!ocrEval.isPresent) excludeTestsMatching("org.quesel.core.ocr.eval.*") }
     maxHeapSize = "2g"
     testLogging { events("failed", "skipped"); showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
