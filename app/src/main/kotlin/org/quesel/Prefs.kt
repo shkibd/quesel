@@ -208,7 +208,9 @@ object Prefs {
     // Network
     val offline get() = b("offline", false)
     /** A feature's network policy; an unknown stored value blocks it. */
-    fun policy(feature: Feature): Policy = Policy.of(s("net_${feature.key}", if (feature == Feature.MODELS) Policy.WIFI.wire else Policy.ANY.wire)) ?: Policy.OFF
+    /** Not through [s]: a blank, unknown or wrongly typed (ClassCastException) value blocks, as [Policy] promises. */
+    fun policy(feature: Feature): Policy = Policy.of(runCatching { sp.getString("net_${feature.key}",
+        if (feature == Feature.MODELS) Policy.WIFI.wire else Policy.ANY.wire) }.getOrNull()) ?: Policy.OFF
     val cacheMinutes get() = i("cache_minutes", 30)
 
     fun put(k: String, v: Any?) = sp.edit().apply {

@@ -58,7 +58,9 @@ class HistorySeal(key: ByteArray) {
     companion object {
         const val KEY_BYTES = 32
         const val LINE_PREFIX = "q1:"
-        val FILE_MAGIC = byteArrayOf('Q'.code.toByte(), 'S'.code.toByte(), 'H'.code.toByte(), 1)
+        private val FILE_MAGIC = byteArrayOf('Q'.code.toByte(), 'S'.code.toByte(), 'H'.code.toByte(), 1)
+        /** How many leading bytes [isSealedFile] needs to tell. */
+        val FILE_MAGIC_SIZE get() = FILE_MAGIC.size
         private const val TRANSFORM = "AES/GCM/NoPadding"
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128

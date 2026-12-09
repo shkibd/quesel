@@ -78,15 +78,16 @@ object HistoryStore {
         App.ui { done(rewritten) }
     }
 
-    /** Deletes every entry and thumbnail; [done] gets false when the history file survived. */
+    /** Deletes every entry, thumbnail and the key; [done] gets false when any of them survived. */
     fun clear(done: (Boolean) -> Unit = {}) = queue.submit {
-        // The key goes too, so a copy of the deleted files left on the flash cannot be opened.
-        val deleted = files.wipe()
-        if (deleted) cache = emptyList()
-        val thumbsGone = files.thumbs.listFiles().isNullOrEmpty()
-        // These own their state and take their own locks; this queue holds none during a task.
-        if (deleted) { org.quesel.net.Net.clearCache(); org.quesel.ml.LocalMt.clearCache(); org.quesel.ml.LangId.clearCache() }
-        App.ui { done(deleted && thumbsGone) }
+        // The key goes first, so a copy of the deleted files left on the flash cannot be opened.
+        val wiped = files.wipe()
+        // Whatever survived is read from disk again: with the key gone, sealed leftovers open nothing.
+        cache = null
+        // The query caches go whatever the files did. These own their state and take their own
+        // locks; this queue holds none during a task.
+        org.quesel.net.Net.clearCache(); org.quesel.ml.LocalMt.clearCache(); org.quesel.ml.LangId.clearCache()
+        App.ui { done(wiped) }
     }
 
     /** Applies the age and entry limits now (also done after every recorded entry). */

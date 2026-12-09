@@ -112,9 +112,9 @@ class HistoryAdapter(
         if (entry.thumbnail.isEmpty()) return
         val cached = thumbs.get(entry.id)
         if (cached != null) { holder.thumb.setImageBitmap(cached); return }
-        App.bg.execute {
-            // The JPEG is 320 px; the 52 dp view shows ~160 px at 3x. Reading and decrypting
-            // it is background work so scrolling never waits on the disk or the Keystore.
+        App.io.execute {
+            // The JPEG is 320 px; the 52 dp view shows ~160 px at 3x. Reading and decrypting it
+            // waits on the disk and the Keystore, so it runs on the I/O pool, never while scrolling.
             val jpeg = HistoryStore.thumbnailBytes(entry)
             val bitmap = jpeg?.let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = 2 }) }
             if (bitmap != null && isAlive()) thumbs.put(entry.id, bitmap)

@@ -2,6 +2,35 @@
     <style name="Theme.Quesel" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowLightStatusBar">?attr/isLightTheme</item>
         <item name="preferenceTheme">@style/PreferenceThemeOverlay.Quesel</item>
+        <item name="materialIconButtonStyle">@style/Widget.Quesel.IconButton</item>
+        <item name="materialIconButtonFilledStyle">@style/Widget.Quesel.IconButton.Filled</item>
+        <item name="materialIconButtonFilledTonalStyle">@style/Widget.Quesel.IconButton.FilledTonal</item>
+        <item name="materialIconButtonOutlinedStyle">@style/Widget.Quesel.IconButton.Outlined</item>
+    </style>
+
+    <!-- Icon buttons: Material draws their background 4 dp in from each side (m3_btn_inset), so a
+         48 dp square button showed a 40x48 oval; and the icon sits at the left padding (sized for
+         a 20 dp icon), so a 24 dp icon was 2 dp left of centre. Every icon button here is a square
+         touch target with a full-size background and a centred icon. -->
+    <style name="Widget.Quesel.IconButton" parent="Widget.Material3.Button.IconButton">
+        <item name="android:insetLeft">0dp</item>
+        <item name="android:insetRight">0dp</item>
+        <item name="iconGravity">textStart</item>
+    </style>
+    <style name="Widget.Quesel.IconButton.Filled" parent="Widget.Material3.Button.IconButton.Filled">
+        <item name="android:insetLeft">0dp</item>
+        <item name="android:insetRight">0dp</item>
+        <item name="iconGravity">textStart</item>
+    </style>
+    <style name="Widget.Quesel.IconButton.FilledTonal" parent="Widget.Material3.Button.IconButton.Filled.Tonal">
+        <item name="android:insetLeft">0dp</item>
+        <item name="android:insetRight">0dp</item>
+        <item name="iconGravity">textStart</item>
+    </style>
+    <style name="Widget.Quesel.IconButton.Outlined" parent="Widget.Material3.Button.IconButton.Outlined">
+        <item name="android:insetLeft">0dp</item>
+        <item name="android:insetRight">0dp</item>
+        <item name="iconGravity">textStart</item>
     </style>
 
     <!-- Material 3 preference rows: role colours and the theme type scale on every theme. -->

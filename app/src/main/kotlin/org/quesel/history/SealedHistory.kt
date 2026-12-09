@@ -5,46 +5,60 @@ import org.quesel.core.history.HistoryLog
 import org.quesel.core.history.HistorySeal
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 
 /**
  * The history files, encrypted at rest ([HistorySeal] under [HistoryKey]): `history.jsonl` holds
  * one sealed entry per line, `thumbs/<id>.jpg` one sealed JPEG each. Plain files from before
- * encryption are read once and rewritten sealed. Nothing is written in plain: while the key is
- * unavailable (the device is locked) writes fail and [read] answers null, so the caller keeps
- * its state and tries again later. Called only from [HistoryStore]'s queue, except [readThumb].
+ * encryption are rewritten sealed on the first read that can do so. Nothing is written in plain:
+ * while the key is unavailable (the device is locked) writes fail and [read] answers null, so the
+ * caller keeps its state and tries again later. Called only from [HistoryStore]'s queue, except
+ * [readThumb].
  */
 internal class SealedHistory(private val dir: File) {
     private val file = File(dir, "history.jsonl")
     val thumbs = File(dir, "thumbs")
 
-    /** The entries, oldest first unsorted as stored; null while the key cannot be used. */
+    /**
+     * The entries, unsorted as stored; null while the key cannot be used, and while plain entries
+     * from before encryption cannot be sealed yet (they are not handed out to be cached in plain).
+     */
     fun read(): List<HistoryEntry>? {
-        val seal = seal(create = false)
-        val lines = try { if (file.exists()) file.readLines() else emptyList() } catch (_: IOException) {
+        var lines = try { if (file.exists()) file.readLines() else emptyList() } catch (_: IOException) {
             emptyList() // unreadable file: an empty history, the next write replaces it
         }
-        val plain = lines.any { it.isNotBlank() && !HistorySeal.isSealedLine(it) }
-        if (seal == null && lines.any(HistorySeal::isSealedLine)) return null
+        // Plain lines need no key: the key is asked for only when something sealed is stored.
+        var seal: HistorySeal? = null
+        if (lines.any(HistorySeal::isSealedLine)) when (val s = HistoryKey.get(create = false)) {
+            is HistoryKey.State.Ready -> seal = s.seal
+            HistoryKey.State.Unavailable -> return null
+            HistoryKey.State.Lost -> { dropSealed(); lines = lines.filterNot(HistorySeal::isSealedLine) }
+        }
         // A line that does not open or parse (cut off by a crash, changed on disk) is skipped.
         val entries = lines.mapNotNull { line ->
             if (HistorySeal.isSealedLine(line)) seal?.openLine(line)?.let(HistoryLog::decode)
             else if (line.isNotBlank()) HistoryLog.decode(line) else null
         }
-        if (plain) migrate(entries)
-        // The migration may have just made the key, so it is asked for again.
-        (seal ?: seal(create = false))?.let(::sealThumbs)
+        if (lines.any { it.isNotBlank() && !HistorySeal.isSealedLine(it) } && !write(entries)) return null
+        // A plain-only history, or the migration that just made the key: sealed thumbnails need it.
+        (seal ?: (HistoryKey.get(create = false) as? HistoryKey.State.Ready)?.seal)?.let(::sealThumbs)
         return entries
     }
 
     /** Appends one entry; false when it could not be sealed or written (nothing changed). */
     fun append(entry: HistoryEntry): Boolean {
-        val seal = seal(create = true) ?: return false
-        return try { dir.mkdirs(); file.appendText(seal.sealLine(HistoryLog.encode(entry)) + "\n"); true } catch (_: IOException) { false }
+        val seal = seal() ?: return false
+        return try {
+            dir.mkdirs()
+            // A line cut off by a crash would swallow this one: start a new line after it.
+            val lead = if (endsMidLine()) "\n" else ""
+            file.appendText(lead + seal.sealLine(HistoryLog.encode(entry)) + "\n"); true
+        } catch (_: IOException) { false }
     }
 
     /** Replaces the file with [entries] through a temporary copy; false leaves it as it was. */
     fun write(entries: List<HistoryEntry>): Boolean {
-        val seal = seal(create = true) ?: return false
+        val seal = seal() ?: return false
         return try {
             dir.mkdirs()
             val tmp = File(dir, "history.jsonl.tmp")
@@ -54,7 +68,7 @@ internal class SealedHistory(private val dir: File) {
     }
 
     fun writeThumb(name: String, jpeg: ByteArray): Boolean {
-        val seal = seal(create = true) ?: return false
+        val seal = seal() ?: return false
         return try { thumbs.mkdirs(); File(thumbs, name).writeBytes(seal.sealFile(name, jpeg)); true } catch (_: IOException) { false }
     }
 
@@ -69,16 +83,37 @@ internal class SealedHistory(private val dir: File) {
         return (HistoryKey.get(create = false) as? HistoryKey.State.Ready)?.seal?.openFile(name, bytes)
     }
 
-    /** Deletes the history and its key: copies of it left on the flash cannot be opened either. */
+    /**
+     * Deletes the history and its key, the key first: once it is gone, copies of the history left
+     * on the flash cannot be opened even if deleting the files fails. True when all of it is gone.
+     */
     fun wipe(): Boolean {
-        val gone = !file.exists() || file.delete()
-        thumbs.listFiles()?.forEach { it.delete() }
-        HistoryKey.destroy()
-        return gone
+        val keyGone = HistoryKey.destroy()
+        val fileGone = !file.exists() || file.delete()
+        val thumbsGone = thumbs.listFiles()?.map { it.delete() }?.all { it } ?: true
+        return keyGone && fileGone && thumbsGone
     }
 
-    /** Seals plain entries from before encryption; a failure leaves them for the next read. */
-    private fun migrate(entries: List<HistoryEntry>) { write(entries) }
+    /**
+     * The key is gone for good: the sealed lines and thumbnails can never be opened, so they are
+     * deleted with the key. Plain lines from before encryption are kept for the next read to seal.
+     */
+    private fun dropSealed() {
+        HistoryKey.destroy()
+        // A failed rewrite keeps the file: the plain lines stay readable, a new key skips the
+        // sealed ones, and the next rewrite of the file (migration, delete, prune) leaves them out.
+        val tmp = File(dir, "history.jsonl.tmp")
+        try {
+            if (file.exists()) {
+                tmp.writeText(file.readLines().filter { it.isNotBlank() && !HistorySeal.isSealedLine(it) }.joinToString("") { it + "\n" })
+                if (!tmp.renameTo(file)) tmp.delete()
+            }
+        } catch (_: IOException) {
+            tmp.delete()
+        }
+        // A thumbnail that cannot even be read is of no use either.
+        thumbs.listFiles()?.forEach { f -> if (try { isSealedThumb(f) } catch (_: IOException) { true }) f.delete() }
+    }
 
     /**
      * Seals plain thumbnails from before encryption, through a temporary file so a crash cannot
@@ -87,22 +122,29 @@ internal class SealedHistory(private val dir: File) {
      */
     private fun sealThumbs(seal: HistorySeal) = thumbs.listFiles()?.forEach { f ->
         try {
-            val head = ByteArray(HistorySeal.FILE_MAGIC.size)
-            val n = f.inputStream().use { it.read(head) }
-            if (n == head.size && HistorySeal.isSealedFile(head)) return@forEach
+            if (isSealedThumb(f)) return@forEach
             val tmp = File(thumbs, f.name + ".tmp")
             tmp.writeBytes(seal.sealFile(f.name, f.readBytes()))
             if (!tmp.renameTo(f)) tmp.delete()
         } catch (_: IOException) { /* stays plain until the next read retries it */ }
     }
 
-    private fun seal(create: Boolean): HistorySeal? = when (val s = HistoryKey.get(create)) {
+    private fun isSealedThumb(f: File): Boolean {
+        val head = ByteArray(HistorySeal.FILE_MAGIC_SIZE)
+        val n = f.inputStream().use { it.read(head) }
+        return n == head.size && HistorySeal.isSealedFile(head)
+    }
+
+    private fun endsMidLine(): Boolean {
+        if (!file.isFile || file.length() == 0L) return false
+        return RandomAccessFile(file, "r").use { it.seek(it.length() - 1); it.read() != '\n'.code }
+    }
+
+    /** The key for a write, made when there is none yet. */
+    private fun seal(): HistorySeal? = when (val s = HistoryKey.get(create = true)) {
         is HistoryKey.State.Ready -> s.seal
         HistoryKey.State.Unavailable -> null
-        // The Keystore lost the key (reset, restored phone): the sealed history can never be read.
-        HistoryKey.State.Lost -> {
-            file.delete(); thumbs.listFiles()?.forEach { it.delete() }; HistoryKey.destroy()
-            (HistoryKey.get(create) as? HistoryKey.State.Ready)?.seal
-        }
+        // The Keystore lost the key (reset, restored phone): what it sealed is gone, a new key starts.
+        HistoryKey.State.Lost -> { dropSealed(); (HistoryKey.get(create = true) as? HistoryKey.State.Ready)?.seal }
     }
 }

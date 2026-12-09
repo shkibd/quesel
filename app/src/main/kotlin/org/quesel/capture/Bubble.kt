@@ -172,7 +172,9 @@ class Bubble(private val svc: EdgeService) {
 
     /** The long-press menu: the distinct actions configured for the three tiles. */
     private fun showMenu() {
-        if (menu != null) return
+        // A tap outside closes the menu window by itself: only a menu still on screen blocks a new one.
+        if (menu?.isShowing == true) return
+        dismissMenu()
         val anchor = window?.anchor() ?: return
         val actions = (1..3).mapNotNull { Prefs.tileAction(it) }.distinct()
         if (actions.isEmpty()) return

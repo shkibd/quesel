@@ -1,14 +1,17 @@
 package org.quesel.history
 
+import android.app.KeyguardManager
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import org.quesel.App
 import org.quesel.core.history.HistorySeal
+import org.quesel.core.history.WrappedKey
 import java.io.File
+import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
-import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -16,74 +19,134 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * The history's data key ([HistorySeal]). On disk it exists only wrapped by a non-exportable
- * Keystore key that works only while the device is unlocked, so history files copied off the
- * phone, or read from it while it is locked, cannot be decrypted. Unwrapped on first use and
- * held in memory until the screen locks ([forget]). [destroy] deletes both keys: after a clear,
- * old copies of the history left on the flash cannot be read either.
+ * Keystore key ([WrappedKey] layout), so history files copied off the phone cannot be decrypted.
+ * It is unwrapped and used only while the device is unlocked, and held in memory until the screen
+ * turns off ([forget]). [destroy] deletes both keys: after a clear, old copies of the history left
+ * on the flash cannot be read either.
  *
- * Keystore calls block: everything here runs on the history's background queue.
+ * The Keystore enforces the unlocked device itself only from Android 15: on 12 to 14 such a key
+ * cannot be made without a secure lock screen and is deleted when the lock screen is removed, so
+ * there the app checks the lock instead. Keystore calls block: callers run on the history's queue
+ * ([HistoryStore]) or on a background thread decoding thumbnails.
  */
 internal object HistoryKey {
     private const val ALIAS = "quesel.history.v1"
-    private const val NONCE = 12
 
     sealed interface State {
         class Ready(val seal: HistorySeal) : State
-        /** The device is locked (or the Keystore is busy): try again later, keep the files. */
+        /** Locked, Keystore busy, a damaged or newer key file: try again later, keep the files. */
         object Unavailable : State
-        /** The wrapped key can never be opened again (Keystore reset, corrupt file): the history is unreadable. */
+        /** The data key is gone for good (no key, or the Keystore invalidated it): sealed history is unreadable. */
         object Lost : State
     }
 
-    @Volatile private var seal: HistorySeal? = null
+    /** Guards [seal] and [generation] only, never a Keystore call: [forget] runs on the main thread. */
+    private val cacheLock = Any()
+    private var seal: HistorySeal? = null
+    /** Bumped by [forget]: an unwrap that started before the screen went off is not kept. */
+    private var generation = 0
 
     private fun file() = File(File(App.instance.noBackupFilesDir, "history"), "key")
 
-    fun exists() = file().isFile
-
-    /** The data key; with [create] a new one is made when none exists yet. */
+    /**
+     * The data key; with [create] a new one is made when there is no key file. Without [create], a
+     * missing key file is [State.Lost]: the caller asks only when it holds something sealed.
+     */
     @Synchronized fun get(create: Boolean): State {
-        seal?.let { return State.Ready(it) }
-        val f = file()
-        val raw = if (f.isFile) {
-            val wrapped = f.readBytes()
-            val key = try { keystoreKey() } catch (_: Exception) { return State.Unavailable } ?: return State.Lost
-            try {
-                val c = Cipher.getInstance("AES/GCM/NoPadding")
-                c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, wrapped, 0, NONCE))
-                c.doFinal(wrapped, NONCE, wrapped.size - NONCE)
-            } catch (e: GeneralSecurityException) {
-                return if (e is KeyPermanentlyInvalidatedException || e is AEADBadTagException || wrapped.size <= NONCE) State.Lost
-                else State.Unavailable // locked: UserNotAuthenticatedException and its kin
-            }
-        } else {
-            if (!create) return State.Unavailable
-            val fresh = HistorySeal.newKey()
-            try {
-                val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, keystoreKey() ?: newKeystoreKey()) }
-                val wrapped = c.iv + c.doFinal(fresh)
-                f.parentFile?.mkdirs()
-                val tmp = File(f.path + ".tmp")
-                tmp.writeBytes(wrapped)
-                if (!tmp.renameTo(f)) { tmp.delete(); return State.Unavailable }
-            } catch (_: Exception) {
-                return State.Unavailable // locked or Keystore busy while creating: nothing was written
-            }
-            fresh
+        // Checked on every Android version, so one rule holds everywhere: nothing opens while locked.
+        if (deviceLocked()) return State.Unavailable
+        val gen = synchronized(cacheLock) { seal?.let { return State.Ready(it) }; generation }
+        val raw = try {
+            val f = file()
+            if (f.isFile) unwrap(f.readBytes()) ?: return State.Unavailable
+            else if (create) newDataKey(f) ?: return State.Unavailable
+            else return State.Lost
+        } catch (_: LostKey) {
+            return State.Lost
+        } catch (_: IOException) {
+            return State.Unavailable // the key file could not be read or written now
+        } catch (e: RuntimeException) {
+            // ProviderException ("Keystore operation failed") and any other provider failure: try
+            // later. Escaping, it would end the history queue's task without a word.
+            if (org.quesel.BuildConfig.DEBUG) android.util.Log.w("Quesel", "history key unavailable: ${e.javaClass.simpleName}")
+            return State.Unavailable
         }
-        return State.Ready(HistorySeal(raw).also { raw.fill(0); seal = it })
+        val s = try { HistorySeal(raw) } catch (_: IllegalArgumentException) { return State.Lost } finally { raw.fill(0) }
+        synchronized(cacheLock) { if (generation == gen) seal = s }
+        return State.Ready(s)
     }
 
     /** Drops the unwrapped key from memory (screen off); the next use unwraps it again. */
-    fun forget() { seal = null }
+    fun forget() = synchronized(cacheLock) { generation++; seal = null }
 
-    /** Deletes the wrapped key and the Keystore key: everything sealed with them is gone for good. */
-    @Synchronized fun destroy() {
-        seal = null
-        file().delete()
-        try { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(ALIAS) }
-        catch (_: Exception) { /* Keystore unreachable: without the wrapped key file its key opens nothing */ }
+    /**
+     * Deletes the Keystore key and the wrapped key: everything sealed with them is gone for good.
+     * False when either may have survived (the caller says the clear failed).
+     */
+    @Synchronized fun destroy(): Boolean {
+        forget()
+        val keystoreGone = try {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(ALIAS); true
+        } catch (e: Exception) {
+            if (org.quesel.BuildConfig.DEBUG) android.util.Log.w("Quesel", "history Keystore key not deleted: ${e.javaClass.simpleName}")
+            false
+        }
+        val f = file()
+        return (!f.exists() || f.delete()) && keystoreGone
     }
+
+    private class LostKey : Exception()
+
+    /** The data key from the key file; null while it cannot be opened now; [LostKey] when it never can. */
+    private fun unwrap(file: ByteArray): ByteArray? {
+        val at = when (val l = WrappedKey.layout(file)) {
+            is WrappedKey.Layout.Readable -> l.at
+            WrappedKey.Layout.Newer -> return null // a later build's format: kept for it
+            WrappedKey.Layout.Damaged -> throw LostKey()
+        }
+        val key = try { keystoreKey() } catch (_: GeneralSecurityException) { return null } ?: throw LostKey()
+        return try {
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, file, at, WrappedKey.NONCE_BYTES))
+            c.doFinal(file, at + WrappedKey.NONCE_BYTES, file.size - at - WrappedKey.NONCE_BYTES)
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            throw LostKey()
+        } catch (_: GeneralSecurityException) {
+            // Locked (UserNotAuthenticatedException and its kin), or a tag that does not match. A
+            // provider may report a key it will not use now as a bad tag, so that never deletes.
+            null
+        }
+    }
+
+    /** A new data key, written wrapped through a temporary file; null when nothing was written. */
+    private fun newDataKey(f: File): ByteArray? {
+        val fresh = HistorySeal.newKey()
+        var kept = false
+        try {
+            val c = try { wrapCipher(keystoreKey() ?: newKeystoreKey()) } catch (_: KeyPermanentlyInvalidatedException) {
+                // A Keystore key left over without its key file, and invalidated: replace it once.
+                KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(ALIAS)
+                wrapCipher(newKeystoreKey())
+            }
+            val bytes = WrappedKey.encode(c.iv, c.doFinal(fresh))
+            f.parentFile?.mkdirs()
+            val tmp = File(f.path + ".tmp")
+            tmp.writeBytes(bytes)
+            kept = tmp.renameTo(f)
+            if (!kept) tmp.delete()
+        } catch (_: GeneralSecurityException) {
+            // Keystore busy or refusing while creating: nothing was written.
+        } catch (_: IllegalArgumentException) {
+            // A provider that returned an unexpected nonce size: nothing was written.
+        } finally {
+            if (!kept) fresh.fill(0) // also when get() handles an I/O or provider failure
+        }
+        return if (kept) fresh else null
+    }
+
+    private fun wrapCipher(key: SecretKey) = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
+
+    private fun deviceLocked() = App.instance.getSystemService(KeyguardManager::class.java)?.isDeviceLocked ?: true
 
     private fun keystoreKey(): SecretKey? =
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(ALIAS, null) as? SecretKey
@@ -93,7 +156,9 @@ internal object HistoryKey {
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
-            .setUnlockedDeviceRequired(true)
+            // Android 12-14 cannot make such a key without a secure lock screen, and delete it when
+            // the lock screen is removed (documented on this flag). deviceLocked() covers those.
+            .apply { if (Build.VERSION.SDK_INT >= 35) setUnlockedDeviceRequired(true) }
             .build())
     }.generateKey()
 }

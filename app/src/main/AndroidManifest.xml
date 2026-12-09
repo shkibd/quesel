@@ -158,7 +158,9 @@
             android:name="ai.onnxruntime.TelemetryInitializer"
             android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
             tools:node="remove" />
-        <!-- AppCompat's EmojiCompat start-up asks Google Play services for downloadable emoji fonts. -->
+        <!-- AppCompat's EmojiCompat start-up asks Google Play services for downloadable emoji fonts.
+             MissingClass is a false positive: androidx.startup reaches the app only through other
+             libraries, so lint does not find the class; this entry only edits their declaration. -->
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"

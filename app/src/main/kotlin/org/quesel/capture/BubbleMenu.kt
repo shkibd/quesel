@@ -25,6 +25,9 @@ internal class BubbleMenu(private val svc: EdgeService) {
     private val context: Context = serviceTheme(svc)
     private var root: View? = null
 
+    /** False once the menu closed itself (a row or a tap outside), not only after [dismiss]. */
+    val isShowing get() = root != null
+
     /**
      * Shows the menu beside [anchor]; [onAction] runs after the menu is gone. False when the
      * window could not be added, so the caller does not believe a menu is open.

@@ -20,6 +20,9 @@ object Shots {
     const val TIMEOUT_MS = 5000L // a platform screenshot not answered by then is given up
 }
 
+/** This instance is the live service, or none is (the shared overlay state is then nobody's). */
+private fun EdgeService.isCurrent() = EdgeService.instance.let { it == null || it === this }
+
 /** One platform screenshot's single answer: its callback, or a failure after [Shots.TIMEOUT_MS] (a callback lost
  *  on a rebind kept the overlays hidden); a later callback only frees its picture. [restore]: show what was hidden. */
 private fun EdgeService.answerOnce(token: Int, restore: Boolean, deliver: (Bitmap?, Int) -> Unit): (Bitmap?, Int) -> Unit {
@@ -27,7 +30,8 @@ private fun EdgeService.answerOnce(token: Int, restore: Boolean, deliver: (Bitma
     val answer = fun(bmp: Bitmap?, code: Int) {
         if (answered) { bmp?.recycle(); return }
         answered = true; App.main.removeCallbacksAndMessages(tag)
-        if (endShot(token) && restore) showAfterShot()
+        // A rebound service's watchdog must not show what the live instance hid for its own shot.
+        if (endShot(token) && restore && isCurrent()) showAfterShot()
         deliver(bmp, code)
     }
     App.main.postDelayed({ answer(null, Shots.FAILED) }, tag, Shots.TIMEOUT_MS)
@@ -55,7 +59,8 @@ fun EdgeService.takeShot(after: (Bitmap?, Int) -> Unit) {
     // Wait for hidden overlays to leave the display only when something was visible.
     val delay = if (hideForShot()) Shots.HIDE_MS else 0L
     App.main.postDelayed({
-        if (EdgeService.instance !== this) { if (endShot(token)) showAfterShot(); after(null, Shots.FAILED); return@postDelayed }
+        // Rebound or stopped while the overlays left: the new instance (or the teardown) owns them now.
+        if (EdgeService.instance !== this) { endShot(token); after(null, Shots.FAILED); return@postDelayed }
         // Re-check right before the platform call: the screen may have changed while hidden.
         // A running mode can outlive an unlock (a lock without the screen going off).
         if (keyguardLocked()) { if (endShot(token)) showAfterShot(); after(null, Shots.LOCKED); return@postDelayed }
@@ -165,14 +170,15 @@ private fun EdgeService.capture(mode: CaptureMode?, done: (() -> Unit)?, id: Int
             if (code != Shots.EXCLUDED && code != Shots.LOCKED) Toast.makeText(this,
                 if (code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) getString(R.string.ov_app_blocks_screenshots) else getString(R.string.ov_screenshot_failed, code),
                 Toast.LENGTH_SHORT).show()
-            // The screen's text (maybe of a window that blocks screenshots) is not kept.
-            ScreenText.clear()
+            // The screen's text (maybe of a window that blocks screenshots) is not kept; after a
+            // rebind it belongs to the live instance's capture, which clears it itself.
+            if (isCurrent()) ScreenText.clear()
             done?.invoke()
             return@takeShot
         }
         Shot.mark("screenshot")
         // A capture cancelled before it finished, or a service that stopped meanwhile, opens nothing.
-        if (droppedCapture == id || EdgeService.instance !== this) { ScreenText.clear(); bmp.recycle(); done?.invoke(); return@takeShot }
+        if (droppedCapture == id || EdgeService.instance !== this) { if (isCurrent()) ScreenText.clear(); bmp.recycle(); done?.invoke(); return@takeShot }
         if (holding) { held = bmp; heldSource = source; heldMode = mode } else Shot.open(this, bmp, mode, source)
         done?.invoke()
     }

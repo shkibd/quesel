@@ -51,7 +51,7 @@ class HistorySealTest {
         assertNull(seal.openFile("5.jpg", sealed))
         assertFalse(HistorySeal.isSealedFile(jpeg))
         assertNull(seal.openFile("5.jpg", jpeg))
-        assertNull(seal.openFile("5.jpg", HistorySeal.FILE_MAGIC))
+        assertNull(seal.openFile("5.jpg", seal.sealFile("5.jpg", ByteArray(0)).copyOf(HistorySeal.FILE_MAGIC_SIZE)))
     }
 
     @Test(expected = IllegalArgumentException::class)

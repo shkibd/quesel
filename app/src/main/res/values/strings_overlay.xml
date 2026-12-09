@@ -3,6 +3,8 @@
 <resources>
     <!-- Shared labels and actions. -->
     <string name="ov_settings">Settings</string>
+    <!-- Content description of the edge strips. -->
+    <string name="ov_strip_desc">Search the screen</string>
     <string name="ov_settings_desc">Quesel settings</string>
     <string name="ov_models">Models</string>
     <string name="ov_close">Close</string>

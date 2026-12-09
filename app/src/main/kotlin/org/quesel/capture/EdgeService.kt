@@ -45,7 +45,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     /** A platform screenshot is pending; bounded, as its callback can be lost (see answerOnce in Shots.kt). */
     private var shotInFlightSince = 0L
     internal var shotInFlight: Boolean
-        get() = shotInFlightSince != 0L && SystemClock.elapsedRealtime() - shotInFlightSince < 5000
+        get() = shotInFlightSince != 0L && SystemClock.elapsedRealtime() - shotInFlightSince < Shots.TIMEOUT_MS
         set(v) { shotInFlightSince = if (v) SystemClock.elapsedRealtime().coerceAtLeast(1) else 0L; if (v) shotToken++ }
     /** Which shot the in-flight flag belongs to: a callback that outlived the bound must not end a newer shot. */
     internal var shotToken = 0
@@ -211,7 +211,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
             holding = false; Shot.graceUntil = 0; capture(mode)
         }
         // TalkBack: the strip is a button that captures, like the gesture it stands for.
-        v.contentDescription = getString(org.quesel.R.string.strip_desc)
+        v.contentDescription = getString(org.quesel.R.string.ov_strip_desc)
         v.setOnClickListener { if (foreground !in Prefs.excludedApps) open() }
         val fire = Runnable {
             fired = true; openOnHold = opensAtThreshold; holding = !opensAtThreshold
