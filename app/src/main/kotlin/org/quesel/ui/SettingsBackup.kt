@@ -31,7 +31,7 @@ internal class SettingsBackup(private val f: SectionFragment) {
         val resolver = f.activity?.contentResolver ?: return
         App.io.execute {
             val r = runCatching {
-                val json = Prefs.exportJson()
+                val json = SettingsFile.exportJson()
                 val out = resolver.openOutputStream(uri) ?: error("the file could not be opened")
                 out.use { it.write(json.toByteArray()) }
             }

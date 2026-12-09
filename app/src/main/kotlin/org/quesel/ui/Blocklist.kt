@@ -3,6 +3,7 @@ package org.quesel.ui
 import android.net.Uri
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.core.net.Feature
 import org.quesel.net.Net
 
 /**
@@ -119,7 +120,7 @@ object Blocklist {
     private fun fetch(url: String): Set<String> {
         var current = url
         for (hop in 0..5) {
-            val r = Net.request(Net.MODELS, current, maxBytes = 16 shl 20)
+            val r = Net.request(Feature.MODELS, current, maxBytes = 16 shl 20)
             if (r.code in 300..399) {
                 current = Net.requireHttpsRedirect(r.location ?: throw java.io.IOException("HTTP ${r.code} without a Location for $current"))
                 continue

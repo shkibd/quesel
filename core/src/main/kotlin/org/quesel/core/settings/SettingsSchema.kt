@@ -1,5 +1,13 @@
 package org.quesel.core.settings
 
+import org.quesel.core.capture.CaptureMode
+import org.quesel.core.capture.TriggerEdge
+import org.quesel.core.capture.TriggerGesture
+import org.quesel.core.capture.TriggerOpen
+
+/** The type a setting stores; a value of another type is dropped on import. */
+enum class SettingType { BOOLEAN, INT, STRING, STRING_SET }
+
 /**
  * The type and value rules for settings files. Kept in core so an imported file is checked by
  * tested, pure code: unknown keys, wrong types, values a list does not offer and numbers outside
@@ -8,9 +16,10 @@ package org.quesel.core.settings
 object SettingsSchema {
     /** Per-trigger settings (`trig_<id>_<name>`), as [org.quesel.capture.Trigger] reads them. */
     private val TRIGGER_TYPES = mapOf(
-        "enabled" to 'b', "visible" to 'b', "passthrough" to 'b', "haptic" to 'b',
-        "length" to 'i', "thickness" to 'i', "offset" to 'i', "hold" to 'i',
-        "edge" to 's', "gesture" to 's', "open" to 's', "mode" to 's',
+        "enabled" to SettingType.BOOLEAN, "visible" to SettingType.BOOLEAN,
+        "passthrough" to SettingType.BOOLEAN, "haptic" to SettingType.BOOLEAN,
+        "length" to SettingType.INT, "thickness" to SettingType.INT, "offset" to SettingType.INT, "hold" to SettingType.INT,
+        "edge" to SettingType.STRING, "gesture" to SettingType.STRING, "open" to SettingType.STRING, "mode" to SettingType.STRING,
     )
 
     /** The trigger sliders are built in code, so their ranges are not in any XML file. */
@@ -19,13 +28,13 @@ object SettingsSchema {
     )
 
     private val TRIGGER_VALUES = mapOf(
-        "edge" to setOf("bottom", "top", "left", "right"),
-        "gesture" to setOf("hold", "double", "swipe"),
-        "open" to setOf("hold", "release"),
-        "mode" to setOf("default", "select", "text", "translate"),
+        "edge" to TriggerEdge.entries.mapTo(HashSet()) { it.wire },
+        "gesture" to TriggerGesture.entries.mapTo(HashSet()) { it.wire },
+        "open" to TriggerOpen.entries.mapTo(HashSet()) { it.wire },
+        "mode" to CaptureMode.entries.mapTo(HashSet()) { it.pref },
     )
 
-    fun triggerType(key: String): Char? =
+    fun triggerType(key: String): SettingType? =
         if (!key.startsWith("trig_")) null else TRIGGER_TYPES[key.substringAfterLast('_')]
 
     fun triggerRange(key: String): IntRange? =
@@ -34,11 +43,11 @@ object SettingsSchema {
     fun triggerValues(key: String): Set<String>? =
         if (!key.startsWith("trig_")) null else TRIGGER_VALUES[key.substringAfterLast('_')]
 
-    fun typeOf(value: Any): Char? = when (value) {
-        is Boolean -> 'b'
-        is Int, is Long, is Double -> 'i'
-        is String -> 's'
-        is Set<*> -> 'S'
+    fun typeOf(value: Any): SettingType? = when (value) {
+        is Boolean -> SettingType.BOOLEAN
+        is Int, is Long, is Double -> SettingType.INT
+        is String -> SettingType.STRING
+        is Set<*> -> SettingType.STRING_SET
         else -> null
     }
 
@@ -48,7 +57,7 @@ object SettingsSchema {
      */
     fun validate(
         values: Map<String, Any>,
-        types: Map<String, Char>,
+        types: Map<String, SettingType>,
         allowed: Map<String, Set<String>> = emptyMap(),
         ranges: Map<String, IntRange> = emptyMap(),
     ): Map<String, Any> {

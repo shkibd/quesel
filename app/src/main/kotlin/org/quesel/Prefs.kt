@@ -2,15 +2,28 @@ package org.quesel
 
 import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
-import org.json.JSONObject
+import org.quesel.core.capture.CaptureMode
+import org.quesel.core.capture.TileAction
+import org.quesel.core.net.Feature
+import org.quesel.core.net.Policy
+import org.quesel.core.settings.Accel
+import org.quesel.core.settings.AfterSelection
+import org.quesel.core.settings.BubbleStyle
+import org.quesel.core.settings.CaptureFilter
+import org.quesel.core.settings.CapturePalette
+import org.quesel.core.settings.ScreenAction
+import org.quesel.core.settings.ThemeBackground
+import org.quesel.core.settings.ThemeColor
+import org.quesel.core.settings.ThemeMode
+import org.quesel.core.settings.OcrSpeed
+import org.quesel.core.ocr.Script
 import java.util.Locale
 
 /** Typed view over the default SharedPreferences. Defaults here must match res/xml/prefs_*.xml. */
 object Prefs {
     val sp: SharedPreferences by lazy { PreferenceManager.getDefaultSharedPreferences(App.instance) }
 
-    // A preference written with another type by an older version falls back to the default here
-    // instead of crashing the settings screen.
+    // A preference written with another type falls back to the default instead of crashing the screen.
     private fun b(k: String, d: Boolean) = runCatching { sp.getBoolean(k, d) }.getOrDefault(d)
     private fun i(k: String, d: Int) = runCatching { sp.getInt(k, d) }.getOrElse { sp.getString(k, null)?.toIntOrNull() ?: d }
     private fun s(k: String, d: String) = runCatching { sp.getString(k, d) }.getOrNull()?.takeIf { it.isNotBlank() } ?: d
@@ -24,18 +37,22 @@ object Prefs {
         excluded.let { if (it.first == raw) return it.second }
         return raw.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.toSet().also { excluded = raw to it }
     }
-    val onActivate get() = s("on_activate", "select") // select | text | translate
+    /** The overlay's start mode; an unknown stored value opens in Select. */
+    val activateMode get() = CaptureMode.of(s("on_activate", "select")) ?: CaptureMode.SELECT
 
     // Floating bubble and Quick Settings tiles
     val bubbleOn get() = b("bubble_on", false)
-    /** overlay | system: Quesel's own accessibility overlay or the platform's bubble notification. */
-    val bubbleStyle get() = s("bubble_style", "overlay")
+    val bubbleStyleId get() = s("bubble_style", BubbleStyle.OVERLAY.wire) // written back unchanged by the settings row
+    val bubbleStyle get() = BubbleStyle.of(bubbleStyleId) ?: BubbleStyle.OVERLAY
     val bubbleSizeDp get() = i("bubble_size", 56)
     val bubbleOpacity get() = i("bubble_opacity", 90)
-    val bubbleSide get() = s("bubble_side", "right")
+    /** The bubble rests on the left edge (stored as "left"/"right"; anything else is the right). */
+    val bubbleOnLeft get() = s("bubble_side", "right") == "left"
     /** Height as % of the screen, from the top. */
     val bubblePos get() = i("bubble_pos", 55)
-    fun tileAction(slot: Int) = s("tile_${slot}_action", when (slot) { 2 -> "text"; 3 -> "translate"; else -> "select" })
+    fun tileActionId(slot: Int) = s("tile_${slot}_action", if (slot == 2) TileAction.TEXT.id else if (slot == 3) TileAction.TRANSLATE.id else TileAction.SELECT.id)
+    /** A tile's action; null when an imported file or a newer build names one this build lacks. */
+    fun tileAction(slot: Int): TileAction? = TileAction.of(tileActionId(slot))
 
     // Overlay
     val showModes get() = b("show_modes", false) // Text / Translate toggle at the top
@@ -62,20 +79,19 @@ object Prefs {
     val longSlow get() = s("capture_long_pace", "normal") == "slow"
 
     // Appearance
-    val themeMode get() = s("theme_mode", "system")
-    val themeColor get() = s("theme_color", "wallpaper")
+    val themeMode get() = ThemeMode.of(s("theme_mode", ThemeMode.SYSTEM.wire)) ?: ThemeMode.SYSTEM
+    val themeColor get() = ThemeColor.of(s("theme_color", ThemeColor.WALLPAPER.wire)) ?: ThemeColor.DEFAULT
     val themeCustom get() = s("theme_custom", "#3F51B5")
-    /** default | custom */
-    val themeBackground get() = s("theme_background", "default")
+    val themeBackground get() = ThemeBackground.of(s("theme_background", ThemeBackground.DEFAULT.wire)) ?: ThemeBackground.DEFAULT
     /** Pure black backgrounds in the dark theme (AMOLED); ignored with a custom background. */
     val themeBlack get() = b("theme_black", false)
     val themeBgCustom get() = s("theme_bg_custom", "#101418")
     /** Experimental: result pages in the panel get the panel's background colour ([org.quesel.ui.PageTheme]). */
     val pageTheme get() = b("page_theme", false)
-    val captureFilter get() = s("capture_filter", "glow")
+    val captureFilter get() = CaptureFilter.of(s("capture_filter", CaptureFilter.GLOW.wire)) ?: CaptureFilter.NONE
+    val capturePalette get() = CapturePalette.of(s("capture_palette", CapturePalette.PRISM.wire)) ?: CapturePalette.PRISM
     val captureStrength get() = i("capture_strength", 35)
     val captureBrightness get() = i("capture_brightness", 100)
-    val capturePalette get() = s("capture_palette", "prism")
     val captureC1 get() = s("capture_c1", "#5B8DEF")
     val captureC2 get() = s("capture_c2", "#E2557B")
     val captureC3 get() = s("capture_c3", "#F4B740")
@@ -91,12 +107,12 @@ object Prefs {
     val appText get() = b("app_text", true)
     /** Select the object under the finger instead of a fixed square; falls back to the square. */
     val smartSelect get() = b("smart_select", true)
-    /** Text recognition speed: fast (PP-OCRv6 tiny) | balanced (PP-OCRv5 mobile) | accurate (v5 det + PP-OCRv6 small). */
-    val ocrSpeed get() = s("ocr_speed", "balanced")
-    /** What happens right after a region is selected: text | translate | image | none. */
-    val afterSelect get() = s("after_select", "text")
-    /** What the search bar's screen button does: image | transcribe | translate | chat. */
-    val screenButton get() = s("screen_button", "image")
+    /** Text recognition speed; an unknown stored value uses Balanced (PP-OCRv5 mobile). */
+    val ocrSpeed get() = OcrSpeed.of(s("ocr_speed", OcrSpeed.BALANCED.wire)) ?: OcrSpeed.BALANCED
+    /** What happens after a selection; an unknown stored value does nothing (it never reads or uploads). */
+    val afterSelection get() = AfterSelection.of(s("after_select", AfterSelection.TEXT.wire)) ?: AfterSelection.NONE
+    /** What the search bar's screen button does; an unknown stored value searches the image. */
+    val screenAction get() = ScreenAction.of(s("screen_button", ScreenAction.IMAGE.id)) ?: ScreenAction.IMAGE
 
     /** Carries settings of older versions over (also after importing an old export). */
     fun migrate() {
@@ -181,14 +197,18 @@ object Prefs {
     val chatPrompt get() = s("chat_prompt", org.quesel.ui.ChatSites.DEFAULT_PROMPT)
 
     // Local models
-    val ocrScripts: Set<String> get() = sp.getStringSet("ocr_scripts", null) ?: setOf("latin")
+    private fun ocrScriptIds() = sp.getStringSet("ocr_scripts", null) ?: setOf("latin")
+    /** Scripts to read; unknown stored ids are dropped, and none left falls back to Latin. */
+    val ocrScriptSet: Set<Script> get() = Script.known(ocrScriptIds()).ifEmpty { setOf(Script.LATIN) }
     val idleUnloadSec get() = i("idle_unload", 60)
     val threads get() = i("threads", 0) // 0 = auto
-    val accel get() = s("accel", "cpu") // cpu | xnnpack | nnapi
+    /** ONNX Runtime acceleration; an unknown stored value uses CPU inference. */
+    val accel get() = Accel.of(s("accel", Accel.CPU.wire)) ?: Accel.CPU
 
     // Network
     val offline get() = b("offline", false)
-    fun policy(feature: String) = s("net_$feature", if (feature == "models") "wifi" else "any") // off | wifi | any
+    /** A feature's network policy; an unknown stored value blocks it. */
+    fun policy(feature: Feature): Policy = Policy.of(s("net_${feature.key}", if (feature == Feature.MODELS) Policy.WIFI.wire else Policy.ANY.wire)) ?: Policy.OFF
     val cacheMinutes get() = i("cache_minutes", 30)
 
     fun put(k: String, v: Any?) = sp.edit().apply {
@@ -199,17 +219,5 @@ object Prefs {
         }
     }.apply()
 
-    /**
-     * Export everything except secrets (those live in the separate Vault file), the traffic
-     * counters and the cached blocklist host counts (derived data, rewritten on the next update).
-     */
-    fun exportJson(): String {
-        val o = JSONObject()
-        for ((k, v) in sp.all) {
-            if (k.startsWith("secret_") || k.startsWith("stat_") || k.startsWith("blocklist_hosts_")) continue
-            o.put(k, if (v is Set<*>) org.json.JSONArray(v.toList()) else v)
-        }
-        return JSONObject().put("quesel_settings", 1).put("values", o).toString(2)
-    }
 
 }

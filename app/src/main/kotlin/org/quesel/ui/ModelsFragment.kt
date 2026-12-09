@@ -6,6 +6,7 @@ import android.text.format.Formatter
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.quesel.core.net.Feature
 import org.quesel.App
 import org.quesel.ml.Models
 import org.quesel.net.Net
@@ -105,7 +106,7 @@ abstract class ModelPackFragment : M3PreferenceFragment() {
                 .setNegativeButton("Cancel", null).show()
             else -> {
                 val size = if (id == Models.RUNTIME) Models.runtimeDownloadSize else Models.pack(id)?.size ?: 0
-                val blocked = !Net.allowed(Net.MODELS)
+                val blocked = !Net.allowed(Feature.MODELS)
                 MaterialAlertDialogBuilder(ctx).setTitle(title)
                     .setMessage("Download ${fmt(size)} now?" + if (blocked) "\n\nModel downloads are blocked on the current network (Settings → Network → Model downloads)." else "")
                     .setPositiveButton("Download") { _, _ -> Models.download(id) }.setNegativeButton("Cancel", null).show()

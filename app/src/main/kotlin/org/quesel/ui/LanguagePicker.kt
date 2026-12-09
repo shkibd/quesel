@@ -11,9 +11,11 @@ import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.textfield.TextInputEditText
+import org.quesel.core.ml.PackKind
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.mt.MtLanguages
+import org.quesel.core.net.Translator
 import org.quesel.ml.Models
 import java.util.Locale
 
@@ -79,8 +81,8 @@ object LanguagePicker {
 
     /** Language codes the translator [engine] offers as a source or as a [target]. */
     private fun codes(target: Boolean, engine: String?): List<String> {
-        if (engine == null || engine == "local") {
-            val packs = Models.packs.filter { it.kind == "mt" && it.id.startsWith("bt-") }.map { MtLanguages.Pack(it.src, it.tgt) }
+        if (engine == null || Translator.of(engine) == Translator.LOCAL) {
+            val packs = Models.packs.filter { it.kindType == PackKind.MT && it.id.startsWith("bt-") }.map { MtLanguages.Pack(it.src, it.tgt) }
             return if (target) MtLanguages.targets(packs) else MtLanguages.sources(packs)
         }
         return (Locale.getAvailableLocales().map { it.language } + "en")

@@ -15,9 +15,10 @@ import android.graphics.SweepGradient
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
-import android.view.animation.PathInterpolator
 import org.quesel.Prefs
 import org.quesel.ui.Theming
+import org.quesel.ui.emphasizedEasing
+import org.quesel.ui.motionDuration
 
 /**
  * The animated layers over the frozen frame: the opening sweep, the reading glow or scan, the
@@ -97,7 +98,7 @@ internal class LensEffects(private val view: View, private val primary: Int, pri
      * Opening animation: the filter and glow fade in over the unchanged screen while a soft
      * band in the accent colours sweeps up from the bottom edge, where the overlay was opened.
      */
-    fun intro() = fade(950, PathInterpolator(0.2f, 0f, 0f, 1f)) { introT = it }
+    fun intro() = fade(view.context.motionDuration(com.google.android.material.R.attr.motionDurationLong2, 950), view.context.emphasizedEasing()) { introT = it }
 
     fun onSizeChanged(w: Int, h: Int) {
         effect?.release() // a rotation or IME resize replaces the bitmaps: free the old ones now

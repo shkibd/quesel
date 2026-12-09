@@ -5,8 +5,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsSchemaTest {
-    private val types = mapOf("triggers" to 's', "idle_unload" to 'i', "theme_mode" to 's',
-        "history_on" to 'b', "ocr_scripts" to 'S')
+    private val types = mapOf("triggers" to SettingType.STRING, "idle_unload" to SettingType.INT, "theme_mode" to SettingType.STRING,
+        "history_on" to SettingType.BOOLEAN, "ocr_scripts" to SettingType.STRING_SET)
     private val allowed = mapOf("theme_mode" to setOf("system", "light", "dark"))
     private val ranges = mapOf("idle_unload" to 5..600)
 

@@ -3,38 +3,41 @@ package org.quesel.net
 import android.util.Base64
 import org.json.JSONObject
 import org.quesel.Prefs
+import org.quesel.core.net.Feature
+import org.quesel.core.net.ImageProvider
 import java.io.IOException
 
 /** One reverse-image upload: the provider's request and the result-page URL it answers. */
-private interface ImageProvider {
+private interface ImageUpload {
     fun upload(jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String
 }
 
-/** Reverse-image providers, one object each; the map keys are the persisted provider ids. */
+/** Reverse-image providers, one object each, keyed by the typed provider the settings name. */
 object ImageProviders {
     private val providers = mapOf(
-        "google" to GoogleLens, "bing" to Bing, "yandex" to Yandex, "tineye" to TinEye, "custom" to Custom,
+        ImageProvider.GOOGLE to GoogleLens, ImageProvider.BING to Bing, ImageProvider.YANDEX to Yandex,
+        ImageProvider.TINEYE to TinEye, ImageProvider.CUSTOM to Custom,
     )
 
-    fun upload(engine: String, jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String =
-        (providers[engine] ?: throw IOException("Unknown engine $engine")).upload(jpeg, cookies, setCookies)
+    fun upload(engine: ImageProvider, jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String =
+        (providers[engine] ?: throw IOException("Unknown engine ${engine.id}")).upload(jpeg, cookies, setCookies)
 }
 
-private object Bing : ImageProvider {
+private object Bing : ImageUpload {
     override fun upload(jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String {
         val mp = Multipart().field("imgurl", "").field("cbir", "sbi")
             .field("imageBin", Base64.encodeToString(jpeg, Base64.NO_WRAP))
-        val r = Net.request(Net.IMAGE, "https://www.bing.com/images/search?view=detailv2&iss=sbiupload&FORM=SBIHMP",
+        val r = Net.request(Feature.IMAGE, "https://www.bing.com/images/search?view=detailv2&iss=sbiupload&FORM=SBIHMP",
             "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
         return r.location?.takeIf { r.code in 300..399 && "insightsToken" in it } ?: throw IOException("Bing did not accept the image")
     }
 }
 
-private object Yandex : ImageProvider {
+private object Yandex : ImageUpload {
     override fun upload(jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String {
         val mp = Multipart().file("upfile", "image.jpg", "image/jpeg", jpeg)
         val req = Engines.enc("""{"blocks":[{"block":"b-page_type_search-by-image__link"}]}""")
-        val r = Net.request(Net.IMAGE, "https://yandex.com/images/search?rpt=imageview&format=json&request=$req",
+        val r = Net.request(Feature.IMAGE, "https://yandex.com/images/search?rpt=imageview&format=json&request=$req",
             "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
         val id = runCatching {
             JSONObject(r.text).getJSONArray("blocks").getJSONObject(0).getJSONObject("params").getString("cbirId")
@@ -43,10 +46,10 @@ private object Yandex : ImageProvider {
     }
 }
 
-private object TinEye : ImageProvider {
+private object TinEye : ImageUpload {
     override fun upload(jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String {
         val mp = Multipart().file("image", "image.jpg", "image/jpeg", jpeg)
-        val r = Net.request(Net.IMAGE, "https://tineye.com/api/v1/result_json/?sort=score&order=desc",
+        val r = Net.request(Feature.IMAGE, "https://tineye.com/api/v1/result_json/?sort=score&order=desc",
             "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 1 shl 20)
         // TinEye answers 4xx with a JSON body when nothing matched; the hash still opens a result page.
         val hash = runCatching { JSONObject(r.text).getString("query_hash") }.getOrNull()
@@ -55,11 +58,11 @@ private object TinEye : ImageProvider {
     }
 }
 
-private object GoogleLens : ImageProvider {
+private object GoogleLens : ImageUpload {
     override fun upload(jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String {
         val mp = Multipart().file("encoded_image", "image.jpg", "image/jpeg", jpeg)
         val url = "https://lens.google.com/v3/upload?hl=${java.util.Locale.getDefault().language}&re=df&ep=gsbubb&st=${System.currentTimeMillis()}"
-        val r = Net.request(Net.IMAGE, url, "POST", headers = listOfNotNull(cookies("https://lens.google.com")?.let { "Cookie" to it }).toMap(),
+        val r = Net.request(Feature.IMAGE, url, "POST", headers = listOfNotNull(cookies("https://lens.google.com")?.let { "Cookie" to it }).toMap(),
             body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
         setCookies("https://lens.google.com", r.headers.entries.firstOrNull { it.key.equals("Set-Cookie", true) }?.value)
         val loc = r.location ?: throw IOException("Google Lens did not accept the image (HTTP ${r.code})")
@@ -70,11 +73,11 @@ private object GoogleLens : ImageProvider {
     }
 }
 
-private object Custom : ImageProvider {
+private object Custom : ImageUpload {
     override fun upload(jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String {
         val url = Prefs.imageCustomUrl.takeIf { it.isNotBlank() } ?: throw IOException("No custom endpoint configured")
         val mp = Multipart().file(Prefs.imageCustomField, "image.jpg", "image/jpeg", jpeg)
-        val r = Net.request(Net.IMAGE, url, "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
+        val r = Net.request(Feature.IMAGE, url, "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
         return r.location ?: throw IOException("Custom endpoint returned no redirect (HTTP ${r.code})")
     }
 }

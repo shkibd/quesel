@@ -19,72 +19,60 @@
         android:paddingHorizontal="12dp"
         android:paddingVertical="8dp">
 
-        <com.google.android.material.card.MaterialCardView
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/settings"
-            style="?attr/materialCardViewElevatedStyle"
+            style="?attr/materialIconButtonFilledStyle"
             android:layout_width="48dp"
             android:layout_height="48dp"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:elevation="6dp"
             android:layout_marginEnd="8dp"
-            android:clickable="true"
+            android:backgroundTint="?attr/colorSurfaceContainerHigh"
             android:contentDescription="Quesel settings"
-            android:focusable="true"
             android:visibility="gone"
-            app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-            app:cardCornerRadius="24dp"
-            app:cardElevation="6dp">
-
-            <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_settings"
-                app:tint="?attr/colorOnSurfaceVariant" />
-        </com.google.android.material.card.MaterialCardView>
+            app:cornerRadius="24dp"
+            app:icon="@drawable/ic_settings"
+            app:iconSize="24dp"
+            app:iconTint="?attr/colorOnSurfaceVariant" />
 
 
-        <com.google.android.material.card.MaterialCardView
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/close"
-            style="?attr/materialCardViewElevatedStyle"
+            style="?attr/materialIconButtonFilledStyle"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:clickable="true"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:elevation="6dp"
+            android:backgroundTint="?attr/colorSurfaceContainerHigh"
             android:contentDescription="Close"
-            android:focusable="true"
-            app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-            app:cardCornerRadius="24dp"
-            app:cardElevation="6dp">
+            app:cornerRadius="24dp"
+            app:icon="@drawable/ic_close"
+            app:iconSize="24dp"
+            app:iconTint="?attr/colorOnSurfaceVariant" />
 
-            <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_close"
-                app:tint="?attr/colorOnSurfaceVariant" />
-        </com.google.android.material.card.MaterialCardView>
-
-        <com.google.android.material.card.MaterialCardView
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/more"
-            style="?attr/materialCardViewElevatedStyle"
+            style="?attr/materialIconButtonFilledStyle"
             android:layout_width="48dp"
             android:layout_height="48dp"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:elevation="6dp"
             android:layout_marginStart="8dp"
-            android:clickable="true"
+            android:backgroundTint="?attr/colorSurfaceContainerHigh"
             android:contentDescription="More actions"
-            android:focusable="true"
-            app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-            app:cardCornerRadius="24dp"
-            app:cardElevation="6dp">
-
-            <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_more"
-                app:tint="?attr/colorOnSurfaceVariant" />
-        </com.google.android.material.card.MaterialCardView>
+            app:cornerRadius="24dp"
+            app:icon="@drawable/ic_more"
+            app:iconSize="24dp"
+            app:iconTint="?attr/colorOnSurfaceVariant" />
 
         <Space
             android:layout_width="0dp"
@@ -110,7 +98,9 @@
                 android:layout_height="wrap_content"
                 android:backgroundTint="@color/mode_bg"
                 android:text="Text"
-                app:icon="@drawable/ic_text" />
+                android:textColor="@color/mode_fg"
+                app:icon="@drawable/ic_text"
+                app:iconTint="@color/mode_fg" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mode_translate"
@@ -119,7 +109,9 @@
                 android:layout_height="wrap_content"
                 android:backgroundTint="@color/mode_bg"
                 android:text="Translate"
-                app:icon="@drawable/ic_translate" />
+                android:textColor="@color/mode_fg"
+                app:icon="@drawable/ic_translate"
+                app:iconTint="@color/mode_fg" />
         </com.google.android.material.button.MaterialButtonToggleGroup>
 
         <!-- Where text recognition and translation run: on this device or with the online services set up. -->
@@ -143,8 +135,10 @@
                 android:paddingHorizontal="12dp"
                 android:text="On device"
                 android:textAppearance="?attr/textAppearanceLabelMedium"
+                android:textColor="@color/mode_fg"
                 app:icon="@drawable/ic_device"
-                app:iconSize="16dp" />
+                app:iconSize="18dp"
+                app:iconTint="@color/mode_fg" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/source_online"
@@ -158,8 +152,10 @@
                 android:paddingHorizontal="12dp"
                 android:text="Online"
                 android:textAppearance="?attr/textAppearanceLabelMedium"
+                android:textColor="@color/mode_fg"
                 app:icon="@drawable/ic_cloud"
-                app:iconSize="16dp" />
+                app:iconSize="18dp"
+                app:iconTint="@color/mode_fg" />
         </com.google.android.material.button.MaterialButtonToggleGroup>
 
         <com.google.android.material.button.MaterialButton
@@ -177,7 +173,8 @@
             android:textAppearance="?attr/textAppearanceLabelMedium"
             android:visibility="gone"
             app:icon="@drawable/ic_swap"
-            app:iconSize="16dp" />
+            app:iconSize="18dp"
+            app:iconTint="@color/mode_fg" />
         </LinearLayout>
     </LinearLayout>
 
@@ -214,60 +211,16 @@
         android:paddingBottom="16dp"
         android:visibility="gone">
 
-        <com.google.android.material.card.MaterialCardView
+        <com.google.android.material.search.SearchBar
             android:id="@+id/float_search"
-            style="?attr/materialCardViewElevatedStyle"
             android:layout_width="0dp"
             android:layout_height="56dp"
             android:layout_weight="1"
-            android:clickable="true"
-            android:focusable="true"
-            android:contentDescription="@string/search_hint"
-            app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-            app:cardCornerRadius="28dp"
-            app:cardElevation="6dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingEnd="16dp">
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_search"
-                    app:tint="?attr/colorOnSurfaceVariant" />
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="14dp"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Search"
-                    android:textAppearance="?attr/textAppearanceBodyLarge"
-                    android:textColor="?attr/colorOnSurfaceVariant" />
-
-                <!-- The whole-screen image search stays a trailing action of the field. -->
-                <ImageView
-                    android:id="@+id/float_search_image"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:contentDescription="Search the screen"
-                    android:focusable="true"
-                    android:padding="12dp"
-                    android:src="@drawable/ic_image_search"
-                    android:tooltipText="Search the screen"
-                    app:tint="?attr/colorOnSurfaceVariant" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+            android:hint="Search"
+            app:backgroundTint="?attr/colorSurfaceContainerHigh"
+            app:defaultMarginsEnabled="false"
+            app:menu="@menu/lens_search_bar"
+            app:navigationIcon="@drawable/ic_search" />
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/float_island"
@@ -307,12 +260,15 @@
                     android:insetBottom="0dp"
                     android:minHeight="48dp"
                     android:paddingHorizontal="12dp"
+                    android:contentDescription="@string/transcribe"
                     android:text="Transcribe"
                     android:textAppearance="?attr/textAppearanceLabelMedium"
+                    android:textColor="@color/mode_fg"
                     android:visibility="gone"
                     app:icon="@drawable/ic_ocr"
                     app:iconPadding="4dp"
-                    app:iconSize="16dp" />
+                    app:iconTint="@color/mode_fg"
+                    app:iconSize="18dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/float_translate"
@@ -338,6 +294,7 @@
                     android:paddingHorizontal="12dp"
                     android:text="Auto → EN"
                     android:textAppearance="?attr/textAppearanceLabelMedium"
+                    android:textColor="@color/mode_fg"
                     android:tooltipText="Translation language"
                     android:visibility="gone" />
 

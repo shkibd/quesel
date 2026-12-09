@@ -16,6 +16,11 @@ import org.quesel.Prefs
 import org.quesel.capture.SystemBubble
 import org.quesel.capture.accessibilityOn
 import org.quesel.net.Net
+import org.quesel.core.settings.BubbleStyle
+import org.quesel.core.settings.CaptureFilter
+import org.quesel.core.settings.CapturePalette
+import org.quesel.core.settings.ThemeBackground
+import org.quesel.core.settings.ThemeColor
 
 /** One settings page, the [SettingsPage] named in its arguments (default: the start page). */
 class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPreferenceChangeListener {
@@ -31,7 +36,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
      */
     internal val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!isAdded) return@registerForActivityResult
-        Prefs.put("bubble_style", if (granted) SystemBubble.STYLE else "overlay")
+        Prefs.put("bubble_style", if (granted) BubbleStyle.SYSTEM.wire else BubbleStyle.OVERLAY.wire)
         if (!granted) snack("Notifications are off, so Quesel keeps its overlay bubble.")
     }
 
@@ -55,15 +60,17 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
 
     /** Shows only the settings that apply to the current choices. */
     internal fun visibility() {
-        findPreference<Preference>("theme_custom")?.isVisible = Prefs.themeColor == "custom"
+        findPreference<Preference>("theme_custom")?.isVisible = Prefs.themeColor == ThemeColor.CUSTOM
         val f = Prefs.captureFilter
-        findPreference<Preference>("capture_palette")?.isVisible = f == "glow"
-        listOf("capture_c1", "capture_c2", "capture_c3").forEach { findPreference<Preference>(it)?.isVisible = f == "glow" && Prefs.capturePalette == "custom" }
+        findPreference<Preference>("capture_palette")?.isVisible = f == CaptureFilter.GLOW
+        listOf("capture_c1", "capture_c2", "capture_c3").forEach {
+            findPreference<Preference>(it)?.isVisible = f == CaptureFilter.GLOW && Prefs.capturePalette == CapturePalette.CUSTOM
+        }
         for ((kind, kd) in Theming.FILTER_COLORS) findPreference<Preference>(kd.first)?.isVisible = f == kind
-        findPreference<Preference>("theme_bg_custom")?.isVisible = Prefs.themeBackground == "custom"
-        findPreference<Preference>("theme_mode")?.isEnabled = Prefs.themeBackground != "custom"
-        findPreference<Preference>("theme_black")?.isEnabled = Prefs.themeBackground != "custom"
-        listOf("capture_strength", "capture_grain").forEach { findPreference<Preference>(it)?.isVisible = f != "none" }
+        findPreference<Preference>("theme_bg_custom")?.isVisible = Prefs.themeBackground == ThemeBackground.CUSTOM
+        findPreference<Preference>("theme_mode")?.isEnabled = Prefs.themeBackground != ThemeBackground.CUSTOM
+        findPreference<Preference>("theme_black")?.isEnabled = Prefs.themeBackground != ThemeBackground.CUSTOM
+        listOf("capture_strength", "capture_grain").forEach { findPreference<Preference>(it)?.isVisible = f != CaptureFilter.NONE }
     }
 
     override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
@@ -147,9 +154,9 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
             }
         }
         val style = Prefs.bubbleStyle
-        findPreference<ListPreference>("bubble_style")?.value = style // its summary is the simple provider from the XML
+        findPreference<ListPreference>("bubble_style")?.value = Prefs.bubbleStyleId // its summary is the simple provider from the XML
         findPreference<Preference>("bubble_system_settings")?.apply {
-            isVisible = style == SystemBubble.STYLE
+            isVisible = style == BubbleStyle.SYSTEM
             if (isVisible) {
                 summary = SystemBubble.status(c)
                 setOnPreferenceClickListener { SystemBubble.openSettings(c); true }

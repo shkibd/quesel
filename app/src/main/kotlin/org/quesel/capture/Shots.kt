@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.view.Display
 import android.widget.Toast
 import org.quesel.App
+import org.quesel.core.capture.CaptureMode
 
 /** Result codes of [takeShot] that are not platform screenshot errors. */
 object Shots {
@@ -117,13 +118,13 @@ fun EdgeService.takeAppWindowShot(after: (Bitmap?, android.graphics.Rect?, Int) 
  * when this capture is over, whatever the result; the system bubble uses it to come back only
  * after the frame is safe.
  */
-fun EdgeService.capture(mode: String?, done: (() -> Unit)? = null) = capture(mode, done, ++captureSeq, 0L)
+fun EdgeService.capture(mode: CaptureMode?, done: (() -> Unit)? = null) = capture(mode, done, ++captureSeq, 0L)
 
 /**
  * [id] identifies the request, so a hold cancelled while its capture waits for the rate limit
  * still drops it; [since] is when this request started waiting for the overlay to close.
  */
-private fun EdgeService.capture(mode: String?, done: (() -> Unit)?, id: Int, since: Long) {
+private fun EdgeService.capture(mode: CaptureMode?, done: (() -> Unit)?, id: Int, since: Long) {
     // One capture at a time: a trigger ends live translation or a long capture first.
     EdgeModes.stopAllForCapture(this)
     // Nothing is captured over the lock screen (an edge strip held there); tiles unlock first.

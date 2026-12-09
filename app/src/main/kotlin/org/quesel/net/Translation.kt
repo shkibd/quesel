@@ -1,6 +1,7 @@
 package org.quesel.net
 
 import org.quesel.Prefs
+import org.quesel.core.net.Translator
 import org.quesel.ml.LangId
 import org.quesel.ml.LocalMt
 import org.quesel.ml.Models
@@ -34,12 +35,13 @@ object Translation {
                   source: String? = null, each: ((Int, String) -> Unit)? = null): Out {
         val (langs, main) = if (source == null) languages(texts, target) else texts.map { source } to source
         if (langs.all { it == target }) return Out(texts, "none", main)
-        val chain = engine?.let { listOf(it) } ?: listOf(Prefs.translateEngine, Prefs.translateFallback).filter { it != "none" }.distinct()
+        val chain = if (engine != null) listOf(Translator.of(engine) ?: throw IOException("Unknown translation engine $engine"))
+        else listOfNotNull(Prefs.translatorKind, Prefs.translatorFallbackKind).distinct()
         var err: Exception? = null
-        for (engine in chain) {
+        for (translator in chain) {
             try {
-                return if (engine == "local") Out(translateLocal(texts, langs, main, target, each), "local", main)
-                else Out(Engines.translateCloud(engine, texts, target, main).also { r -> if (each != null) r.forEachIndexed(each) }, engine, main)
+                return if (translator == Translator.LOCAL) Out(translateLocal(texts, langs, main, target, each), translator.id, main)
+                else Out(Engines.translateCloud(translator, texts, target, main).also { r -> if (each != null) r.forEachIndexed(each) }, translator.id, main)
             } catch (e: Exception) { err = e } // try the next configured engine; the last error is rethrown
         }
         throw err ?: IOException("No translation engine enabled")

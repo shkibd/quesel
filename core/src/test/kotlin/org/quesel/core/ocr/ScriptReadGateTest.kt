@@ -79,7 +79,7 @@ class ScriptReadGateTest {
         assertEquals(listOf("ŁABC", "ABDF", "HOPE"), result.latin.map { it.text })
         assertEquals(listOf("НОРЕ", "ЩИ"), result.cyrillic.map { it.text })
 
-        val merged = ScriptMerge.merge(listOf("latin" to result.latin, "cyrillic" to result.cyrillic))
+        val merged = ScriptMerge.merge(listOf(Script.LATIN to result.latin, Script.CYRILLIC to result.cyrillic))
         assertEquals(listOf("ŁABC", "ABDF", "HOPE", "ЩИ"), merged.map { it.text })
         for (i in quads.indices) assertSame(quads[i], merged[i].quad)
     }
@@ -115,7 +115,7 @@ class ScriptReadGateTest {
         assertEquals(2, result.cyrillicCalls)
         assertEquals(listOf("ŁABC", "ABDF", "HOPE"), result.latin.map { it.text })
         assertEquals(listOf("НОРЕ", "ЩИ"), result.cyrillic.map { it.text })
-        val merged = ScriptMerge.merge(listOf("latin" to result.latin, "cyrillic" to result.cyrillic))
+        val merged = ScriptMerge.merge(listOf(Script.LATIN to result.latin, Script.CYRILLIC to result.cyrillic))
         assertEquals(listOf("ŁABC", "ABDF", "HOPE", "ЩИ"), merged.map { it.text })
     }
 
@@ -137,7 +137,7 @@ class ScriptReadGateTest {
         assertEquals(listOf(0, 1, 2, 3, 4, 5), fake.calls(true))
         assertEquals(5, result.latinCalls)
         assertEquals(6, result.cyrillicCalls)
-        val merged = ScriptMerge.merge(listOf("latin" to result.latin, "cyrillic" to result.cyrillic))
+        val merged = ScriptMerge.merge(listOf(Script.LATIN to result.latin, Script.CYRILLIC to result.cyrillic))
         assertEquals("CAPE", merged.first { it.quad === quads[5] }.text)
         assertEquals("Программирование", merged.first { it.quad === quads[4] }.text)
     }

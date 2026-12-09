@@ -5,6 +5,7 @@ import androidx.preference.Preference
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.core.net.Feature
 import org.quesel.net.Net
 
 /** Search page: the user's blocklist sources, extras and the WebView data action. */
@@ -19,7 +20,7 @@ internal fun SectionFragment.setupBlocklist() {
     }
     findPreference<Preference>("web_block_update")?.setOnPreferenceClickListener { p ->
         if (Prefs.blocklistUrls.isEmpty()) { snack("Add a blocklist URL or a preset list first"); return@setOnPreferenceClickListener true }
-        if (!Net.allowed(Net.MODELS)) { snack("Downloads are blocked on this network (Settings → Network → Model downloads)"); return@setOnPreferenceClickListener true }
+        if (!Net.allowed(Feature.MODELS)) { snack("Downloads are blocked on this network (Settings → Network → Model downloads)"); return@setOnPreferenceClickListener true }
         p.summary = "Downloading…"
         App.bg.execute {
             val r = runCatching { Blocklist.update() }

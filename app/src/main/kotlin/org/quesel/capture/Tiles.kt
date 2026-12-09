@@ -8,22 +8,16 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.capture.TileAction
 import org.quesel.ui.SettingsActivity
 
 /**
- * What a Quick Settings tile (and an entry in the bubble's long-press menu) can do.
- *
- * The tile settings use the shared `activate_names` / `activate_values` arrays, so those are the
- * single list of actions. A new action (long screenshot, live translation, ...) needs an entry
- * there and a mapping in [mode]; the overlay must handle the mode as well. [mode] returns null
- * for values this build does not know, so a setting imported from a newer build opens Settings
- * instead of calling missing code.
+ * What a Quick Settings tile (and an entry in the bubble's long-press menu) can do: one
+ * [TileAction] per entry of the shared `activate_names` / `activate_values` arrays. An action
+ * this build does not know parses to null in [Prefs.tileAction], so it opens Settings instead
+ * of calling missing code.
  */
 object TileActions {
-    const val SELECT = "select"
-    const val TEXT = "text"
-    const val TRANSLATE = "translate"
-
     /** Shown when a tile is tapped without the accessibility service. */
     const val A11Y_OFF = "Turn on the Quesel accessibility service to use Quick Settings tiles."
     const val BUBBLE_A11Y_OFF = "Turn on the Quesel accessibility service to capture from the bubble."
@@ -32,19 +26,14 @@ object TileActions {
     val MESSAGES = setOf(A11Y_OFF, BUBBLE_A11Y_OFF, UNAVAILABLE)
 
     /** The label the settings use for [action]. */
+    fun label(context: Context, action: TileAction): String = label(context, action.id)
+
+    /** The label for a stored id; an id this build does not know is shown as it is. */
     fun label(context: Context, action: String): String {
         val names = context.resources.getStringArray(R.array.activate_names)
         val values = context.resources.getStringArray(R.array.activate_values)
         val i = values.indexOf(action)
         return if (i in names.indices) names[i] else action
-    }
-
-    /** The mode passed to [EdgeService.capture]; null when this build cannot do [action]. */
-    fun mode(action: String): String? = when (action) {
-        SELECT -> "select"
-        TEXT -> "text"
-        TRANSLATE -> "translate"
-        else -> null
     }
 }
 
@@ -60,7 +49,7 @@ abstract class QueselTile : TileService() {
         super.onStartListening()
         val tile = qsTile ?: return
         tile.label = "Quesel $slot"
-        tile.subtitle = TileActions.label(this, Prefs.tileAction(slot))
+        tile.subtitle = TileActions.label(this, Prefs.tileActionId(slot))
         tile.state = Tile.STATE_INACTIVE
         tile.updateTile()
     }
@@ -76,8 +65,8 @@ abstract class QueselTile : TileService() {
     }
 
     private fun runAction() {
-        val mode = TileActions.mode(Prefs.tileAction(slot))
-        if (mode == null) {
+        val action = Prefs.tileAction(slot)
+        if (action == null) {
             openSettings(TileActions.UNAVAILABLE)
             return
         }
@@ -86,7 +75,7 @@ abstract class QueselTile : TileService() {
             return
         }
         startActivityAndCollapseCompat(Intent(this, TileActivity::class.java)
-            .putExtra(TileActivity.EXTRA_MODE, mode)
+            .putExtra(TileActivity.EXTRA_MODE, action.mode.pref)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), slot)
     }
 

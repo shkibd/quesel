@@ -3,6 +3,7 @@ package org.quesel.net
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import org.quesel.core.net.Feature
 import org.quesel.App
 import org.quesel.Vault
 import org.quesel.core.ocr.Quad
@@ -27,7 +28,7 @@ object CloudOcr {
             .put("image", JSONObject().put("content", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
             .put("features", JSONArray().put(JSONObject().put("type", "TEXT_DETECTION")))))
         val json = Net.cached("ocr:" + Net.sha256(jpeg)) {
-            val r = Net.request(Net.OCR, "https://vision.googleapis.com/v1/images:annotate", "POST",
+            val r = Net.request(Feature.OCR, "https://vision.googleapis.com/v1/images:annotate", "POST",
                 mapOf("X-Goog-Api-Key" to key), body.toString().toByteArray(), "application/json", 8 shl 20)
             if (r.code != 200) throw HttpException(r.code, r.body)
             r.text

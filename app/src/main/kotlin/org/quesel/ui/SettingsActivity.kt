@@ -37,7 +37,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         setContentView(R.layout.settings)
         if (org.quesel.BuildConfig.DEBUG && intent.getBooleanExtra("bench", false)) {
             // Debug builds only: adb shell am start -n <pkg>/org.quesel.ui.SettingsActivity --ez bench true [--es accel xnnpack] [--ei threads 4]
-            intent.getStringExtra("accel")?.let { org.quesel.Prefs.put("accel", it) }
+            intent.getStringExtra("accel")?.let { a -> org.quesel.core.settings.Accel.of(a)?.let { org.quesel.Prefs.put("accel", it.wire) } }
             if (intent.hasExtra("threads")) org.quesel.Prefs.put("threads", intent.getIntExtra("threads", 0).toString())
             org.quesel.ml.Runtime.unloadAll()
             org.quesel.App.bg.execute { android.util.Log.i("Quesel", "BENCH\n" + org.quesel.ml.Bench.run()) }

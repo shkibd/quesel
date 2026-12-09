@@ -12,7 +12,6 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
-import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -23,6 +22,8 @@ import com.google.android.material.color.MaterialColors
 import org.quesel.App
 import org.quesel.Prefs
 import kotlin.math.abs
+import org.quesel.core.capture.CaptureMode
+import org.quesel.core.capture.TriggerGesture
 
 /**
  * Screen-edge triggers ([Triggers]): strips on any edge, opened by a long press, a double tap or
@@ -61,11 +62,11 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     private var suspended = false
     internal var held: Bitmap? = null
     internal var heldSource = ""
-    internal var heldMode: String? = null
+    internal var heldMode: CaptureMode? = null
     /** Every capture request gets the next id; a rate-limited retry carries the latest one. */
     internal var captureSeq = 0
     internal var pendingCaptureId = 0
-    internal var pendingCaptureMode: String? = null
+    internal var pendingCaptureMode: CaptureMode? = null
     /** The id of a hold cancelled before its screenshot arrived: that screenshot is dropped. */
     internal var droppedCapture = 0
 
@@ -181,13 +182,9 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         val along = if (t.vertical) bounds.height() else bounds.width()
         val len = (along * t.lengthPct / 100f).toInt().coerceAtLeast((48 * d).toInt())
         val thick = (t.thicknessDp * d).toInt().coerceAtLeast((8 * d).toInt())
-        val gravity = when (t.edge) {
-            "top" -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            "left" -> Gravity.LEFT or Gravity.CENTER_VERTICAL
-            "right" -> Gravity.RIGHT or Gravity.CENTER_VERTICAL
-            else -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        }
-        val lp = OverlayWindow.params(if (t.vertical) thick else len, if (t.vertical) len else thick, gravity = gravity).apply {
+        val edge = t.edgeSide; val opensAtThreshold = t.opensAtThreshold
+        val gesture = t.gestureOrNull // null: a gesture this build does not know, which never fires
+        val lp = OverlayWindow.params(if (t.vertical) thick else len, if (t.vertical) len else thick, gravity = t.gravity).apply {
             val off = (along * t.offsetPct / 100f).toInt()
             if (t.vertical) y = off else x = off
         }
@@ -198,7 +195,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
             v.background = GradientDrawable().apply { setColor((color and 0x00FFFFFF) or 0x40000000); cornerRadius = thick / 2f }
         }
         // A swipe in from a side edge is the system's back gesture: keep it for this strip.
-        if (t.gesture == "swipe" && t.vertical) v.addOnLayoutChangeListener { view, l, tp, r, b, _, _, _, _ ->
+        if (gesture == TriggerGesture.SWIPE && t.vertical) v.addOnLayoutChangeListener { view, l, tp, r, b, _, _, _, _ ->
             view.systemGestureExclusionRects = listOf(android.graphics.Rect(0, 0, r - l, b - tp))
         }
         val cfg = ViewConfiguration.get(this)
@@ -208,7 +205,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         var downX = 0f; var downY = 0f; var downRawX = 0f; var downRawY = 0f; var fired = false; var moved = false
         var lastUp = 0L; var lastUpX = 0f; var lastUpY = 0f
         val warm = Runnable { org.quesel.ml.LocalOcr.warm() }
-        val mode = t.mode.takeIf { it != "default" }
+        val mode = t.captureMode.takeIf { it != CaptureMode.DEFAULT }
         fun open() {
             if (t.haptic) v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             holding = false; Shot.graceUntil = 0; capture(mode)
@@ -217,8 +214,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         v.contentDescription = getString(org.quesel.R.string.strip_desc)
         v.setOnClickListener { if (foreground !in Prefs.excludedApps) open() }
         val fire = Runnable {
-            fired = true; openOnHold = t.openOnHold; holding = !t.openOnHold
-            Shot.graceUntil = if (t.openOnHold) Long.MAX_VALUE else 0
+            fired = true; openOnHold = opensAtThreshold; holding = !opensAtThreshold
+            Shot.graceUntil = if (opensAtThreshold) Long.MAX_VALUE else 0
             if (t.haptic) v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             capture(mode)
         }
@@ -229,11 +226,11 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.x; downY = e.y; downRawX = e.rawX; downRawY = e.rawY; fired = false; moved = false
                     if (!excluded) {
-                        if (t.gesture == "hold") v.postDelayed(fire, t.holdMs.toLong())
+                        if (gesture == TriggerGesture.HOLD) v.postDelayed(fire, t.holdMs.toLong())
                         // Load the text models while the finger is still down (no-op when loaded).
                         if (Prefs.preRead) v.postDelayed(warm, minOf(150L, t.holdMs.toLong()))
                     }
-                    if (t.gesture == "double" && !excluded && e.eventTime - lastUp < doubleMs &&
+                    if (gesture == TriggerGesture.DOUBLE && !excluded && e.eventTime - lastUp < doubleMs &&
                         abs(e.rawX - lastUpX) < 4 * slop && abs(e.rawY - lastUpY) < 4 * slop) {
                         pendingTap?.let { v.removeCallbacks(it) }; pendingTap = null
                         fired = true; open()
@@ -243,11 +240,10 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
                     if (!moved && (abs(e.x - downX) > slop || abs(e.y - downY) > slop)) {
                         moved = true; v.removeCallbacks(fire)
                         // A move ends a hold or a tap (often a system swipe): no models for it.
-                        if (t.gesture != "swipe") v.removeCallbacks(warm)
+                        if (gesture != TriggerGesture.SWIPE) v.removeCallbacks(warm)
                     }
-                    if (t.gesture == "swipe" && !fired && !excluded) {
-                        val inward = when (t.edge) { "top" -> e.rawY - downRawY; "left" -> e.rawX - downRawX
-                            "right" -> downRawX - e.rawX; else -> downRawY - e.rawY }
+                    if (gesture == TriggerGesture.SWIPE && !fired && !excluded) {
+                        val inward = edge.inward(e.rawX - downRawX, e.rawY - downRawY)
                         val across = if (t.vertical) abs(e.rawY - downRawY) else abs(e.rawX - downRawX)
                         if (inward > swipeDist && inward > across) { fired = true; open() }
                     }
@@ -256,18 +252,18 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
                     v.removeCallbacks(fire)
                     if (!fired) v.removeCallbacks(warm)
                     val tap = !fired && !moved && e.eventTime - e.downTime < ViewConfiguration.getLongPressTimeout()
-                    if (tap && t.gesture == "double" && !excluded) {
+                    if (tap && gesture == TriggerGesture.DOUBLE && !excluded) {
                         // Wait for a second tap before passing a single one through.
                         lastUp = e.eventTime; lastUpX = e.rawX; lastUpY = e.rawY
                         val x = downRawX; val y = downRawY
                         if (t.passthrough) pendingTap = Runnable { pendingTap = null; passTap(v, x, y) }.also { v.postDelayed(it, doubleMs) }
                     } else if (!fired && !moved && t.passthrough) passTap(v, downRawX, downRawY)
-                    if (fired && t.gesture == "hold") release(open = true)
+                    if (fired && gesture == TriggerGesture.HOLD) release(open = true)
                 }
                 MotionEvent.ACTION_CANCEL -> { // a system gesture took over (the launcher may pilfer a hold)
                     v.removeCallbacks(fire)
                     if (!fired) v.removeCallbacks(warm)
-                    if (fired && t.gesture == "hold") release(open = t.openOnHold)
+                    if (fired && gesture == TriggerGesture.HOLD) release(open = opensAtThreshold)
                 }
             }
             true

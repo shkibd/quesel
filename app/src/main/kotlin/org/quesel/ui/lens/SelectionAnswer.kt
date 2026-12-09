@@ -1,0 +1,233 @@
+package org.quesel.ui.lens
+
+import android.graphics.Rect
+import android.graphics.RectF
+import android.os.SystemClock
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import org.quesel.App
+import org.quesel.Prefs
+import org.quesel.core.net.Feature
+import org.quesel.core.ocr.TextLine
+import org.quesel.net.CloudOcr
+import org.quesel.ml.Code
+import org.quesel.ml.LocalOcr
+import org.quesel.ml.Qr
+import org.quesel.ml.SmartSelect
+import org.quesel.net.Net
+import org.quesel.ui.LensActivity
+import org.quesel.ui.downloadPrompt
+import org.quesel.ui.dp
+import org.quesel.ui.SelectionAreas
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CompletableFuture
+
+/**
+ * The answer for one selection: the text/QR read, the online/on-device choice, history-free
+ * results, and the smart-selection tap that refines the square to the object under the finger.
+ */
+class SelectionAnswer(private val activity: LensActivity, private val selection: SelectionController) {
+    private val lens get() = activity.lens
+    private val panel get() = activity.panel
+    private val areas get() = activity.areas
+    private val frames get() = activity.frames
+    private val renderer get() = activity.renderer
+    private val reader get() = activity.reader
+
+    /** The pending smart-selection timeout, so teardown can remove it. */
+    private val smartTimeouts = ArrayList<Runnable>()
+
+    /**
+     * A region was selected (or re-selected). [action] is what to do with it right away:
+     * [SelectionAction.TEXT] reads it, [SelectionAction.TRANSLATE] reads and translates it,
+     * [SelectionAction.IMAGE] searches it, [SelectionAction.NONE] only offers the actions.
+     * QR codes are looked for in every case except [SelectionAction.NONE].
+     */
+    fun onSelection(r: RectF, action: SelectionAction = Prefs.afterSelection, after: (() -> Unit)? = null) {
+        val f = frames.frame ?: return
+        val a = areas.current ?: return
+        // A result page belongs to the old rectangle/action: drop it before anything else runs.
+        if (a.panel.page != null) { a.panel.page = null; if (panel.webKind != null) panel.closeWeb(quiet = true) }
+        a.rectF = RectF(r); a.text = null; a.action = action; activity.selText = null
+        val rect = a.rect
+        selection.setSelectionActions()
+        panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
+        selection.reveal(RectF(r))
+        when (action) {
+            SelectionAction.NONE -> { activity.results.removeAllViews(); renderer.note("Choose what to do with the selection."); after?.invoke(); return }
+            SelectionAction.IMAGE -> { activity.results.removeAllViews(); activity.actions.searchImage(rect); after?.invoke(); return }
+            SelectionAction.TEXT, SelectionAction.TRANSLATE -> Unit
+        }
+        // A tall stitched frame would be shrunk to unreadable text by the online API: read it on device.
+        val cloud = activity.online && CloudOcr.ready && Net.allowed(Feature.OCR) && f.height <= f.width * 5 / 2
+        val wantText = action == SelectionAction.TEXT || action == SelectionAction.TRANSLATE
+        val full = Rect(0, 0, f.width, f.height)
+        // Text already read for the whole screen (Text mode, or read in advance) answers at once,
+        // and so does the apps' own text where it covers the selection.
+        val known = reader.lines
+        // Base never answers an online read from the on-device pre-read: its `pre` future was
+        // dropped when cloud recognition was chosen.
+        val preDone = !cloud && reader.preReadDone()
+        val appHit = if (wantText && known == null && !preDone) reader.appLines()?.let { reader.inside(it, full, rect) }?.takeIf { it.isNotEmpty() } else null
+        val ocr = wantText && (cloud || LocalOcr.ready || appHit != null)
+        val t0 = SystemClock.elapsedRealtime(); val sent0 = Net.sent.get()
+        val quick = ocr && (known != null || preDone || appHit != null)
+        var fromScreen = false
+        val g = activity.gen.current + 1 // the generation work() is about to start
+        activity.work(if (ocr && !quick) (if (cloud) "Reading the selection online…" else "Looking at the selection on device…") else null, {
+            // A tap during the pre-read answers a square, is then refined to the object box and
+            // answers again: stop the superseded run instead of letting two OCRs compete for cores.
+            if (!activity.gen.isCurrent(g)) throw CancellationException("selection superseded")
+            val tA = SystemClock.elapsedRealtime()
+            val img = frames.pixelsFast(rect)
+            val tB = SystemClock.elapsedRealtime()
+            // Codes are looked for alongside the text, not before it: a thorough scan of a large
+            // region alone takes about as long as reading it. Large regions get the quick scan.
+            val codesF = CompletableFuture.supplyAsync({
+                Qr.scan(img, 1f, rect.left.toFloat(), rect.top.toFloat(), thorough = img.width * img.height < 600_000)
+            }, App.io)
+            val whole = appHit ?: (if (ocr) known ?: (if (!cloud) reader.advanceLines { activity.gen.isCurrent(g) } else null) else null)
+                ?.let { reader.inside(it, full, rect) }?.takeIf { it.isNotEmpty() }
+            fromScreen = whole != null
+            // Not found there (small text the whole-screen pass missed): read the selection itself,
+            // with a margin, since text touching the crop edge is often not detected.
+            val m = activity.dp(14)
+            val padded = Rect(maxOf(0, rect.left - m), maxOf(0, rect.top - m), minOf(f.width, rect.right + m), minOf(f.height, rect.bottom + m))
+            val lines = if (!ocr) null else whole ?: if (!cloud && !LocalOcr.ready) emptyList() else reader.inside(
+                if (cloud) CloudOcr.run(frames.jpegOf(f, padded, 1600, 90), 1f / minOf(1f, 1600f / maxOf(padded.width(), padded.height())))
+                else LocalOcr.run(if (padded == rect) img else frames.pixelsFast(padded), 1280, cancelled = { !activity.gen.isCurrent(g) }), padded, rect)
+            if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "selection: pixels ${tB - tA} ms, text ${SystemClock.elapsedRealtime() - tB} ms")
+            if (!activity.gen.isCurrent(g)) throw CancellationException("selection superseded")
+            // Text found: show it now and add any codes when their scan ends. Otherwise the codes
+            // are the answer (or decide the "nothing found" note): wait for them.
+            if (!lines.isNullOrEmpty()) {
+                codesF.thenAccept { cs -> if (cs.isNotEmpty()) App.ui { if (activity.gen.isCurrent(g) && !activity.isDestroyed) { renderer.showCodes(cs, false); activity.codeChips.add(cs, a) } } }
+                emptyList<Code>() to lines
+            } else codesF.get() to lines
+        }, watch = listOf(a)) { res ->
+            activity.results.removeAllViews()
+            res.onFailure { activity.fail(it) { onSelection(r, action, after) }; return@work }
+            val (codes, lines) = res.getOrThrow()
+            selection.setSelectionActions()
+            renderer.status((if (cloud && ocr && !fromScreen) "Google Cloud Vision" else "On-device") + " · ${SystemClock.elapsedRealtime() - t0} ms" +
+                (if (appHit != null) " · the apps' own text" else if (fromScreen) " · from the screen read" else "") + " · ${android.text.format.Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)} sent")
+            if (codes.isNotEmpty()) { renderer.showCodes(codes, false); activity.codeChips.add(codes, a) }
+            if (!lines.isNullOrEmpty()) {
+                activity.selText = LocalOcr.rows(lines).joinToString("\n") { row -> row.joinToString("   ") { it.text } }; a.text = activity.selText
+                selection.setSelectionActions()
+                renderer.section("Text"); renderer.textCard(activity.selText.orEmpty())
+                selection.entityChips(activity.selText.orEmpty())
+            } else if (lines == null && wantText && codes.isEmpty()) {
+                if (activity.online && !CloudOcr.ready) activity.onlineSetupHint("Online text recognition needs a Google Cloud API key with the Vision API enabled.")
+                else activity.downloadPrompt(LocalOcr.missing(), "Recognize text on device") { onSelection(r, action) }
+            }
+            if (lines != null && !cloud && LocalOcr.mostlyUnreadable) activity.scriptHint()
+            else if (codes.isEmpty() && lines.isNullOrEmpty() && lines != null) { activity.reject(); renderer.note("No text or codes in the selection. Search the image instead?") }
+            if (action == SelectionAction.TRANSLATE) activity.selText?.let { activity.actions.translateText(it) }
+            // Answered from the apps' own text: when the screen read ends and finds more in the
+            // selection (text in a picture), answer again with it.
+            if (appHit != null) reader.thenPreRead { all ->
+                if (reader.inside(all, full, rect).size > appHit.size) App.ui { if (activity.gen.isCurrent(g) && !activity.isDestroyed && activity.selRect == rect) onSelection(r, action) }
+            }
+            after?.invoke()
+        }
+    }
+
+    /**
+     * A tap. The square is already on screen; on a worker thread this narrows it to the image
+     * region, the object under the finger or an edge-defined region. The square's action starts
+     * after 140 ms if inference is still busy, and the panel is updated again when the box
+     * arrives, so a slow phone still reacts at once.
+     */
+    fun smartSelection(square: RectF, tapX: Float, tapY: Float) {
+        val my = activity.smartGen.next()
+        val add = selection.takeAddMode(); lens.addMode = false
+        if (!Prefs.smartSelect) { selection.newSelection(square, add = add); return }
+        val f = frames.frame ?: return
+        val frameArea = f.width.toFloat() * f.height
+        // Pictures from this overlay's own capture only; a read that has not arrived yet gives none.
+        // A picture covering most of the screen is a window or a container, not the object tapped.
+        val region = reader.imageAt(tapX, tapY)
+            ?.takeIf { org.quesel.core.vision.TapTarget.isPicture(it.width(), it.height(), f.width, f.height) }
+        fun show(r: RectF) { if (r != square) lens.refineSelection(r) }
+        fun prompt() {
+            if (!SmartSelect.ready)
+                activity.downloadPrompt(SmartSelect.missing(), "Select objects on tap · PP-PicoDet (Apache-2.0)") { }
+        }
+        var placed = false
+        // The square is answered at once and replaced when the object box arrives: one area, re-run.
+        fun deliver(r: RectF, after: (() -> Unit)? = null) {
+            if (placed) selection.editSelection(r) else selection.newSelection(r, after, add)
+            placed = true
+        }
+        if (!SmartSelect.ready) {
+            // Without the model the accessibility picture and the straight-edge rectangle still
+            // work; the detector is offered after this selection has been answered.
+            val base = region?.let { RectF(it) } ?: square
+            show(base)
+            if (region != null) { deliver(base) { prompt() }; return }
+            frames.onWorker {
+                val box = runCatching {
+                    val side = minOf(800, f.width, f.height)
+                    val left = (tapX - side / 2f).toInt().coerceIn(0, f.width - side)
+                    val top = (tapY - side / 2f).toInt().coerceIn(0, f.height - side)
+                    val crop = frames.pixelsFast(Rect(left, top, left + side, top + side))
+                    org.quesel.core.vision.RegionFinder.find(crop, tapX - left, tapY - top)
+                        ?.let { RectF(it.left + left, it.top + top, it.right + left, it.bottom + top) }
+                }.getOrNull()
+                App.ui {
+                    if (!activity.smartGen.isCurrent(my) || activity.isDestroyed || lens.selection != square) return@ui
+                    val r = box ?: square
+                    show(r)
+                    deliver(r) { prompt() }
+                }
+            }
+            return
+        }
+        // A small picture or icon is exactly the object; no need to spend a model run on it.
+        if (region != null && region.width() * region.height() < frameArea * 0.06f) {
+            val r = RectF(region); show(r); deliver(r); return
+        }
+        // A local action may start on the square and run again on the refined box; an upload may
+        // not (it would send the screen twice), so it waits for the box, up to 1.5 s.
+        val uploads = Prefs.afterSelection == SelectionAction.IMAGE || (activity.online && CloudOcr.ready && Net.allowed(Feature.OCR)) ||
+            (Prefs.afterSelection == SelectionAction.TRANSLATE && activity.actions.translationMayUpload())
+        var started = false
+        val timeout = Runnable {
+            if (activity.smartGen.isCurrent(my) && !activity.isDestroyed && lens.selection == square) { started = true; deliver(square) }
+        }
+        synchronized(smartTimeouts) { smartTimeouts += timeout }
+        App.main.postDelayed(timeout, if (uploads) 1500 else 140)
+        frames.onWorker {
+            val result = runCatching {
+                val side = minOf(800, f.width, f.height)
+                val left = (tapX - side / 2f).toInt().coerceIn(0, f.width - side)
+                val top = (tapY - side / 2f).toInt().coerceIn(0, f.height - side)
+                val crop = frames.pixelsFast(Rect(left, top, left + side, top + side))
+                val box = SmartSelect.select(crop, tapX - left, tapY - top,
+                    region?.let { RectF(it.left - left, it.top - top, it.right - left, it.bottom - top) })
+                val mapped = region?.let { RectF(it) }
+                when {
+                    // The detector found nothing smaller than the picture: the whole picture is the object.
+                    mapped != null && (box == null || box.width * box.height >= mapped.width() * mapped.height() * 0.92f) -> mapped
+                    box != null -> RectF(box.left + left, box.top + top, box.right + left, box.bottom + top)
+                    else -> null
+                }
+            }.getOrNull()
+            App.ui {
+                if (!activity.smartGen.isCurrent(my) || activity.isDestroyed) return@ui
+                App.main.removeCallbacks(timeout)
+                synchronized(smartTimeouts) { smartTimeouts -= timeout }
+                if (result != null && lens.selection == square && !(started && uploads)) {
+                    lens.refineSelection(result)
+                    deliver(result)
+                } else if (!started && lens.selection == square) deliver(square)
+            }
+        }
+    }
+
+
+    /** Removes every pending smart-selection timeout at teardown. */
+    fun release() {
+        synchronized(smartTimeouts) { smartTimeouts.forEach { App.main.removeCallbacks(it) }; smartTimeouts.clear() }
+    }
+}

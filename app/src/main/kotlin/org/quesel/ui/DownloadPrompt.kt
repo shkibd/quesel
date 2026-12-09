@@ -5,13 +5,14 @@ import android.view.View
 import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import org.quesel.core.net.Feature
 import org.quesel.R
 import org.quesel.ml.Models
 import org.quesel.net.Net
 
 /** Explains what is missing and downloads it only when the user taps. */
 internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, then: () -> Unit) {
-    if (ids.isEmpty()) { card(why, null, null); return }
+    if (ids.isEmpty()) { renderer.card(why, null, null); return }
     val total = ids.sumOf { if (it == Models.RUNTIME) Models.runtimeDownloadSize else Models.pack(it)?.size ?: 0 }
     val names = ids.joinToString(", ") { if (it == Models.RUNTIME) "AI engine (ONNX Runtime ${Models.runtimeVersion})" else Models.pack(it)?.title ?: it }
     val prompt = layoutInflater.inflate(R.layout.card_download_prompt, null, false)
@@ -22,15 +23,14 @@ internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, then: (
     val btn = prompt.findViewById<MaterialButton>(R.id.prompt_download)
     title.text = why
     detail.text = "One-time download, then it works offline: $names · ${Formatter.formatShortFileSize(this, total)}" +
-        if (Net.allowed(Net.MODELS)) "" else "\nModel downloads are currently blocked by your network settings."
+        if (Net.allowed(Feature.MODELS)) "" else "\nModel downloads are currently blocked by your network settings."
     addResult(prompt)
     var promptListener: Models.Listener? = null
     fun discard() {
         promptListener?.let { Models.listeners -= it; downloadListeners -= it }
         promptListener = null
     }
-    // The prompt is removed by the next action (`busy` clears the panel): its listener must go
-    // with it, or a late completion would re-run the action captured for a card nobody sees.
+    // The prompt goes with the next action; its listener must go too, or a late completion re-runs a captured action.
     prompt.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) = Unit
         override fun onViewDetachedFromWindow(v: View) = discard()

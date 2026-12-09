@@ -22,6 +22,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.core.net.Feature
 import org.quesel.R
 import org.quesel.core.history.HistoryEntry
 import org.quesel.core.history.HistoryKind
@@ -207,7 +208,7 @@ class HistoryActivity : AppCompatActivity() {
             // Opening a saved result asks the provider again: the same network rules apply as
             // when it was first searched.
             val feature = featureOf(entry.kind)
-            if (!Net.allowed(feature)) { snack(if (Prefs.offline) "Offline mode is on" else "Network for “$feature” is turned off in settings"); return }
+            if (!Net.allowed(feature)) { snack(if (Prefs.offline) "Offline mode is on" else "Network for “${feature.key}” is turned off in settings"); return }
             webFeature = feature
             if (!Prefs.resultsInBrowser) showWeb(url)
             else if (!Web.customTab(this, url, (resources.displayMetrics.heightPixels * 0.6f).toInt())) snack("No browser to open the page")
@@ -219,13 +220,14 @@ class HistoryActivity : AppCompatActivity() {
     }
 
     /** The network feature of the result shown in the panel, checked on every page request. */
-    private var webFeature = Net.SEARCH
+    private var webFeature = Feature.SEARCH
 
     private fun featureOf(kind: HistoryKind) = when (kind) {
-        HistoryKind.IMAGE, HistoryKind.IMAGE_TEXT -> Net.IMAGE
-        HistoryKind.TRANSLATE, HistoryKind.TRANSLATE_SCREEN -> Net.TRANSLATE
-        HistoryKind.AI -> Net.AI
-        else -> Net.SEARCH
+        HistoryKind.IMAGE, HistoryKind.IMAGE_TEXT -> Feature.IMAGE
+        HistoryKind.TRANSLATE, HistoryKind.TRANSLATE_SCREEN -> Feature.TRANSLATE
+        HistoryKind.AI -> Feature.AI
+        HistoryKind.TEXT -> Feature.SEARCH
+        HistoryKind.CODE -> Feature.SEARCH // opening a code can load a search page
     }
 
     private fun showWeb(url: String) {

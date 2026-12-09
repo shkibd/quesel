@@ -1,0 +1,34 @@
+package org.quesel.core.settings
+
+/**
+ * Acceleration backend of the ONNX Runtime engine; [wire] is the `accel` setting.
+ * A stored value this build does not know falls back to [CPU] (see `Prefs.accel`).
+ */
+enum class Accel(val wire: String) {
+    CPU("cpu"),
+    XNNPACK("xnnpack"),
+    NNAPI("nnapi"),
+    ;
+
+    companion object {
+        /** The backend [wire] names, or null for an unknown value. */
+        fun of(wire: String?): Accel? = entries.firstOrNull { it.wire == wire }
+    }
+}
+
+/**
+ * On-device text recognition speed; [wire] is the `ocr_speed` setting: which detector and
+ * recognizer the models page downloads and [org.quesel.ml.LocalOcr] runs.
+ * A stored value this build does not know falls back to [BALANCED].
+ */
+enum class OcrSpeed(val wire: String) {
+    FAST("fast"),
+    BALANCED("balanced"),
+    ACCURATE("accurate"),
+    ;
+
+    companion object {
+        /** The speed [wire] names, or null for an unknown value. */
+        fun of(wire: String?): OcrSpeed? = entries.firstOrNull { it.wire == wire }
+    }
+}

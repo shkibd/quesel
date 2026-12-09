@@ -82,7 +82,7 @@ internal class BubbleWindow(
             isLongClickable = true
         }
         val p = OverlayWindow.params(win, win, title = "Quesel bubble").apply {
-            x = if (Prefs.bubbleSide == "left") a.left else (a.right - win).coerceAtLeast(a.left)
+            x = if (Prefs.bubbleOnLeft) a.left else (a.right - win).coerceAtLeast(a.left)
             y = (a.top + (Prefs.bubblePos.coerceIn(0, 100) / 100f * (a.height() - win)).roundToInt())
                 .coerceIn(a.top, (a.bottom - win).coerceAtLeast(a.top))
         }

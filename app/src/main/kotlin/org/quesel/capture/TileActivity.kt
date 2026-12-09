@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import org.quesel.App
+import org.quesel.core.capture.CaptureMode
 import org.quesel.ui.SettingsActivity
 
 /**
@@ -15,7 +16,7 @@ import org.quesel.ui.SettingsActivity
 class TileActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val mode = intent.getStringExtra(EXTRA_MODE) ?: TileActions.mode(TileActions.SELECT)
+        val mode = CaptureMode.of(intent.getStringExtra(EXTRA_MODE)) ?: CaptureMode.SELECT
         // This activity is finishing (noHistory); delayed work must not keep it or use it as a
         // context. The service and the application context outlive it.
         val app = applicationContext

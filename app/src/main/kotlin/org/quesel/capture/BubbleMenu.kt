@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.card.MaterialCardView
 import org.quesel.R
+import org.quesel.core.capture.TileAction
 import org.quesel.ui.serviceTheme
 import org.quesel.ui.dp
 
@@ -28,7 +29,7 @@ internal class BubbleMenu(private val svc: EdgeService) {
      * Shows the menu beside [anchor]; [onAction] runs after the menu is gone. False when the
      * window could not be added, so the caller does not believe a menu is open.
      */
-    fun show(anchor: Rect, actions: List<String>, onAction: (String) -> Unit): Boolean {
+    fun show(anchor: Rect, actions: List<TileAction>, onAction: (TileAction) -> Unit): Boolean {
         dismiss()
         val inflater = LayoutInflater.from(context)
         val card = inflater.inflate(R.layout.bubble_menu, null) as MaterialCardView

@@ -3,6 +3,7 @@ package org.quesel.ui
 import android.os.Bundle
 import androidx.preference.ListPreference
 import androidx.preference.Preference
+import org.quesel.core.ml.PackKind
 import org.quesel.App
 import org.quesel.ml.Bench
 import org.quesel.ml.Models
@@ -31,7 +32,7 @@ class ModelsGeneralFragment : ModelPackFragment() {
             setOnPreferenceClickListener { p -> p.summary = "Running…"; App.bg.execute { val r = Bench.run(); App.ui { if (isAdded) p.summary = r } }; true }
         })
         category(screen, "Object selection (PP-PicoDet, Apache-2.0)") {
-            Models.packs.filter { it.kind == "vision" }.forEach { addPreference(item(it.id, it.title,
+            Models.packs.filter { it.kindType == PackKind.VISION }.forEach { addPreference(item(it.id, it.title,
                 "The object under a tap in the overlay; the fixed square is used when nothing is found")) }
         }
     }

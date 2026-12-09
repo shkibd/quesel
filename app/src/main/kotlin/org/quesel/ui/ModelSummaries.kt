@@ -2,7 +2,9 @@ package org.quesel.ui
 
 import android.content.Context
 import android.text.format.Formatter
+import org.quesel.core.ml.PackKind
 import org.quesel.Prefs
+import org.quesel.core.settings.OcrSpeed
 import org.quesel.ml.BergamotModel
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Models
@@ -15,9 +17,9 @@ import org.quesel.ml.Runtime
  */
 internal fun modelPageSummaries(ctx: Context, s: Models.Snapshot): List<Pair<String, String>> {
     fun fmt(b: Long) = Formatter.formatShortFileSize(ctx, b)
-    val ocr = Models.packs.filter { it.kind.startsWith("ocr") && it.id in s.installed }
-    val speed = when (Prefs.ocrSpeed) { "fast" -> "Fast"; "accurate" -> "Accurate"; else -> "Balanced" }
-    val mt = Models.packs.filter { it.kind == "mt" && it.engine == "bergamot" }
+    val ocr = Models.packs.filter { it.isOcr && it.id in s.installed }
+    val speed = when (Prefs.ocrSpeed) { OcrSpeed.FAST -> "Fast"; OcrSpeed.ACCURATE -> "Accurate"; OcrSpeed.BALANCED -> "Balanced" }
+    val mt = Models.packs.filter { it.kindType == PackKind.MT && it.bergamot }
     val mtIn = mt.filter { it.id in s.installed }
     return listOf(
         "header" to ("${s.installed.size} installed · ${fmt(s.usedBytes)} on device · ${Runtime.loadedCount} model(s) in memory now. " +

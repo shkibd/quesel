@@ -14,6 +14,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.quesel.Prefs
+import org.quesel.core.net.Feature
 import org.quesel.net.Net
 
 /**
@@ -52,7 +53,7 @@ object Web {
      * the offline switch, not only the first request.
      */
     fun create(
-        ctx: Context, feature: () -> String?, onExternal: (Uri) -> Unit, onPage: (String?) -> Unit, onLoaded: (String?) -> Unit = {},
+        ctx: Context, feature: () -> Feature?, onExternal: (Uri) -> Unit, onPage: (String?) -> Unit, onLoaded: (String?) -> Unit = {},
         pageColor: () -> Int? = { null },
     ): WebView = WebView(ctx).apply {
         settings.apply {
@@ -126,7 +127,7 @@ object Web {
     }
 
     /** The live result WebViews and their features (null: no page shown); see [release]. */
-    private val open = java.util.WeakHashMap<WebView, () -> String?>()
+    private val open = java.util.WeakHashMap<WebView, () -> Feature?>()
 
     /** Before destroying a WebView from [create]: its feature no longer counts, nor holds its activity.
      *  The last one drops the parsed blocklists (tens of MB of strings, read again on demand). */

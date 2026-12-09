@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.preference.Preference
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.core.net.Feature
 import org.quesel.core.net.BlocklistPresets
 import org.quesel.net.Net
 
@@ -33,7 +34,7 @@ class BlocklistPresetsFragment : M3PreferenceFragment() {
         val existed = preset.url in Prefs.blocklistUrls
         Prefs.put("web_block_urls", BlocklistPresets.add(Prefs.blocklistUrls, preset.url).joinToString("\n"))
         val prefix = "${preset.description}\n${preset.url}\n"
-        if (!Net.allowed(Net.MODELS)) {
+        if (!Net.allowed(Feature.MODELS)) {
             p.summary = prefix + "Added; downloads are blocked by the network settings"
             snack("Added ${preset.name}; downloads are blocked")
             return

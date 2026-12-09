@@ -1,5 +1,6 @@
 package org.quesel.ml
 
+import org.quesel.core.ml.PackKind
 import org.quesel.Prefs
 import org.quesel.core.mt.Casing
 import org.quesel.core.mt.MarianConfig
@@ -10,7 +11,7 @@ import org.quesel.core.mt.SentencePiece
 /** On-device translation: routes between language pairs, loads the models and caches results. */
 object LocalMt {
     /** Packs that can run on this phone (Bergamot needs its bundled engine for this ABI). */
-    private fun usable(p: Pack) = p.kind == "mt" && (p.engine != "bergamot" || BergamotModel.available)
+    private fun usable(p: Pack) = p.kindType == PackKind.MT && (!p.bergamot || BergamotModel.available)
 
     /**
      * Translation route: direct pair, or pivot through English; returns pack ids, or null.
@@ -47,12 +48,12 @@ object LocalMt {
     }
 
     /** Whether [route] needs the downloadable ONNX Runtime (Opus-MT packs do, Bergamot does not). */
-    fun needsRuntime(route: List<String>) = route.any { Models.pack(it)?.engine != "bergamot" }
+    fun needsRuntime(route: List<String>) = route.any { Models.pack(it)?.bergamot != true }
 
     private interface Translator { fun translate(texts: List<String>): List<String> }
 
     private fun translator(id: String): Translator = Runtime.extra("mt:$id") {
-        if (Models.pack(id)?.engine == "bergamot") {
+        if (Models.pack(id)?.bergamot == true) {
             val m = BergamotModel(Models.dir(id))
             object : Translator, java.io.Closeable {
                 override fun translate(texts: List<String>) = m.translate(texts)

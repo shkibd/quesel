@@ -3,13 +3,14 @@ package org.quesel.net
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import org.quesel.core.net.Feature
 import org.quesel.AiEndpoint
 import java.io.IOException
 
 /** One OpenAI-compatible chat completion; also the cloud AI translation engine. */
 object AiChat {
     /** Works with OpenAI, OpenRouter, Ollama, llama.cpp, vLLM... */
-    fun ask(endpoint: AiEndpoint, key: String?, prompt: String, jpegs: List<ByteArray>, feature: String = Net.AI): String {
+    fun ask(endpoint: AiEndpoint, key: String?, prompt: String, jpegs: List<ByteArray>, feature: Feature = Feature.AI): String {
         if (endpoint.url.isEmpty() || endpoint.model.isEmpty()) throw IOException("No AI endpoint configured")
         val content = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
         for (jpeg in jpegs) content.put(JSONObject().put("type", "image_url").put("image_url",

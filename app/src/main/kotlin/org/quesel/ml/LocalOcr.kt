@@ -1,7 +1,9 @@
 package org.quesel.ml
 
+import org.quesel.core.ml.PackKind
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.core.settings.OcrSpeed
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.DetPost
 import org.quesel.core.ocr.LineMerge
@@ -11,32 +13,30 @@ import org.quesel.core.ocr.PaddleDetector
 import org.quesel.core.ocr.PaddleDict
 import org.quesel.core.ocr.PaddleRecognizer
 import org.quesel.core.ocr.Quad
+import org.quesel.core.ocr.Script
 import org.quesel.core.ocr.ScriptMerge
 import org.quesel.core.ocr.ScriptReadGate
 import org.quesel.core.ocr.TextLine
 
 /** On-device text recognition: PP-OCR detection, one recognizer per enabled script, line merging. */
 object LocalOcr {
-    private const val LATIN = "latin"
-    private const val CJK = "cjk"
-
     /** The PP-OCRv6 recognizer this speed mode uses, or null for Balanced (PP-OCRv5 scripts). */
-    private fun v6RecPack(speed: String) = when (speed) {
-        "fast" -> "ocr-rec-v6-tiny"
-        "accurate" -> "ocr-rec-v6-small"
-        else -> null
+    private fun v6RecPack(speed: OcrSpeed) = when (speed) {
+        OcrSpeed.FAST -> "ocr-rec-v6-tiny"
+        OcrSpeed.ACCURATE -> "ocr-rec-v6-small"
+        OcrSpeed.BALANCED -> null
     }
 
-    private fun detPack(speed: String) = if (speed == "fast") "ocr-det-v6-tiny" else "ocr-det"
+    private fun detPack(speed: OcrSpeed) = if (speed == OcrSpeed.FAST) "ocr-det-v6-tiny" else "ocr-det"
 
     /**
      * PP-OCRv6 reads Latin and Chinese; the v5 Latin and CJK packs would only repeat its work,
      * so they step aside. Every other enabled script keeps its own v5 recognizer: v6 returns
      * blanks for Cyrillic, Greek, Korean and the rest, and [ScriptMerge] then prefers the v5 line.
      */
-    private fun scriptPacks(speed: String, enabled: Set<String>) = Models.packs.filter { p ->
-        p.kind == "ocr-rec" && p.script in enabled &&
-            (v6RecPack(speed) == null || (p.script != LATIN && p.script != CJK))
+    private fun scriptPacks(speed: OcrSpeed, enabled: Set<Script>) = Models.packs.filter { p ->
+        p.kindType == PackKind.OCR_REC && p.script in enabled &&
+            (v6RecPack(speed) == null || (p.script != Script.LATIN && p.script != Script.CJK))
     }
 
     /** One recognizer with the dictionary its pack ships (v5 YAML or v6 ppocr_keys text). */
@@ -54,8 +54,8 @@ object LocalOcr {
      * script pack. The settings header and the download prompt use this list as a hint; the
      * OCR gate is [required], so a selected-but-missing script never blocks the installed ones.
      */
-    fun missing(): List<String> = missing(Prefs.ocrSpeed, Prefs.ocrScripts)
-    private fun missing(speed: String, enabled: Set<String>): List<String> = buildList {
+    fun missing(): List<String> = missing(Prefs.ocrSpeed, Prefs.ocrScriptSet)
+    private fun missing(speed: OcrSpeed, enabled: Set<Script>): List<String> = buildList {
         val det = detPack(speed)
         if (!Models.installed(det)) add(det)
         val v6 = v6RecPack(speed)
@@ -70,7 +70,7 @@ object LocalOcr {
      * The minimal set OCR needs to run at all: the detector and one usable recognizer. A
      * selected script whose pack is missing is only a hint; the installed scripts still read.
      */
-    private fun required(speed: String, enabled: Set<String>): List<String> = buildList {
+    private fun required(speed: OcrSpeed, enabled: Set<Script>): List<String> = buildList {
         val det = detPack(speed)
         if (!Models.installed(det)) add(det)
         val v6 = v6RecPack(speed)
@@ -96,8 +96,8 @@ object LocalOcr {
     @Volatile private var readyCache: Ready? = null
     val ready get(): Boolean {
         val speed = Prefs.ocrSpeed
-        val enabled = Prefs.ocrScripts
-        val key = speed + '\u0000' + enabled
+        val enabled = Prefs.ocrScriptSet
+        val key = speed.wire + '\u0000' + enabled.sortedBy { it.id }
         readyCache?.takeIf { it.key == key }?.let { return it.value }
         val generation = synchronized(readyLock) { readyGeneration }
         val value = required(speed, enabled).isEmpty()
@@ -134,22 +134,22 @@ object LocalOcr {
      * they held 15-30 MB through the idle window and measured no faster.
      */
     /** A detector and one recognizer per enabled script, all backed by cached ncnn networks. */
-    class Engines(val detector: PaddleDetector, val recognizers: List<Pair<String, PaddleRecognizer>>)
+    class Engines(val detector: PaddleDetector, val recognizers: List<Pair<Script, PaddleRecognizer>>)
 
-    private fun engines(): Engines = engines(Prefs.ocrSpeed, Prefs.ocrScripts)
+    private fun engines(): Engines = engines(Prefs.ocrSpeed, Prefs.ocrScriptSet)
 
-    private fun engines(speed: String, enabled: Set<String>): Engines {
+    private fun engines(speed: OcrSpeed, enabled: Set<Script>): Engines {
         val detId = detPack(speed)
         val det = NcnnLat.load(detId, "det.param", Models.file(detId, "det.bin"), Runtime.threads(), recognizer = false)
         val post = if (detId.startsWith("ocr-det-v6")) DetPost.V6 else DetPost.V5
-        val out = ArrayList<Pair<String, PaddleRecognizer>>()
+        val out = ArrayList<Pair<Script, PaddleRecognizer>>()
         val v6 = v6RecPack(speed)?.let { Models.pack(it) }?.takeIf { Models.installed(it.id) }
         // Tagged Latin: it stands in for the Latin script pack. ScriptMerge still looks at the
         // text itself, so its Chinese reading is scored as CJK.
-        if (v6 != null) out += LATIN to recognizer(v6)
-        for (p in scriptPacks(speed, enabled).filter { Models.installed(it.id) }) out += (p.script ?: LATIN) to recognizer(p)
+        if (v6 != null) out += Script.LATIN to recognizer(v6)
+        for (p in scriptPacks(speed, enabled).filter { Models.installed(it.id) }) out += (p.script ?: Script.LATIN) to recognizer(p)
         // No script enabled (or none installed yet): read with Latin rather than nothing.
-        if (out.isEmpty()) Models.pack("ocr-latin")?.takeIf { Models.installed(it.id) }?.let { out += LATIN to recognizer(it) }
+        if (out.isEmpty()) Models.pack("ocr-latin")?.takeIf { Models.installed(it.id) }?.let { out += Script.LATIN to recognizer(it) }
         return Engines(PaddleDetector(det, post), out)
     }
 
@@ -161,7 +161,7 @@ object LocalOcr {
         if (!ready) return
         // A file can be removed between the check and the load; that is the same "download
         // needed" case the next run reports, so a failed warm-up is not user-visible.
-        App.bg.execute { runCatching { Runtime.use { engines(Prefs.ocrSpeed, Prefs.ocrScripts) } } }
+        App.bg.execute { runCatching { Runtime.use { engines(Prefs.ocrSpeed, Prefs.ocrScriptSet) } } }
     }
 
     /** Reads [quads] with [r]'s networks, spread over [Runtime.threads] workers. */
@@ -184,7 +184,7 @@ object LocalOcr {
             cancelled: () -> Boolean = { false }): List<TextLine> {
         if (cancelled()) return emptyList()
         val speed = Prefs.ocrSpeed
-        val enabled = Prefs.ocrScripts
+        val enabled = Prefs.ocrScriptSet
         if (required(speed, enabled).isNotEmpty())
             throw NeedsModelException(missing(speed, enabled), "Local text recognition needs a download")
         // The user waits for this, but callers run it on App.bg at background priority. The
@@ -195,7 +195,7 @@ object LocalOcr {
     }
 
     private fun runAtPriority(img: ArgbImage, maxSide: Int, skip: ((Quad) -> Boolean)?,
-                              cancelled: () -> Boolean, speed: String, enabled: Set<String>): List<TextLine> {
+                              cancelled: () -> Boolean, speed: OcrSpeed, enabled: Set<Script>): List<TextLine> {
         return Runtime.use {
             // The pack can disappear between the gate and loading (removed in Settings while
             // Live Translation runs): report a download, not an unreadable model.
@@ -222,16 +222,16 @@ object LocalOcr {
             }
             // Balanced, Latin + Cyrillic, full screen (1600) or selection (1280), both measured: the
             // gate skips a reader on boxes where its reading cannot win ScriptMerge.
-            val latin = recs.firstOrNull { it.first == LATIN }?.second
-            val cyrillic = recs.firstOrNull { it.first == "cyrillic" }?.second
+            val latin = recs.firstOrNull { it.first == Script.LATIN }?.second
+            val cyrillic = recs.firstOrNull { it.first == Script.CYRILLIC }?.second
             val gated = if (v6RecPack(speed) == null && (maxSide == 1600 || maxSide == 1280) && recs.size == 2 && latin != null && cyrillic != null)
                 ScriptReadGate.read(quads) { cyr, boxes ->
                     if (boxes.isEmpty() || cancelled()) emptyList() else recognize(if (cyr) cyrillic else latin, img, boxes, cancelled)
                 }
             else null
-            val best = if (gated != null) ScriptMerge.merge(listOf(LATIN to gated.latin, "cyrillic" to gated.cyrillic))
+            val best = if (gated != null) ScriptMerge.merge(listOf(Script.LATIN to gated.latin, Script.CYRILLIC to gated.cyrillic))
             else {
-                val per = ArrayList<Pair<String, List<TextLine>>>(recs.size)
+                val per = ArrayList<Pair<Script, List<TextLine>>>(recs.size)
                 for ((script, r) in recs) {
                     if (cancelled()) return@use emptyList()
                     per += script to recognize(r, img, quads, cancelled)
@@ -242,7 +242,7 @@ object LocalOcr {
             if (cancelled()) return@use emptyList()
             val t2 = android.os.SystemClock.elapsedRealtime()
             lastRun = RunStats(t1 - t0, t2 - t1, t2 - t0, gated?.latinCalls ?: if (latin != null) quads.size else 0, // ungated: every box
-                gated?.cyrillicCalls ?: if (cyrillic != null) quads.size else 0, recs.map { it.first }, gated != null)
+                gated?.cyrillicCalls ?: if (cyrillic != null) quads.size else 0, recs.map { it.first.id }, gated != null)
             if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "ocr ${img.width}x${img.height}: det ${t1 - t0} ms, rec ${quads.size}/${found.size} boxes x ${recs.size} ${t2 - t1} ms" +
                 (gated?.let { " · gate calls lat ${it.latinCalls} cyr ${it.cyrillicCalls}" } ?: "") +
                 " · det net ${(engines.detector.net as? NcnnNet)?.stats()} · rec net ${recs.joinToString { (it.second.net as? NcnnNet)?.stats() ?: "" }}" +

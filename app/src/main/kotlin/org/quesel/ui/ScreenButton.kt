@@ -1,7 +1,8 @@
 package org.quesel.ui
 
-import android.widget.ImageView
+import com.google.android.material.button.MaterialButton
 import org.quesel.Prefs
+import org.quesel.core.settings.ScreenAction
 import org.quesel.R
 
 /**
@@ -9,22 +10,25 @@ import org.quesel.R
  * setting. The action itself stays in the overlay, which holds the frame and the panel.
  */
 object ScreenButton {
-    fun icon(): Int = when (Prefs.screenButton) {
-        "transcribe" -> R.drawable.ic_ocr
-        "translate" -> R.drawable.ic_translate
-        "chat" -> R.drawable.ic_chat
-        else -> R.drawable.ic_image_search
+    /** The setting, parsed once per use; an unknown stored action searches the screen image. */
+    private fun action() = Prefs.screenAction
+
+    fun icon(): Int = when (action()) {
+        ScreenAction.TRANSCRIBE -> R.drawable.ic_ocr
+        ScreenAction.TRANSLATE -> R.drawable.ic_translate
+        ScreenAction.CHAT -> R.drawable.ic_chat
+        ScreenAction.IMAGE -> R.drawable.ic_image_search
     }
 
-    fun label(): String = when (Prefs.screenButton) {
-        "transcribe" -> "Transcribe the screen"
-        "translate" -> "Translate the screen"
-        "chat" -> "Ask AI about the screen"
-        else -> "Search the screen"
+    fun label(): String = when (action()) {
+        ScreenAction.TRANSCRIBE -> "Transcribe the screen"
+        ScreenAction.TRANSLATE -> "Translate the screen"
+        ScreenAction.CHAT -> "Ask AI about the screen"
+        ScreenAction.IMAGE -> "Search the screen"
     }
 
-    fun bind(view: ImageView) {
-        view.setImageResource(icon())
+    fun bind(view: MaterialButton) {
+        view.setIconResource(icon())
         view.contentDescription = label()
         view.tooltipText = label()
     }

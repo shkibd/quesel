@@ -8,6 +8,12 @@ import androidx.preference.Preference
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.capture.Triggers
+import org.quesel.core.capture.TriggerGesture
+import org.quesel.core.settings.BubbleStyle
+import org.quesel.core.settings.CaptureFilter
+import org.quesel.core.settings.CapturePalette
+import org.quesel.core.settings.ThemeBackground
+import org.quesel.core.settings.ThemeColor
 import org.xmlpull.v1.XmlPullParser
 import java.util.Locale
 
@@ -73,13 +79,13 @@ class SearchFragment : M3PreferenceFragment() {
         /** Mirrors SectionFragment.visibility() for the keys the search can offer. */
         private fun visibleKey(key: String?): Boolean = when {
             key == null -> true
-            key == "theme_custom" -> Prefs.themeColor == "custom"
-            key == "theme_bg_custom" -> Prefs.themeBackground == "custom"
-            key == "capture_palette" -> Prefs.captureFilter == "glow"
+            key == "theme_custom" -> Prefs.themeColor == ThemeColor.CUSTOM
+            key == "theme_bg_custom" -> Prefs.themeBackground == ThemeBackground.CUSTOM
+            key == "capture_palette" -> Prefs.captureFilter == CaptureFilter.GLOW
             key == "capture_c1" || key == "capture_c2" || key == "capture_c3" ->
-                Prefs.captureFilter == "glow" && Prefs.capturePalette == "custom"
-            key == "capture_strength" || key == "capture_grain" -> Prefs.captureFilter != "none"
-            key == "bubble_system_settings" -> Prefs.bubbleStyle == org.quesel.capture.SystemBubble.STYLE
+                Prefs.captureFilter == CaptureFilter.GLOW && Prefs.capturePalette == CapturePalette.CUSTOM
+            key == "capture_strength" || key == "capture_grain" -> Prefs.captureFilter != CaptureFilter.NONE
+            key == "bubble_system_settings" -> Prefs.bubbleStyle == BubbleStyle.SYSTEM
             else -> Theming.FILTER_COLORS.entries.firstOrNull { it.value.first == key }
                 ?.let { Prefs.captureFilter == it.key } ?: true
         }
@@ -158,7 +164,7 @@ class SearchFragment : M3PreferenceFragment() {
                     "passthrough" to "Pass short taps through", "haptic" to "Haptic feedback",
                 )
                 for ((name, title) in fields) {
-                    val visible = { name != "hold" && name != "open" || t.gesture == "hold" }
+                    val visible = { name != "hold" && name != "open" || t.gestureOrNull == TriggerGesture.HOLD }
                     add(Entry("Activation", t.key(name), title, "", group, visible = visible) {
                         TriggerFragment().apply { arguments = bundleOf("id" to t.id, "title" to "Trigger ${n + 1}") }
                     })

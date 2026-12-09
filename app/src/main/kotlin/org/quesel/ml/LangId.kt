@@ -3,6 +3,7 @@ package org.quesel.ml
 import android.view.textclassifier.TextClassificationManager
 import android.view.textclassifier.TextLanguage
 import org.quesel.App
+import org.quesel.core.ocr.Script
 import org.quesel.core.ocr.ScriptMerge
 
 /** On-device language identification by the platform TextClassifier (no model shipped). */
@@ -57,14 +58,14 @@ object LangId {
     }
 
     /** The script a language is written in, for the languages the translation packs cover. */
-    private fun scriptOf(lang: String): String = when (lang) {
-        "ru", "uk", "be", "bg", "mk", "sr", "kk", "ky", "mn", "tg" -> "cyrillic"
-        "el" -> "greek"
-        "ar", "fa", "ur", "ug" -> "arabic"
-        "hi", "mr", "ne" -> "devanagari"
-        "ko" -> "korean"
-        "ja", "zh", "zh-Hant" -> "cjk"
-        "th" -> "thai"
-        else -> "latin"
+    private fun scriptOf(lang: String): Script = when (lang) {
+        "ru", "uk", "be", "bg", "mk", "sr", "kk", "ky", "mn", "tg" -> Script.CYRILLIC
+        "el" -> Script.GREEK
+        "ar", "fa", "ur", "ug" -> Script.ARABIC
+        "hi", "mr", "ne" -> Script.DEVANAGARI
+        "ko" -> Script.KOREAN
+        "ja", "zh", "zh-Hant" -> Script.CJK
+        "th" -> Script.THAI
+        else -> Script.LATIN
     }
 }

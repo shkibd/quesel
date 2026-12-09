@@ -81,17 +81,17 @@ object Runtime {
                 addConfigEntry("session.disable_prepacking", "1")
                 // Elsewhere the arena saves ~35 % translation latency for ~130 MB; spend that only with RAM to spare.
                 if (lowRam) setCPUArenaAllocator(false)
-                when (Prefs.accel) {
-                    // Optional providers: a phone that cannot add one keeps plain CPU inference.
-                    "xnnpack" -> try {
+                when (Prefs.accel) { // optional providers: a phone that cannot add one keeps CPU inference
+                    org.quesel.core.settings.Accel.XNNPACK -> try {
                         addXnnpack(mapOf("intra_op_num_threads" to t.toString()))
                         setIntraOpNumThreads(1)
                     } catch (e: Exception) {
                         if (BuildConfig.DEBUG) android.util.Log.w("Quesel", "XNNPACK unavailable: ${e.message}")
                     }
-                    "nnapi" -> try { addNnapi() } catch (e: Exception) {
+                    org.quesel.core.settings.Accel.NNAPI -> try { addNnapi() } catch (e: Exception) {
                         if (BuildConfig.DEBUG) android.util.Log.w("Quesel", "NNAPI unavailable: ${e.message}")
                     }
+                    org.quesel.core.settings.Accel.CPU -> Unit
                 }
             }
             return env.createSession(file.path, opts).also { sessions[file.path] = it }

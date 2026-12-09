@@ -3,10 +3,19 @@ package org.quesel.ml
 import android.os.Build
 import org.json.JSONObject
 import org.quesel.App
+import org.quesel.core.ml.PackKind
+import org.quesel.core.ocr.Script
 
 class ModelFile(val name: String, val url: String, val sha256: String, val size: Long)
-class Pack(val id: String, val kind: String, val title: String, val files: List<ModelFile>,
-           val script: String?, val src: String?, val tgt: String?, val engine: String? = null) {
+class Pack(val id: String, kind: String, val title: String, val files: List<ModelFile>,
+           val script: Script?, val src: String?, val tgt: String?, val engine: String? = null) {
+    private val rawKind = kind
+    /** The typed catalogue kind; null for a kind this build does not know (the pack is not offered). */
+    val kindType = PackKind.of(kind)
+    /** A text recognition pack, including a kind newer than this build (the summary counted it). */
+    val isOcr get() = rawKind.startsWith("ocr")
+    /** Whether the bundled bergamot engine runs this translation pack (no ONNX Runtime download). */
+    val bergamot get() = engine == "bergamot"
     val size get() = files.sumOf { it.size }
 }
 
@@ -26,7 +35,7 @@ object ModelCatalog {
             Pack(o.getString("id"), o.getString("kind"), o.getString("title"),
                 (0 until fa.length()).map { j -> fa.getJSONObject(j).let { f ->
                     ModelFile(f.getString("name"), f.getString("url"), f.getString("sha256"), f.getLong("size")) } },
-                o.optString("script").ifEmpty { null }, o.optString("src").ifEmpty { null }, o.optString("tgt").ifEmpty { null },
+                Script.of(o.optString("script").ifEmpty { null }), o.optString("src").ifEmpty { null }, o.optString("tgt").ifEmpty { null },
                 o.optString("engine").ifEmpty { null })
         }
     }

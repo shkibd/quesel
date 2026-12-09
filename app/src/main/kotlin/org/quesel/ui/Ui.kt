@@ -23,3 +23,12 @@ fun View.themeColor(@AttrRes role: Int): Int = MaterialColors.getColor(this, rol
 
 /** A colour role of the context's theme. */
 fun Context.themeColor(@AttrRes role: Int): Int = MaterialColors.getColor(this, role, javaClass.simpleName)
+
+/**
+ * With "Use Android's text classifier" off, selecting text in this view must not hand it to the
+ * platform classifier either (Android's smart selection asks it on every selection).
+ */
+internal fun <T : android.widget.TextView> T.keepText(): T = apply {
+    if (org.quesel.Prefs.textClassifier) return@apply
+    setTextClassifier(android.view.textclassifier.TextClassifier.NO_OP)
+}

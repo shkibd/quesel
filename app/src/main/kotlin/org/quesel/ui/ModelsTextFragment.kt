@@ -4,8 +4,10 @@ import android.os.Bundle
 import androidx.preference.ListPreference
 import androidx.preference.MultiSelectListPreference
 import androidx.preference.Preference
+import org.quesel.core.ml.PackKind
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.core.settings.OcrSpeed
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Models
 import org.quesel.ml.Runtime
@@ -21,12 +23,12 @@ class ModelsTextFragment : ModelPackFragment() {
 
         category(screen, "Options") {
             addPreference(ListPreference(ctx).apply {
-                key = "ocr_speed"; title = "Text recognition speed"; isIconSpaceReserved = false; setDefaultValue("balanced")
-                entries = arrayOf("Fast", "Balanced", "Accurate"); entryValues = arrayOf("fast", "balanced", "accurate")
+                key = "ocr_speed"; title = "Text recognition speed"; isIconSpaceReserved = false; setDefaultValue(OcrSpeed.BALANCED.wire)
+                entries = arrayOf("Fast", "Balanced", "Accurate"); entryValues = OcrSpeed.entries.map { it.wire }.toTypedArray()
                 summaryProvider = Preference.SummaryProvider<ListPreference> {
-                    when (it.value) {
-                        "fast" -> "PP-OCRv6 tiny detection and recognition: about 3× faster than Balanced, with about twice the errors (Japanese is not supported)."
-                        "accurate" -> "PP-OCRv5 detection and the PP-OCRv6 small recognizer: the most accurate, 1.2–1.4× slower than Balanced."
+                    when (OcrSpeed.of(it.value)) {
+                        OcrSpeed.FAST -> "PP-OCRv6 tiny detection and recognition: about 3× faster than Balanced, with about twice the errors (Japanese is not supported)."
+                        OcrSpeed.ACCURATE -> "PP-OCRv5 detection and the PP-OCRv6 small recognizer: the most accurate, 1.2–1.4× slower than Balanced."
                         else -> "PP-OCRv5 mobile detection and script recognizers: the default balance of speed and accuracy."
                     }
                 }
@@ -38,14 +40,14 @@ class ModelsTextFragment : ModelPackFragment() {
         category(screen, "Scripts (PP-OCRv5)") {
             addPreference(MultiSelectListPreference(ctx).apply {
                 key = "ocr_scripts"; title = "Scripts to recognize"; isIconSpaceReserved = false; setDefaultValue(setOf("latin"))
-                val recs = Models.packs.filter { it.kind == "ocr-rec" }
-                entries = recs.map { it.title }.toTypedArray(); entryValues = recs.map { requireNotNull(it.script) { "OCR pack ${it.id} has no script" } }.toTypedArray()
+                val recs = Models.packs.filter { it.kindType == PackKind.OCR_REC && it.script != null }
+                entries = recs.map { it.title }.toTypedArray(); entryValues = recs.map { checkNotNull(it.script).id }.toTypedArray()
                 summaryProvider = Preference.SummaryProvider<MultiSelectListPreference> { p ->
                     "Each enabled script needs its pack; the most confident reading per line wins. " +
-                        recs.filter { it.script in p.values }.joinToString { requireNotNull(it.script) { "OCR pack ${it.id} has no script" } }
+                        recs.filter { it.script?.id in p.values }.joinToString { it.script?.id.orEmpty() }
                 }
             })
-            Models.packs.filter { it.kind == "ocr-rec" }.forEach {
+            Models.packs.filter { it.kindType == PackKind.OCR_REC }.forEach {
                 addPreference(item(it.id, it.title, "PP-OCRv5 mobile (Apache-2.0)"))
             }
         }
@@ -62,7 +64,7 @@ class ModelsTextFragment : ModelPackFragment() {
     }
 
     override fun onModelChanged() {
-        val speed = when (Prefs.ocrSpeed) { "fast" -> "Fast"; "accurate" -> "Accurate"; else -> "Balanced" }
+        val speed = when (Prefs.ocrSpeed) { OcrSpeed.FAST -> "Fast"; OcrSpeed.ACCURATE -> "Accurate"; OcrSpeed.BALANCED -> "Balanced" }
         App.io.execute {
             val missing = LocalOcr.missing()
             val names = missing.joinToString { Models.pack(it)?.title ?: it }

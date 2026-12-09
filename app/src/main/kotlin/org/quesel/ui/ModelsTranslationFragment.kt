@@ -2,6 +2,7 @@ package org.quesel.ui
 
 import android.os.Bundle
 import androidx.preference.Preference
+import org.quesel.core.ml.PackKind
 import org.quesel.App
 import org.quesel.ml.Models
 import java.util.Locale
@@ -27,7 +28,7 @@ class ModelsTranslationFragment : ModelPackFragment() {
             isIconSpaceReserved = false; isSelectable = false
             summary = "Not available for this phone's processor (${Models.abi ?: "unknown"})"
         })
-        val packs = Models.packs.filter { it.kind == "mt" && it.engine == "bergamot" }.sortedBy { it.title.lowercase(Locale.ROOT) }
+        val packs = Models.packs.filter { it.kindType == PackKind.MT && it.bergamot }.sortedBy { it.title.lowercase(Locale.ROOT) }
         val installed = packs.filter { it.id in ids }
         val available = packs - installed.toSet()
         if (installed.isEmpty()) screen.addPreference(note("No Firefox Translations packs installed yet."))

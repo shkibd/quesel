@@ -18,6 +18,7 @@ import android.view.ViewConfiguration
 import com.google.android.material.color.MaterialColors
 import org.quesel.ml.Code
 import org.quesel.ui.lens.LensBadges
+import org.quesel.ui.lens.LensMode
 import org.quesel.ui.lens.LensEffects
 import org.quesel.ui.lens.LensOverlays
 import org.quesel.ui.lens.TextSelection
@@ -32,8 +33,6 @@ import kotlin.math.min
  * The animated overlays and the text selection live in [LensEffects] and [TextSelection].
  */
 class LensView(c: Context) : View(c) {
-    enum class Mode { SELECT, TEXT, TRANSLATE }
-
     class Word(val rect: RectF, val text: String, val line: Int)
     /**
      * A translated block drawn over the original; [lineH] is the original line height in frame
@@ -44,7 +43,7 @@ class LensView(c: Context) : View(c) {
         internal var layoutW = -1
     }
     var frame: Bitmap? = null; set(v) { field = v; requestLayout(); invalidate() }
-    var mode = Mode.SELECT
+    var mode = LensMode.SELECT
         set(v) {
             field = v
             if (textSelection.textSel != null) { textSelection.clear(); onTextCleared() }
@@ -130,6 +129,8 @@ class LensView(c: Context) : View(c) {
     private val areaTmp = RectF(); private val selView = RectF()
     private var lastTickX = 0f; private var lastTickY = 0f
     private var lassoTicked = false
+    /** Bounds scratch for drawing code highlights: onDraw must not allocate per code and frame. */
+    private val codeBounds = RectF()
 
     init {
         textSelection.onText = { onText(it) }
@@ -172,7 +173,7 @@ class LensView(c: Context) : View(c) {
     /** Replaces the selection after inference and animates the brackets onto the object box. */
     fun refineSelection(r: RectF) {
         selection = r
-        fade(320, android.view.animation.OvershootInterpolator(1.2f)) { selT = it }
+        fade(context.motionDuration(com.google.android.material.R.attr.motionDurationMedium2, 320), android.view.animation.OvershootInterpolator(1.2f)) { selT = it }
         invalidate()
     }
 
@@ -190,14 +191,14 @@ class LensView(c: Context) : View(c) {
         } else c.drawBitmap(f, m, framePaint)
         effects.drawIntro(c)
 
-        if (mode == Mode.TRANSLATE && showOverlays) {
+        if (mode == LensMode.TRANSLATE && showOverlays) {
             // Cached layouts keep their own paint: fade the whole layer in instead.
             if (ovT < 1f) { val n = c.saveLayerAlpha(null, (255 * ovT).toInt()); drawOverlays(c); c.restoreToCount(n) } else drawOverlays(c)
             return
         }
 
         val sel = selection
-        if (mode == Mode.TEXT) {
+        if (mode == LensMode.TEXT) {
             c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint)
             effects.drawReading(c)
             // Undim every word with one clipped frame draw, not one full-screen draw per word.
@@ -221,8 +222,8 @@ class LensView(c: Context) : View(c) {
         } else if (busy) effects.drawBusyScan(c)
 
         for (code in codes) {
-            val r = code.bounds() ?: continue
-            c.drawRoundRect(toView(r), 12 * d, 12 * d, codePaint)
+            if (!code.bounds(codeBounds)) continue
+            c.drawRoundRect(toView(codeBounds), 12 * d, 12 * d, codePaint)
         }
 
         if (drawing) {
@@ -257,9 +258,9 @@ class LensView(c: Context) : View(c) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (frame == null) return false
         return when (mode) {
-            Mode.SELECT -> touchSelect(e)
-            Mode.TEXT -> textSelection.touch(e)
-            Mode.TRANSLATE -> { if (e.actionMasked == MotionEvent.ACTION_UP) { showOverlays = !showOverlays }; true }
+            LensMode.SELECT -> touchSelect(e)
+            LensMode.TEXT -> textSelection.touch(e)
+            LensMode.TRANSLATE -> { if (e.actionMasked == MotionEvent.ACTION_UP) { showOverlays = !showOverlays }; true }
         }
     }
 
@@ -321,7 +322,7 @@ class LensView(c: Context) : View(c) {
                     } else RectF(pathBounds).apply { inset(-10 * d, -10 * d) }
                     val img = RectF(); inv.mapRect(img, r); clampToFrame(img)
                     if (img.width() > 8 && img.height() > 8) {
-                        selection = img; fade(400, android.view.animation.OvershootInterpolator(1.2f)) { selT = it }
+                        selection = img; fade(context.motionDuration(com.google.android.material.R.attr.motionDurationMedium4, 400), android.view.animation.OvershootInterpolator(1.2f)) { selT = it }
                         val p = toImage(x, y)
                         if (tap) onTapSelect(img, p[0], p[1]) else onSelect(img)
                         // A tap snapped to an object; a lasso has been drawn and closed.

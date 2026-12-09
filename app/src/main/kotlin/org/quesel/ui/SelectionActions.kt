@@ -9,8 +9,18 @@ import org.quesel.core.net.ProviderOrder
  * read/translate alternative and an order survives the presence or absence of text.
  */
 object SelectionActions {
+    /** One action of the selection menu; [id] is its name in the stored order. */
+    enum class Action(val id: String) {
+        IMAGE("image"), CHAT("chat"), COPY("copy"), READ("read"), TRANSLATE("translate"),
+        SEARCH_TEXT("search_text"), SAVE("save"), SHARE("share");
+
+        companion object {
+            fun of(id: String): Action? = entries.firstOrNull { it.id == id }
+        }
+    }
+
     /** Every action id, in the order shown before the user changes it. */
-    val IDS = listOf("image", "chat", "copy", "read", "translate", "search_text", "save", "share")
+    val IDS = Action.entries.map { it.id }
 
     val NAMES = mapOf(
         "image" to "Search image",
@@ -25,6 +35,9 @@ object SelectionActions {
 
     /** The saved order, with an action added in a later version appended. */
     fun order(stored: String = Prefs.actionOrder): List<String> = ProviderOrder.resolve(stored, IDS)
+
+    /** The saved order as actions, for the menu itself. */
+    fun actions(): List<Action> = order().mapNotNull(Action::of)
 
     fun label(id: String) = NAMES[id] ?: id
 }

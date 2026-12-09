@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The floating search pill's trailing action; the menu keeps it inside the same container. -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/float_search_image"
+        android:icon="@drawable/ic_image_search"
+        android:title="@string/search_screen"
+        app:showAsAction="always" />
+</menu>

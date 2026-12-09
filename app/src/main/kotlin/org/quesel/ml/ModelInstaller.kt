@@ -1,5 +1,6 @@
 package org.quesel.ml
 
+import org.quesel.core.net.Feature
 import org.quesel.App
 import org.quesel.Sha256
 import org.quesel.net.Net
@@ -106,7 +107,7 @@ object ModelInstaller {
         var url = f.url
         var stored = false
         for (hop in 0..5) {
-            val c = Net.open(Net.MODELS, url, headers = if (have > 0) mapOf("Range" to "bytes=$have-") else emptyMap())
+            val c = Net.open(Feature.MODELS, url, headers = if (have > 0) mapOf("Range" to "bytes=$have-") else emptyMap())
             c.readTimeout = 60_000
             try {
                 val code = c.responseCode
@@ -150,11 +151,11 @@ object ModelInstaller {
         val pinnedCsize = ModelCatalog.runtimeCsize
 
         fun range(from: Long, to: Long): ByteArray {
-            val r = Net.request(Net.MODELS, url, headers = mapOf("Range" to "bytes=$from-$to"), maxBytes = (to - from + 1).toInt())
+            val r = Net.request(Feature.MODELS, url, headers = mapOf("Range" to "bytes=$from-$to"), maxBytes = (to - from + 1).toInt())
             if (r.code != 206) throw IOException("Server does not support range requests (HTTP ${r.code})")
             return r.body
         }
-        val head = Net.open(Net.MODELS, url, "HEAD")
+        val head = Net.open(Feature.MODELS, url, "HEAD")
         val total = try { head.responseCode; head.contentLengthLong } finally { head.disconnect() }
         val tail = range(maxOf(0, total - 65_557), total - 1)
         val eocd = (tail.size - 22 downTo 0).firstOrNull { le32(tail, it) == 0x06054b50L } ?: throw IOException("Bad AAR")
@@ -181,7 +182,7 @@ object ModelInstaller {
         parent.mkdirs()
         val tmp = File(dest.path + ".part"); tmp.delete()
         val md = MessageDigest.getInstance("SHA-256")
-        val c = Net.open(Net.MODELS, url, headers = mapOf("Range" to "bytes=$dataOff-${dataOff + csize - 1}"))
+        val c = Net.open(Feature.MODELS, url, headers = mapOf("Range" to "bytes=$dataOff-${dataOff + csize - 1}"))
         c.readTimeout = 60_000
         try {
             if (c.responseCode != 206) throw IOException("HTTP ${c.responseCode}")

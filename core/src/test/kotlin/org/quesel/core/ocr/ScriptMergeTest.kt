@@ -23,8 +23,8 @@ class ScriptMergeTest {
         val img = Fixtures.loadImage("ocr/images/$image")
         val quads = detector.detect(img, 1280)
         val merged = ScriptMerge.merge(listOf(
-            "latin" to checkNotNull(latin).recognize(img, quads),
-            "cyrillic" to checkNotNull(cyrillic).recognize(img, quads),
+            Script.LATIN to checkNotNull(latin).recognize(img, quads),
+            Script.CYRILLIC to checkNotNull(cyrillic).recognize(img, quads),
         ))
         return merged.joinToString("\n") { it.text }
     }
@@ -52,8 +52,8 @@ class ScriptMergeTest {
         val q1 = Quad(floatArrayOf(0f, 10f, 10f, 0f), floatArrayOf(0f, 0f, 5f, 5f))
         val q2 = Quad(floatArrayOf(0f, 10f, 10f, 0f), floatArrayOf(9f, 9f, 14f, 14f))
         val merged = ScriptMerge.merge(listOf(
-            "latin" to listOf(line("  ", 0.99f, q1), line("matopolskie", 0.5f, q2)),
-            "cyrillic" to listOf(line("Наибольшая глубина", 0.98f, q1), line("matopolskie", 1.0f, q2)),
+            Script.LATIN to listOf(line("  ", 0.99f, q1), line("matopolskie", 0.5f, q2)),
+            Script.CYRILLIC to listOf(line("Наибольшая глубина", 0.98f, q1), line("matopolskie", 1.0f, q2)),
         ))
         assertTrue(merged[0].text == "Наибольшая глубина")
     }

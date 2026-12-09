@@ -10,6 +10,10 @@ import org.quesel.ml.Code
 /** [this] in image pixels, the form the actions take. */
 fun RectF.toImageRect(): Rect = Rect(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
 
+/** The pure form the core text geometry works on. */
+fun Rect.toPixelRect(): org.quesel.core.ocr.PixelRect =
+    org.quesel.core.ocr.PixelRect(left, top, right, bottom)
+
 /**
  * The separate areas selected in one overlay session. The first is the normal single selection;
  * "Add another area" appends more, up to [MAX], each with its own region, text, codes and panel.
@@ -18,11 +22,7 @@ class SelectionAreas {
     /** What a running action for one area needs to know after the user switched away and back. */
     enum class AreaState { FRESH, NEEDS_RERUN, INTERRUPTED }
 
-    enum class PageKind(val id: String) {
-        IMAGE("image"), TEXT("text"), TRANSLATE("translate"), CHAT("chat")
-    }
-
-    class Area(var rectF: RectF, var action: String) {
+    class Area(var rectF: RectF, var action: org.quesel.ui.lens.SelectionAction) {
         /** Image-pixel form of [rectF], computed so the two geometry forms cannot disagree. */
         val rect: Rect get() = rectF.toImageRect()
         var text: String? = null
@@ -60,7 +60,7 @@ class SelectionAreas {
     }
 
     /** One result page of an area: kind, providers, shown provider, address and how to pick another. */
-    class Page(val kind: PageKind, val providers: List<Pair<String, String>>, val current: String,
+    class Page(val kind: org.quesel.ui.lens.ResultKind, val providers: List<Pair<String, String>>, val current: String,
                val url: String, val pick: (String) -> Unit)
 
     val areas = ArrayList<Area>()
@@ -70,11 +70,11 @@ class SelectionAreas {
     val canAdd: Boolean get() = areas.size < MAX
 
     /** Drops every area and adds [rectF] as the only one (the unchanged single selection). */
-    fun replace(rectF: RectF, action: String): Area {
+    fun replace(rectF: RectF, action: org.quesel.ui.lens.SelectionAction): Area {
         areas.clear(); return add(rectF, action)
     }
 
-    fun add(rectF: RectF, action: String): Area {
+    fun add(rectF: RectF, action: org.quesel.ui.lens.SelectionAction): Area {
         val a = Area(RectF(rectF), action)
         areas += a; active = areas.lastIndex; return a
     }
@@ -83,12 +83,7 @@ class SelectionAreas {
     fun remove(index: Int): Area? {
         if (index !in areas.indices) return null
         val a = areas.removeAt(index)
-        active = when {
-            areas.isEmpty() -> -1
-            index < active -> active - 1
-            index == active -> active.coerceAtMost(areas.lastIndex)
-            else -> active
-        }
+        active = org.quesel.core.ui.SelectionModel.activeAfterRemove(active, index, areas.size)
         return a
     }
 

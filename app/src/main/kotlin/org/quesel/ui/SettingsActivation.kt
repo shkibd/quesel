@@ -9,13 +9,14 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import org.quesel.capture.SystemBubble
+import org.quesel.core.capture.TriggerEdge
+import org.quesel.core.settings.BubbleStyle
 import org.quesel.capture.Triggers
 
 /** Activation page: bubble style, the assistant row and the per-trigger list. */
 internal fun SectionFragment.setupActivation() {
     findPreference<ListPreference>("bubble_style")?.setOnPreferenceChangeListener { _, v ->
-        if (v != SystemBubble.STYLE || Build.VERSION.SDK_INT < 33 ||
+        if (v != BubbleStyle.SYSTEM.wire || Build.VERSION.SDK_INT < 33 ||
             requireContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) true
         else { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS); false }
     }
@@ -46,9 +47,9 @@ internal fun SectionFragment.refreshTriggerList() {
     cat.findPreference<Preference>("trigger_add")?.apply {
         order = 1000
         setOnPreferenceClickListener {
-            val edges = arrayOf("Bottom", "Top", "Left", "Right")
+            val edges = TriggerEdge.entries
             MaterialAlertDialogBuilder(requireContext()).setTitle("New trigger on which edge?")
-                .setItems(edges) { _, w -> Triggers.add(edges[w].lowercase()); refreshTriggerList() }.show()
+                .setItems(edges.map { it.label }.toTypedArray()) { _, w -> Triggers.add(edges[w]); refreshTriggerList() }.show()
             true
         }
     }

@@ -6,6 +6,8 @@ import org.json.JSONObject
 import org.quesel.AiEndpoints
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.core.net.Translator
+import org.quesel.core.net.Feature
 import org.quesel.Vault
 import java.io.IOException
 
@@ -14,15 +16,15 @@ private interface CloudTranslator {
     fun translate(texts: List<String>, target: String, source: String?): List<String>
 }
 
-/** Cloud translators, one object per provider; the map keys are the persisted engine ids. */
+/** Cloud translators, one object per provider, keyed by the typed translator the settings name. */
 object Translators {
     private val providers = mapOf(
-        "deepl" to DeepL, "google" to GoogleCloud, "microsoft" to Microsoft,
-        "libretranslate" to LibreTranslate, "ai" to AiTranslator,
+        Translator.DEEPL to DeepL, Translator.GOOGLE to GoogleCloud, Translator.MICROSOFT to Microsoft,
+        Translator.LIBRETRANSLATE to LibreTranslate, Translator.AI to AiTranslator,
     )
 
-    fun translate(engine: String, texts: List<String>, target: String, source: String?): List<String> =
-        (providers[engine] ?: throw IOException("Unknown translation engine $engine")).translate(texts, target, source)
+    fun translate(engine: Translator, texts: List<String>, target: String, source: String?): List<String> =
+        (providers[engine] ?: throw IOException("Unknown translation engine ${engine.id}")).translate(texts, target, source)
 }
 
 private object DeepL : CloudTranslator {
@@ -31,7 +33,7 @@ private object DeepL : CloudTranslator {
         val host = if (k.endsWith(":fx")) "api-free.deepl.com" else "api.deepl.com"
         val body = JSONObject().put("text", JSONArray(texts)).put("target_lang", target.uppercase())
         source?.let { body.put("source_lang", it.uppercase()) }
-        val r = Net.request(Net.TRANSLATE, "https://$host/v2/translate", "POST",
+        val r = Net.request(Feature.TRANSLATE, "https://$host/v2/translate", "POST",
             mapOf("Authorization" to "DeepL-Auth-Key $k"), body.toString().toByteArray(), "application/json", 1 shl 20)
         if (r.code != 200) throw HttpException(r.code, r.body)
         val arr = JSONObject(r.text).getJSONArray("translations")
@@ -44,7 +46,7 @@ private object GoogleCloud : CloudTranslator {
         val k = Vault.get(App.instance, "google_key") ?: throw IOException("No Google Cloud Translation API key set")
         val body = JSONObject().put("q", JSONArray(texts)).put("target", target).put("format", "text")
         source?.let { body.put("source", it) }
-        val r = Net.request(Net.TRANSLATE, "https://translation.googleapis.com/language/translate/v2", "POST",
+        val r = Net.request(Feature.TRANSLATE, "https://translation.googleapis.com/language/translate/v2", "POST",
             mapOf("X-Goog-Api-Key" to k), body.toString().toByteArray(), "application/json", 1 shl 20)
         if (r.code != 200) throw HttpException(r.code, r.body)
         val arr = JSONObject(r.text).getJSONObject("data").getJSONArray("translations")
@@ -58,7 +60,7 @@ private object Microsoft : CloudTranslator {
         val k = Vault.get(App.instance, "ms_key") ?: throw IOException("No Microsoft Translator key set")
         val body = JSONArray(texts.map { JSONObject().put("Text", it) })
         val h = buildMap { put("Ocp-Apim-Subscription-Key", k); Prefs.msRegion.takeIf { it.isNotEmpty() }?.let { put("Ocp-Apim-Subscription-Region", it) } }
-        val r = Net.request(Net.TRANSLATE, "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=${Engines.enc(target)}" +
+        val r = Net.request(Feature.TRANSLATE, "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=${Engines.enc(target)}" +
             (source?.let { "&from=${Engines.enc(it)}" } ?: ""), "POST", h, body.toString().toByteArray(), "application/json", 1 shl 20)
         if (r.code != 200) throw HttpException(r.code, r.body)
         val arr = JSONArray(r.text)
@@ -78,7 +80,7 @@ private object LibreTranslate : CloudTranslator {
         // A key never travels unencrypted, whatever an imported settings file says.
         if (key != null && !base.startsWith("https://", ignoreCase = true))
             throw IOException("LibreTranslate uses plain HTTP: use HTTPS or remove its API key")
-        fun request(q: Any) = Net.request(Net.TRANSLATE, "$base/translate", "POST",
+        fun request(q: Any) = Net.request(Feature.TRANSLATE, "$base/translate", "POST",
             body = JSONObject().put("q", q).put("source", source ?: "auto").put("target", target).put("format", "text")
                 .apply { if (key != null) put("api_key", key) }.toString().toByteArray(),
             contentType = "application/json", maxBytes = 1 shl 20)
@@ -112,7 +114,7 @@ private object AiTranslator : CloudTranslator {
         val out = AiChat.ask(
             endpoint, AiEndpoints.key(endpoint.id),
             "Translate each numbered segment into language '$target'. Reply with the same [n] numbering, one segment per line, nothing else.\n\n$numbered",
-            emptyList(), feature = Net.TRANSLATE,
+            emptyList(), feature = Feature.TRANSLATE,
         )
         val map = Regex("""^\[(\d+)]\s?(.*)$""", RegexOption.MULTILINE).findAll(out)
             .associate { it.groupValues[1].toInt() to it.groupValues[2] }

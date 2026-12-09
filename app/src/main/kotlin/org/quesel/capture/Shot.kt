@@ -3,6 +3,7 @@ package org.quesel.capture
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import org.quesel.core.capture.CaptureMode
 import org.quesel.ui.LensActivity
 
 /**
@@ -46,10 +47,10 @@ object Shot {
     /** Frees a parked frame no overlay took within a few seconds (low memory). */
     @Synchronized fun dropStale() { if (bitmap != null && System.currentTimeMillis() - at > 10_000) clear() }
 
-    fun open(c: Context, b: Bitmap, mode: String? = null, source: String? = null) {
+    fun open(c: Context, b: Bitmap, mode: CaptureMode? = null, source: String? = null) {
         set(b, source)
         c.startActivity(Intent(c, LensActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra("mode", mode))
+            .putExtra("mode", mode?.pref))
     }
 }

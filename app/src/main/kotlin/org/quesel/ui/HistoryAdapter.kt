@@ -15,6 +15,7 @@ import org.quesel.R
 import org.quesel.core.history.HistoryEntry
 import org.quesel.core.history.HistoryKind
 import org.quesel.history.HistoryStore
+import org.quesel.core.net.TextEngine
 import org.quesel.net.Engines
 import java.time.Instant
 import java.time.ZoneId
@@ -144,7 +145,7 @@ class HistoryAdapter(
     }
 
     private fun providerLabel(entry: HistoryEntry): String = when (entry.kind) {
-        HistoryKind.TEXT -> TEXT_ENGINES[entry.provider] ?: entry.provider.replaceFirstChar { it.uppercase() }
+        HistoryKind.TEXT -> TextEngine.of(entry.provider)?.label ?: entry.provider.replaceFirstChar { it.uppercase() }
         HistoryKind.IMAGE, HistoryKind.IMAGE_TEXT -> Engines.IMAGE_NAMES[entry.provider] ?: entry.provider
         HistoryKind.TRANSLATE, HistoryKind.TRANSLATE_SCREEN -> Engines.TRANSLATOR_NAMES[entry.provider]
             ?: if (entry.provider == "gt") "Google Translate" else entry.provider.replaceFirstChar { it.uppercase() }
@@ -156,9 +157,6 @@ class HistoryAdapter(
         TIME_FORMAT.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
 
     companion object {
-        private val TEXT_ENGINES = mapOf("duckduckgo" to "DuckDuckGo", "google" to "Google", "bing" to "Bing",
-            "startpage" to "Startpage", "brave" to "Brave", "ecosia" to "Ecosia", "qwant" to "Qwant",
-            "searxng" to "SearXNG", "custom" to "Custom")
         private val TIME_FORMAT = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
     }
 }

@@ -55,7 +55,7 @@ object ScriptReadGate {
         for (c in line.text) {
             if (!c.isLetter()) continue
             letters++
-            if (ScriptMerge.scriptOf(c) != "latin") return false
+            if (ScriptMerge.scriptOf(c) != Script.LATIN) return false
             if (c in MARKED) marked = true
             if (c !in LATIN_LOOKALIKES) uncommon++
         }
@@ -76,7 +76,7 @@ object ScriptReadGate {
         for (c in line.text) {
             if (!c.isLetter()) continue
             letters++
-            if (ScriptMerge.scriptOf(c) != "cyrillic") return false
+            if (ScriptMerge.scriptOf(c) != Script.CYRILLIC) return false
             if (c !in CYRILLIC_LOOKALIKES) uncommon++
         }
         if (letters < MIN_LETTERS) return false
@@ -155,12 +155,13 @@ object ScriptReadGate {
         latinFirst(probe)
 
         if (rest.isNotEmpty()) {
-            val merged = ScriptMerge.merge(listOf("latin" to latin, "cyrillic" to cyrillic))
+            val merged = ScriptMerge.merge(listOf(Script.LATIN to latin, Script.CYRILLIC to cyrillic))
             var cyrillicWins = 0
             var latinWins = 0
             for (line in merged) when (ScriptMerge.dominant(line.text)) {
-                "cyrillic" -> cyrillicWins++
-                "latin" -> latinWins++
+                Script.CYRILLIC -> cyrillicWins++
+                Script.LATIN -> latinWins++
+                else -> Unit
             }
             val flipped = kp >= MIN_WINS && cyrillicWins >= MIN_WINS && latinWins == 0
             if (flipped) {

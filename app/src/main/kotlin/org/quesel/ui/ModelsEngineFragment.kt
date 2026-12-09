@@ -4,7 +4,9 @@ import android.os.Bundle
 import android.text.format.Formatter
 import androidx.preference.ListPreference
 import androidx.preference.Preference
+import org.quesel.core.ml.PackKind
 import org.quesel.App
+import org.quesel.core.settings.Accel
 import org.quesel.ml.Models
 import org.quesel.ml.Runtime
 
@@ -19,19 +21,19 @@ class ModelsEngineFragment : ModelPackFragment() {
         screen.addPreference(item(Models.RUNTIME, "ONNX Runtime ${Models.runtimeVersion} (${Models.abi ?: "unsupported CPU"})",
             "Engine for the model below only (Firefox Translations and text recognition have their own, built in). Fetched from Maven Central and verified by SHA-256."))
         screen.addPreference(ListPreference(ctx).apply {
-            key = "accel"; title = "Translation acceleration"; isIconSpaceReserved = false; setDefaultValue("cpu")
+            key = "accel"; title = "Translation acceleration"; isIconSpaceReserved = false; setDefaultValue(Accel.CPU.wire)
             entries = arrayOf("CPU (default)", "XNNPACK (experimental)", "NNAPI (experimental)")
-            entryValues = arrayOf("cpu", "xnnpack", "nnapi")
+            entryValues = Accel.entries.map { it.wire }.toTypedArray()
             summaryProvider = Preference.SummaryProvider<ListPreference> {
-                when (it.value) {
-                    "xnnpack" -> "XNNPACK; falls back to CPU when it cannot be added on this phone."
-                    "nnapi" -> "NNAPI; falls back to CPU when it cannot be added on this phone."
+                when (Accel.of(it.value)) {
+                    Accel.XNNPACK -> "XNNPACK; falls back to CPU when it cannot be added on this phone."
+                    Accel.NNAPI -> "NNAPI; falls back to CPU when it cannot be added on this phone."
                     else -> "CPU (default)."
                 }
             }
             setOnPreferenceChangeListener { _, _ -> Runtime.unloadAsync(); true }
         })
-        Models.packs.filter { it.kind == "mt" && it.engine != "bergamot" }.forEach {
+        Models.packs.filter { it.kindType == PackKind.MT && !it.bergamot }.forEach {
             screen.addPreference(item(it.id, it.title, "Slower and larger; for languages without a Firefox Translations model"))
         }
     }

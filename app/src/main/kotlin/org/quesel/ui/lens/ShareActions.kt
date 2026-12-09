@@ -1,0 +1,170 @@
+package org.quesel.ui.lens
+
+import android.content.Intent
+import android.graphics.Rect
+import android.net.Uri
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import org.quesel.App
+import org.quesel.BuildConfig
+import org.quesel.Prefs
+import org.quesel.R
+import org.quesel.capture.ShareProvider
+import org.quesel.core.history.HistoryKind
+import org.quesel.history.HistoryStore
+import org.quesel.ml.Code
+import org.quesel.ml.NeedsModelException
+import org.quesel.net.BlockedException
+import org.quesel.ui.EntityFinder
+import org.quesel.ui.Haptics
+import org.quesel.ui.LensActivity
+import org.quesel.ui.copySensitive
+import org.quesel.ui.downloadPrompt
+import java.util.Locale
+
+/**
+ * The small top-level actions (open, copy, share, save, codes), the feedback helper and the
+ * single place an overlay result is written to history.
+ */
+class ShareActions(private val activity: LensActivity) {
+    private val frames get() = activity.frames
+    private val renderer get() = activity.renderer
+
+    fun open(url: String) {
+        // Links can come from result pages and SearXNG answers: web addresses only.
+        val scheme = Uri.parse(url).scheme?.lowercase()
+        if (scheme != "https" && scheme != "http") { activity.notify("Not a web address"); return }
+        runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { activity.notify("No browser found") }
+    }
+
+    /** Opens a QR/barcode result and records it in the history. */
+    fun openCode(c: Code, intent: Intent) {
+        // A code's action comes from the platform (maps, browser, dialer); the overlay cannot
+        // install one, so a missing handler is a no-op rather than an error.
+        if (runCatching { activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) return
+        activity.recordHistory(HistoryKind.CODE, c.format.lowercase(Locale.US), c.text, url = intent.data?.toString().orEmpty(),
+            thumb = frames.frame?.let { Rect(0, 0, it.width, it.height) })
+    }
+
+    fun copy(t: String) {
+        activity.copySensitive(t)
+        Haptics.tick(activity.findViewById(R.id.root), HapticFeedbackConstants.CONFIRM)
+        if (Build.VERSION.SDK_INT < 33) activity.notify("Copied")
+    }
+
+    fun shareText(t: String) {
+        activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null))
+    }
+
+    fun shareImage(rect: Rect?) {
+        frames.onWorker {
+            // A crop that cannot be encoded is a real failure and gets a message, not silence.
+            val jpeg = runCatching { frames.selectionJpeg(rect) }.getOrElse {
+                App.ui { if (!activity.isDestroyed) activity.notify("Could not share the image") }
+                return@onWorker
+            }
+            val uri = ShareProvider.offer(activity.packageName, jpeg)
+            App.ui {
+                if (activity.isDestroyed) return@ui
+                runCatching {
+                    activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/jpeg")
+                        .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
+                }.onFailure { activity.notify("Could not share the image") }
+            }
+        }
+    }
+
+    /**
+     * Saves the selection (or the whole screen) at full resolution as PNG to Pictures/Quesel.
+     * MediaStore insert of the app's own file: no storage permission needed.
+     */
+    // The lambda runs on App.bg through FrameStore.onWorker; lint cannot see through the executor
+    // and assumes the UI thread, which is exactly what this method avoids.
+    @android.annotation.SuppressLint("ThreadConstraint")
+    fun saveImage(rect: Rect?) {
+        val f = frames.frame ?: return
+        frames.onWorker {
+            val r = runCatching {
+                val reg = rect ?: Rect(0, 0, f.width, f.height)
+                val bmp = frames.cropOf(f, reg)
+                val name = "Quesel_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(java.util.Date()) + ".png"
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Quesel")
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val cr = activity.contentResolver
+                val uri = cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Could not create the file")
+                val stream = cr.openOutputStream(uri) ?: error("Could not open the file")
+                try {
+                    val written = stream.use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    check(written) { "Could not encode the image" }
+                    val published = cr.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+                    check(published == 1) { "Could not publish the file" }
+                } catch (e: Exception) { cr.delete(uri, null, null); throw e } finally { bmp.recycle() }
+                name
+            }
+            App.ui { if (!activity.isDestroyed) activity.notify(r.fold({ "Saved to Pictures/Quesel" }, { "Save failed: ${it.message}" })) }
+        }
+    }
+
+    /** Runs an entity action through the same paths the overlay uses for links, search and maps. */
+    fun entityAction(a: EntityFinder.Action) {
+        val query = a.query
+        if (query != null) { activity.actions.textSearch(query); return }
+        // An entity with an intent the platform cannot handle is not an error worth a message:
+        // the tap simply does nothing (there is no browser/maps app to open it in).
+        runCatching { activity.startActivity(a.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    fun reject() = Haptics.tick(activity.findViewById(R.id.root), HapticFeedbackConstants.REJECT)
+
+    fun fail(e: Throwable, retry: () -> Unit) {
+        reject()
+        activity.results.removeAllViews()
+        when (e) {
+            is NeedsModelException -> activity.downloadPrompt(e.packIds, e.message ?: "Download needed", retry)
+            is BlockedException -> renderer.card(e.message ?: "Blocked", "Settings") { activity.openSettings() }
+            else -> renderer.card(e.message ?: e.javaClass.simpleName, "Retry", retry)
+        }
+        activity.panel.raise()
+    }
+
+    /**
+     * One history entry for the overlay. The crop is made off the UI thread through a frame
+     * lease; HistoryStore is called on the same worker, so a hardware frame is never read on the
+     * main thread.
+     */
+    fun record(kind: HistoryKind, provider: String, text: String, url: String = "", from: String = "",
+               to: String = "", thumb: Rect?) {
+        if (!Prefs.historyOn) return
+        // The task is skipped once the overlay is released; `always` then writes the text entry
+        // without a thumbnail, so a result recorded just before a close is never lost.
+        var stored = false
+        frames.onWorker({
+            val crop = if (Prefs.historyThumbs && thumb != null) {
+                frames.useFrame { f -> thumbnail(f, thumb) }
+            } else null
+            try {
+                // The store crops/scales this software copy on this thread and copies it again;
+                // our copy stays ours and is recycled after the synchronous part returned.
+                HistoryStore.record(activity.sourceName, kind, provider, text, url, from, to, frame = crop)
+                stored = true
+            } finally {
+                crop?.recycle()
+            }
+        }, always = {
+            if (!stored) HistoryStore.record(activity.sourceName, kind, provider, text, url, from, to)
+        })
+    }
+
+    /** A software copy of [frame]'s [rect], at most 320 px on the long side. */
+    private fun thumbnail(frame: android.graphics.Bitmap, rect: Rect): android.graphics.Bitmap? = runCatching {
+        if (frame.isRecycled) return@runCatching null
+        val r = Rect(rect)
+        if (!r.intersect(0, 0, frame.width, frame.height)) return@runCatching null
+        frames.scaledCrop(frame, r, 320, 320)
+    }.getOrNull()
+}

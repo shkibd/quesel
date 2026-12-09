@@ -8,6 +8,8 @@ import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.DynamicColorsOptions
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.settings.ThemeBackground
+import org.quesel.core.settings.ThemeColor
 
 /**
  * A context with the app's full theme for windows the accessibility service shows itself
@@ -24,14 +26,14 @@ internal fun serviceTheme(c: Context): Context {
     }
     var ctx: Context = ContextThemeWrapper(c.createConfigurationContext(config), R.style.Theme_Quesel)
     ctx = when (val col = Prefs.themeColor) {
-        "wallpaper" -> DynamicColors.wrapContextIfAvailable(ctx)
-        "default" -> ctx
+        ThemeColor.WALLPAPER -> DynamicColors.wrapContextIfAvailable(ctx)
+        ThemeColor.DEFAULT -> ctx
         else -> Theming.accentSeed(col)?.let { seed ->
             DynamicColors.wrapContextIfAvailable(ctx, DynamicColorsOptions.Builder().setContentBasedSource(seed).build())
         } ?: ctx
     }
     val dark = (ctx.resources.configuration.uiMode and mask) == Configuration.UI_MODE_NIGHT_YES
-    val bg = if (Prefs.themeBackground == "custom") Theming.parseColor(Prefs.themeBgCustom) else null
+    val bg = if (Prefs.themeBackground == ThemeBackground.CUSTOM) Theming.parseColor(Prefs.themeBgCustom) else null
     if (bg != null) {
         @Suppress("RestrictedApi")
         val wrapped = com.google.android.material.color.ColorResourcesOverride.getInstance()

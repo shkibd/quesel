@@ -9,6 +9,8 @@ import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import com.google.android.material.R as MaterialR
 import org.quesel.Prefs
+import org.quesel.core.settings.ThemeBackground
+import org.quesel.core.settings.ThemeColor
 
 /** Appearance page: theme and capture-filter colours, and the pickers that follow them. */
 internal fun SectionFragment.setupAppearance() {
@@ -38,19 +40,19 @@ internal fun SectionFragment.setupAppearance() {
         if (v == "custom") {
             val previous = Prefs.themeColor // the preference itself is persisted after this listener
             pickNow("theme_custom",
-                onCancel = { findPreference<ListPreference>("theme_color")?.value = previous },
+                onCancel = { findPreference<ListPreference>("theme_color")?.value = previous.wire },
                 apply = { relaunchTheme() })
         }
         true
     }
     findPreference<ListPreference>("theme_mode")?.summaryProvider = androidx.preference.Preference.SummaryProvider<ListPreference> {
-        if (Prefs.themeBackground == "custom") "Follows the background colour" else it.entry
+        if (Prefs.themeBackground == ThemeBackground.CUSTOM) "Follows the background colour" else it.entry
     }
     findPreference<ListPreference>("theme_background")?.setOnPreferenceChangeListener { _, v ->
         if (v == "custom") {
             val previous = Prefs.themeBackground
             pickNow("theme_bg_custom",
-                onCancel = { findPreference<ListPreference>("theme_background")?.value = previous },
+                onCancel = { findPreference<ListPreference>("theme_background")?.value = previous.wire },
                 apply = {
                     val mode = Theming.nightMode()
                     if (mode != AppCompatDelegate.getDefaultNightMode()) AppCompatDelegate.setDefaultNightMode(mode) else relaunchTheme()

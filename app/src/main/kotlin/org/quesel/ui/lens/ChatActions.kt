@@ -1,0 +1,97 @@
+package org.quesel.ui.lens
+
+import android.graphics.Rect
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import org.quesel.Prefs
+import org.quesel.core.net.Feature
+import org.quesel.ml.LocalOcr
+import org.quesel.net.BlockedException
+import org.quesel.net.Net
+import org.quesel.ui.ChatProviders
+import org.quesel.ui.ChatSites
+import org.quesel.ui.LensActivity
+import org.quesel.ui.SelectionAreas
+import java.util.concurrent.CancellationException
+
+/** The AI chat panel: custom endpoints directly, web chat sites through their hand-over script. */
+class ChatActions(private val activity: LensActivity) {
+    private val panel get() = activity.panel
+    private val areas get() = activity.areas
+    private val frames get() = activity.frames
+    private val renderer get() = activity.renderer
+
+    /** The current AI chat was asked about the whole screen (the screen button), not a selection. */
+    private var chatWhole = false
+
+    /** Opens the first provider in the AI chat order, or [id] when one was picked in the panel. */
+    fun chat(id: String? = null, whole: Boolean? = null) {
+        activity.ensureSheet()
+        // A provider picked in the panel, or a retry, keeps what the first request sent.
+        val all = whole ?: (id != null && chatWhole)
+        chatWhole = all
+        val rects = if (all) listOfNotNull(frames.frame?.let { Rect(0, 0, it.width, it.height) })
+            else if (areas.size > 1) areas.areas.map { Rect(it.rect) } else listOfNotNull(activity.selRect)
+        if (rects.isEmpty()) return
+        val watch = if (rects.size > 1) areas.areas.toList() else listOfNotNull(areas.current)
+        if (!Net.allowed(Feature.AI)) { activity.fail(BlockedException("AI is disabled in settings")) {}; return }
+        val target = id ?: ChatProviders.first()
+        val endpoint = ChatProviders.endpoint(target)
+        val q = activity.queryField.text?.toString()?.trim().orEmpty().ifBlank { Prefs.chatPrompt }
+        if (endpoint != null) {
+            panel.unloadChatPage()
+            activity.aiChat.open(endpoint, rects, q, watch)
+            return
+        }
+        // A stale id (its endpoint was deleted) must not be handed to ChatSites.site(), whose
+        // fallback is Duck.ai: the wrong provider would get the selection.
+        if (ChatSites.ALL.none { it.id == target }) {
+            panel.closeWeb(quiet = true)
+            activity.results.removeAllViews()
+            renderer.card("This AI provider is no longer set up", "Settings") { activity.openSettings() }
+            panel.raise()
+            return
+        }
+        chatSite(target, rects, q, watch)
+    }
+
+    /** Opens an AI chat site in the panel and gives it the selected areas and the question there. */
+    private fun chatSite(id: String, rects: List<Rect>, q: String, watch: List<SelectionAreas.Area>) {
+        val site = ChatSites.site(id)
+        val separate = site.manyImages && rects.size > 1
+        val prompt = when {
+            separate -> "These ${rects.size} images are separate selected areas of the same screen. $q"
+            rects.size > 1 -> "This image combines ${rects.size} separate selected areas of the same screen. $q"
+            else -> q
+        }
+        val keepWhole = chatWhole
+        val pagePick = { next: String -> chat(next, if (keepWhole) true else null) }
+        panel.cancelChatFill()
+        panel.showWeb(ResultKind.CHAT, ChatProviders.pairs(), site.id) { chat(it) }
+        // The chat belongs to this area: switching away and back reopens its page and provider row.
+        panel.setPage(ResultKind.CHAT, ChatProviders.pairs(), site.id, site.url, pick = pagePick)
+        panel.show(BottomSheetBehavior.STATE_EXPANDED)
+        activity.workGuarded("Opening ${site.name}…", { isCurrent ->
+            val jpegs = if (separate) rects.map { frames.selectionJpeg(it) } else listOf(frames.selectionJpeg(null, rects))
+            if (!isCurrent()) throw CancellationException("chat superseded")
+            // Base64 of every selected image is part of the worker result, never UI-thread work.
+            ChatSites.script(site, jpegs, prompt)
+        }, watch = watch) { r ->
+            r.onSuccess { script ->
+                val w = panel.web ?: return@onSuccess
+                panel.setChatFill(ChatSites.Fill(w, site, script) { state ->
+                    if (state != "sent") { activity.notify(ChatSites.problem(state, site)); return@Fill }
+                    // Keep the conversation's address (when the page moved) for a return to the area.
+                    panel.setPage(ResultKind.CHAT, ChatProviders.pairs(), site.id, w.url ?: site.url, pick = pagePick)
+                    recordAiChat(site.name, prompt, rects)
+                })
+                panel.loadWeb(site.url)
+            }.onFailure { e -> panel.webError(e) { chat(id) } }
+        }
+    }
+
+    /** A whole-screen chat keeps no thumbnail: the setting promises one of the selected area only. */
+    fun recordAiChat(provider: String, prompt: String, rects: List<Rect>) {
+        activity.recordHistory(org.quesel.core.history.HistoryKind.AI, provider, prompt,
+            thumb = if (!chatWhole && rects.size == 1) rects.singleOrNull() else null)
+    }
+}

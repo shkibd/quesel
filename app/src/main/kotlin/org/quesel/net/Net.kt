@@ -13,6 +13,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Future
 import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicLong
+import org.quesel.core.net.Feature
+import org.quesel.core.net.Policy
 
 class BlockedException(msg: String) : IOException(msg)
 class HttpException(val code: Int, val body: ByteArray) : IOException("HTTP $code")
@@ -31,9 +33,6 @@ class Response(val code: Int, val headers: Map<String, List<String>>, val body: 
  * - Identical requests in flight are deduplicated; results may be cached in RAM only.
  */
 object Net {
-    const val SEARCH = "search"; const val IMAGE = "image"; const val TRANSLATE = "translate"
-    const val AI = "ai"; const val MODELS = "models"; const val OCR = "ocr"
-
     val sent = AtomicLong(); val received = AtomicLong()
 
     init {
@@ -41,18 +40,18 @@ object Net {
         java.net.CookieHandler.setDefault(null)
     }
 
-    fun allowed(feature: String): Boolean {
+    fun allowed(feature: Feature): Boolean {
         if (Prefs.offline) return false
         return when (Prefs.policy(feature)) {
-            "off" -> false
-            "wifi" -> isUnmetered()
-            else -> true
+            Policy.OFF -> false
+            Policy.WIFI -> isUnmetered()
+            Policy.ANY -> true
         }
     }
 
-    fun check(feature: String) {
+    fun check(feature: Feature) {
         if (!allowed(feature)) throw BlockedException(
-            if (Prefs.offline) "Offline mode is on" else "Network for “$feature” is ${if (Prefs.policy(feature) == "off") "disabled" else "limited to unmetered networks"} in settings"
+            if (Prefs.offline) "Offline mode is on" else "Network for “${feature.key}” is ${if (Prefs.policy(feature) == Policy.OFF) "disabled" else "limited to unmetered networks"} in settings"
         )
     }
 
@@ -96,7 +95,7 @@ object Net {
     /** A redirect target for downloads: HTTPS only (the pinned sources never need anything else). */
     fun requireHttpsRedirect(url: String) = url.takeIf { it.startsWith("https://", ignoreCase = true) } ?: throw IOException("Refused a redirect to a non-HTTPS address")
 
-    fun open(feature: String, url: String, method: String = "GET", headers: Map<String, String> = emptyMap()): HttpURLConnection {
+    fun open(feature: Feature, url: String, method: String = "GET", headers: Map<String, String> = emptyMap()): HttpURLConnection {
         check(feature)
         val u = URL(url)
         require(u.protocol == "https" || (u.protocol == "http" && isLocalHost(u.host))) {
@@ -110,14 +109,14 @@ object Net {
             useCaches = false
             // Mozilla's model CDN answers 406 to user agents naming Chrome; downloads use the one
             // Firefox for Android sends for the same files.
-            setRequestProperty("User-Agent", if (feature == MODELS) UA_FIREFOX else UA)
+            setRequestProperty("User-Agent", if (feature == Feature.MODELS) UA_FIREFOX else UA)
             setRequestProperty("Accept-Language", java.util.Locale.getDefault().toLanguageTag())
             headers.forEach { (k, v) -> setRequestProperty(k, v) }
         }
     }
 
     fun request(
-        feature: String, url: String, method: String = "GET", headers: Map<String, String> = emptyMap(),
+        feature: Feature, url: String, method: String = "GET", headers: Map<String, String> = emptyMap(),
         body: ByteArray? = null, contentType: String? = null, maxBytes: Int = 4 shl 20,
     ): Response {
         val c = open(feature, url, method, headers)

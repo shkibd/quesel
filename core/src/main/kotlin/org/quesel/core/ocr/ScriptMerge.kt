@@ -15,26 +15,26 @@ package org.quesel.core.ocr
  *    follow the text around them.
  */
 object ScriptMerge {
-    fun scriptOf(c: Char): String? = when (Character.UnicodeScript.of(c.code)) {
-        Character.UnicodeScript.LATIN -> "latin"
-        Character.UnicodeScript.CYRILLIC -> "cyrillic"
-        Character.UnicodeScript.GREEK -> "greek"
-        Character.UnicodeScript.ARABIC -> "arabic"
-        Character.UnicodeScript.DEVANAGARI -> "devanagari"
-        Character.UnicodeScript.THAI -> "thai"
-        Character.UnicodeScript.HANGUL -> "korean"
-        Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA -> "cjk"
+    fun scriptOf(c: Char): Script? = when (Character.UnicodeScript.of(c.code)) {
+        Character.UnicodeScript.LATIN -> Script.LATIN
+        Character.UnicodeScript.CYRILLIC -> Script.CYRILLIC
+        Character.UnicodeScript.GREEK -> Script.GREEK
+        Character.UnicodeScript.ARABIC -> Script.ARABIC
+        Character.UnicodeScript.DEVANAGARI -> Script.DEVANAGARI
+        Character.UnicodeScript.THAI -> Script.THAI
+        Character.UnicodeScript.HANGUL -> Script.KOREAN
+        Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA -> Script.CJK
         else -> null
     }
 
-    private val SCRIPTS = arrayOf("latin", "cyrillic", "greek", "arabic", "devanagari", "thai", "korean", "cjk")
+    private val SCRIPTS = Script.entries
 
     /** The script most letters of [text] belong to, or null when it has no letters; ties go to the first seen. */
-    fun dominant(text: String): String? {
+    fun dominant(text: String): Script? {
         val counts = IntArray(SCRIPTS.size); val order = IntArray(SCRIPTS.size); var seen = 0
         for (c in text) {
             if (!c.isLetter()) continue
-            val i = scriptOf(c)?.let { SCRIPTS.indexOf(it) } ?: continue
+            val i = scriptOf(c)?.ordinal ?: continue
             if (counts[i]++ == 0) order[seen++] = i
         }
         var best = 0
@@ -43,30 +43,39 @@ object ScriptMerge {
     }
 
     /**
+     * The screen's script: the highest vote; an exact tie goes to the first script in [SCRIPTS]
+     * order, so the result does not depend on a hash map's iteration order.
+     */
+    internal fun screenScript(votes: Map<Script, Double>): Script? {
+        val max = votes.values.maxOrNull() ?: return null
+        return SCRIPTS.firstOrNull { votes[it] == max }
+    }
+
+    /**
      * [candidates]: model script id to that model's lines, all recognised from the same quads
      * (lines are matched by quad identity). Returns one line per quad, in the first list's order
      * followed by quads only other models kept.
      */
-    fun merge(candidates: List<Pair<String, List<TextLine>>>): List<TextLine> {
+    fun merge(candidates: List<Pair<Script, List<TextLine>>>): List<TextLine> {
         if (candidates.size == 1) return candidates[0].second
-        val byQuad = LinkedHashMap<Quad, MutableList<Pair<String, TextLine>>>()
+        val byQuad = LinkedHashMap<Quad, MutableList<Pair<Script, TextLine>>>()
         for ((script, lines) in candidates) for (l in lines) byQuad.getOrPut(l.quad) { ArrayList() }.add(script to l)
 
         // Screen-wide script vote from each box's most confident reading, weighted by letters.
-        val votes = HashMap<String, Double>()
+        val votes = HashMap<Script, Double>()
         for (readings in byQuad.values) {
             val top = readings.maxByOrNull { it.second.confidence }?.second ?: readings.first().second
             for (c in top.text) if (c.isLetter()) scriptOf(c)?.let { votes[it] = (votes[it] ?: 0.0) + top.confidence }
         }
-        val screen = votes.maxByOrNull { it.value }?.key
-        val hasLatinModel = candidates.any { it.first == "latin" }
+        val screen = screenScript(votes)
+        val hasLatinModel = candidates.any { it.first == Script.LATIN }
 
         return byQuad.values.map { readings ->
             val most = readings.maxOf { r -> r.second.text.count { it.isLetter() } }
             readings.maxByOrNull { (script, l) ->
                 var s = l.confidence.toDouble()
                 val own = dominant(l.text)
-                if (script != "latin" && hasLatinModel && l.text.none { it.isLetter() && scriptOf(it) == script }) s -= 0.3
+                if (script != Script.LATIN && hasLatinModel && l.text.none { it.isLetter() && scriptOf(it) == script }) s -= 0.3
                 if (own != null && own == screen) s += 0.25
                 if (most > 0) s -= 0.6 * (1.0 - l.text.count { it.isLetter() }.toDouble() / most)
                 s

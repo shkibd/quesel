@@ -1,6 +1,11 @@
 package org.quesel.capture
 
+import android.view.Gravity
 import org.quesel.Prefs
+import org.quesel.core.capture.CaptureMode
+import org.quesel.core.capture.TriggerEdge
+import org.quesel.core.capture.TriggerGesture
+import org.quesel.core.capture.TriggerOpen
 import org.quesel.core.capture.TriggerIds
 
 /**
@@ -16,10 +21,12 @@ class Trigger(val id: String) {
     private fun i(n: String, d: Int) = runCatching { Prefs.sp.getInt(key(n), d) }.getOrElse { Prefs.sp.getString(key(n), null)?.toIntOrNull() ?: d }
 
     val enabled get() = b("enabled", true)
-    /** bottom | top | left | right */
-    val edge get() = s("edge", "bottom")
-    /** hold | double | swipe */
-    val gesture get() = s("gesture", "hold")
+    /** bottom | top | left | right; an unknown stored value is the bottom edge. */
+    val edgeSide get() = TriggerEdge.of(s("edge", TriggerEdge.BOTTOM.wire)) ?: TriggerEdge.BOTTOM
+    /** The stored gesture; null for a value this build does not know (such a strip never fires). */
+    val gestureOrNull get() = TriggerGesture.of(s("gesture", TriggerGesture.HOLD.wire))
+    /** The settings screen's gesture; an unknown value shows the long-press controls. */
+    val gestureKind get() = gestureOrNull ?: TriggerGesture.HOLD
     /** Length along the edge, % of that edge. */
     val lengthPct get() = i("length", 45)
     /** Thickness across the edge, dp. */
@@ -30,17 +37,26 @@ class Trigger(val id: String) {
     val visible get() = b("visible", true)
     val passthrough get() = b("passthrough", true)
     val haptic get() = b("haptic", true)
-    /** Hold gesture: open at the threshold ("hold") or when the finger is lifted ("release"). */
-    val openOnHold get() = s("open", "hold") == "hold"
-    /** default (the overlay setting) | select | text | translate */
-    val mode get() = s("mode", "default")
+    /** Hold gesture: open at the threshold ("hold") or when the finger is lifted ("release"); unknown opens on release. */
+    val openMode get() = TriggerOpen.of(s("open", TriggerOpen.HOLD.wire)) ?: TriggerOpen.RELEASE
+    /** default (the overlay setting) | select | text | translate; an unknown value opens in Select. */
+    val captureMode get() = CaptureMode.of(s("mode", CaptureMode.DEFAULT.pref)) ?: CaptureMode.SELECT
 
-    val vertical get() = edge == "left" || edge == "right"
+    val vertical get() = edgeSide.vertical
+    /** The strip window's gravity: centred on its edge (the offset moves it from there). */
+    val gravity get() = when (edgeSide) {
+        TriggerEdge.TOP -> Gravity.TOP or Gravity.CENTER_HORIZONTAL; TriggerEdge.BOTTOM -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        TriggerEdge.LEFT -> Gravity.LEFT or Gravity.CENTER_VERTICAL; TriggerEdge.RIGHT -> Gravity.RIGHT or Gravity.CENTER_VERTICAL
+    }
+    /** Whether a hold opens the overlay at the threshold rather than when the finger lifts. */
+    val opensAtThreshold get() = openMode == TriggerOpen.HOLD
 
     fun describe(): String {
-        val g = when (gesture) { "double" -> "Double tap"; "swipe" -> "Swipe in"; else -> "Long press" }
-        val m = when (mode) { "select" -> "select"; "text" -> "text"; "translate" -> "translate"; else -> null }
-        return "$g · ${edge.replaceFirstChar { it.uppercase() }} edge · $lengthPct%" + (m?.let { " · opens in $it" } ?: "") +
+        val g = when (gestureKind) {
+            TriggerGesture.DOUBLE -> "Double tap"; TriggerGesture.SWIPE -> "Swipe in"; TriggerGesture.HOLD -> "Long press"
+        }
+        val m = captureMode.takeIf { it != CaptureMode.DEFAULT }?.pref // select | text | translate
+        return "$g · ${edgeSide.label} edge · $lengthPct%" + (m?.let { " · opens in $it" } ?: "") +
             if (!enabled) " · off" else ""
     }
 }
@@ -52,10 +68,10 @@ object Triggers {
     val all: List<Trigger> get() = ids.map { Trigger(it) }
 
     /** Adds a trigger with default settings on [edge]; returns it. The in-memory map updates at once. */
-    fun add(edge: String = "bottom"): Trigger {
+    fun add(edge: TriggerEdge = TriggerEdge.BOTTOM): Trigger {
         val id = TriggerIds.next(ids)
         val t = Trigger(id)
-        Prefs.sp.edit().putString(t.key("edge"), edge).putString(KEY, TriggerIds.join(ids + id)).apply()
+        Prefs.sp.edit().putString(t.key("edge"), edge.wire).putString(KEY, TriggerIds.join(ids + id)).apply()
         return t
     }
 

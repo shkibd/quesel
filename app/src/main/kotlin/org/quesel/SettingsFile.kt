@@ -1,15 +1,31 @@
 package org.quesel
 
 import org.json.JSONObject
+import org.quesel.core.settings.Accel
+import org.quesel.core.settings.OcrSpeed
+import org.quesel.core.settings.SettingType
 import org.quesel.core.settings.SettingsSchema
 import org.quesel.net.Net
 
 /**
- * Importing a settings file written by [Prefs.exportJson]. A file can come from anywhere, so
+ * Importing a settings file written by [exportJson]. A file can come from anywhere, so
  * only known keys with the type the app stores are applied, and the settings that decide where
  * data goes need the user's explicit consent. The pure checking lives in [SettingsSchema].
  */
 object SettingsFile {
+    /**
+     * Export everything except secrets (those live in the separate Vault file), the traffic
+     * counters and the cached blocklist host counts (derived data, rewritten on the next update).
+     */
+    fun exportJson(): String {
+        val o = org.json.JSONObject()
+        for ((k, v) in Prefs.sp.all) {
+            if (k.startsWith("secret_") || k.startsWith("stat_") || k.startsWith("blocklist_hosts_")) continue
+            o.put(k, if (v is Set<*>) org.json.JSONArray(v.toList()) else v)
+        }
+        return org.json.JSONObject().put("quesel_settings", 1).put("values", o).toString(2)
+    }
+
     /**
      * Settings that decide where data is sent or when it leaves the phone. An imported file could
      * point them at someone else's server (the stored API keys would then go there), so import
@@ -64,16 +80,17 @@ object SettingsFile {
     /** Allowed values of list settings ([knownTypes] reads them from the XML). */
     private val allowed = HashMap<String, Set<String>>(mapOf(
         // Settings the models page builds in code.
-        "ocr_speed" to setOf("fast", "balanced", "accurate"), "accel" to setOf("cpu", "xnnpack", "nnapi"),
+        "ocr_speed" to OcrSpeed.entries.mapTo(HashSet()) { it.wire }, "accel" to Accel.entries.mapTo(HashSet()) { it.wire },
         "threads" to setOf("0", "1", "2", "4")))
     /** Ranges of slider settings. */
     private val ranges = HashMap<String, IntRange>(mapOf("idle_unload" to 5..600))
 
     /** Value types of the settings screens' keys, read from their XML. */
-    private val knownTypes: Map<String, Char> by lazy {
-        val out = HashMap<String, Char>(mapOf("ocr_scripts" to 'S', org.quesel.capture.Triggers.KEY to 's',
-            "ocr_speed" to 's', "accel" to 's', "threads" to 's', "idle_unload" to 'i', "ai_endpoints" to 's',
-            "ai_url" to 's', "ai_model" to 's', "chat_site" to 's'))
+    private val knownTypes: Map<String, SettingType> by lazy {
+        val out = HashMap<String, SettingType>(mapOf("ocr_scripts" to SettingType.STRING_SET, org.quesel.capture.Triggers.KEY to SettingType.STRING,
+            "ocr_speed" to SettingType.STRING, "accel" to SettingType.STRING, "threads" to SettingType.STRING,
+            "idle_unload" to SettingType.INT, "ai_endpoints" to SettingType.STRING,
+            "ai_url" to SettingType.STRING, "ai_model" to SettingType.STRING, "chat_site" to SettingType.STRING))
         val ns = "http://schemas.android.com/apk/res-auto"
         val res = App.instance.resources
         for (page in org.quesel.ui.SettingsPage.entries) {
@@ -93,11 +110,11 @@ object SettingsFile {
                         ranges[key] = lo..hi
                     }
                     out[key] = when {
-                        p.name.endsWith("SwitchPreferenceCompat") -> 'b'
-                        p.name.endsWith("SliderPreference") -> 'i'
-                        p.name.endsWith("ListPreference") || p.name.endsWith("EditTextPreference") -> 's'
+                        p.name.endsWith("SwitchPreferenceCompat") -> SettingType.BOOLEAN
+                        p.name.endsWith("SliderPreference") -> SettingType.INT
+                        p.name.endsWith("ListPreference") || p.name.endsWith("EditTextPreference") -> SettingType.STRING
                         // Reorderable lists: one comma-separated string, edited by dragging.
-                        p.name.endsWith("OrderPreference") -> 's'
+                        p.name.endsWith("OrderPreference") -> SettingType.STRING
                         else -> continue
                     }
                 }

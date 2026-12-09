@@ -2,6 +2,7 @@ package org.quesel.core.verify.ocr
 
 import java.util.IdentityHashMap
 import org.quesel.core.ocr.Quad
+import org.quesel.core.ocr.Script
 import org.quesel.core.ocr.ScriptMerge
 import org.quesel.core.ocr.TextLine
 import kotlin.math.min
@@ -29,7 +30,7 @@ object OldScriptGate {
         if (line.confidence < MIN_CONFIDENCE || !covers(line.charPos)) return false
         val letters = line.text.filter { it.isLetter() }
         if (letters.length < MIN_LETTERS) return false
-        if (letters.any { ScriptMerge.scriptOf(it) != "latin" }) return false
+        if (letters.any { ScriptMerge.scriptOf(it) != Script.LATIN }) return false
         if (letters.any { it in MARKED }) return true
         return letters.count { it !in LATIN_LOOKALIKES } >= 2
     }
@@ -38,7 +39,7 @@ object OldScriptGate {
         if (line.confidence < MIN_CONFIDENCE || !covers(line.charPos)) return false
         val letters = line.text.filter { it.isLetter() }
         if (letters.length < MIN_LETTERS) return false
-        if (letters.any { ScriptMerge.scriptOf(it) != "cyrillic" }) return false
+        if (letters.any { ScriptMerge.scriptOf(it) != Script.CYRILLIC }) return false
         return letters.count { it !in CYRILLIC_LOOKALIKES } >= 2
     }
 
@@ -89,12 +90,13 @@ object OldScriptGate {
         latinFirst(probe)
 
         if (rest.isNotEmpty()) {
-            val merged = ScriptMerge.merge(listOf("latin" to latin, "cyrillic" to cyrillic))
+            val merged = ScriptMerge.merge(listOf(Script.LATIN to latin, Script.CYRILLIC to cyrillic))
             var cyrillicWins = 0
             var latinWins = 0
             for (line in merged) when (ScriptMerge.dominant(line.text)) {
-                "cyrillic" -> cyrillicWins++
-                "latin" -> latinWins++
+                Script.CYRILLIC -> cyrillicWins++
+                Script.LATIN -> latinWins++
+                else -> Unit
             }
             val flipped = kp >= MIN_WINS && cyrillicWins >= MIN_WINS && latinWins == 0
             if (flipped) {

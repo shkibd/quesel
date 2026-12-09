@@ -3,6 +3,7 @@ package org.quesel.core.verify.settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.quesel.core.settings.SettingType
 import org.quesel.core.settings.SettingsSchema
 
 /**
@@ -13,16 +14,16 @@ import org.quesel.core.settings.SettingsSchema
 class SettingsSchemaVerifyTest {
     /** The XML pages + hard-coded keys, as SettingsFile.knownTypes builds them. */
     private val types = mapOf(
-        "theme_mode" to 's', "theme_color" to 's', "history_on" to 'b', "history_thumbs" to 'b',
-        "history_days" to 's', "ocr_scripts" to 'S', "ocr_speed" to 's', "accel" to 's',
-        "threads" to 's', "idle_unload" to 'i', "bubble_size" to 'i', "bubble_opacity" to 'i',
-        "cache_minutes" to 'i', "image_max_side" to 'i', "image_quality" to 'i',
-        "text_custom_url" to 's', "searx_url" to 's', "image_custom_url" to 's',
-        "libre_url" to 's', "ms_region" to 's', "web_block_urls" to 's', "web_block_extra" to 's',
-        "action_order" to 's', "chat_order" to 's', "image_order" to 's', "triggers" to 's',
-        "ai_endpoints" to 's', "ai_url" to 's', "ai_model" to 's', "chat_site" to 's',
-        "secret_deepl_key" to 's', "secret_libre_key" to 's',
-        "secret_google_key" to 's', "secret_ms_key" to 's',
+        "theme_mode" to SettingType.STRING, "theme_color" to SettingType.STRING, "history_on" to SettingType.BOOLEAN, "history_thumbs" to SettingType.BOOLEAN,
+        "history_days" to SettingType.STRING, "ocr_scripts" to SettingType.STRING_SET, "ocr_speed" to SettingType.STRING, "accel" to SettingType.STRING,
+        "threads" to SettingType.STRING, "idle_unload" to SettingType.INT, "bubble_size" to SettingType.INT, "bubble_opacity" to SettingType.INT,
+        "cache_minutes" to SettingType.INT, "image_max_side" to SettingType.INT, "image_quality" to SettingType.INT,
+        "text_custom_url" to SettingType.STRING, "searx_url" to SettingType.STRING, "image_custom_url" to SettingType.STRING,
+        "libre_url" to SettingType.STRING, "ms_region" to SettingType.STRING, "web_block_urls" to SettingType.STRING, "web_block_extra" to SettingType.STRING,
+        "action_order" to SettingType.STRING, "chat_order" to SettingType.STRING, "image_order" to SettingType.STRING, "triggers" to SettingType.STRING,
+        "ai_endpoints" to SettingType.STRING, "ai_url" to SettingType.STRING, "ai_model" to SettingType.STRING, "chat_site" to SettingType.STRING,
+        "secret_deepl_key" to SettingType.STRING, "secret_libre_key" to SettingType.STRING,
+        "secret_google_key" to SettingType.STRING, "secret_ms_key" to SettingType.STRING,
     )
     private val allowed = mapOf(
         "theme_mode" to setOf("system", "light", "dark"),
@@ -110,9 +111,9 @@ class SettingsSchemaVerifyTest {
     fun derivedBlocklistCountersMustNotBeImported() {
         // Review 41: blocklist_hosts_* are derived counters, rewritten on the next update.
         // exportJson skips them now, but a base-exported file still carries them and
-        // SettingsFile.knownTypes treats a key already in Prefs.sp.all as known (type 'i').
+        // SettingsFile.knownTypes treats a key already in Prefs.sp.all as known (SettingType.INT).
         val withCounter = HashMap(types)
-        withCounter["blocklist_hosts_example.txt"] = 'i'
+        withCounter["blocklist_hosts_example.txt"] = SettingType.INT
         assertTrue(
             "blocklist_hosts_example.txt must be dropped by the import schema",
             SettingsSchema.validate(mapOf("blocklist_hosts_example.txt" to 99), withCounter).isEmpty(),

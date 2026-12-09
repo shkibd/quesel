@@ -18,13 +18,16 @@ class Code(val text: String, val format: String, val points: List<PointF>) {
      * The code's area in frame pixels. For a QR code the reported points are the centres of the
      * finder patterns, 3.5 modules in from the edges: widen by about that much.
      */
-    fun bounds(): android.graphics.RectF? {
-        if (points.size < 2) return null
-        val r = android.graphics.RectF(points[0].x, points[0].y, points[0].x, points[0].y)
-        points.forEach { r.union(it.x, it.y) }
-        val grow = if (points.size >= 3) maxOf(r.width(), r.height()) * 0.14f else 0f
-        r.inset(-(grow + 8f), -(grow + 8f))
-        return r
+    fun bounds(): android.graphics.RectF? = android.graphics.RectF().takeIf { bounds(it) }
+
+    /** [bounds] without allocating: drawing a frame's codes must not create a rect per code. */
+    fun bounds(out: android.graphics.RectF): Boolean {
+        if (points.size < 2) return false
+        out.set(points[0].x, points[0].y, points[0].x, points[0].y)
+        points.forEach { out.union(it.x, it.y) }
+        val grow = if (points.size >= 3) maxOf(out.width(), out.height()) * 0.14f else 0f
+        out.inset(-(grow + 8f), -(grow + 8f))
+        return true
     }
 }
 

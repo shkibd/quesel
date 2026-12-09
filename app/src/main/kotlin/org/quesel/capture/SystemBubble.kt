@@ -17,6 +17,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
 import org.quesel.Prefs
+import org.quesel.core.settings.BubbleStyle
 import org.quesel.R
 import org.quesel.ui.LensActivity
 
@@ -31,7 +32,6 @@ import org.quesel.ui.LensActivity
  * settings.
  */
 object SystemBubble {
-    const val STYLE = "system"
     const val OFF_MESSAGE = "Bubble off. Turn it back on in Quesel settings, under Activation and Floating bubble."
     private const val CHANNEL = "bubble_v2"
     private const val LEGACY_CHANNEL = "bubble"
@@ -47,7 +47,7 @@ object SystemBubble {
 
     /** Posts or updates the bubble notification; silently does nothing when it cannot appear. */
     fun show(context: Context) {
-        if (!Prefs.bubbleOn || Prefs.bubbleStyle != STYLE) { hide(context); return }
+        if (!Prefs.bubbleOn || Prefs.bubbleStyle != BubbleStyle.SYSTEM) { hide(context); return }
         if (LensActivity.current != null || Shot.bitmap != null) { hide(context); return }
         val svc = EdgeService.instance
         if (svc != null && svc.appOnScreen() in Prefs.excludedApps) { hide(context); return }
@@ -106,7 +106,7 @@ object SystemBubble {
     fun hide(context: Context) {
         runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(TAG, ID) } // not posted: harmless
         posted = false
-        if (!Prefs.bubbleOn || Prefs.bubbleStyle != STYLE) removeShortcut(context)
+        if (!Prefs.bubbleOn || Prefs.bubbleStyle != BubbleStyle.SYSTEM) removeShortcut(context)
     }
 
     /** Whether the bubble can be posted at all right now. */

@@ -5,6 +5,8 @@ import android.view.View
 import android.widget.Toast
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.core.capture.TileAction
+import org.quesel.core.settings.BubbleStyle
 
 /**
  * The floating button: either a chat-head-like overlay bubble drawn by [EdgeService] (never as a
@@ -35,7 +37,7 @@ class Bubble(private val svc: EdgeService) {
     /** (Re)builds the bubble from the current settings; safe to call repeatedly. */
     fun attach() {
         if (EdgeService.instance !== svc) return
-        if (Prefs.bubbleStyle == SystemBubble.STYLE) {
+        if (Prefs.bubbleStyle == BubbleStyle.SYSTEM) {
             // The system bubble is one notification: update it in place instead of cancelling and
             // reposting it on every trigger change, which could alert again.
             cancelTasks()
@@ -77,7 +79,7 @@ class Bubble(private val svc: EdgeService) {
         cancelTasks()
         hiddenForShot = true
         dismissMenu()
-        if (Prefs.bubbleStyle == SystemBubble.STYLE) {
+        if (Prefs.bubbleStyle == BubbleStyle.SYSTEM) {
             val was = SystemBubble.shown()
             SystemBubble.hide(svc)
             return was
@@ -145,7 +147,7 @@ class Bubble(private val svc: EdgeService) {
     private fun tap() = act(null)
 
     /** Captures with [action] (a tile action; null = the overlay's start mode). */
-    private fun act(action: String?) {
+    private fun act(action: TileAction?) {
         dismissMenu()
         shotTask?.let { App.main.removeCallbacks(it) }
         reshowTask?.let { App.main.removeCallbacks(it) }
@@ -158,7 +160,7 @@ class Bubble(private val svc: EdgeService) {
             if (service == null || service !== svc) {
                 hiddenForShot = false; updateVisibility()
             } else {
-                service.capture(action?.let { TileActions.mode(it) })
+                service.capture(action?.mode)
             }
             val reshow = Runnable { reshowTask = null; hiddenForShot = false; updateVisibility() }
             reshowTask = reshow
@@ -172,7 +174,7 @@ class Bubble(private val svc: EdgeService) {
     private fun showMenu() {
         if (menu != null) return
         val anchor = window?.anchor() ?: return
-        val actions = (1..3).map { Prefs.tileAction(it) }.distinct().filter { TileActions.mode(it) != null }
+        val actions = (1..3).mapNotNull { Prefs.tileAction(it) }.distinct()
         if (actions.isEmpty()) return
         val m = BubbleMenu(svc)
         // Keep the field empty unless the window was really added: a failed add must not swallow
@@ -189,7 +191,7 @@ class Bubble(private val svc: EdgeService) {
         val hidden = hiddenForShot || inOverlay || inExcludedApp || svc.foreground in Prefs.excludedApps ||
             (svc.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && Prefs.edgeHideLandscape)
         // Android's own bubbles stay off the lock screen by themselves.
-        if (Prefs.bubbleStyle == SystemBubble.STYLE) {
+        if (Prefs.bubbleStyle == BubbleStyle.SYSTEM) {
             if (hidden || !Prefs.bubbleOn) SystemBubble.hide(svc) else SystemBubble.show(svc)
             return
         }
