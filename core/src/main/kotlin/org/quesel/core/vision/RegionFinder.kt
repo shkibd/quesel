@@ -1,6 +1,7 @@
 package org.quesel.core.vision
 
 import org.quesel.core.ocr.ArgbImage
+import org.quesel.core.geom.Box
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min

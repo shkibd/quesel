@@ -1,6 +1,5 @@
 package org.quesel.core.ocr
 
-import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.NativeLong
 import com.sun.jna.Pointer
@@ -15,45 +14,10 @@ import java.io.IOException
  * API with JNA, so the app has no native code of its own. Pre- and post-processing stay in Kotlin
  * ([OcrNet]).
  */
-@Suppress("FunctionName")
-interface NcnnLib : Library {
-    fun ncnn_option_create(): Pointer
-    fun ncnn_option_destroy(opt: Pointer)
-    fun ncnn_option_set_num_threads(opt: Pointer, n: Int)
-    fun ncnn_option_set_use_fp16_arithmetic(opt: Pointer, enable: Int)
-    fun ncnn_option_set_use_local_pool_allocator(opt: Pointer, enable: Int)
-    fun ncnn_option_set_use_fp16_storage(opt: Pointer, enable: Int)
-    fun ncnn_option_set_use_fp16_packed(opt: Pointer, enable: Int)
-    fun ncnn_option_set_blob_allocator(opt: Pointer, allocator: Pointer)
-    fun ncnn_option_set_workspace_allocator(opt: Pointer, allocator: Pointer)
-    fun ncnn_allocator_create_pool_allocator(): Pointer
-    fun ncnn_allocator_create_unlocked_pool_allocator(): Pointer
-    fun ncnn_allocator_destroy(allocator: Pointer)
-    fun ncnn_net_create(): Pointer
-    fun ncnn_net_destroy(net: Pointer)
-    fun ncnn_net_set_option(net: Pointer, opt: Pointer)
-    fun ncnn_net_load_param(net: Pointer, path: String): Int
-    fun ncnn_net_load_model(net: Pointer, path: String): Int
-    fun ncnn_net_get_input_name(net: Pointer, i: Int): String
-    fun ncnn_net_get_output_name(net: Pointer, i: Int): String
-    fun ncnn_net_get_output_count(net: Pointer): Int
-    fun ncnn_extractor_create(net: Pointer): Pointer
-    fun ncnn_extractor_destroy(ex: Pointer)
-    fun ncnn_extractor_input(ex: Pointer, name: String, mat: Pointer): Int
-    fun ncnn_extractor_extract(ex: Pointer, name: String, mat: PointerByReference): Int
-    fun ncnn_mat_create_3d(w: Int, h: Int, c: Int, allocator: Pointer?): Pointer
-    fun ncnn_mat_destroy(mat: Pointer)
-    fun ncnn_mat_get_dims(mat: Pointer): Int
-    fun ncnn_mat_get_w(mat: Pointer): Int
-    fun ncnn_mat_get_h(mat: Pointer): Int
-    fun ncnn_mat_get_c(mat: Pointer): Int
-    fun ncnn_mat_get_cstep(mat: Pointer): NativeLong
-    fun ncnn_mat_get_data(mat: Pointer): Pointer
-}
-
 object Ncnn {
     val lib: NcnnLib by lazy { Native.load("ncnn", NcnnLib::class.java) }
 
+    /** bionic's mallopt(M_PURGE) hands freed pages back to the system; best-effort (absent on desktop). */
     private val mallopt by lazy { runCatching { com.sun.jna.NativeLibrary.getInstance("c").getFunction("mallopt") }.getOrNull() }
 
     /** Hands the freed buffers of a full-screen read back to the system (bionic M_PURGE). */
@@ -61,8 +25,13 @@ object Ncnn {
 }
 
 /**
- * One network ([param] + [bin]) running on the CPU with [threads] threads. Safe to call from
- * several threads: each run has its own extractor.
+ * One network ([param] + [bin]) running on the CPU with [threads] threads.
+ *
+ * Safe to call [run]/[runAll] from several threads: each run has its own extractor, and the only
+ * shared lock is the short one that points the network at the run's allocators. [close] may be
+ * called while runs are in flight: it stops new runs and destroys the native net when the last
+ * one returns, so a close can never pull the net out from under an extractor. Closing twice is a
+ * no-op.
  */
 class NcnnNet(param: File, bin: File, private val threads: Int) : OcrNet, Closeable {
     private val lib = Ncnn.lib
@@ -70,6 +39,9 @@ class NcnnNet(param: File, bin: File, private val threads: Int) : OcrNet, Closea
     private val inName: String
     /** Every output the network exposes, in ncnn's order (object detectors have one per head). */
     val outputs: List<String>
+    private val running = java.util.concurrent.atomic.AtomicInteger()
+    private val closed = java.util.concurrent.atomic.AtomicBoolean()
+    private val destroyed = java.util.concurrent.atomic.AtomicBoolean()
 
     private fun options(): Pointer {
         val opt = lib.ncnn_option_create()
@@ -99,10 +71,42 @@ class NcnnNet(param: File, bin: File, private val threads: Int) : OcrNet, Closea
     }
 
     /** Runs the network and reads its first output (the OCR models have exactly one). */
-    override fun run(input: FloatArray, shape: IntArray): Pair<FloatArray, IntArray> = timed { forward(input, shape, outputs.take(1)) }.first()
+    override fun run(input: FloatArray, shape: IntArray): Pair<FloatArray, IntArray> =
+        timed { guarded { forward(input, shape, outputs.take(1)) } }.first()
 
     /** Runs the network and reads every output (detectors have a class and a box tensor per feature level). */
-    fun runAll(input: FloatArray, shape: IntArray): List<Pair<FloatArray, IntArray>> = timed { forward(input, shape, outputs) }
+    fun runAll(input: FloatArray, shape: IntArray): List<Pair<FloatArray, IntArray>> =
+        timed { guarded { forward(input, shape, outputs) } }
+
+    /**
+     * Registers a run so [close] waits for it. The increment-then-check order makes the race
+     * safe: either [close] sees this run and defers the destroy, or this run sees the closed flag
+     * and leaves before touching the net.
+     */
+    private fun enter() {
+        running.incrementAndGet()
+        if (closed.get()) {
+            leave()
+            throw IllegalStateException("the network is closed")
+        }
+    }
+
+    private fun leave() {
+        if (running.decrementAndGet() == 0 && closed.get()) destroy()
+    }
+
+    private fun destroy() {
+        if (destroyed.compareAndSet(false, true)) lib.ncnn_net_destroy(net)
+    }
+
+    private inline fun <T> guarded(f: () -> T): T {
+        enter()
+        try {
+            return f()
+        } finally {
+            leave()
+        }
+    }
 
     private inline fun <T> timed(f: () -> T): T {
         val t0 = System.nanoTime()
@@ -170,13 +174,22 @@ class NcnnNet(param: File, bin: File, private val threads: Int) : OcrNet, Closea
         }
     }
 
-    override fun close() = lib.ncnn_net_destroy(net)
+    /**
+     * Stops new runs and releases the native network once the runs already in flight return.
+     * Idempotent; a run started after this throws [IllegalStateException].
+     */
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        if (running.get() == 0) destroy()
+    }
 
     companion object {
         // Precision knobs (debug sweeps in Bench).
         @Volatile var fp16Arith = true
         @Volatile var fp16Storage = true
 
+        // Optional ncnn symbols: the desktop build and some stripped builds do not export them;
+        // powersave()/bigCores treat an absent symbol as unavailable rather than failing.
         private val powersaveFn by lazy { runCatching { com.sun.jna.NativeLibrary.getInstance("ncnn").getFunction("_ZN4ncnn17set_cpu_powersaveEi") }.getOrNull() }
         private val bigCountFn by lazy { runCatching { com.sun.jna.NativeLibrary.getInstance("ncnn").getFunction("_ZN4ncnn17get_big_cpu_countEv") }.getOrNull() }
 

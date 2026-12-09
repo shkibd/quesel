@@ -209,11 +209,7 @@ object Net {
     const val UA = "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
     const val UA_FIREFOX = "Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0"
 
-    fun sha256(vararg parts: ByteArray): String {
-        val md = java.security.MessageDigest.getInstance("SHA-256")
-        parts.forEach { md.update(it) }
-        return md.digest().joinToString("") { "%02x".format(it) }
-    }
+    fun sha256(vararg parts: ByteArray): String = org.quesel.Sha256.of(*parts)
 }
 
 /** Minimal multipart/form-data body builder. */

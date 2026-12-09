@@ -12,25 +12,33 @@ fun RectF.toImageRect(): Rect = Rect(left.toInt(), top.toInt(), right.toInt(), b
 
 /**
  * The separate areas selected in one overlay session. The first is the normal single selection;
- * "Add another area" appends more, up to [MAX], each with its own region, text, codes and panel
- * views.
+ * "Add another area" appends more, up to [MAX], each with its own region, text, codes and panel.
  */
 class SelectionAreas {
-    class Area(var rectF: RectF, var rect: Rect, var action: String) {
+    /** What a running action for one area needs to know after the user switched away and back. */
+    enum class AreaState { FRESH, NEEDS_RERUN, INTERRUPTED }
+
+    enum class PageKind(val id: String) {
+        IMAGE("image"), TEXT("text"), TRANSLATE("translate"), CHAT("chat")
+    }
+
+    class Area(var rectF: RectF, var action: String) {
+        /** Image-pixel form of [rectF], computed so the two geometry forms cannot disagree. */
+        val rect: Rect get() = rectF.toImageRect()
         var text: String? = null
-        /** The panel views built for this area, kept while another area is shown. */
-        val views = ArrayList<View>()
-        /** Its result page: kind, providers, shown provider, address and how to pick another. */
-        var page: Page? = null
-        /** The area was switched away from mid-read: run its action again when it is shown. */
-        var redo = false
-        /** An online action was interrupted by a switch: it must only be run again on request. */
-        var interrupted = false
-        /** QR/barcode highlights found in this area, and their floating chips on the canvas. */
+        var state = AreaState.FRESH
+        /** QR/barcode highlights found in this area. */
         val codes = ArrayList<Code>()
-        val chipViews = ArrayList<Pair<Code, View>>()
+        val panel = Panel()
+    }
+
+    /** Everything the panel shows for one area, kept while another area is shown. */
+    class Panel {
+        val views = ArrayList<View>()
+        var page: Page? = null
         /** The entity chips built from this area's text; each area has its own, never a shared one. */
         var entityGroup: ChipGroup? = null
+        val chipViews = ArrayList<Pair<Code, View>>()
 
         /** Detaches the panel views from [results] to keep them while another area is shown. */
         fun stash(results: ViewGroup) {
@@ -51,7 +59,8 @@ class SelectionAreas {
         }
     }
 
-    class Page(val kind: String, val providers: List<Pair<String, String>>, val current: String,
+    /** One result page of an area: kind, providers, shown provider, address and how to pick another. */
+    class Page(val kind: PageKind, val providers: List<Pair<String, String>>, val current: String,
                val url: String, val pick: (String) -> Unit)
 
     val areas = ArrayList<Area>()
@@ -61,12 +70,12 @@ class SelectionAreas {
     val canAdd: Boolean get() = areas.size < MAX
 
     /** Drops every area and adds [rectF] as the only one (the unchanged single selection). */
-    fun replace(rectF: RectF, rect: Rect, action: String): Area {
-        areas.clear(); return add(rectF, rect, action)
+    fun replace(rectF: RectF, action: String): Area {
+        areas.clear(); return add(rectF, action)
     }
 
-    fun add(rectF: RectF, rect: Rect, action: String): Area {
-        val a = Area(RectF(rectF), Rect(rect), action)
+    fun add(rectF: RectF, action: String): Area {
+        val a = Area(RectF(rectF), action)
         areas += a; active = areas.lastIndex; return a
     }
 

@@ -87,28 +87,36 @@ abstract class QueselTile : TileService() {
         }
         startActivityAndCollapseCompat(Intent(this, TileActivity::class.java)
             .putExtra(TileActivity.EXTRA_MODE, mode)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), slot)
     }
 
     private fun openSettings(message: String) {
         startActivityAndCollapseCompat(Intent(this, SettingsActivity::class.java)
             .putExtra("open", "activation")
             .putExtra("activation_message", message)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), slot + SETTINGS_REQUEST)
     }
 
     /**
      * The Intent overload is the old API; it throws for apps targeting 34 and up. The
      * PendingIntent overload only exists on API 34 and up, so use each one where it works.
+     * The request code identifies the tile: extras are not part of a PendingIntent, so one
+     * shared code would let a second tile replace the first tile's mode.
      */
     @Suppress("DEPRECATION")
-    private fun startActivityAndCollapseCompat(intent: Intent) {
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated") // the Intent form only below 34
+    private fun startActivityAndCollapseCompat(intent: Intent, requestCode: Int) {
         if (Build.VERSION.SDK_INT >= 34) {
-            startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent,
+            startActivityAndCollapse(PendingIntent.getActivity(this, requestCode, intent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         } else {
             startActivityAndCollapse(intent)
         }
+    }
+
+    private companion object {
+        /** Keeps the settings launch apart from the three tile modes. */
+        const val SETTINGS_REQUEST = 100
     }
 }
 

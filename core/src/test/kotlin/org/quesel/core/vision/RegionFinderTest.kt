@@ -4,6 +4,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.quesel.core.geom.Box
 import org.quesel.core.ocr.ArgbImage
 
 class RegionFinderTest {
@@ -21,7 +22,7 @@ class RegionFinderTest {
         val box = RegionFinder.find(img, 400f, 400f)
         assertNotNull(box)
         // The photo inside the card is the nearest strong rectangle.
-        assertTrue(box!!.contains(400f, 400f))
+        assertTrue(checkNotNull(box).contains(400f, 400f))
         assertTrue(box.iou(Box(200f, 200f, 600f, 600f)) > 0.8f || box.iou(Box(100f, 100f, 700f, 700f)) > 0.8f)
     }
 

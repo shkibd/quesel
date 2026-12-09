@@ -1,6 +1,7 @@
 package org.quesel.capture
 
 import org.quesel.Prefs
+import org.quesel.core.capture.TriggerIds
 
 /**
  * Screen-edge triggers. Each one is a strip on one edge of the screen with its own gesture, size,
@@ -11,6 +12,7 @@ class Trigger(val id: String) {
     fun key(name: String) = "trig_${id}_$name"
     private fun b(n: String, d: Boolean) = Prefs.sp.getBoolean(key(n), d)
     private fun s(n: String, d: String) = Prefs.sp.getString(key(n), d)?.takeIf { it.isNotBlank() } ?: d
+    // A setting imported from an older build can have another type; its string form is used then.
     private fun i(n: String, d: Int) = runCatching { Prefs.sp.getInt(key(n), d) }.getOrElse { Prefs.sp.getString(key(n), null)?.toIntOrNull() ?: d }
 
     val enabled get() = b("enabled", true)
@@ -46,21 +48,21 @@ class Trigger(val id: String) {
 object Triggers {
     const val KEY = "triggers"
 
-    val ids: List<String> get() = (Prefs.sp.getString(KEY, null) ?: "").split(',').filter { it.isNotBlank() }
+    val ids: List<String> get() = TriggerIds.parse(Prefs.sp.getString(KEY, null))
     val all: List<Trigger> get() = ids.map { Trigger(it) }
 
-    /** Adds a trigger with default settings on [edge]; returns it. */
+    /** Adds a trigger with default settings on [edge]; returns it. The in-memory map updates at once. */
     fun add(edge: String = "bottom"): Trigger {
-        val id = ((ids.mapNotNull { it.toIntOrNull() }.maxOrNull() ?: 0) + 1).toString()
+        val id = TriggerIds.next(ids)
         val t = Trigger(id)
-        Prefs.sp.edit().putString(t.key("edge"), edge).putString(KEY, (ids + id).joinToString(",")).commit()
+        Prefs.sp.edit().putString(t.key("edge"), edge).putString(KEY, TriggerIds.join(ids + id)).apply()
         return t
     }
 
     fun remove(id: String) {
         val e = Prefs.sp.edit()
         Prefs.sp.all.keys.filter { it.startsWith("trig_${id}_") }.forEach { e.remove(it) }
-        e.putString(KEY, (ids - id).joinToString(",")).commit()
+        e.putString(KEY, TriggerIds.join(ids - id)).apply()
     }
 
     /**
@@ -71,12 +73,13 @@ object Triggers {
         val sp = Prefs.sp
         if (sp.contains(KEY)) return
         val e = sp.edit()
-        fun copy(old: String, new: String) { sp.all[old]?.let { v ->
-            when (v) { is Boolean -> e.putBoolean("trig_1_$new", v); is Int -> e.putInt("trig_1_$new", v); is String -> e.putString("trig_1_$new", v) }
-        } }
-        copy("edge_enabled", "enabled"); copy("edge_width", "length"); copy("edge_height", "thickness"); copy("edge_offset", "offset")
-        copy("edge_hold", "hold"); copy("edge_visible", "visible"); copy("edge_passthrough", "passthrough"); copy("edge_haptic", "haptic")
-        copy("edge_open", "open")
-        e.putString(KEY, "1").commit()
+        for ((old, new) in TriggerIds.legacy) sp.all[old]?.let { v ->
+            when (v) {
+                is Boolean -> e.putBoolean("trig_1_$new", v)
+                is Int -> e.putInt("trig_1_$new", v)
+                is String -> e.putString("trig_1_$new", v)
+            }
+        }
+        e.putString(KEY, "1").apply()
     }
 }

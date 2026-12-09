@@ -11,7 +11,7 @@ object PaddleDict {
 
     /**
      * Reads a `ppocr_keys_*.txt` dictionary: one character per line, line 0 is the CTC blank and
-     * the last line is a space. [PaddleOcr] expects only the characters (class c = dict[c - 1],
+     * the last line is a space. [PaddleRecognizer] expects only the characters (class c = dict[c - 1],
      * with the class after the dictionary as space), so both boundary lines are removed.
      */
     fun parseTxt(text: String): List<String> {

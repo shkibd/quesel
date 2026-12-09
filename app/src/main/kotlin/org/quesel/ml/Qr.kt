@@ -37,6 +37,7 @@ object Qr {
 
     /** Finds all codes in [img]; [scale] maps points back if the image was downscaled. */
     /** [thorough]: TRY_HARDER (several times slower); for user selections, not the automatic whole-screen pass. */
+    // A screen without a barcode is the normal case; zxing signals it by throwing.
     fun scan(img: ArgbImage, scale: Float = 1f, dx: Float = 0f, dy: Float = 0f, thorough: Boolean = true): List<Code> = runCatching {
         val src = RGBLuminanceSource(img.width, img.height, img.pixels)
         GenericMultipleBarcodeReader(MultiFormatReader()).decodeMultiple(BinaryBitmap(HybridBinarizer(src)), if (thorough) hard else fast).map { r ->
@@ -53,5 +54,7 @@ object Qr {
     fun qrLike(img: ArgbImage): Boolean = try {
         Detector(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(img.width, img.height, img.pixels))).blackMatrix).detect(fast)
         true
-    } catch (e: NotFoundException) { false } catch (e: FormatException) { true } catch (e: Throwable) { true }
+    } catch (e: NotFoundException) { false } catch (e: FormatException) { true }
+    // Any other detector failure only means "maybe": escalating to the full pass costs time, not correctness.
+    catch (e: Throwable) { true }
 }

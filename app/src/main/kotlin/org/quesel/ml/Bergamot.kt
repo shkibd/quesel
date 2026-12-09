@@ -59,7 +59,7 @@ class BergamotModel(dir: File) : Closeable {
     companion object {
         private val lib: BergamotLib by lazy { Native.load("bergamot", BergamotLib::class.java) }
 
-        /** Whether this phone's ABI has the engine (arm64-v8a and x86_64 builds are bundled). */
+        /** Whether this phone's ABI has the engine (arm64-v8a and x86_64 builds are bundled); a missing one just means no local translation. */
         val available: Boolean by lazy { runCatching { lib.bt_version() }.isSuccess }
 
         /**

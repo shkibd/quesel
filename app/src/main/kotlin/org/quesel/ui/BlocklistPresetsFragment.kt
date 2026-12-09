@@ -1,7 +1,6 @@
 package org.quesel.ui
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.preference.Preference
 import org.quesel.App
 import org.quesel.Prefs
@@ -36,7 +35,7 @@ class BlocklistPresetsFragment : M3PreferenceFragment() {
         val prefix = "${preset.description}\n${preset.url}\n"
         if (!Net.allowed(Net.MODELS)) {
             p.summary = prefix + "Added; downloads are blocked by the network settings"
-            toast("Added ${preset.name}; downloads are blocked")
+            snack("Added ${preset.name}; downloads are blocked")
             return
         }
         p.summary = prefix + (if (existed) "Already in the list; refreshing…" else "Added; downloading…")
@@ -48,10 +47,8 @@ class BlocklistPresetsFragment : M3PreferenceFragment() {
                     { info -> "Downloaded · ${info.firstOrNull()?.hosts ?: 0} hosts" },
                     { "Added; download failed: ${it.message}" },
                 )
-                toast(r.fold({ "List added and downloaded" }, { "List added, download failed: ${it.message}" }))
+                snack(r.fold({ "List added and downloaded" }, { "List added, download failed: ${it.message}" }))
             }
         }
     }
-
-    private fun toast(s: String) = Toast.makeText(requireContext(), s, Toast.LENGTH_SHORT).show()
 }

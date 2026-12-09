@@ -4,7 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
 import android.graphics.Path
-import android.os.SystemClock
+import android.graphics.Rect
 import android.widget.Toast
 import org.quesel.App
 import org.quesel.Prefs
@@ -32,7 +32,7 @@ import java.util.concurrent.CompletableFuture
 class LongCapture(private val svc: EdgeService) {
     /** Which way the page is captured; [BOTH] goes to the top first, then captures downward. */
     enum class Direction(val pref: String, val label: String) {
-        DOWN("down", "Down"), UP("up", "Up"), BOTH("both", "Down");
+        DOWN("down", "Down"), UP("up", "Up"), BOTH("both", "Whole page");
 
         companion object {
             /** The direction a setting names; null asks with the menu. */
@@ -41,6 +41,7 @@ class LongCapture(private val svc: EdgeService) {
     }
 
     private val handler = App.main
+    private val wait = OverlayWait(handler)
     /** Stitcher work in submission order: adds and the final compose never run concurrently. */
     private var chain: CompletableFuture<Void?> = CompletableFuture.completedFuture(null)
     /** The streaming form of [LongShot.stitch]; the app has no stitching code of its own. */
@@ -48,7 +49,6 @@ class LongCapture(private val svc: EdgeService) {
     private var run = false
     private var frames = 0
     private var startPackage = ""
-    private var started = 0L
     private var control: LongControl? = null
     private var direction = Direction.DOWN
     /** A direction was chosen and capture started (or is waiting for the overlay to close). */
@@ -64,7 +64,6 @@ class LongCapture(private val svc: EdgeService) {
     fun start() {
         if (run) return
         run = true
-        started = SystemClock.elapsedRealtime()
         val ui = LongControl(svc, onChoose = ::begin, onStop = { stop() }, onCancel = { cancel() },
             onBroken = { abort("Could not show the long screenshot controls") })
         control = ui
@@ -81,14 +80,13 @@ class LongCapture(private val svc: EdgeService) {
         direction = dir
         settleMs = if (Prefs.longSlow) SLOW_SETTLE_MS else SETTLE_MS
         // Upward, a frame without overlap is a refresh or another screen rather than more page.
-        val (top, bottom) = systemBars()
+        val (top, bottom) = systemBars(svc)
         stitcher = LongShot.stitch(upward = dir == Direction.UP, jumps = dir != Direction.UP, top = top, bottom = bottom)
         // Without its pill a capture could not be stopped.
         if (control?.showRunning(if (dir == Direction.BOTH) "To the top" else dir.label) != true) {
             abort("Could not show the long screenshot controls"); return
         }
-        started = SystemClock.elapsedRealtime()
-        waitForOverlay { if (dir == Direction.BOTH) preflight() else shoot() }
+        wait.start { if (dir == Direction.BOTH) preflight() else shoot() }
     }
 
     /** Stop: opens what was captured, or says that nothing was. */
@@ -122,14 +120,6 @@ class LongCapture(private val svc: EdgeService) {
         }
     }
 
-    /** The overlay must be gone before the first frame, or it would be the first thing captured. */
-    private fun waitForOverlay(then: () -> Unit) {
-        if (!run) return
-        val elapsed = SystemClock.elapsedRealtime() - started
-        if (elapsed > 4000 || (LensActivity.current == null && elapsed > 250)) then()
-        else handler.postDelayed({ waitForOverlay(then) }, 80)
-    }
-
     /**
      * [Direction.BOTH]: accessibility scroll steps towards the top, which never pull to refresh,
      * until the app reports the top; then the capture runs downward. An app that reports no
@@ -142,15 +132,32 @@ class LongCapture(private val svc: EdgeService) {
         if (service.excludedOnScreen()) { abort("Not captured: this app is excluded"); return }
         if (steps == 0) {
             startPackage = service.appOnScreen()
-            // Said when the capture ends: a toast now would be in the first frame.
-            if (ScrollProbe.canScroll(service, up = true) == null) notice = "This app does not report its scroll position, so it was captured down from where it was"
-        } else if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) {
-            abort("The app changed"); return
-        }
-        if (steps < MAX_TOP_STEPS && ScrollProbe.scrollTowardsTop(service)) {
-            handler.postDelayed({ seekTop(steps + 1) }, TOP_STEP_MS)
+            // The probe walks the accessibility tree: off the main thread.
+            ScrollProbe.probe(service, up = true) { probe ->
+                if (targetChanged(service, "The app changed")) return@probe
+                // Said when the capture ends: a toast now would be in the first frame.
+                if (probe.canScroll == null) notice = "This app does not report its scroll position, so it was captured down from where it was"
+                topStep(service, steps)
+            }
             return
         }
+        if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) {
+            abort("The app changed"); return
+        }
+        topStep(service, steps)
+    }
+
+    /** One accessibility scroll step towards the top, then the next step or the first frame. */
+    private fun topStep(service: EdgeService, steps: Int) {
+        if (!run || steps >= MAX_TOP_STEPS) { startShooting(steps); return }
+        ScrollProbe.scrollTowardsTop(service) { moved ->
+            if (!run) return@scrollTowardsTop
+            if (moved) handler.postDelayed({ seekTop(steps + 1) }, TOP_STEP_MS) else startShooting(steps)
+        }
+    }
+
+    private fun startShooting(steps: Int) {
+        if (!run) return
         control?.setStatus(direction.label)
         if (steps == 0) shoot() else handler.postDelayed({ shoot() }, settleMs)
     }
@@ -190,10 +197,13 @@ class LongCapture(private val svc: EdgeService) {
         if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) {
             bmp.recycle(); busy = false; finish(); return
         }
+        // Captured on the main thread: the worker must not read a field another path can replace.
+        val st = stitcher
         worker {
+            // An unreadable or unmatched frame ends the capture with a message (onStep null).
             val img = runCatching { bmp.argb() }.getOrNull()
             bmp.recycle()
-            val step = if (img == null) null else runCatching { stitcher.add(img) }.getOrNull()
+            val step = if (img == null) null else runCatching { st.add(img) }.getOrNull()
             App.ui { if (run) onStep(step) else busy = false }
         }
     }
@@ -230,18 +240,24 @@ class LongCapture(private val svc: EdgeService) {
         if (service.excludedOnScreen()) { abort("Not captured: this app is excluded"); return }
         if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) { finish(); return }
         val up = direction == Direction.UP
-        val more = ScrollProbe.canScroll(service, up)
-        if (more == false || (up && more == null)) {
-            val reason = when {
-                frames > 1 -> null
-                more == false -> if (up) "Already at the top" else "Already at the end"
-                else -> "Not scrolled up: this app does not report its scroll position"
+        ScrollProbe.probe(service, up) { probe ->
+            if (targetChanged(service)) return@probe
+            val more = probe.canScroll
+            if (more == false || (up && more == null)) {
+                val reason = when {
+                    frames > 1 -> null
+                    more == false -> if (up) "Already at the top" else "Already at the end"
+                    else -> "Not scrolled up: this app does not report its scroll position"
+                }
+                finish(reason)
+                return@probe
             }
-            finish(reason)
-            return
+            dispatchScroll(service, probe.area, up)
         }
-        // Within the app's window (split screen), and never starting on the control's pill.
-        val area = ScrollProbe.appBounds(service)
+    }
+
+    /** The swipe itself, from a probe that ran off the main thread. */
+    private fun dispatchScroll(service: EdgeService, area: Rect, up: Boolean) {
         val x = area.exactCenterX()
         val h = area.height()
         val pillTop = service.resources.displayMetrics.heightPixels - LongControl.reservedBottom(service)
@@ -252,7 +268,7 @@ class LongCapture(private val svc: EdgeService) {
         val path = Path().apply { moveTo(x, from); lineTo(x, to) }
         val g = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 1500)).build()
-        val ok = runCatching {
+        val ok = logged("long screenshot scroll") {
             service.dispatchGesture(g, object : AccessibilityService.GestureResultCallback() {
                 override fun onCompleted(d: GestureDescription?) {
                     if (run) handler.postDelayed({ shoot() }, settleMs)
@@ -270,10 +286,11 @@ class LongCapture(private val svc: EdgeService) {
     private fun finish(reason: String? = null) {
         if (!run) return
         run = false
+        wait.cancel()
         control?.destroy(); control = null
         val st = stitcher
+        stitcher = LongShot.stitch()
         worker {
-            stitcher = LongShot.stitch()
             // One copy of the stitched rows (into the Bitmap); the frames are let go before it.
             val composed = runCatching { st.finishBands()?.toBitmap() }
             val bmp = composed.getOrNull()
@@ -282,18 +299,20 @@ class LongCapture(private val svc: EdgeService) {
                 if (!cancelled) {
                     EdgeModes.longFinished(this)
                     (reason ?: notice)?.let { Toast.makeText(svc, it, Toast.LENGTH_LONG).show() }
-                    if (bmp != null) Shot.open(svc, bmp, null, startPackage)
+                    if (bmp != null) { ScreenText.clear(); Shot.open(svc, bmp, null, startPackage) } // no older read joins it
                     else if (failed) Toast.makeText(svc, "The long screenshot is too large to open on this phone", Toast.LENGTH_LONG).show()
                 } else bmp?.recycle() // a newer capture took over while this one was composed
             }
         }
     }
 
+    fun rotated() = abort("Long screenshot stopped: the screen turned")
     /** Ends without opening anything. */
     private fun abort(reason: String) {
         if (!run) return
         run = false
         cancelled = true
+        wait.cancel()
         control?.destroy(); control = null
         stitcher = LongShot.stitch()
         Toast.makeText(svc, reason, Toast.LENGTH_SHORT).show()
@@ -303,17 +322,19 @@ class LongCapture(private val svc: EdgeService) {
     fun cancel() {
         cancelled = true
         run = false
+        wait.cancel()
         control?.destroy(); control = null
         stitcher = LongShot.stitch()
         EdgeModes.longFinished(this)
     }
 
     fun hideForShot() { control?.hide() }
-
     fun showAfterShot() { control?.showAgain() }
 
     private fun worker(task: () -> Unit) {
-        chain = chain.thenRunAsync({ runCatching { task() } }, App.bg)
+        // A task that throws must not break the chain; it is logged and the capture waits for the
+        // next shot or timeout.
+        chain = chain.thenRunAsync({ logged("long screenshot worker") { task() } }, App.bg)
     }
 
     /** The live service instance; a rebind would leave the pill and this session on a dead one. */
@@ -324,31 +345,17 @@ class LongCapture(private val svc: EdgeService) {
     }
 
     /**
-     * The status bar (with the cutout) and navigation bar heights in screen pixels: fixed rows of
-     * every frame, even when the clock or an icon in them changes during the capture.
+     * After an off-main probe the screen may have changed; never act on the old screen. True when
+     * the capture was stopped (or finished) instead.
      */
-    private fun systemBars(): Pair<Int, Int> = runCatching {
-        val insets = svc.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.windowInsets
-        val type = android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()
-        val i = insets.getInsetsIgnoringVisibility(type)
-        i.top to i.bottom
-    }.getOrDefault(0 to 0)
-
-    /**
-     * Copies the stitched rows band by band and drops each band after it is copied, so the full
-     * IntArray is never held next to the full bitmap (the stitcher used to return one).
-     */
-    private fun LongShot.RawBands.toBitmap(): Bitmap {
-        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        var row = 0
-        for (i in bands.indices) {
-            val band = bands[i] ?: continue
-            val rows = minOf(bandRows, height - row)
-            bmp.setPixels(band, 0, width, 0, row, width, rows)
-            bands[i] = null
-            row += rows
+    private fun targetChanged(service: EdgeService, appChanged: String? = null): Boolean {
+        if (!run || live() == null) return true
+        if (LensActivity.current != null) { abort("The overlay opened"); return true }
+        if (service.excludedOnScreen()) { abort("Not captured: this app is excluded"); return true }
+        if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) {
+            if (appChanged != null) abort(appChanged) else finish(); return true
         }
-        return bmp
+        return false
     }
 
     companion object {

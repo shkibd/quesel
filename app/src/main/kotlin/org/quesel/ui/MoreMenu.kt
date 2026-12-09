@@ -1,5 +1,6 @@
 package org.quesel.ui
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.view.Gravity
@@ -16,6 +17,7 @@ import androidx.transition.TransitionManager
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.divider.MaterialDivider
+import com.google.android.material.motion.MotionUtils
 import com.google.android.material.transition.MaterialContainerTransform
 import org.quesel.Prefs
 import org.quesel.R
@@ -31,43 +33,41 @@ internal class MoreMenu(private val activity: LensActivity, private val anchor: 
     class Item(val icon: Int, val label: String, val divider: Boolean = false, val run: () -> Unit)
 
     private val root = activity.findViewById<ViewGroup>(R.id.root)
+    private val context: Context = activity
     private val color = MaterialColors.getColor(anchor, com.google.android.material.R.attr.colorSurfaceContainerHigh)
     private var scrim: View? = null
     private var card: MaterialCardView? = null
+    private var closing = false
     private val back = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() { close() }
     }
 
     fun open() {
-        val d = activity.resources.displayMetrics.density
-        fun dp(v: Int) = (v * d).toInt()
-        val list = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(8))
-        }
+        // A second tap in the frame before the scrim is laid out must not build a second menu,
+        // and new input is ignored while the old menu is still shrinking away.
+        if (card != null || closing) return
+        val menu = activity.layoutInflater.inflate(R.layout.menu_more, root, false) as MaterialCardView
+        val list = menu.findViewById<LinearLayout>(R.id.more_menu_items)
         for (item in items) {
-            if (item.divider) list.addView(MaterialDivider(activity), LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(8), 0, dp(8)) })
-            list.addView(row(item, ::dp), LinearLayout.LayoutParams(-1, dp(48)))
+            if (item.divider) {
+                list.addView(MaterialDivider(activity), LinearLayout.LayoutParams(-1, -2)
+                    .apply { setMargins(0, context.dp(8), 0, context.dp(8)) })
+            }
+            list.addView(row(item, list), LinearLayout.LayoutParams(-1, -2))
         }
-        val width = dp(232)
+        val width = context.dp(232)
         val loc = IntArray(2).also { anchor.getLocationInWindow(it) }
         val rootLoc = IntArray(2).also { root.getLocationInWindow(it) }
         val x = loc[0] - rootLoc[0]
         // Grow towards the side with room, keeping the button's corner as the menu's corner.
-        val left = if (x + width <= root.width - dp(12)) x else (x + anchor.width - width).coerceAtLeast(dp(12))
-        val menu = MaterialCardView(activity).apply {
-            radius = 16 * d
-            cardElevation = 6 * d
-            strokeWidth = 0
-            setCardBackgroundColor(color)
-            addView(list)
-            visibility = View.INVISIBLE
-            layoutParams = CoordinatorLayout.LayoutParams(width, -2).apply {
-                gravity = Gravity.TOP or Gravity.START
-                leftMargin = left
-                topMargin = loc[1] - rootLoc[1]
-            }
+        val left = if (x + width <= root.width - context.dp(12)) x
+            else (x + anchor.width - width).coerceAtLeast(context.dp(12))
+        menu.layoutParams = CoordinatorLayout.LayoutParams(width, -2).apply {
+            gravity = Gravity.TOP or Gravity.START
+            leftMargin = left
+            topMargin = loc[1] - rootLoc[1]
         }
+        menu.visibility = View.INVISIBLE
         val catcher = View(activity).apply {
             layoutParams = CoordinatorLayout.LayoutParams(-1, -1)
             setOnClickListener { close() }
@@ -81,11 +81,14 @@ internal class MoreMenu(private val activity: LensActivity, private val anchor: 
     /** Shrinks the menu back into the button; [then] runs once the menu is gone from the screen. */
     fun close(then: (() -> Unit)? = null) {
         val menu = card ?: return
-        card = null
+        card = null; closing = true
         back.remove()
         scrim?.let { root.removeView(it) }; scrim = null
-        swap(from = menu, to = anchor) { root.removeView(menu) }
-        then?.let { anchor.post(it) }
+        swap(from = menu, to = anchor) {
+            root.removeView(menu); closing = false
+            if (anchor.getTag(R.id.more_menu) === this) anchor.setTag(R.id.more_menu, null)
+            then?.invoke()
+        }
     }
 
     private fun swap(from: View, to: View, done: (() -> Unit)?) {
@@ -94,7 +97,7 @@ internal class MoreMenu(private val activity: LensActivity, private val anchor: 
                 startView = from; endView = to; addTarget(to)
                 scrimColor = Color.TRANSPARENT
                 setAllContainerColors(color)
-                duration = if (to === anchor) 220 else 320
+                duration = MotionUtils.resolveThemeDuration(activity, com.google.android.material.R.attr.motionDurationMedium2, 300).toLong()
                 if (done != null) addListener(object : TransitionListenerAdapter() {
                     override fun onTransitionEnd(transition: Transition) { done() }
                 })
@@ -107,25 +110,9 @@ internal class MoreMenu(private val activity: LensActivity, private val anchor: 
         }
     }
 
-    private fun row(item: Item, dp: (Int) -> Int): View = LinearLayout(activity).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(16), 0, dp(16), 0)
-        isClickable = true; isFocusable = true
-        background = activity.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).run {
-            getDrawable(0).also { recycle() }
-        }
-        addView(ImageView(activity).apply {
-            setImageResource(item.icon)
-            imageTintList = android.content.res.ColorStateList.valueOf(
-                MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(24), dp(24)))
-        addView(TextView(activity).apply {
-            text = item.label
-            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_LabelLarge)
-            setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface))
-        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+    private fun row(item: Item, parent: ViewGroup): View = activity.layoutInflater.inflate(R.layout.item_more_menu, parent, false).apply {
+        findViewById<ImageView>(R.id.more_icon).setImageResource(item.icon)
+        findViewById<TextView>(R.id.more_label).text = item.label
         setOnClickListener { close(item.run) }
     }
 }
@@ -137,8 +124,8 @@ internal fun LensActivity.showMoreMenu(anchor: View) {
             add(MoreMenu.Item(R.drawable.ic_long_screenshot, "Long screenshot") {
                 // The live instance at the tap: a rebind while the menu was open replaces it.
                 val svc = EdgeService.instance
-                if (svc == null) toast("The accessibility service is off")
-                else if (EdgeModes.startLongShot(svc)) dismiss() else toast("A long screenshot is already running")
+                if (svc == null) snack("The accessibility service is off")
+                else if (EdgeModes.startLongShot(svc)) dismiss() else snack("A long screenshot is already running")
             })
             add(MoreMenu.Item(R.drawable.ic_live_translate, "Live translate") { startLiveTranslate() })
         }
@@ -147,5 +134,8 @@ internal fun LensActivity.showMoreMenu(anchor: View) {
         add(MoreMenu.Item(R.drawable.ic_history, "History") { startActivity(Intent(this@showMoreMenu, HistoryActivity::class.java)) })
         add(MoreMenu.Item(R.drawable.ic_settings, "Settings", divider = true) { openSettings() })
     }
-    MoreMenu(this, anchor, items).open()
+    if (anchor.getTag(R.id.more_menu) != null) return
+    val menu = MoreMenu(this, anchor, items)
+    anchor.setTag(R.id.more_menu, menu)
+    menu.open()
 }

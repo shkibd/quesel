@@ -47,7 +47,11 @@ class SliderPreference(ctx: Context, attrs: AttributeSet?) : Preference(ctx, att
 
     override fun onSetInitialValue(defaultValue: Any?) {
         val d = (defaultValue as? Int) ?: min
-        value = runCatching { getPersistedInt(d) }.getOrElse { sharedPreferences?.getString(key, null)?.toIntOrNull() ?: d }
+        // Older imports could store the number as a string; read that too instead of crashing.
+        val stored = runCatching { getPersistedInt(d) }
+            .getOrElse { sharedPreferences?.getString(key, null)?.toIntOrNull() ?: d }
+        // A corrupted or older file can hold any number; never hand Slider a value outside its range.
+        value = stored.coerceIn(min, max)
     }
 
     /** Sets and stores [v] (clamped to the range); false if the change listener refused it. */
@@ -68,6 +72,8 @@ class SliderPreference(ctx: Context, attrs: AttributeSet?) : Preference(ctx, att
         val slider = h.findViewById(R.id.slider) as Slider
         val field = h.findViewById(R.id.value) as EditText
         (h.findViewById(R.id.value_layout) as TextInputLayout).suffixText = unit
+        // TalkBack reads the value field as this setting, not as an unnamed number box.
+        field.contentDescription = title
         slider.clearOnChangeListeners(); slider.clearOnSliderTouchListeners()
         slider.valueFrom = min.toFloat(); slider.valueTo = max.toFloat()
         // Slider needs (max - min) to be a multiple of the step; fall back to 1 otherwise.

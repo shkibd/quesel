@@ -1,5 +1,9 @@
 <resources>
     <color name="launcher_bg">#1E3A8A</color>
+    <!-- Black dark theme: the few surfaces that are not pure black. -->
+    <color name="black_surface_high">#FF121212</color>
+    <color name="black_surface_highest">#FF1A1A1A</color>
+    <color name="black_surface_bright">#FF141414</color>
     <!-- Custom background: placeholders, replaced at run time (Theming.customBackground). -->
     <color name="lr_bg">#FF101418</color>
     <color name="lr_bg_high">#FF1B1F23</color>

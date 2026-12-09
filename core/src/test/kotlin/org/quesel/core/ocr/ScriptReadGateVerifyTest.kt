@@ -111,15 +111,15 @@ class ScriptReadGateVerifyTest {
     // ----------------------------------------------------- recWidth
     @Test
     fun recWidthFollowsThePlanGeometry() {
-        assertEquals(48, PaddleOcr.recWidth(rect(100f, 100f)))
-        assertEquals(720, PaddleOcr.recWidth(rect(300f, 20f)))
-        assertEquals(720, PaddleOcr.recWidth(rect(20f, 300f)))   // tall: rotated, aspect 15
-        assertEquals(720, PaddleOcr.recWidth(slanted()))         // turned 300 x 20
-        assertEquals(72, PaddleOcr.recWidth(rect(20f, 30f)))     // rotated exactly at 1.5x
-        assertEquals(34, PaddleOcr.recWidth(rect(20f, 29f)))     // just below, not rotated
-        assertEquals(3200, PaddleOcr.recWidth(rect(4000f, 40f))) // 48*100 capped
-        assertEquals(3200, PaddleOcr.recWidth(rect(1000f, 10f))) // 48*100 capped
-        assertEquals(44, PaddleOcr.recWidth(rect(100f, 110f)))   // ceil(48 * 100/110)
+        assertEquals(48, PaddleRecognizer.recWidth(rect(100f, 100f)))
+        assertEquals(720, PaddleRecognizer.recWidth(rect(300f, 20f)))
+        assertEquals(720, PaddleRecognizer.recWidth(rect(20f, 300f)))   // tall: rotated, aspect 15
+        assertEquals(720, PaddleRecognizer.recWidth(slanted()))         // turned 300 x 20
+        assertEquals(72, PaddleRecognizer.recWidth(rect(20f, 30f)))     // rotated exactly at 1.5x
+        assertEquals(34, PaddleRecognizer.recWidth(rect(20f, 29f)))     // just below, not rotated
+        assertEquals(3200, PaddleRecognizer.recWidth(rect(4000f, 40f))) // 48*100 capped
+        assertEquals(3200, PaddleRecognizer.recWidth(rect(1000f, 10f))) // 48*100 capped
+        assertEquals(44, PaddleRecognizer.recWidth(rect(100f, 110f)))   // ceil(48 * 100/110)
     }
     // ----------------------------------------------------- Rule 1
     @Test

@@ -2,7 +2,7 @@ package org.quesel.ml
 
 import android.graphics.RectF
 import org.quesel.core.ocr.ArgbImage
-import org.quesel.core.vision.Box
+import org.quesel.core.geom.Box
 import org.quesel.core.vision.ObjectDetector
 import org.quesel.core.vision.ObjectSelector
 

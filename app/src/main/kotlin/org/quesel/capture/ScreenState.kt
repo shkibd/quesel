@@ -1,0 +1,63 @@
+package org.quesel.capture
+
+import android.os.Build
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import org.quesel.Prefs
+
+/*
+ * What is on screen right now, for the capture checks. These run on the main thread right before
+ * a platform screenshot: the answer must describe the screen at that moment, so they are not
+ * moved to a worker. Android 30-32 keep the node and window objects in a small pool: every one
+ * read here goes back to it (recycling is a no-op from Android 13).
+ */
+
+fun EdgeService.keyguardLocked(): Boolean =
+    getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+
+/**
+ * Whether an excluded app is visible anywhere on screen right now: in the focused window, in
+ * the other half of split screen, or under a dialog or panel of another app. Every capture
+ * path (triggers, bubble, tiles, long screenshots, live translation) checks this just before
+ * taking the screenshot.
+ */
+fun EdgeService.excludedOnScreen(): Boolean {
+    val excluded = Prefs.excludedApps
+    if (excluded.isEmpty()) return false
+    // The focused app; the cached package from window events only when the window is unknown.
+    if ((focusedPackage() ?: foreground) in excluded) return true
+    return try {
+        val all = windows
+        try {
+            // An app window whose tree is not available (starting, redrawing, not responding) is
+            // unknown, and so treated as excluded.
+            all.any { w -> w.type == AccessibilityWindowInfo.TYPE_APPLICATION && (packageOf(w) ?: return@any true) in excluded }
+        } finally { all.forEach(::recycle) }
+    } catch (_: RuntimeException) {
+        true // the window list could not be read (service disconnecting): unknown, do not capture
+    }
+}
+
+/**
+ * The app in the focused window, or the last package reported by a window change. Quesel's own
+ * windows (the assistant session, a closing overlay) are never the source: empty means unknown.
+ */
+fun EdgeService.appOnScreen(): String =
+    focusedPackage().orEmpty().takeIf { it != packageName }.orEmpty()
+        .ifEmpty { foreground.takeIf { it != packageName }.orEmpty() }
+
+private fun EdgeService.focusedPackage(): String? {
+    val root = rootInActiveWindow ?: return null
+    return root.packageName?.toString().also { recycle(root) }
+}
+
+private fun packageOf(w: AccessibilityWindowInfo): String? {
+    val root = w.root ?: return null
+    return root.packageName?.toString().also { recycle(root) }
+}
+
+@Suppress("DEPRECATION")
+internal fun recycle(n: AccessibilityNodeInfo) { if (Build.VERSION.SDK_INT < 33) n.recycle() }
+
+@Suppress("DEPRECATION")
+internal fun recycle(w: AccessibilityWindowInfo) { if (Build.VERSION.SDK_INT < 33) w.recycle() }

@@ -1,11 +1,13 @@
 package org.quesel
 
 import org.json.JSONObject
+import org.quesel.core.settings.SettingsSchema
+import org.quesel.net.Net
 
 /**
  * Importing a settings file written by [Prefs.exportJson]. A file can come from anywhere, so
  * only known keys with the type the app stores are applied, and the settings that decide where
- * data goes need the user's explicit consent.
+ * data goes need the user's explicit consent. The pure checking lives in [SettingsSchema].
  */
 object SettingsFile {
     /**
@@ -36,26 +38,28 @@ object SettingsFile {
         require(root.optInt("quesel_settings") == 1) { "Not a Quesel settings file" }
         val o = root.getJSONObject("values")
         val types = knownTypes // reading the XML also fills [allowed] and [ranges]
-        val out = LinkedHashMap<String, Any>()
+        val values = LinkedHashMap<String, Any>()
         for (k in o.keys()) {
-            if (k.startsWith("stat_")) continue
-            val v: Any = when (val x = o.get(k)) {
-                is Boolean, is String -> x
-                is Int, is Long, is Double -> (x as Number).toInt()
+            values[k] = when (val x = o.get(k)) {
                 is org.json.JSONArray -> (0 until x.length()).map { x.getString(it) }.toSet()
-                else -> continue
+                else -> x
             }
-            val want = Prefs.sp.all[k]?.let { typeOf(it) } ?: types[k] ?: triggerType(k) ?: continue
-            if (typeOf(v) != want) continue
-            // Choices must be ones the screen offers, numbers within its slider's range.
-            if (v is String) allowed[k]?.let { if (v !in it) continue }
-            if (v is Int) ranges[k]?.let { if (v !in it) continue }
-            out[k] = v
         }
-        return out
+        // A value the app already stores for the key wins: it knows the real type even when the
+        // key is not on any screen any more.
+        val storedTypes = HashMap(types)
+        for ((k, v) in Prefs.sp.all) {
+            if (k.startsWith("secret_")) continue
+            val type = v?.let(SettingsSchema::typeOf) ?: continue
+            storedTypes[k] = type
+        }
+        return SettingsSchema.validate(values, storedTypes, allowed, ranges)
+            .filter { (k, v) -> v !is String || k !in URL_KEYS || v.isBlank() || Net.isAllowedUrl(urlTemplate(k, v)) }
     }
 
-    private fun typeOf(v: Any) = when (v) { is Boolean -> 'b'; is Int, is Long -> 'i'; is String -> 's'; is Set<*> -> 'S'; else -> '?' }
+    /** URL fields are checked by the same rule the network code applies before a request. */
+    private val URL_KEYS = setOf("text_custom_url", "searx_url", "image_custom_url", "libre_url")
+    private fun urlTemplate(key: String, value: String) = if (key == "text_custom_url") value.replace("%s", "q") else value
 
     /** Allowed values of list settings ([knownTypes] reads them from the XML). */
     private val allowed = HashMap<String, Set<String>>(mapOf(
@@ -72,14 +76,14 @@ object SettingsFile {
             "ai_url" to 's', "ai_model" to 's', "chat_site" to 's'))
         val ns = "http://schemas.android.com/apk/res-auto"
         val res = App.instance.resources
-        for (name in listOf("settings_root", "pref_activation", "pref_ai", "pref_appearance", "pref_backup", "pref_history",
-            "pref_network", "pref_overlay", "pref_search", "pref_translation")) {
-            val id = res.getIdentifier(name, "xml", App.instance.packageName).takeIf { it != 0 } ?: continue
-            val p = res.getXml(id)
+        for (page in org.quesel.ui.SettingsPage.entries) {
+            val p = res.getXml(page.xml)
             try {
                 while (p.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
                     if (p.eventType != org.xmlpull.v1.XmlPullParser.START_TAG) continue
                     val key = p.getAttributeValue(ns, "key") ?: continue
+                    // Secrets are never imported or exported; the schema also drops them.
+                    if (key.startsWith("secret_")) continue
                     if (p.name.endsWith("ListPreference")) {
                         val values = p.getAttributeResourceValue(ns, "entryValues", 0)
                         if (values != 0) allowed[key] = res.getStringArray(values).toSet()
@@ -100,17 +104,6 @@ object SettingsFile {
             } finally { p.close() }
         }
         out
-    }
-
-    /** Per-trigger settings (`trig_<id>_<name>`), as [org.quesel.capture.Trigger] reads them. */
-    private fun triggerType(k: String): Char? {
-        if (!k.startsWith("trig_")) return null
-        return when (k.substringAfterLast('_')) {
-            "enabled", "visible", "passthrough", "haptic" -> 'b'
-            "length", "thickness", "offset", "hold" -> 'i'
-            "edge", "gesture", "open", "mode" -> 's'
-            else -> null
-        }
     }
 
     /** What importing [raw] would change in the settings that decide where data goes, as key to new value. */

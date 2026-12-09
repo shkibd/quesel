@@ -7,7 +7,7 @@ class GroupBlocksTest {
     private fun line(text: String, l: Float, t: Float, r: Float, b: Float) =
         TextLine(text, Quad(floatArrayOf(l, r, r, l), floatArrayOf(t, t, b, b)), 0.99f, FloatArray(0))
 
-    private fun texts(lines: List<TextLine>) = PaddleOcr.groupBlocks(lines).map { b -> b.lines.map { it.text } }
+    private fun texts(lines: List<TextLine>) = TextLayout.groupBlocks(lines).map { b -> b.lines.map { it.text } }
 
     @Test
     fun quotationEndsItsBlock() {
@@ -42,7 +42,7 @@ class GroupBlocksTest {
         val a = Math.toRadians(-12.0)
         val first = slanted("Szkoła", 200f, 600f, 300f, 50f, -12.0)
         val second = slanted("policealna", 200f - 60f * Math.sin(a).toFloat(), 600f + 60f * Math.cos(a).toFloat(), 300f, 50f, -12.0)
-        val blocks = PaddleOcr.groupBlocks(listOf(first, second))
+        val blocks = TextLayout.groupBlocks(listOf(first, second))
         assertEquals(1, blocks.size)
         val box = blocks[0].box()
         assertEquals(-12.0, Math.toDegrees(box.angle.toDouble()), 0.5)
@@ -54,7 +54,7 @@ class GroupBlocksTest {
     fun linesAtDifferentAnglesStayApart() {
         val upright = line("Studia", 300f, 600f, 500f, 650f)
         val tilted = slanted("magisterskie", 300f, 655f, 220f, 50f, -15.0)
-        assertEquals(2, PaddleOcr.groupBlocks(listOf(upright, tilted)).size)
+        assertEquals(2, TextLayout.groupBlocks(listOf(upright, tilted)).size)
     }
 
     @Test

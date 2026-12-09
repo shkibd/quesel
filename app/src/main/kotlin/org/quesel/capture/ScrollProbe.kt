@@ -2,9 +2,12 @@ package org.quesel.capture
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
+import android.os.Build
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityWindowInfo
+import org.quesel.App
 
 /**
  * What the app on screen reports about the vertical scroller under the middle of the screen,
@@ -12,32 +15,78 @@ import android.view.accessibility.AccessibilityWindowInfo
  * scroll towards the top. Long capture uses it to stop before a swipe that would do nothing or,
  * at the top of a page, pull to refresh (reloading a web page) instead of scrolling.
  *
- * Only nodes whose bounds contain the middle of the screen are visited, so the walk is one path
- * down the tree plus overlapping siblings, not the whole window.
+ * The tree walk is a binder call per node, so it runs on [App.bg]; the answer comes back on the
+ * main thread, and a capture that has stopped in the meantime ignores it.
  */
 internal object ScrollProbe {
     private const val MAX_NODES = 300
+    private const val MAX_MS = 1500L // a hung app must not hold the probe longer
+    class Probe(val canScroll: Boolean?, val area: Rect)
 
-    /**
-     * True when a vertical scroller under the middle of the screen can still move that way (an
-     * inner list at its end hands a swipe on to the page around it), false when none can, null
-     * when none reports (a game, a canvas, a page that fits).
-     */
-    fun canScroll(svc: AccessibilityService, up: Boolean): Boolean? {
-        val chain = scrollers(svc)
-        if (chain.isEmpty()) return null
-        return chain.any { can(it, up) }
+    /** [after] runs on the main thread. */
+    fun probe(svc: AccessibilityService, up: Boolean, after: (Probe) -> Unit) {
+        App.bg.execute {
+            // A tree that changes under the walk reports nothing; the capture uses a plain swipe.
+            val p = runCatching {
+                walk(svc) { chain, area -> Probe(if (chain.isEmpty()) null else chain.any { can(it.node, up) }, area) }
+            }.getOrElse { Probe(null, displayBounds(svc)) }
+            App.ui { after(p) }
+        }
     }
+    /** Scrolls the innermost scroller that can still move up one step towards the top. */
+    fun scrollTowardsTop(svc: AccessibilityService, after: (Boolean) -> Unit) {
+        App.bg.execute {
+            // A failed action is reported as "did not move", which ends the walk to the top.
+            val moved = runCatching {
+                walk(svc) { chain, _ ->
+                    val node = chain.firstOrNull { can(it.node, up = true) }?.node ?: return@walk false
+                    val action = if (AccessibilityAction.ACTION_SCROLL_UP.id in ids(node)) AccessibilityAction.ACTION_SCROLL_UP
+                    else AccessibilityAction.ACTION_SCROLL_BACKWARD
+                    node.performAction(action.id)
+                }
+            }.getOrDefault(false)
+            App.ui { after(moved) }
+        }
+    }
+    private data class Scroller(val node: AccessibilityNodeInfo, val depth: Int)
 
-    /**
-     * Scrolls the innermost scroller that can still move up one step towards the top, with an
-     * accessibility action, which never pulls to refresh. False when none can.
-     */
-    fun scrollTowardsTop(svc: AccessibilityService): Boolean {
-        val node = scrollers(svc).firstOrNull { can(it, up = true) } ?: return false
-        val action = if (AccessibilityAction.ACTION_SCROLL_UP.id in ids(node)) AccessibilityAction.ACTION_SCROLL_UP
-        else AccessibilityAction.ACTION_SCROLL_BACKWARD
-        return runCatching { node.performAction(action.id) }.getOrDefault(false)
+    /** Runs [block] with the chain and area, recycling every node and window after it. */
+    private inline fun <T> walk(svc: AccessibilityService, block: (List<Scroller>, Rect) -> T): T {
+        val windows = runCatching { svc.windows }.getOrNull().orEmpty() // no windows: whole display
+        val nodes = ArrayList<AccessibilityNodeInfo>()
+        try {
+            val area = appBounds(windows) ?: displayBounds(svc)
+            // Unreadable window content reports no scroller; the caller falls back to swiping.
+            val root = runCatching { svc.rootInActiveWindow }.getOrNull() ?: return block(emptyList(), area)
+            nodes += root
+            if (root.packageName?.toString() == svc.packageName) return block(emptyList(), area)
+            val cx = area.centerX()
+            val cy = area.centerY()
+            val minHeight = area.height() / 3
+            val r = Rect()
+            val found = ArrayList<Scroller>()
+            val stack = ArrayDeque<Scroller>()
+            stack.addLast(Scroller(root, 0))
+            var visited = 0
+            val deadline = SystemClock.elapsedRealtime() + MAX_MS // one binder call can still block
+            while (stack.isNotEmpty() && visited < MAX_NODES && SystemClock.elapsedRealtime() < deadline) {
+                val (node, depth) = stack.removeLast()
+                visited++
+                node.getBoundsInScreen(r)
+                if (!r.contains(cx, cy) || !node.isVisibleToUser) continue
+                if (node.isScrollable && r.height() >= minHeight && !horizontal(node)) found += Scroller(node, depth)
+                for (i in 0 until node.childCount) {
+                    // The tree can lose a child while it is read: that branch is simply skipped.
+                    runCatching { node.getChild(i) }.getOrNull()?.let { nodes += it; stack.addLast(Scroller(it, depth + 1)) }
+                }
+            }
+            return block(found.sortedByDescending { it.depth }, area)
+        } finally {
+            if (Build.VERSION.SDK_INT < 33) {
+                nodes.forEach { runCatching { it.recycle() } }
+                windows.forEach { runCatching { it.recycle() } }
+            }
+        }
     }
 
     private fun ids(node: AccessibilityNodeInfo): Set<Int> = node.actionList.mapTo(HashSet()) { it.id }
@@ -54,19 +103,6 @@ internal object ScrollProbe {
         else AccessibilityAction.ACTION_SCROLL_DOWN.id in ids || AccessibilityAction.ACTION_SCROLL_FORWARD.id in ids
     }
 
-    /**
-     * The screen area of the app being captured: its active application window (one half in
-     * split screen), or the whole display when the windows cannot be read.
-     */
-    fun appBounds(svc: AccessibilityService): Rect {
-        val r = Rect()
-        val apps = runCatching { svc.windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION } }.getOrDefault(emptyList())
-        val w = apps.firstOrNull { it.isActive } ?: apps.maxByOrNull { it.getBoundsInScreen(r); r.width().toLong() * r.height() }
-        if (w != null) { w.getBoundsInScreen(r); if (!r.isEmpty) return r }
-        val dm = svc.resources.displayMetrics
-        return Rect(0, 0, dm.widthPixels, dm.heightPixels)
-    }
-
     /** A pager or a carousel: its forward and backward actions go sideways. */
     private fun horizontal(node: AccessibilityNodeInfo): Boolean {
         val ids = ids(node)
@@ -78,31 +114,15 @@ internal object ScrollProbe {
         return c.rowCount in 0..1 && c.columnCount > 1
     }
 
-    /**
-     * The vertical scrollers under the middle of the screen that are at least a third of the
-     * screen tall, innermost first: the one a swipe there moves, then those it hands over to.
-     * Quesel's own windows are never among them.
-     */
-    private fun scrollers(svc: AccessibilityService): List<AccessibilityNodeInfo> {
-        val root = runCatching { svc.rootInActiveWindow }.getOrNull() ?: return emptyList()
-        if (root.packageName?.toString() == svc.packageName) return emptyList()
-        val area = appBounds(svc)
-        val cx = area.centerX()
-        val cy = area.centerY()
-        val minHeight = area.height() / 3
+    /** The active app window (one half in split screen), from windows already read. */
+    private fun appBounds(windows: List<AccessibilityWindowInfo>): Rect? {
         val r = Rect()
-        val found = ArrayList<Pair<AccessibilityNodeInfo, Int>>()
-        val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
-        stack.addLast(root to 0)
-        var visited = 0
-        while (stack.isNotEmpty() && visited < MAX_NODES) {
-            val (node, depth) = stack.removeLast()
-            visited++
-            node.getBoundsInScreen(r)
-            if (!r.contains(cx, cy) || !node.isVisibleToUser) continue
-            if (node.isScrollable && r.height() >= minHeight && !horizontal(node)) found += node to depth
-            for (i in 0 until node.childCount) runCatching { node.getChild(i) }.getOrNull()?.let { stack.addLast(it to depth + 1) }
-        }
-        return found.sortedByDescending { it.second }.map { it.first }
+        val apps = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        val w = apps.firstOrNull { it.isActive } ?: apps.maxByOrNull { it.getBoundsInScreen(r); r.width().toLong() * r.height() }
+        if (w != null) { w.getBoundsInScreen(r); if (!r.isEmpty) return r }
+        return null
     }
+
+    private fun displayBounds(svc: AccessibilityService) =
+        svc.resources.displayMetrics.let { Rect(0, 0, it.widthPixels, it.heightPixels) }
 }

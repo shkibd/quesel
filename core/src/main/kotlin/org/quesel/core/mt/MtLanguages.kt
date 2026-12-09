@@ -17,7 +17,10 @@ object MtLanguages {
     fun targets(packs: Iterable<Pack>): List<String> =
         (packs.mapNotNull { it.tgt } + "en").filter { it.isNotBlank() }.distinct().sorted()
 
-    /** Every fixed source that can be translated from (plus "detect", English always possible). */
+    /**
+     * Every fixed source that can be translated from; English is always possible. The
+     * auto-detect choice is `null` ("Auto") and is added by callers, not returned here.
+     */
     fun sources(packs: Iterable<Pack>): List<String> =
         (packs.mapNotNull { it.src } + "en").filter { it.isNotBlank() && it != "*" }.distinct().sorted()
 

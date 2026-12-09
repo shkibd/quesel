@@ -13,27 +13,30 @@ import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import org.quesel.App
 import org.quesel.core.text.Dates
+import org.quesel.core.text.EntityText
 import org.quesel.core.text.FoundDate
 import org.quesel.core.text.FoundMoney
 import org.quesel.core.text.Money
-
-private typealias Action = Entities.Action
+import org.quesel.core.text.TextLineSpan
 
 /**
  * Smart actions for text found on screen: links, e-mail, phone numbers, dates, addresses and
  * currency amounts. The platform's on-device [TextClassifier] finds dates and addresses in the
  * forms a regex would miss; small regexes cover the frequent forms (and devices without the
- * classifier model) and prices everywhere. This file makes no network requests.
+ * classifier model) and prices everywhere. This file makes no network requests. The pure line
+ * and title work lives in [EntityText].
  *
  * [find] only reads the cache, so it is safe on the UI thread. [findAsync] and [prefetch] do the
  * classifier work on the background pool; they never touch the classifier on the calling thread.
  */
 object EntityFinder {
+    /** One smart action: a label, the [Intent] to run, or a web [query] for the overlay's search path. */
+    class Action(val label: String, val intent: Intent, val query: String? = null)
+
     private val ENTITY_TYPES = listOf(TextClassifier.TYPE_ADDRESS, TextClassifier.TYPE_DATE, TextClassifier.TYPE_DATE_TIME)
 
     /** The quick pass only scans this much: more is unusual and its cost would land on the UI thread. */
     private const val QUICK_LIMIT = 4096
-    private val SPACES = Regex("""\s+""")
     private val ISO_DAY = Regex("""^\d{4}-\d{2}-\d{2}$""")
 
     /** Results of the slower pass, by text. Cleared when the overlay closes (see [clear]). */
@@ -88,6 +91,7 @@ object EntityFinder {
                         while (quickCache.size > 24) quickCache.remove(quickCache.keys.first())
                     }
                 }
+                // A classifier pass that fails on this device still leaves the quick actions.
                 val result = runCatching { slowActions(text, my) }.getOrNull().orEmpty()
                 synchronized(running) { if (running[text] === future) running.remove(text) }
                 future.complete(result)
@@ -154,7 +158,7 @@ object EntityFinder {
         fun add(key: String, a: Action) { if (actions.size < 12) actions.putIfAbsent(key, a) }
 
         val parsed = Dates.find(text, System.currentTimeMillis(), dayFirst = dayFirst())
-        val lines by lazy { splitLines(text) }
+        val lines by lazy { EntityText.splitLines(text) }
         for (link in classifyLinks(text)) {
             val value = text.substring(link.start, link.end).trim()
             if (value.isEmpty()) continue
@@ -207,18 +211,19 @@ object EntityFinder {
         val out = ArrayList<Link>()
         for (link in links.links) {
             for (j in 0 until link.entityCount) {
+                // A link type that cannot be read is no action, not a failed pass.
                 val type = runCatching { link.getEntity(j) }.getOrNull() ?: continue
                 if (type in ENTITY_TYPES) out += Link(link.start, link.end, type)
             }
         }
         out
-    }.getOrDefault(emptyList())
+    }.getOrDefault(emptyList()) // no classifier model on the device: the regex fallbacks answer
 
     private fun maps(address: String) = Action("Open in maps", Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(address))))
 
-    private fun calendar(lines: List<Triple<Int, Int, String>>, at: FoundDate): Action {
+    private fun calendar(lines: List<TextLineSpan>, at: FoundDate): Action {
         val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
-        val title = title(lines, at.start, at.end)
+        val title = EntityText.title(lines, at.start, at.end)
         if (title.isNotEmpty()) intent.putExtra(CalendarContract.Events.TITLE, title)
         intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, at.startMillis)
         intent.putExtra(CalendarContract.Events.DTSTART, at.startMillis)
@@ -227,45 +232,17 @@ object EntityFinder {
     }
 
     private fun convert(m: FoundMoney): Action? {
+        // The device's currency is optional: without it the conversion action is left out.
         val local = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrNull() ?: return null
         if (m.currency == local) return null
         val query = "${Money.decimal(m.amount, m.currency)} ${m.currency} to $local"
         return Action("Convert ${m.text.trim().take(24)} (web)", Intent(), query)
     }
 
-    private fun splitLines(text: String): List<Triple<Int, Int, String>> {
-        val lines = ArrayList<Triple<Int, Int, String>>()
-        var offset = 0
-        for (line in text.split('\n')) {
-            lines += Triple(offset, offset + line.length, line)
-            offset += line.length + 1
-        }
-        return lines
-    }
-
-    /** The nearest line with words on it, minus the date text: "Dinner at Luigi's" for a date line under it. */
-    private fun title(lines: List<Triple<Int, Int, String>>, start: Int, end: Int): String {
-        val index = lines.indexOfFirst { start in it.first..it.second }.coerceAtLeast(0)
-        val line = lines.getOrNull(index) ?: return ""
-        fun clean(s: String) = s.replace(SPACES, " ").trim().trim(',', '.', ':', ';', '-', '|').take(80)
-        val same = clean(line.third.substring(0, (start - line.first).coerceIn(0, line.third.length)) + " " +
-            line.third.substring((end - line.first).coerceIn(0, line.third.length)))
-        if (same.count { it.isLetter() } >= 6) return same
-        for (i in index - 1 downTo 0) {
-            val t = clean(lines[i].third)
-            if (t.count { it.isLetter() } >= 3 && t.none { it.isDigit() }) return t
-        }
-        for (i in index + 1 until lines.size) {
-            val t = clean(lines[i].third)
-            if (t.count { it.isLetter() } >= 3 && t.none { it.isDigit() }) return t
-        }
-        return ""
-    }
-
     /** The device's date order, so "12/08/2026" means what the user's locale says it means. */
     private fun dayFirst(): Boolean = runCatching {
         DateFormat.getDateFormatOrder(App.instance).firstOrNull() == 'd'
-    }.getOrDefault(true)
+    }.getOrDefault(true) // no date-format service: fall back to the more common day-first order
 
     private infix fun IntRange.overlaps(o: IntRange) = first < o.last + 1 && o.first < last + 1
 

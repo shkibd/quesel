@@ -1,6 +1,7 @@
 package org.quesel.ui
 
-import android.graphics.Typeface
+import android.content.Context
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.TextView
 import com.google.android.material.chip.Chip
@@ -12,31 +13,34 @@ import org.quesel.R
 /** Marks the "|" separators of the compact text rows. */
 private val SEPARATOR = Any()
 
+/** The labels decide the row's shape; selection, icons and handlers are updated in place. */
+private data class RowKey(val compact: Boolean, val labels: List<String>)
+
 /**
  * Fills [group] with options, either as Material chips or, with the compact style setting,
- * as a single line of text options separated by "|" (the selected one in the accent colour).
- * The same items coming again (a selection update) update the existing views in place:
- * constructing Material chips is the expensive part, not changing their text.
+ * as a single line of text options separated by "|" (the selected one in the accent colour and
+ * the emphasized type style). The same items coming again (a selection update) update the
+ * existing views in place: constructing Material chips is the expensive part.
  */
 internal fun LensActivity.options(group: ViewGroup, items: List<Opt>) {
+    val ctx: Context = this
     val compact = Prefs.compactOptions
-    // Only the labels decide the row's shape; selection, icons and handlers are updated in place.
-    val sig = (if (compact) "t" else "c") + items.joinToString("\u0000") { it.label }
-    val same = group.getTag(R.id.actions) == sig && group.childCount > 0
-    quietAdds = same
-    group.setTag(R.id.actions, sig)
-    if (same && reuse(group, items, compact)) { quietAdds = false; return }
+    val key = RowKey(compact, items.map { it.label })
+    val same = group.getTag(R.id.actions) == key && group.childCount > 0
+    group.setTag(R.id.actions, key)
+    if (same && reuse(group, items, compact)) return
     group.removeAllViews()
-    (group as? ChipGroup)?.chipSpacingHorizontal = if (compact) 0 else optDp(8)
+    (group as? ChipGroup)?.chipSpacingHorizontal = if (compact) 0 else ctx.dp(8)
     for ((i, o) in items.withIndex()) {
         if (compact) {
             if (i > 0) group.addView(tv("|", com.google.android.material.R.attr.textAppearanceLabelLarge,
-                com.google.android.material.R.attr.colorOutline).apply { setPadding(0, optDp(10), 0, optDp(10)); tag = SEPARATOR })
+                com.google.android.material.R.attr.colorOutline).apply {
+                setPadding(0, ctx.dp(10), 0, ctx.dp(10)); tag = SEPARATOR
+            })
             group.addView(compactLabel(o))
-            if (o.onClose != null) group.addView(compactClose(o))
+            if (o is Opt.Toggle && o.onClose != null) group.addView(compactClose(o.onClose))
         } else group.addView(chipFor(o))
     }
-    quietAdds = false
     if (compact && group.getTag(R.id.separators) == null) {
         // A separator that wrapped to the start of a line, or ends one, separates nothing: hide it.
         group.setTag(R.id.separators, true)
@@ -52,7 +56,7 @@ internal fun LensActivity.options(group: ViewGroup, items: List<Opt>) {
 }
 
 /** Updates an existing row of the same shape; false when the views do not fit the items. */
-private fun LensActivity.reuse(group: ViewGroup, items: List<Opt>, compact: Boolean): Boolean {
+private fun reuse(group: ViewGroup, items: List<Opt>, compact: Boolean): Boolean {
     if (compact) {
         var c = 0
         for ((i, o) in items.withIndex()) {
@@ -63,11 +67,9 @@ private fun LensActivity.reuse(group: ViewGroup, items: List<Opt>, compact: Bool
             val v = group.getChildAt(c++) as? TextView ?: return false
             if (v.tag === SEPARATOR) return false
             v.text = o.label
-            v.setTextColor(MaterialColors.getColor(v, if (o.selected == true) androidx.appcompat.R.attr.colorPrimary
-                else com.google.android.material.R.attr.colorOnSurface))
-            v.setTypeface(v.typeface, if (o.selected == true) Typeface.BOLD else Typeface.NORMAL)
+            v.applyCompact(o)
             v.setOnClickListener { o.onClick() }
-            if (o.onClose != null) {
+            if (o is Opt.Toggle && o.onClose != null) {
                 val x = group.getChildAt(c++) as? TextView ?: return false
                 if (x.text != "×") return false
                 x.setOnClickListener { o.onClose?.invoke() }
@@ -79,47 +81,62 @@ private fun LensActivity.reuse(group: ViewGroup, items: List<Opt>, compact: Bool
     for ((i, o) in items.withIndex()) {
         val chip = group.getChildAt(i) as? Chip ?: return false
         if (chip.text?.toString() != o.label) return false
-        if (o.icon != null) {
-            if (chip.tag != o.icon) { chip.setChipIconResource(o.icon); chip.tag = o.icon }
+        o.icon?.let { icon ->
+            if (chip.tag != icon) { chip.setChipIconResource(icon); chip.tag = icon }
             chip.isChipIconVisible = true
             chip.chipIconTint = android.content.res.ColorStateList.valueOf(
                 MaterialColors.getColor(chip, androidx.appcompat.R.attr.colorPrimary))
-        } else chip.isChipIconVisible = false
-        if (o.selected != null) { chip.isCheckable = true; chip.isCheckedIconVisible = false; chip.isChecked = o.selected }
+        } ?: run { chip.isChipIconVisible = false }
+        if (o is Opt.Toggle) { chip.isCheckable = true; chip.isCheckedIconVisible = false; chip.isChecked = o.selected }
         else { chip.isCheckable = false; chip.isChecked = false }
         if (o.onClose != null) {
             chip.setCloseIconResource(R.drawable.ic_close); chip.isCloseIconVisible = true
             chip.setOnCloseIconClickListener { o.onClose?.invoke() }
         } else chip.isCloseIconVisible = false
-        chip.setEnsureMinTouchTargetSize(false)
-        chip.setOnClickListener { if (o.selected != null) chip.isChecked = o.selected; o.onClick() }
+        chip.setOnClickListener { if (o is Opt.Toggle) chip.isChecked = o.selected; o.onClick() }
     }
     return true
 }
 
-private fun LensActivity.compactLabel(o: Opt) = tv(o.label, com.google.android.material.R.attr.textAppearanceLabelLarge,
-    if (o.selected == true) androidx.appcompat.R.attr.colorPrimary else com.google.android.material.R.attr.colorOnSurface).apply {
-    if (o.selected == true) setTypeface(typeface, Typeface.BOLD)
-    setPadding(optDp(10), optDp(10), optDp(10), optDp(10))
-    // A pill-shaped ripple bounded by the word (a borderless one spills far around it).
-    background = pillRipple(12)
-    isClickable = true; setOnClickListener { o.onClick() }
+private fun LensActivity.compactLabel(o: Opt): TextView {
+    val ctx: Context = this
+    return tv(o.label, com.google.android.material.R.attr.textAppearanceLabelLarge,
+        com.google.android.material.R.attr.colorOnSurface).apply {
+        applyCompact(o)
+        gravity = Gravity.CENTER_VERTICAL
+        minHeight = ctx.dp(48)
+        setPadding(ctx.dp(10), 0, ctx.dp(10), 0)
+        // A pill-shaped ripple bounded by the word (a borderless one spills far around it).
+        background = pillRipple(12)
+        isClickable = true; setOnClickListener { o.onClick() }
+    }
 }
 
-private fun LensActivity.compactClose(o: Opt) = tv("×", com.google.android.material.R.attr.textAppearanceLabelLarge,
-    com.google.android.material.R.attr.colorOnSurfaceVariant).apply {
-    setPadding(optDp(2), optDp(10), optDp(10), optDp(10)); isClickable = true
-    setOnClickListener { o.onClose?.invoke() }
+/** Selected compact options use the emphasized type style, not colour alone. */
+private fun TextView.applyCompact(o: Opt) {
+    val selected = o is Opt.Toggle && o.selected
+    setTextColor(themeColor(if (selected) androidx.appcompat.R.attr.colorPrimary
+        else com.google.android.material.R.attr.colorOnSurface))
+    setTextAppearance(if (selected) R.style.TextAppearance_Quesel_CompactOption_Selected
+        else R.style.TextAppearance_Quesel_CompactOption)
+}
+
+private fun LensActivity.compactClose(onClose: () -> Unit): TextView {
+    val ctx: Context = this
+    return tv("×", com.google.android.material.R.attr.textAppearanceLabelLarge,
+        com.google.android.material.R.attr.colorOnSurfaceVariant).apply {
+        contentDescription = "Remove"
+        gravity = Gravity.CENTER
+        minWidth = ctx.dp(48); minHeight = ctx.dp(48)
+        isClickable = true; setOnClickListener { onClose() }
+    }
 }
 
 private fun LensActivity.chipFor(o: Opt) = Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
     text = o.label
     o.icon?.let { setChipIconResource(it); isChipIconVisible = true
         chipIconTint = android.content.res.ColorStateList.valueOf(MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary)) }
-    if (o.selected != null) { isCheckable = true; isCheckedIconVisible = false; isChecked = o.selected }
+    if (o is Opt.Toggle) { isCheckable = true; isCheckedIconVisible = false; isChecked = o.selected }
     o.onClose?.let { close -> setCloseIconResource(R.drawable.ic_close); isCloseIconVisible = true; setOnCloseIconClickListener { close() } }
-    setEnsureMinTouchTargetSize(false)
-    setOnClickListener { if (o.selected != null) isChecked = o.selected; o.onClick() }
+    setOnClickListener { if (o is Opt.Toggle) isChecked = o.selected; o.onClick() }
 }
-
-private fun android.content.Context.optDp(v: Int) = (v * resources.displayMetrics.density).toInt()

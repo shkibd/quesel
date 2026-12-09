@@ -1,6 +1,7 @@
 package org.quesel.core.vision
 
 import org.quesel.core.ocr.ArgbImage
+import org.quesel.core.geom.Box
 
 /**
  * Decides what a tap selects, in order: an image the accessibility tree reported (refined to the

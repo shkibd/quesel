@@ -1,20 +1,18 @@
 package org.quesel.ui
 
 import android.content.Context
-import android.util.TypedValue
+import android.view.LayoutInflater
 import android.view.View
-import android.widget.ArrayAdapter
+import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.ArrayAdapter
 import android.widget.ListView
-import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
-import com.google.android.material.color.MaterialColors
 import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.mt.MtLanguages
 import org.quesel.ml.Models
 import java.util.Locale
@@ -40,38 +38,17 @@ object LanguagePicker {
         if (dismissed != null) dialog.setOnDismissListener { dismissed() }
         val ctx = dialog.context
         val display = Locale.getDefault()
-        fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
         fun name(code: String) = Locale.forLanguageTag(code).getDisplayName(display).ifBlank { code }
-        fun style(attr: Int) = TypedValue().also { ctx.theme.resolveAttribute(attr, it, true) }.resourceId
 
-        val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
-        root.addView(TextView(ctx).apply {
-            text = "Translation language"
-            setTextAppearance(style(com.google.android.material.R.attr.textAppearanceTitleLarge))
-        })
-        root.addView(TextView(ctx).apply {
-            text = "The target is remembered; the source applies to this overlay."
-            setTextAppearance(style(com.google.android.material.R.attr.textAppearanceBodySmall))
-            setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant))
-            setPadding(0, dp(2), 0, dp(10))
-        })
-        val fromId = View.generateViewId(); val toId = View.generateViewId()
-        val toggle = MaterialButtonToggleGroup(ctx).apply {
-            isSingleSelection = true; isSelectionRequired = true
-            for ((id, label) in listOf(fromId to "From", toId to "To"))
-                addView(MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply { this.id = id; text = label })
-            check(fromId)
-        }
-        root.addView(toggle)
-        val searchLayout = TextInputLayout(ctx).apply { hint = "Search languages"; setPadding(0, dp(10), 0, dp(4)) }
-        val field = TextInputEditText(searchLayout.context).apply { isSingleLine = true }
-        searchLayout.addView(field); root.addView(searchLayout)
-        val list = ListView(ctx).apply {
-            choiceMode = ListView.CHOICE_MODE_SINGLE; divider = null
-            layoutParams = LinearLayout.LayoutParams(-1, minOf(dp(420), resources.displayMetrics.heightPixels / 2))
-        }
-        val adapter = ArrayAdapter<String>(ctx, android.R.layout.simple_list_item_single_choice, ArrayList())
-        list.adapter = adapter; root.addView(list)
+        val root = LayoutInflater.from(ctx).inflate(R.layout.sheet_language_picker, null)
+        val toggle = root.findViewById<MaterialButtonToggleGroup>(R.id.picker_toggle)
+        val field = root.findViewById<TextInputEditText>(R.id.picker_field)
+        val list = root.findViewById<ListView>(R.id.picker_list)
+        toggle.check(R.id.picker_from)
+        val listHeight = minOf(ctx.dp(420), ctx.resources.displayMetrics.heightPixels / 2)
+        list.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listHeight)
+        val adapter = ArrayAdapter<String>(ctx, R.layout.item_language, R.id.language_name, ArrayList())
+        list.adapter = adapter
 
         var target = false
         var shown = listOf<Pair<String?, String>>()
@@ -87,7 +64,7 @@ object LanguagePicker {
         }
         fill("")
         toggle.addOnButtonCheckedListener { _, id, checked ->
-            if (checked) { target = id == toId; fill(field.text?.toString().orEmpty()) }
+            if (checked) { target = id == R.id.picker_to; fill(field.text?.toString().orEmpty()) }
         }
         field.doAfterTextChanged { fill(it?.toString().orEmpty()) }
         list.setOnItemClickListener { _, _, position, _ ->

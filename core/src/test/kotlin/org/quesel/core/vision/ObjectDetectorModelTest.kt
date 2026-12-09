@@ -4,6 +4,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume
 import org.junit.Test
+import org.quesel.core.geom.Box
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.Ncnn
 import org.quesel.core.ocr.NcnnNet
@@ -40,7 +41,7 @@ class ObjectDetectorModelTest {
                 val det = detector.detect(ArgbImage(image.width, image.height, pixels), p[1].toFloat(), p[2].toFloat())
                 assertNotNull("no object found in ${p[0]}", det)
                 val truth = Box(p[3].toFloat(), p[4].toFloat(), p[5].toFloat(), p[6].toFloat())
-                val iou = det!!.box.iou(truth)
+                val iou = checkNotNull(det).box.iou(truth)
                 println("${p[0]}: box ${det.box} truth $truth IoU $iou")
                 assertTrue("IoU $iou for ${p[0]}", iou > 0.6f)
             }

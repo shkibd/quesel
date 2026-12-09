@@ -6,22 +6,23 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowManager
-import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.color.MaterialColors
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.ui.Motion
+import org.quesel.ui.dp
+import org.quesel.ui.dpF
+import org.quesel.ui.themeColor
 
 /**
  * The control of live translation, in the floating bar's style: the language button ("Auto → EN",
@@ -46,6 +47,7 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
         fun originOf(island: ViewGroup, shown: () -> Unit): Origin {
             val at = IntArray(2).also { island.getLocationOnScreen(it) }
             val picture = island.getChildAt(0)?.takeIf { it.width > 0 && it.height > 0 }?.let { v ->
+                // Without the picture the morph still runs; only the cross-fade is lost.
                 runCatching { Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) } }.getOrNull()
             }
             return Origin(Rect(at[0], at[1], at[0] + island.width, at[1] + island.height), picture, shown)
@@ -54,35 +56,38 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
 
     private val wm = svc.getSystemService(WindowManager::class.java)
     /** The app's Material theme; services get no activity theme of their own. */
-    val context: Context = org.quesel.ui.Theming.themed(svc)
+    val context: Context = org.quesel.ui.serviceTheme(svc)
     private var view: View? = null
     private var ghost: View? = null
     private var language: MaterialButton? = null
     private var ghostLanguage: MaterialButton? = null
     private var morph: ValueAnimator? = null
-    private val d = context.resources.displayMetrics.density
-    private fun dp(v: Int) = (v * d).toInt()
 
-    fun show(label: String, from: Origin? = null) {
-        if (view != null) { setLabel(label); from?.let(::release); return }
+    /** Shows the pill; false when the window could not be added, so the mode must not run. */
+    fun show(label: String, from: Origin? = null): Boolean {
+        if (view != null) { setLabel(label); from?.let(::release); return true }
         val (row, lang) = buttons(interactive = true)
-        val card = card().apply { addView(row, FrameLayout.LayoutParams(-2, dp(56))) }
+        val card = card().apply { addView(row, FrameLayout.LayoutParams(-2, context.dp(56))) }
         language = lang
         // The card's shadow needs room inside the window.
         val frame = FrameLayout(context).apply {
-            setPadding(dp(8), dp(8), dp(8), dp(8)); clipToPadding = false
+            setPadding(context.dp(8), context.dp(8), context.dp(8), context.dp(8)); clipToPadding = false
             addView(card)
         }
         setLabel(label)
         val morphing = from != null && Prefs.animations && !from.bounds.isEmpty
         if (morphing) frame.alpha = 0f
-        if (runCatching { wm.addView(frame, pillParams()) }.isFailure) { from?.let(::release); return }
+        if (logged("live translation control") { wm.addView(frame, pillParams()) }.isFailure) {
+            // Nothing was shown: the overlay keeps its own UI instead of being told to close.
+            from?.let { release(it, handOver = false) }; return false
+        }
         view = frame
-        if (!morphing) { from?.let(::release); return }
+        if (!morphing || from == null) { from?.let(::release); return true }
         onFirstDraw(frame) {
             val at = IntArray(2).also { card.getLocationOnScreen(it) }
-            startMorph(from!!, Rect(at[0], at[1], at[0] + card.width, at[1] + card.height), label)
+            startMorph(from, Rect(at[0], at[1], at[0] + card.width, at[1] + card.height), label)
         }
+        return true
     }
 
     private fun startMorph(from: Origin, end: Rect, label: String) {
@@ -90,7 +95,7 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
         val (row, lang) = buttons(interactive = false)
         ghostLanguage = lang
         lang.text = label
-        val picture = from.picture?.let { ImageView(context).apply { setImageBitmap(it) } }
+        val picture = from.picture?.let { ImageView(context).apply { setImageBitmap(it) } } // theme-coloured parent, no text
         val card = card().apply {
             clipToOutline = true
             picture?.let { addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)) }
@@ -101,11 +106,13 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
         val frame = FrameLayout(context).apply { clipChildren = false; addView(card, FrameLayout.LayoutParams(0, 0)) }
         val start = from.bounds
         place(card, start)
-        if (runCatching { wm.addView(frame, ghostParams()) }.isFailure) { release(from); view?.alpha = 1f; return }
+        if (logged("live translation morph") { wm.addView(frame, ghostParams()) }.isFailure) {
+            release(from); view?.alpha = 1f; return
+        }
         ghost = frame
         val anim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 380
-            interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+            duration = Motion.long2(context).toLong()
+            interpolator = Motion.emphasized(context)
             addUpdateListener {
                 val f = it.animatedValue as Float
                 fun lerp(a: Int, b: Int) = a + ((b - a) * f).toInt()
@@ -132,21 +139,22 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
     }
 
     private fun dropGhost(from: Origin) {
-        ghost?.let { runCatching { wm.removeViewImmediate(it) } }
+        ghost?.let { runCatching { wm.removeViewImmediate(it) } } // the window may already be gone
         ghost = null; ghostLanguage = null
         release(from)
     }
 
-    /** Frees the island picture and lets the overlay close, whatever happened to the morph. */
-    private fun release(from: Origin) {
-        from.shown?.invoke(); from.shown = null
+    /** Frees the picture; [handOver] tells the overlay to close once the pill is really there. */
+    private fun release(from: Origin, handOver: Boolean = true) {
+        if (handOver) from.shown?.invoke()
+        from.shown = null
         from.picture?.recycle()
     }
 
     private fun buttons(interactive: Boolean): Pair<LinearLayout, MaterialButton> {
         val lang = MaterialButton(context, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
             setIconResource(R.drawable.ic_translate)
-            iconPadding = dp(8)
+            iconPadding = context.dp(8)
             maxLines = 1
             if (interactive) setOnClickListener { onLanguage() } else importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
@@ -161,7 +169,7 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), 0, dp(4), 0)
+            setPadding(context.dp(8), 0, context.dp(4), 0)
             addView(lang, LinearLayout.LayoutParams(-2, -2))
             addView(close, LinearLayout.LayoutParams(-2, -2))
         }
@@ -169,9 +177,9 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
     }
 
     private fun card() = MaterialCardView(context).apply {
-        radius = 28 * d
-        cardElevation = 6 * d
-        setCardBackgroundColor(MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurfaceContainerHigh, 0xFF2B2930.toInt()))
+        radius = context.dpF(28f)
+        cardElevation = context.dpF(6f)
+        setCardBackgroundColor(context.themeColor(com.google.android.material.R.attr.colorSurfaceContainerHigh))
         strokeWidth = 0
     }
 
@@ -194,31 +202,19 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
         card.translationX = r.left.toFloat(); card.translationY = r.top.toFloat()
     }
 
-    private fun pillParams() = WindowManager.LayoutParams(
+    private fun pillParams() = OverlayWindow.params(
         WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-        PixelFormat.TRANSLUCENT,
+        gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
     ).apply {
-        gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        y = dp(48)
-        setFitInsetsTypes(0)
+        // The 48 dp gap is above the navigation bar or gesture handle, not from the display edge.
+        y = OverlayWindow.bottomInset(wm) + context.dp(48)
     }
 
     /** The whole screen, touch-through, for the morph only. */
-    private fun ghostParams() = WindowManager.LayoutParams(
+    private fun ghostParams() = OverlayWindow.params(
         WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-        PixelFormat.TRANSLUCENT,
-    ).apply {
-        gravity = Gravity.TOP or Gravity.START
-        setFitInsetsTypes(0)
-        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-    }
+        touchable = false, gravity = Gravity.TOP or Gravity.START,
+    )
 
     fun setLabel(label: String) {
         language?.apply { text = label; contentDescription = "Translation language, $label" }
@@ -234,8 +230,8 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
         val v = view
         view = null; language = null
         morph?.cancel(); morph = null
-        ghost?.let { runCatching { wm.removeViewImmediate(it) } }
+        ghost?.let { runCatching { wm.removeViewImmediate(it) } } // already gone: harmless
         ghost = null; ghostLanguage = null
-        v?.let { runCatching { wm.removeViewImmediate(it) } }
+        v?.let { runCatching { wm.removeViewImmediate(it) } } // already gone: harmless
     }
 }

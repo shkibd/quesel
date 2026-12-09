@@ -8,12 +8,12 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.view.animation.PathInterpolator
+import org.quesel.ui.Motion
+import org.quesel.ui.serviceTheme
 
 /**
  * The short rise of a new pin: the selected crop starts exactly where the frozen screen showed
@@ -29,29 +29,21 @@ internal class PinReveal(
 ) {
     private val wm = service.wm
     private val d = service.resources.displayMetrics.density
+    private val context = serviceTheme(service)
     private val view = Ghost(service)
     private var animator: ValueAnimator? = null
     private var closed = false
 
     /** Adds the overlay and starts the animation; false when the window could not be added. */
     fun start(): Boolean {
-        val lp = WindowManager.LayoutParams(
+        val lp = OverlayWindow.params(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.LEFT
-            title = "Quesel pin"
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            setFitInsetsTypes(0)
-        }
-        if (runCatching { wm.addView(view, lp) }.isFailure) return false
+            touchable = false, title = "Quesel pin",
+        )
+        if (logged("pin reveal") { wm.addView(view, lp) }.isFailure) return false
         val a = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = DURATION_MS
-            interpolator = EASE
+            duration = Motion.medium2(context).toLong()
+            interpolator = Motion.emphasized(context)
             addUpdateListener { view.progress = it.animatedValue as Float; view.invalidate() }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) = finish()
@@ -72,7 +64,7 @@ internal class PinReveal(
         closed = true
         animator?.cancel()
         animator = null
-        runCatching { wm.removeViewImmediate(view) }
+        runCatching { wm.removeViewImmediate(view) } // already gone: harmless
     }
 
     /** Jumps to the end, showing the pin. */
@@ -82,7 +74,7 @@ internal class PinReveal(
         if (closed) return
         closed = true
         animator = null
-        runCatching { wm.removeViewImmediate(view) }
+        runCatching { wm.removeViewImmediate(view) } // already gone: harmless
         onDone()
     }
 
@@ -91,6 +83,7 @@ internal class PinReveal(
         private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
         private val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
         private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            // White over an arbitrary screenshot, where no theme role can be guaranteed to contrast.
             style = Paint.Style.STROKE; strokeWidth = 1.5f * d; color = 0xCCFFFFFF.toInt()
         }
         private val path = Path()
@@ -122,8 +115,5 @@ internal class PinReveal(
         }
     }
 
-    companion object {
-        private const val DURATION_MS = 250L
-        private val EASE = PathInterpolator(0.2f, 0f, 0f, 1f)
-    }
+
 }

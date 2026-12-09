@@ -6,7 +6,6 @@ import android.os.SystemClock
 import android.view.Display
 import android.widget.Toast
 import org.quesel.App
-import org.quesel.Prefs
 
 /** Result codes of [takeShot] that are not platform screenshot errors. */
 object Shots {
@@ -34,39 +33,8 @@ private fun EdgeService.answerOnce(token: Int, restore: Boolean, deliver: (Bitma
 }
 
 /**
- * Whether an excluded app is visible anywhere on screen right now: in the focused window, in
- * the other half of split screen, or under a dialog or panel of another app. Every capture
- * path (triggers, bubble, tiles, long screenshots, live translation) checks this just before
- * taking the screenshot.
- */
-fun EdgeService.keyguardLocked(): Boolean =
-    getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
-
-fun EdgeService.excludedOnScreen(): Boolean {
-    val excluded = Prefs.excludedApps
-    if (excluded.isEmpty()) return false
-    // The focused app; the cached package from window events only when the window is unknown.
-    if ((rootInActiveWindow?.packageName?.toString() ?: foreground) in excluded) return true
-    return runCatching {
-        windows.any { w ->
-            // An app window whose tree is not available (starting, redrawing, not responding) is
-            // unknown, and so treated as excluded.
-            w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
-                (w.root?.packageName?.toString() ?: return@any true) in excluded
-        }
-    }.getOrDefault(true) // unknown window state: do not capture
-}
-
-/**
- * The app in the focused window, or the last package reported by a window change. Quesel's own
- * windows (the assistant session, a closing overlay) are never the source: empty means unknown.
- */
-fun EdgeService.appOnScreen(): String =
-    rootInActiveWindow?.packageName?.toString().orEmpty().takeIf { it != packageName }.orEmpty()
-        .ifEmpty { foreground.takeIf { it != packageName }.orEmpty() }
-
-/**
- * The one screenshot path for triggers and the two modes: rate-limited by elapsed real time,
+ * The full-screen screenshot path for triggers and long capture (live translation on Android
+ * 14+ uses [takeAppWindowShot]): rate-limited by elapsed real time,
  * with the strips and any mode overlays hidden for the shot, and the capture re-checked for
  * excluded windows immediately before the platform call.
  */
@@ -120,16 +88,19 @@ fun EdgeService.takeAppWindowShot(after: (Bitmap?, android.graphics.Rect?, Int) 
     if (wait > 0) { App.main.postDelayed({ takeAppWindowShot(after) }, wait); return }
     if (keyguardLocked()) { after(null, null, Shots.LOCKED); return }
     if (excludedOnScreen()) { after(null, null, Shots.EXCLUDED); return }
-    val apps = runCatching { windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } }.getOrDefault(emptyList())
+    // Unreadable while the service disconnects: then there is no window to shoot.
+    val all = try { windows } catch (_: RuntimeException) { emptyList() }
+    val apps = all.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
     val bounds = android.graphics.Rect()
     fun area(w: android.view.accessibility.AccessibilityWindowInfo) = bounds.also { w.getBoundsInScreen(it) }.let { it.width().toLong() * it.height() }
     val w = apps.firstOrNull { it.isActive } ?: apps.maxByOrNull { area(it) }
-    if (w == null) { after(null, null, Shots.FAILED); return }
-    w.getBoundsInScreen(bounds)
+    w?.getBoundsInScreen(bounds); val windowId = w?.id
+    all.forEach(::recycle)
+    if (windowId == null) { after(null, null, Shots.FAILED); return }
     lastShot = SystemClock.elapsedRealtime()
     shotInFlight = true
     val answer = answerOnce(shotToken, restore = false) { bmp, code -> after(bmp, if (bmp != null) bounds else null, code) }
-    takeScreenshotOfWindow(w.id, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
+    takeScreenshotOfWindow(windowId, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
         override fun onSuccess(s: AccessibilityService.ScreenshotResult) {
             val hb = s.hardwareBuffer
             val bmp = Bitmap.wrapHardwareBuffer(hb, s.colorSpace)

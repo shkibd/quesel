@@ -1,0 +1,132 @@
+package org.quesel.core.ocr
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Reading order and paragraph grouping for recognised lines. Pure text geometry: it needs the
+ * lines' quads and text only, not a network, so it is testable without a model and shared by the
+ * overlay's translation blocks.
+ */
+object TextLayout {
+    /** Lines are ordered top to bottom, then left to right. */
+    fun readingOrder(lines: List<TextLine>): List<TextLine> {
+        if (lines.size < 2) return lines
+        val keyed = ArrayList<PositionedLine>(lines.size)
+        for (line in lines) {
+            val bounds = line.quad.bounds()
+            keyed.add(PositionedLine(line, bounds[1], bounds[0]))
+        }
+        keyed.sortWith(compareBy<PositionedLine> { it.top }.thenBy { it.left })
+        return keyed.map { it.line }
+    }
+
+    /**
+     * Groups lines into paragraphs/blocks for translation overlays. Lines must be in reading
+     * order; the result preserves that order.
+     */
+    fun groupBlocks(lines: List<TextLine>): List<TextBlock> {
+        if (lines.isEmpty()) return emptyList()
+        val ordered = if (lines.size < 2) lines else readingOrder(lines)
+        val blocks = ArrayList<MutableBlock>()
+        for (line in ordered) {
+            // The next line's keys do not depend on the candidate block: compute them once.
+            val nextAngle = line.quad.angle(); val nextBounds0 = line.quad.bounds()
+            val target = blocks.lastOrNull {
+                !it.closedQuote() && canFollow(it.lastAngle, it.lastBounds, line.quad, nextAngle, nextBounds0)
+            } ?: MutableBlock().also { blocks.add(it) }
+            target.append(line)
+        }
+        return blocks.map { TextBlock(inRows(it.lines)) }
+    }
+
+    private class MutableBlock {
+        val lines = ArrayList<TextLine>()
+        /** See [closedQuote]; recomputed only when a line is appended, not for every candidate. */
+        private var closed = false
+        /** The last line's angle and bounds in its own frame, reused by [canFollow]. */
+        var lastAngle = 0f; private set
+        var lastBounds = FloatArray(0); private set
+
+        fun append(line: TextLine) {
+            lines.add(line); closed = computeClosedQuote()
+            val quad = line.quad; lastAngle = quad.angle()
+            lastBounds = quad.boundsIn(if (abs(lastAngle) < TextBlock.UPRIGHT) 0f else lastAngle)
+        }
+
+        fun closedQuote(): Boolean = closed
+
+        /** A quotation that opened on the first line and closed on the last: the next line is its reply. */
+        private fun computeClosedQuote(): Boolean {
+            val first = lines[0].text.trimStart()
+            val last = lines[lines.size - 1].text.trimEnd().trimEnd('.', ',', '!', '?', ':', ';', '…')
+            return first.isNotEmpty() && first[0] in OPEN_QUOTES && last.length > 1 && last[last.length - 1] in CLOSE_QUOTES
+        }
+    }
+
+    /**
+     * Whether [nextQuad] continues the paragraph that the last line of a block ends. Compared in
+     * that line's frame ([lastAngle]/[lastBounds]); [nextBounds0] is the next line's upright bounds.
+     */
+    private fun canFollow(
+        lastAngle: Float, lastBounds: FloatArray, nextQuad: Quad, nextAngle: Float, nextBounds0: FloatArray,
+    ): Boolean {
+        if (abs(lastAngle - nextAngle) > MAX_ANGLE_DIFFERENCE) return false
+        val theta = if (abs(lastAngle) < TextBlock.UPRIGHT) 0f else lastAngle
+        val last = lastBounds
+        val next = if (theta == 0f) nextBounds0 else nextQuad.boundsIn(theta)
+        val lastHeight = last[3] - last[1]
+        val nextHeight = next[3] - next[1]
+        if (lastHeight <= 0.0f || nextHeight <= 0.0f) return false
+        val maxHeight = max(lastHeight, nextHeight)
+        val minHeight = min(lastHeight, nextHeight)
+        if (maxHeight / minHeight > MAX_HEIGHT_RATIO) return false
+        // Another piece of the same slanted row (LineMerge joins upright pieces only, and keeps
+        // columns apart): within a word gap.
+        if (theta != 0f && abs((next[1] + next[3]) / 2 - (last[1] + last[3]) / 2) < 0.5f * minHeight) {
+            val hGap = max(next[0] - last[2], last[0] - next[2])
+            return hGap < maxHeight * MAX_WORD_GAP
+        }
+        val gap = next[1] - last[3]
+        if (gap > maxHeight * MAX_LINE_GAP) return false
+        val overlap = min(last[2], next[2]) - max(last[0], next[0])
+        if (overlap > 0.0f) return true
+        val lastWidth = last[2] - last[0]
+        val nextWidth = next[2] - next[0]
+        val leftDifference = abs(next[0] - last[0])
+        return leftDifference <= max(8.0f, max(lastWidth, nextWidth) * LEFT_EDGE_TOLERANCE)
+    }
+
+    /**
+     * [lines] of one block in reading order within the block's own frame: rows top to bottom,
+     * pieces of one row left to right. A slanted row split into pieces (not merged, since only
+     * upright pieces are) otherwise reads in the order of their raised or lowered tops.
+     */
+    private fun inRows(lines: List<TextLine>): List<TextLine> {
+        if (lines.size < 2) return lines
+        val theta = TextBlock.frameAngle(lines)
+        val framed = lines.map { it to it.quad.boundsIn(theta) }.sortedBy { (it.second[1] + it.second[3]) / 2 }
+        val rows = ArrayList<MutableList<Pair<TextLine, FloatArray>>>()
+        for (f in framed) {
+            val b = f.second; val c = (b[1] + b[3]) / 2; val h = b[3] - b[1]
+            val row = rows.lastOrNull()?.takeIf { r ->
+                val rb = r[0].second; abs((rb[1] + rb[3]) / 2 - c) < 0.5f * min(h, rb[3] - rb[1])
+            }
+            if (row != null) row.add(f) else rows.add(mutableListOf(f))
+        }
+        return rows.flatMap { r -> r.sortedBy { it.second[0] }.map { it.first } }
+    }
+
+    private data class PositionedLine(val line: TextLine, val top: Float, val left: Float)
+
+    private const val MAX_HEIGHT_RATIO = 1.45f
+    private const val MAX_LINE_GAP = 0.75f
+    private const val LEFT_EDGE_TOLERANCE = 0.15f
+    /** Largest space between pieces of one row, in text heights. */
+    private const val MAX_WORD_GAP = 1.2f
+    /** About 8 degrees. */
+    private const val MAX_ANGLE_DIFFERENCE = 0.14f
+    private const val OPEN_QUOTES = "\"„“«‘'‚"
+    private const val CLOSE_QUOTES = "\"”“»’'"
+}

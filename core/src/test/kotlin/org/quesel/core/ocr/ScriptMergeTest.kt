@@ -9,20 +9,23 @@ import org.junit.Test
 class ScriptMergeTest {
     private val env = OrtEnvironment.getEnvironment()
 
-    private fun rec(script: String): PaddleOcr? {
+    private fun recognizer(script: String): PaddleRecognizer? {
         val onnx = Fixtures.file("ocr/rec_$script.onnx"); val yml = Fixtures.file("ocr/rec_$script.yml")
         if (!onnx.isFile || !yml.isFile || !Models.available) return null
-        return PaddleOcr(det, env.createSession(onnx.path), PaddleDict.parseYaml(yml.readText()))
+        return PaddleRecognizer(OrtNet(env.createSession(onnx.path)), PaddleDict.parseYaml(yml.readText()))
     }
 
-    private val det by lazy { env.createSession(Fixtures.file("ocr/det.onnx").path) }
+    private val detector by lazy { PaddleDetector(OrtNet(env.createSession(Fixtures.file("ocr/det.onnx").path))) }
 
     private fun read(image: String): String {
-        val latin = rec("latin"); val cyrillic = rec("cyrillic")
+        val latin = recognizer("latin"); val cyrillic = recognizer("cyrillic")
         assumeTrue("needs rec_latin and rec_cyrillic fixtures", latin != null && cyrillic != null)
         val img = Fixtures.loadImage("ocr/images/$image")
-        val quads = latin!!.detect(img, 1280)
-        val merged = ScriptMerge.merge(listOf("latin" to latin.recognize(img, quads), "cyrillic" to cyrillic!!.recognize(img, quads)))
+        val quads = detector.detect(img, 1280)
+        val merged = ScriptMerge.merge(listOf(
+            "latin" to checkNotNull(latin).recognize(img, quads),
+            "cyrillic" to checkNotNull(cyrillic).recognize(img, quads),
+        ))
         return merged.joinToString("\n") { it.text }
     }
 

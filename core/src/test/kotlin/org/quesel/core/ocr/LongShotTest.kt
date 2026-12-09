@@ -106,7 +106,7 @@ class LongShotTest {
         frames.forEach { stitcher.add(it) }
         val streamed = stitcher.result()
         val batch = LongShot.stitch(frames)
-        assertEquals(batch.height, streamed!!.height)
+        assertEquals(batch.height, checkNotNull(streamed).height)
         assertRows(streamed, 0, batch, 0, batch.height)
     }
 
@@ -117,7 +117,7 @@ class LongShotTest {
         val batch = LongShot.stitch(frames)
         val stitcher = LongShot.stitch()
         frames.forEach { stitcher.add(it) }
-        val raw = stitcher.finishRaw()!!
+        val raw = checkNotNull(stitcher.finishRaw())
         assertEquals(batch.width, raw.width)
         assertEquals(batch.height, raw.height)
         assertTrue(raw.pixels.size >= raw.width * raw.height)
@@ -130,12 +130,12 @@ class LongShotTest {
         val frames = listOf(cut(base, 0, 300), cut(base, 210, 300), cut(base, 300, 300))
         val batch = LongShot.stitch(frames)
         val stitcher = LongShot.stitch(); frames.forEach { stitcher.add(it) }
-        val bands = stitcher.finishBands()!!
+        val bands = checkNotNull(stitcher.finishBands())
         assertEquals(batch.width, bands.width); assertEquals(batch.height, bands.height)
         assertTrue("300+ rows must span more than one band", bands.bands.size > 1)
         val joined = IntArray(bands.width * bands.height); var offset = 0
         for (i in bands.bands.indices) {
-            val band = bands.bands[i]!!
+            val band = checkNotNull(bands.bands[i])
             val rows = minOf(bands.bandRows, bands.height - offset / bands.width, band.size / bands.width)
             System.arraycopy(band, 0, joined, offset, rows * bands.width)
             offset += rows * bands.width
@@ -149,7 +149,7 @@ class LongShotTest {
         val frame = cut(page(64, 600), 0, 300)
         val stitcher = LongShot.stitch()
         stitcher.add(frame)
-        val raw = stitcher.finishRaw()!!
+        val raw = checkNotNull(stitcher.finishRaw())
         assertEquals(300, raw.height)
         assertTrue(raw.pixels === frame.pixels)
     }
@@ -162,7 +162,7 @@ class LongShotTest {
         assertEquals(true, first.first)
         val second = stitcher.add(cut(base, 210, 300))
         assertEquals(true, second.done)
-        assertEquals(400, stitcher.result()!!.height)
+        assertEquals(400, checkNotNull(stitcher.result()).height)
     }
     @Test
     fun upwardFramesAreStitchedTopToBottom() {
@@ -172,7 +172,7 @@ class LongShotTest {
         val stitcher = LongShot.stitch(upward = true)
         val steps = frames.map { stitcher.add(it) }
         assertEquals(listOf(0, 210, 90), steps.map { it.offset })
-        val stitched = stitcher.result()!!
+        val stitched = checkNotNull(stitcher.result())
         assertEquals(600, stitched.height)
         assertRows(stitched, 0, base, 0, 600)
     }
@@ -184,7 +184,7 @@ class LongShotTest {
         val footer = strip(40, 64, 0xff302010.toInt())
         fun screen(top: Int) = band(band(header, cut(base, top, 220)), footer)
         val frames = listOf(screen(300), screen(150), screen(0))
-        val up = LongShot.stitch(upward = true).also { s -> frames.forEach { s.add(it) } }.result()!!
+        val up = checkNotNull(LongShot.stitch(upward = true).also { s -> frames.forEach { s.add(it) } }.result())
         val expected = band(band(header, cut(base, 0, 520)), footer)
         assertEquals(expected.height, up.height)
         assertRows(up, 0, expected, 0, expected.height)
@@ -198,7 +198,7 @@ class LongShotTest {
         val base = page(64, 500)
         val s = LongShot.stitch(upward = true)
         s.add(cut(base, 200, 300)); s.add(cut(base, 0, 300))
-        val raw = s.finishRaw()!!
+        val raw = checkNotNull(s.finishRaw())
         assertEquals(500, raw.height)
         assertRows(ArgbImage(raw.width, raw.height, raw.pixels.copyOf(raw.width * raw.height)), 0, base, 0, 500)
     }
@@ -214,7 +214,7 @@ class LongShotTest {
             assertEquals(-1, step.offset)
             assertEquals(0, step.added)
             assertEquals(1, s.frameCount)
-            assertArrayEquals(first.pixels, s.result()!!.pixels)
+            assertArrayEquals(first.pixels, checkNotNull(s.result()).pixels)
         }
     }
     /** A status bar whose clock changed between the frames: [tick] alters a few of its pixels. */
@@ -239,7 +239,7 @@ class LongShotTest {
         assertEquals(16, m.footer)
         val s = LongShot.stitch(top = 24, bottom = 16)
         s.add(first); s.add(second)
-        val out = s.result()!!
+        val out = checkNotNull(s.result())
         val expected = band(band(band(statusBar(64, 1), toolbar), cut(base, 0, 370)), nav)
         assertEquals(expected.height, out.height)
         assertRows(out, 0, expected, 0, expected.height)
@@ -265,7 +265,7 @@ class LongShotTest {
         val frames = listOf(screen(1, 300), screen(2, 150), screen(3, 0))
         val s = LongShot.stitch(upward = true, top = 24, bottom = 16)
         frames.forEach { s.add(it) }
-        val out = s.result()!!
+        val out = checkNotNull(s.result())
         // The top bar comes from the last (topmost) frame, the bottom bar from the first.
         val expected = band(band(statusBar(64, 3), cut(base, 0, 560)), nav)
         assertEquals(expected.height, out.height)

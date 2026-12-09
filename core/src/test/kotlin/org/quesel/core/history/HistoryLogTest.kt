@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HistoryLogTest {
-    private fun entry(id: Long, time: Long, kind: String = HistoryKind.TEXT, text: String = "query") =
+    private fun entry(id: Long, time: Long, kind: HistoryKind = HistoryKind.TEXT, text: String = "query") =
         HistoryEntry(id = id, time = time, kind = kind, provider = "google", text = text,
             sourceApp = "com.example.app", url = "https://example.org/?q=x", from = "de", to = "en",
             thumbnail = "$id.jpg")
@@ -27,6 +27,7 @@ class HistoryLogTest {
         assertNull(HistoryLog.decode("{\"id\":1,\"k\":\"text\"}")) // no time
         assertNull(HistoryLog.decode("{\"id\":1,\"t\":2}")) // no kind
         assertNull(HistoryLog.decode("""{"id":"1","t":2,"k":"text"}""")) // wrong type
+        assertNull(HistoryLog.decode("""{"id":1,"t":2,"k":"not_a_kind"}""")) // unknown kind
         val e = HistoryLog.decode("""{"id":7,"t":8,"k":"text","x":"ignored"}""")
         assertEquals(HistoryEntry(7, 8, HistoryKind.TEXT), e)
     }

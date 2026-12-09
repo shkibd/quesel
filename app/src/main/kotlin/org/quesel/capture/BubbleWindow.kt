@@ -3,25 +3,28 @@ package org.quesel.capture
 import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.Outline
-import android.graphics.PixelFormat
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.ViewOutlineProvider
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.dynamicanimation.animation.FloatPropertyCompat
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
+import com.google.android.material.card.MaterialCardView
 import org.quesel.Prefs
+import org.quesel.R
+import org.quesel.ui.Motion
+import org.quesel.ui.serviceTheme
+import org.quesel.ui.dp
+import org.quesel.ui.dpF
+import org.quesel.ui.themeColor
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -40,12 +43,12 @@ internal class BubbleWindow(
     private val onDismiss: () -> Unit,
 ) {
     private val wm = svc.getSystemService(WindowManager::class.java)
-    private val d = svc.resources.displayMetrics.density
-    private val size = (Prefs.bubbleSizeDp.coerceIn(40, 80) * d).roundToInt()
-    private val pad = (10 * d).roundToInt()
+    private val context = serviceTheme(svc)
+    private val size = context.dp(Prefs.bubbleSizeDp.coerceIn(40, 80))
+    private val pad = context.dp(10)
     private val win = size + pad * 2
     private var root: FrameLayout? = null
-    private var target: View? = null
+    private var target: MaterialCardView? = null
     private var hidden = false
     private var dragging = false
     private var targetOn = false
@@ -54,25 +57,21 @@ internal class BubbleWindow(
     private var tracker: VelocityTracker? = null
     private var longPress: Runnable? = null
     /** The display area cached for the duration of a drag and its settle springs. */
-    private var dragArea = area(wm)
+    private var dragArea = OverlayWindow.area(wm)
 
     /** Builds and adds the bubble, at the saved side and height. */
     fun show(): Boolean {
         if (root != null) return true
-        val a = area(wm)
+        val a = OverlayWindow.area(wm)
         addTarget()
-        val face = ImageView(svc).apply {
+        val face = LayoutInflater.from(context).inflate(R.layout.bubble_face, null) as MaterialCardView
+        face.findViewById<ImageView>(R.id.bubble_face_icon).apply {
+            // A package manager that cannot load our own icon leaves the face plain: harmless.
             setImageDrawable(runCatching { svc.applicationInfo.loadIcon(svc.packageManager) }.getOrNull())
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(size / 7, size / 7, size / 7, size / 7)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
-            clipToOutline = true
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(v: View, o: Outline) = o.setOval(0, 0, v.width, v.height)
-            }
-            elevation = 6 * d
-            alpha = Prefs.bubbleOpacity.coerceIn(20, 100) / 100f
         }
+        face.radius = size / 2f
+        face.alpha = Prefs.bubbleOpacity.coerceIn(20, 100) / 100f
         val v = FrameLayout(svc).apply {
             setBackgroundColor(Color.TRANSPARENT)
             clipChildren = false
@@ -82,27 +81,17 @@ internal class BubbleWindow(
             isClickable = true
             isLongClickable = true
         }
-        val p = WindowManager.LayoutParams(
-            win, win,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.LEFT
+        val p = OverlayWindow.params(win, win, title = "Quesel bubble").apply {
             x = if (Prefs.bubbleSide == "left") a.left else (a.right - win).coerceAtLeast(a.left)
             y = (a.top + (Prefs.bubblePos.coerceIn(0, 100) / 100f * (a.height() - win)).roundToInt())
                 .coerceIn(a.top, (a.bottom - win).coerceAtLeast(a.top))
-            title = "Quesel bubble"
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            setFitInsetsTypes(0)
         }
         // Keep the system back gesture from stealing drags that start on the bubble.
         v.addOnLayoutChangeListener { view, l, t, r, b, _, _, _, _ ->
             view.systemGestureExclusionRects = listOf(Rect(0, 0, r - l, b - t))
         }
         installTouch(v, p)
-        if (runCatching { wm.addView(v, p) }.isFailure) { detach(); return false }
+        if (logged("bubble window") { wm.addView(v, p) }.isFailure) { detach(); return false }
         root = v
         setHidden(hidden)
         return true
@@ -124,7 +113,7 @@ internal class BubbleWindow(
             releaseTracker()
             hideTarget(immediate = true)
         }
-        runCatching { wm.updateViewLayout(v, p) }
+        runCatching { wm.updateViewLayout(v, p) } // hidden and updating at once: harmless
     }
 
     /** The circle's place on screen, for the long-press menu. */
@@ -139,10 +128,10 @@ internal class BubbleWindow(
         root?.let { v -> longPress?.let { v.removeCallbacks(it) } }
         dragging = false
         target?.animate()?.cancel()
-        target?.let { runCatching { wm.removeViewImmediate(it) } }
+        target?.let { runCatching { wm.removeViewImmediate(it) } } // already gone: harmless
         target = null
         root?.animate()?.cancel()
-        root?.let { runCatching { wm.removeViewImmediate(it) } }
+        root?.let { runCatching { wm.removeViewImmediate(it) } } // already gone: harmless
         root = null
     }
 
@@ -180,15 +169,15 @@ internal class BubbleWindow(
                         startX = p.x; startY = p.y
                         downX = e.rawX; downY = e.rawY
                         dragging = true
-                        dragArea = area(wm)
-                        target?.let { t -> t.visibility = View.VISIBLE; t.animate().alpha(1f).setDuration(120).start() }
+                        dragArea = OverlayWindow.area(wm)
+                        target?.let { t -> t.visibility = View.VISIBLE; t.animate().alpha(1f).setDuration(Motion.short2(context).toLong()).start() }
                     }
                     if (dragging) {
                         val a = dragArea
                         val dragX = e.rawX - downX; val dragY = e.rawY - downY
                         p.x = (startX + dragX).roundToInt().coerceIn(a.left, (a.right - p.width).coerceAtLeast(a.left))
                         p.y = (startY + dragY).roundToInt().coerceIn(a.top, (a.bottom - p.height).coerceAtLeast(a.top))
-                        runCatching { wm.updateViewLayout(v, p) }
+                        runCatching { wm.updateViewLayout(v, p) } // removed mid-drag: harmless
                         highlight(overTarget(p))
                     }
                 }
@@ -219,7 +208,7 @@ internal class BubbleWindow(
         dragging = false
         hideTarget()
         if (dismiss) {
-            v.animate().scaleX(0.3f).scaleY(0.3f).alpha(0f).setDuration(150)
+            v.animate().scaleX(0.3f).scaleY(0.3f).alpha(0f).setDuration(Motion.short2(context).toLong())
                 .withEndAction { onDismiss() }.start()
             return
         }
@@ -232,10 +221,11 @@ internal class BubbleWindow(
         }
         val targetY = p.y.coerceIn(a.top, (a.bottom - p.height).coerceAtLeast(a.top))
         p.y = targetY
-        springX = spring(v, xProp(p), targetX.toFloat(), vx, 0.72f).also {
+        // The slightly damped spring is the bubble's deliberate settle, not a theme motion.
+        springX = spring(v, xProp(p), targetX.toFloat(), vx, EDGE_DAMPING).also {
             it.addEndListener { _, canceled, _, _ -> if (!canceled) savePosition(targetX, targetY) }
         }
-        springY = spring(v, yProp(p), targetY.toFloat(), vy, 0.9f)
+        springY = spring(v, yProp(p), targetY.toFloat(), vy, VERTICAL_DAMPING)
     }
 
     /** The place is saved only after the spring settles; these keys do not rebuild the bubble. */
@@ -257,7 +247,7 @@ internal class BubbleWindow(
         override fun setValue(v: View, value: Float) {
             val a = dragArea
             p.x = value.roundToInt().coerceIn(a.left, (a.right - p.width).coerceAtLeast(a.left))
-            runCatching { wm.updateViewLayout(v, p) }
+            runCatching { wm.updateViewLayout(v, p) } // hidden mid-spring: harmless
         }
     }
 
@@ -266,7 +256,7 @@ internal class BubbleWindow(
         override fun setValue(v: View, value: Float) {
             val a = dragArea
             p.y = value.roundToInt().coerceIn(a.top, (a.bottom - p.height).coerceAtLeast(a.top))
-            runCatching { wm.updateViewLayout(v, p) }
+            runCatching { wm.updateViewLayout(v, p) } // hidden mid-spring: harmless
         }
     }
 
@@ -279,41 +269,22 @@ internal class BubbleWindow(
         tracker?.recycle(); tracker = null
     }
 
-    /** The bottom-centre dismiss circle; built before the bubble so the bubble stays on top. */
+    /** The bottom-centre dismiss target; built before the bubble so the bubble stays on top. */
     private fun addTarget() {
-        val a = area(wm)
-        val ts = (64 * d).roundToInt()
-        val idle = 0xE6212121.toInt()
-        val v = ImageView(svc).apply {
-            setImageResource(org.quesel.R.drawable.ic_close)
-            imageTintList = ColorStateList.valueOf(Color.WHITE)
-            scaleType = ImageView.ScaleType.CENTER
-            setPadding((18 * d).roundToInt(), (18 * d).roundToInt(), (18 * d).roundToInt(), (18 * d).roundToInt())
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(idle)
-                setStroke((1.5f * d).roundToInt().coerceAtLeast(1), 0x66FFFFFF)
-            }
-            contentDescription = "Turn the Quesel bubble off"
-            alpha = 0f
-            visibility = View.INVISIBLE
-            elevation = 8 * d
-        }
-        val p = WindowManager.LayoutParams(
-            ts, ts,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
+        val a = OverlayWindow.area(wm)
+        val ts = context.dp(64)
+        val v = LayoutInflater.from(context).inflate(R.layout.bubble_target, null) as MaterialCardView
+        v.radius = ts / 2f
+        v.contentDescription = context.getString(R.string.bubble_off_target)
+        v.alpha = 0f
+        v.visibility = View.INVISIBLE
+        val p = OverlayWindow.params(ts, ts, touchable = false).apply {
             gravity = Gravity.TOP or Gravity.LEFT
             x = a.centerX() - ts / 2
-            y = (a.bottom - ts - (72 * d).roundToInt()).coerceAtLeast(a.top)
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            setFitInsetsTypes(0)
+            y = (a.bottom - ts - context.dp(72)).coerceAtLeast(a.top)
         }
-        runCatching { wm.addView(v, p) }.onSuccess { target = v }
+        if (logged("bubble dismiss target") { wm.addView(v, p) }.isFailure) return
+        target = v
     }
 
     private fun overTarget(p: WindowManager.LayoutParams): Boolean {
@@ -329,10 +300,14 @@ internal class BubbleWindow(
         if (on == targetOn) return
         targetOn = on
         val t = target ?: return
-        t.animate().scaleX(if (on) 1.18f else 1f).scaleY(if (on) 1.18f else 1f).setDuration(120).start()
-        val color = if (on) (0xFFB3261E.toInt() and 0x00FFFFFF) or 0xE6000000.toInt()
-        else 0xE6212121.toInt()
-        (t.background as? GradientDrawable)?.setColor(color)
+        t.animate().scaleX(if (on) 1.18f else 1f).scaleY(if (on) 1.18f else 1f)
+            .setDuration(Motion.short2(context).toLong()).start()
+        t.setCardBackgroundColor(context.themeColor(if (on)
+            com.google.android.material.R.attr.colorErrorContainer
+        else com.google.android.material.R.attr.colorSurfaceContainerHigh))
+        t.findViewById<ImageView>(R.id.bubble_target_icon)?.imageTintList = ColorStateList.valueOf(
+            context.themeColor(if (on) com.google.android.material.R.attr.colorOnErrorContainer
+            else com.google.android.material.R.attr.colorOnSurfaceVariant))
     }
 
     private fun hideTarget(immediate: Boolean = false) {
@@ -344,21 +319,16 @@ internal class BubbleWindow(
             t.alpha = 0f
             t.scaleX = 1f; t.scaleY = 1f
         } else {
-            t.animate().alpha(0f).setDuration(120)
+            t.animate().alpha(0f).setDuration(Motion.short2(context).toLong())
                 .withEndAction { if (!dragging) t.visibility = View.INVISIBLE }.start()
         }
     }
 
     companion object {
-        /** The display area not covered by the status/navigation bars or a display cutout. */
-        fun area(wm: WindowManager): Rect {
-            val m = wm.currentWindowMetrics
-            val i = m.windowInsets.getInsetsIgnoringVisibility(
-                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            return Rect(i.left, i.top, m.bounds.width() - i.right, m.bounds.height() - i.bottom)
-        }
-
         private const val MAX_FLING = 8000f
         private const val FLING = 900f
+        /** The bubble's own settle: horizontal a little looser than vertical, by design. */
+        private const val EDGE_DAMPING = 0.72f
+        private const val VERTICAL_DAMPING = 0.9f
     }
 }

@@ -17,7 +17,8 @@ import java.io.IOException
  * Uses the same Google Cloud API key as Cloud Translation (enable both APIs on the key).
  */
 object CloudOcr {
-    val ready get() = Vault.get(App.instance, "google_key") != null
+    // Presence only: decrypting the key is Keystore work and belongs in the request on a worker.
+    val ready get() = Vault.has(App.instance, "google_key")
 
     /** [scale] maps image pixels back to frame pixels; [dx]/[dy] offset a cropped region. */
     fun run(jpeg: ByteArray, scale: Float, dx: Float = 0f, dy: Float = 0f): List<TextLine> {

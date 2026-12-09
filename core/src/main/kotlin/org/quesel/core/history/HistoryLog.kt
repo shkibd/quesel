@@ -1,6 +1,22 @@
 package org.quesel.core.history
 
 import org.quesel.core.json.MiniJson
+import java.util.Locale
+
+/** The kinds of entry the overlay records; [wire] is the string in `history.jsonl`. */
+enum class HistoryKind(val wire: String) {
+    TEXT("text"), // web search
+    IMAGE("image"), // image search
+    IMAGE_TEXT("image_text"), // image search refined with words
+    AI("ai"), // AI question
+    TRANSLATE("translate"), // translation of a selection
+    TRANSLATE_SCREEN("translate_screen"), // translation of the whole screen
+    CODE("code"); // a QR/barcode result was opened
+
+    companion object {
+        fun of(wire: String?): HistoryKind? = entries.firstOrNull { it.wire == wire }
+    }
+}
 
 /**
  * One recorded search: what the overlay sent and when. [time] and [id] are epoch milliseconds.
@@ -11,7 +27,7 @@ import org.quesel.core.json.MiniJson
 data class HistoryEntry(
     val id: Long,
     val time: Long,
-    val kind: String,
+    val kind: HistoryKind,
     val provider: String = "",
     val text: String = "",
     val sourceApp: String = "",
@@ -20,17 +36,6 @@ data class HistoryEntry(
     val to: String = "",
     val thumbnail: String = "",
 )
-
-/** The kinds of entry the overlay records. */
-object HistoryKind {
-    const val TEXT = "text" // web search
-    const val IMAGE = "image" // image search
-    const val IMAGE_TEXT = "image_text" // image search refined with words
-    const val AI = "ai" // AI question
-    const val TRANSLATE = "translate" // translation of a selection
-    const val TRANSLATE_SCREEN = "translate_screen" // translation of the whole screen
-    const val CODE = "code" // a QR/barcode result was opened
-}
 
 /** Entries kept by [HistoryLog.prune], and the entries it dropped (their thumbnails can go too). */
 class Pruned(val kept: List<HistoryEntry>, val removed: List<HistoryEntry>)
@@ -48,7 +53,7 @@ object HistoryLog {
         append("{\"v\":1")
         append(",\"id\":").append(entry.id)
         append(",\"t\":").append(entry.time)
-        append(",\"k\":").append(quote(entry.kind))
+        append(",\"k\":").append(quote(entry.kind.wire))
         appendField("p", entry.provider)
         appendField("q", entry.text)
         appendField("a", entry.sourceApp)
@@ -59,11 +64,12 @@ object HistoryLog {
         append('}')
     }
 
+    /** A line whose kind is not one of [HistoryKind] is skipped, like any other unreadable line. */
     fun decode(line: String): HistoryEntry? {
         val o = runCatching { MiniJson.parse(line) }.getOrNull() as? Map<*, *> ?: return null
         val id = o["id"] as? Long ?: return null
         val time = o["t"] as? Long ?: return null
-        val kind = o["k"] as? String ?: return null
+        val kind = HistoryKind.of(o["k"] as? String) ?: return null
         fun s(key: String) = (o[key] as? String).orEmpty()
         return HistoryEntry(id, time, kind, s("p"), s("q"), s("a"), s("u"), s("l"), s("g"), s("th"))
     }
@@ -82,7 +88,7 @@ object HistoryLog {
 
     /** The lowercase fields [filter] searches in one entry. */
     fun haystack(e: HistoryEntry): String =
-        (e.text + " " + e.provider + " " + e.kind + " " + e.sourceApp + " " + e.from + " " + e.to).lowercase()
+        (e.text + " " + e.provider + " " + e.kind.wire + " " + e.sourceApp + " " + e.from + " " + e.to).lowercase(Locale.ROOT)
 
     /** Entries whose text, provider, kind or language pair contain every word of [query]. */
     fun filter(entries: List<HistoryEntry>, query: String): List<HistoryEntry> =
@@ -90,7 +96,7 @@ object HistoryLog {
 
     /** [filter] with the lowercase haystacks built once (when the list is loaded, off the UI thread). */
     fun filter(entries: List<HistoryEntry>, haystacks: List<String>, query: String): List<HistoryEntry> {
-        val words = query.lowercase().split(' ', '\t', '\n').filter { it.isNotBlank() }
+        val words = query.lowercase(Locale.ROOT).split(' ', '\t', '\n').filter { it.isNotBlank() }
         if (words.isEmpty()) return entries
         require(haystacks.size == entries.size) { "one haystack per entry" }
         return entries.filterIndexed { i, _ -> words.all { it in haystacks[i] } }

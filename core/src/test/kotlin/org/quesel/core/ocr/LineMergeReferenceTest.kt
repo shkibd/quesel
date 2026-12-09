@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Keeps a copy of the pre-optimisation LineMerge.merge and PaddleOcr.groupBlocks and compares
+ * Keeps a copy of the pre-optimisation LineMerge.merge and TextLayout.groupBlocks and compares
  * them with the live implementations on random inputs. The optimisations there must not change a
  * single line, block or coordinate.
  */
@@ -103,6 +103,8 @@ class LineMergeReferenceTest {
         private const val MAX_ANGLE_DIFFERENCE = 0.14f
         private const val OPEN_QUOTES = "\"„“«‘'‚"
         private const val CLOSE_QUOTES = "\"”“»’'"
+        /** The old upright threshold, frozen here: the live [TextBlock.UPRIGHT] must not leak in. */
+        private const val UPRIGHT = 0.05f
 
         private data class PositionedLine(val line: TextLine, val top: Float, val left: Float)
 
@@ -120,7 +122,7 @@ class LineMergeReferenceTest {
         private fun canFollow(lastQuad: Quad, nextQuad: Quad): Boolean {
             val a = lastQuad.angle()
             if (abs(a - nextQuad.angle()) > MAX_ANGLE_DIFFERENCE) return false
-            val theta = if (abs(a) < TextBlock.UPRIGHT) 0f else a
+            val theta = if (abs(a) < UPRIGHT) 0f else a
             val last = lastQuad.boundsIn(theta)
             val next = nextQuad.boundsIn(theta)
             val lastHeight = last[3] - last[1]
@@ -143,9 +145,32 @@ class LineMergeReferenceTest {
             return leftDifference <= max(8.0f, max(lastWidth, nextWidth) * LEFT_EDGE_TOLERANCE)
         }
 
+        /** The old frame angle: median line angle, upright within [UPRIGHT]. Frozen, not the live code. */
+        private fun oldFrameAngle(lines: List<TextLine>): Float {
+            if (lines.isEmpty()) return 0f
+            val angles = FloatArray(lines.size) { lines[it].quad.angle() }
+            angles.sort()
+            val median = angles[angles.size / 2]
+            return if (abs(median) < UPRIGHT) 0f else median
+        }
+
+        /** The old [TextBlock.box] computation over [oldFrameAngle], frozen for the comparison. */
+        fun oldBox(lines: List<TextLine>): TurnedBox {
+            if (lines.isEmpty()) return TurnedBox(0f, 0f, 0f, 0f, 0f)
+            val theta = oldFrameAngle(lines)
+            var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
+            for (line in lines) {
+                val q = line.quad.boundsIn(theta)
+                if (q[0] < l) l = q[0]; if (q[1] < t) t = q[1]; if (q[2] > r) r = q[2]; if (q[3] > b) b = q[3]
+            }
+            val mx = (l + r) / 2; val my = (t + b) / 2
+            val c = kotlin.math.cos(theta); val s = kotlin.math.sin(theta)
+            return TurnedBox(mx * c - my * s, mx * s + my * c, r - l, b - t, theta)
+        }
+
         private fun inRows(lines: List<TextLine>): List<TextLine> {
             if (lines.size < 2) return lines
-            val theta = TextBlock(lines).box().angle
+            val theta = oldFrameAngle(lines)
             val framed = lines.map { it to it.quad.boundsIn(theta) }.sortedBy { (it.second[1] + it.second[3]) / 2 }
             val rows = ArrayList<MutableList<Pair<TextLine, FloatArray>>>()
             for (f in framed) {
@@ -242,7 +267,7 @@ class LineMergeReferenceTest {
         for (i in expected.indices) {
             assertEquals("$what: block $i text", expected[i].text, actual[i].text)
             assertSameLines(expected[i].lines, actual[i].lines, "$what block $i")
-            val e = expected[i].box(); val a = actual[i].box()
+            val e = OldGroupBlocks.oldBox(expected[i].lines); val a = actual[i].box()
             assertEquals("$what: block $i angle", e.angle, a.angle, 0f)
             assertEquals("$what: block $i cx", e.cx, a.cx, 0f)
             assertEquals("$what: block $i cy", e.cy, a.cy, 0f)
@@ -265,7 +290,7 @@ class LineMergeReferenceTest {
         val random = Random(20261210)
         repeat(400) { round ->
             val lines = List(random.nextInt(21)) { line(random) }
-            assertSameBlocks(OldGroupBlocks.groupBlocks(lines), PaddleOcr.groupBlocks(lines), "blocks round $round")
+            assertSameBlocks(OldGroupBlocks.groupBlocks(lines), TextLayout.groupBlocks(lines), "blocks round $round")
         }
     }
 }

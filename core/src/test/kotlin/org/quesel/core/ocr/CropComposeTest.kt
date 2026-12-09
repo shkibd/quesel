@@ -2,6 +2,8 @@ package org.quesel.core.ocr
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -78,6 +80,16 @@ class CropComposeTest {
         assertEquals(400, out.height)
         assertEquals(0xFFAA0000.toInt(), out.pixels[0])
         assertEquals(0xFF0000AA.toInt(), out.pixels[200 * 200 + 100])
+    }
+
+    @Test
+    fun aSingleFullImageIsReturnedWithoutACopy() {
+        val src = ArgbImage(120, 80, IntArray(120 * 80) { it })
+        assertSame(src, composeCrops(listOf(src), maxSide = 1000, gap = 8))
+        assertSame(src, composeRegions(src, listOf(Region(0, 0, 120, 80)), maxSide = 1000, gap = 8))
+        // Scaling or cropping makes an independent image.
+        assertNotSame(src, composeCrops(listOf(src), maxSide = 100, gap = 8))
+        assertNotSame(src, composeRegions(src, listOf(Region(10, 0, 100, 80)), maxSide = 1000, gap = 8))
     }
 
     @Test

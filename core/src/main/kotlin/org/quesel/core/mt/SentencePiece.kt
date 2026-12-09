@@ -11,7 +11,6 @@ class SentencePiece private constructor(
     private val pieces: Array<Piece>,
     private val normalizer: NormalizerSpec,
     private val unkId: Int,
-    private val byteFallback: Boolean,
 ) {
 
     private class Piece(val text: String, val score: Float, val type: Int)
@@ -276,11 +275,13 @@ class SentencePiece private constructor(
                 }
             }
 
+            // The Opus-MT/Firefox models in use do not set byte_fallback; implement it if a model
+            // needs it, but never silently mis-tokenize such a model with <unk>.
+            require(!byteFallback) { "byte fallback models are not supported" }
             return SentencePiece(
                 pieces.toTypedArray(),
                 NormalizerSpec(addDummyPrefix, removeExtraWhitespaces, escapeWhitespaces),
                 unkId,
-                byteFallback,
             )
         }
 

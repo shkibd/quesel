@@ -32,6 +32,7 @@ object Pins {
     fun add(bitmap: Bitmap, left: Int, top: Int, revealFrom: RectF? = null): Boolean {
         val service = EdgeService.instance ?: return false
         if (pins.size >= MAX) return false
+        // A bitmap the pin cannot measure (already recycled) is refused without a window.
         val pin = runCatching { Pin(service, bitmap, left, top) }.getOrNull() ?: return false
         pins += pin
         if (revealFrom != null) {
@@ -41,6 +42,7 @@ object Pins {
                 finish(pin)
             }
             reveal = r
+            // A reveal that cannot be shown only skips the animation; the pin still appears.
             if (runCatching { r.start() }.getOrDefault(false)) {
                 reveals += r
                 r.setVisible(shown)
@@ -52,7 +54,7 @@ object Pins {
 
     private fun finish(pin: Pin): Boolean {
         if (pin !in pins) return false
-        if (runCatching { pin.show() }.isFailure) { pins.remove(pin); pin.close(); return false }
+        if (!pin.show()) { pins.remove(pin); pin.close(); return false }
         pin.setVisible(shown)
         return true
     }

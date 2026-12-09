@@ -106,7 +106,9 @@ android {
     }
 
     lint {
-        abortOnError = false
+        // Lint errors fail the build (warnings do not): it catches what the Kotlin compile cannot,
+        // such as attributes that do not exist on a view.
+        abortOnError = true
     }
 }
 

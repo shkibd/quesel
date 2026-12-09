@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">Quesel</string>
-    <string name="a11y_desc">Adds a small strip at the bottom edge of the screen. Long-press it to search, copy, translate or scan anything on screen.\n\nQuesel takes a screenshot only when you long-press the strip, keeps it in memory only. At that moment it can also take the text the app on screen provides to accessibility services (Settings → Overlay), so text is exact and instant; it reads nothing at any other time. Nothing is sent anywhere unless you tap a web search, or configure an online service yourself.</string>
+    <string name="a11y_desc">Adds a thin strip to any edge of the screen. Long-press, double-tap or swipe in from it to search, copy, translate or scan anything on screen.\n\nQuesel takes a screenshot only when you ask for a capture: a strip gesture, the floating bubble, a Quick Settings tile or the digital assistant. It keeps the screenshot in memory only. At that moment it can also take the text the app on screen provides to accessibility services (Settings → Overlay), so text is exact and instant; it reads nothing at any other time. Nothing is sent anywhere unless you tap a web search, or configure an online service yourself.</string>
     <string name="strip_desc">Search the screen</string>
     <string name="search_hint">Search the selection</string>
+    <string name="close_pinned_image">Close pinned image</string>
+    <string name="bubble_off_target">Turn the Quesel bubble off</string>
 </resources>

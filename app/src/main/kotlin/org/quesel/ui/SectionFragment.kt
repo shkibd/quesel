@@ -1,0 +1,159 @@
+package org.quesel.ui
+
+import android.Manifest
+import android.app.role.RoleManager
+import android.content.Intent
+import android.content.SharedPreferences
+import android.os.Bundle
+import android.provider.Settings
+import android.text.format.Formatter
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.preference.ListPreference
+import androidx.preference.Preference
+import org.quesel.App
+import org.quesel.Prefs
+import org.quesel.capture.SystemBubble
+import org.quesel.capture.accessibilityOn
+import org.quesel.net.Net
+
+/** One settings page, the [SettingsPage] named in its arguments (default: the start page). */
+class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPreferenceChangeListener {
+    internal val page get() = SettingsPage.of(arguments?.getString(SettingsPage.ARG)) ?: SettingsPage.ROOT
+    internal var pickingAccent = false
+    internal val settingsBackup = SettingsBackup(this)
+    /** Guards the background model/blocklist summary against an older result winning. */
+    private var refreshGen = 0
+
+    /**
+     * The Android 13+ notification permission; asked only when the Android bubble style is picked.
+     * A refusal keeps the overlay bubble.
+     */
+    internal val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!isAdded) return@registerForActivityResult
+        Prefs.put("bubble_style", if (granted) SystemBubble.STYLE else "overlay")
+        if (!granted) snack("Notifications are off, so Quesel keeps its overlay bubble.")
+    }
+
+    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        setPreferencesFromResource(page.xml, rootKey)
+        setup()
+        // A hidden row (e.g. "First colour" outside the glow filter) has no visible target.
+        arguments?.getString("focus")?.let { k ->
+            findPreference<Preference>(k)?.takeIf { it.isVisible }?.let { scrollToPreference(it) }
+        }
+    }
+
+    /** Cached host counts of the user's lists, for the "Update lists" summary. */
+    internal fun blocklistSummary(): String {
+        val lists = Blocklist.cached()
+        val parts = buildList {
+            if (lists.isNotEmpty()) add("${lists.size} list${if (lists.size == 1) "" else "s"}, ${lists.sumOf { it.hosts }} hosts")
+        }
+        return if (parts.isEmpty()) "No lists downloaded yet" else parts.joinToString(" · ") + " cached"
+    }
+
+    /** Shows only the settings that apply to the current choices. */
+    internal fun visibility() {
+        findPreference<Preference>("theme_custom")?.isVisible = Prefs.themeColor == "custom"
+        val f = Prefs.captureFilter
+        findPreference<Preference>("capture_palette")?.isVisible = f == "glow"
+        listOf("capture_c1", "capture_c2", "capture_c3").forEach { findPreference<Preference>(it)?.isVisible = f == "glow" && Prefs.capturePalette == "custom" }
+        for ((kind, kd) in Theming.FILTER_COLORS) findPreference<Preference>(kd.first)?.isVisible = f == kind
+        findPreference<Preference>("theme_bg_custom")?.isVisible = Prefs.themeBackground == "custom"
+        findPreference<Preference>("theme_mode")?.isEnabled = Prefs.themeBackground != "custom"
+        findPreference<Preference>("theme_black")?.isEnabled = Prefs.themeBackground != "custom"
+        listOf("capture_strength", "capture_grain").forEach { findPreference<Preference>(it)?.isVisible = f != "none" }
+    }
+
+    override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
+        visibility()
+        when (key) {
+            "theme_mode" -> AppCompatDelegate.setDefaultNightMode(Theming.nightMode())
+            "theme_color", "theme_custom" -> if (!pickingAccent && !colorDialogOpen) activity?.recreate()
+            "theme_black" -> activity?.recreate()
+            "theme_background", "theme_bg_custom" -> if (!pickingAccent && !colorDialogOpen) {
+                val mode = Theming.nightMode()
+                if (mode != AppCompatDelegate.getDefaultNightMode()) AppCompatDelegate.setDefaultNightMode(mode) else activity?.recreate()
+            }
+            "bubble_style" -> { refresh(); if (Prefs.bubbleOn) SystemBubble.show(requireContext()) }
+            "web_block_urls", "web_block_extra" -> Blocklist.drop()
+        }
+    }
+
+    override fun onStart() { super.onStart(); Prefs.sp.registerOnSharedPreferenceChangeListener(this) }
+    override fun onStop() { Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); super.onStop() }
+
+    private fun setup() {
+        findPreference<Preference>("bubble_system_settings")?.isVisible = false
+        setupActivation()
+        setupAppearance()
+        setupBlocklist()
+        setupSecrets()
+        setupHistory()
+        settingsBackup.setup()
+        findPreference<Preference>("traffic")?.setOnPreferenceClickListener {
+            Prefs.sp.edit().remove("stat_sent").remove("stat_received").apply(); refresh(); true
+        }
+        findPreference<Preference>("about")?.let { it.summary = "${it.summary}\nVersion ${org.quesel.BuildConfig.VERSION_NAME}" }
+        visibility()
+    }
+
+    override fun onResume() { super.onResume(); refresh(); refreshTriggerList() }
+
+    /** A colour was accepted: the theme follows it, the capture-filter swatches only redraw. */
+    override fun onColorAccepted(p: Preference) {
+        when (p.key) {
+            "theme_custom" -> relaunchTheme()
+            "theme_bg_custom" -> {
+                val mode = Theming.nightMode()
+                if (mode != AppCompatDelegate.getDefaultNightMode()) AppCompatDelegate.setDefaultNightMode(mode) else relaunchTheme()
+            }
+        }
+    }
+
+    private fun a11yEnabled(): Boolean = accessibilityOn(requireContext())
+
+    internal fun refresh() {
+        Net.persistCounters()
+        val c = requireContext()
+        findPreference<Preference>("traffic")?.summary = "Sent ${Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_sent", 0))}, " +
+            "received ${Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_received", 0))} (incl. model downloads). Tap to reset."
+        findPreference<Preference>("status")?.apply {
+            val assistant = c.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
+            val on = a11yEnabled()
+            title = if (on || assistant) "Ready" else "Turn on Quesel"
+            summary = buildString {
+                append(if (on) "Accessibility service on: long-press the bottom edge." else "Tap to enable the Quesel accessibility service (bottom-edge trigger).")
+                if (assistant) append("\nSet as digital assistant: use your assistant gesture.")
+            }
+            setOnPreferenceClickListener {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+            }
+        }
+        findPreference<Preference>("edge_excluded")?.summary =
+            Prefs.excludedApps.size.let { if (it == 0) "None" else "$it app${if (it == 1) "" else "s"}" }
+        // Model stamps (a dozen file reads) and blocklist host counts are disk work: off the UI thread.
+        val my = ++refreshGen
+        App.bg.execute {
+            val packs = org.quesel.ml.Models.installedPacks().size
+            val used = org.quesel.ml.Models.usedBytes()
+            val lists = blocklistSummary()
+            App.ui {
+                if (!isAdded || my != refreshGen) return@ui
+                findPreference<Preference>("models")?.summary = "$packs packs installed · " +
+                    Formatter.formatShortFileSize(c, used) + " used. Text recognition scripts and translation models."
+                findPreference<Preference>("web_block_update")?.summary = lists
+            }
+        }
+        val style = Prefs.bubbleStyle
+        findPreference<ListPreference>("bubble_style")?.value = style // its summary is the simple provider from the XML
+        findPreference<Preference>("bubble_system_settings")?.apply {
+            isVisible = style == SystemBubble.STYLE
+            if (isVisible) {
+                summary = SystemBubble.status(c)
+                setOnPreferenceClickListener { SystemBubble.openSettings(c); true }
+            }
+        }
+    }
+}

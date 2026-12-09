@@ -1,6 +1,7 @@
 package org.quesel.ui
 
-import org.quesel.core.ocr.PaddleOcr
+import org.quesel.core.ocr.Paragraphs
+import org.quesel.core.ocr.TextLayout
 import org.quesel.core.ocr.TextLine
 
 /**
@@ -9,8 +10,8 @@ import org.quesel.core.ocr.TextLine
  */
 object ScreenTranscription {
     fun text(lines: List<TextLine>): String =
-        PaddleOcr.groupBlocks(lines)
-            .map { OverlayStyle.paragraph(it.lines) }
+        TextLayout.groupBlocks(lines)
+            .map { Paragraphs.paragraph(it.lines) }
             .filter { it.isNotBlank() }
             .joinToString("\n\n")
 }

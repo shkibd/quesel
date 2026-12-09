@@ -2,6 +2,8 @@ package org.quesel.ml
 
 import org.quesel.core.ocr.Ncnn
 import org.quesel.core.ocr.NcnnNet
+import org.quesel.core.ocr.OrtNet
+import org.quesel.core.ocr.PaddleRecognizer
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -11,15 +13,28 @@ import android.os.Debug
 import android.os.SystemClock
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import org.quesel.BuildConfig
 import org.quesel.Prefs
 
-/** On-device micro benchmark with synthetic inputs (no screenshot, no network). */
-object Bench {
+/** On-device micro benchmark with synthetic inputs (no screenshot, no network); test builds only. */
+internal object Bench {
+    private const val TEST_ONLY = "The benchmark is only available in test builds."
     /**
      * Debug: line reading under several engine settings on the same 20 dense lines, to pick the
      * defaults per phone. Each row: wall time per line.
      */
-    fun sweep(): String = buildString {
+    fun sweep(): String {
+        if (!BuildConfig.TEST_HOOKS) return TEST_ONLY
+        return try { sweepBody() } finally {
+            // A failed sweep must not leave the user's thread setting or the engine flags changed.
+            Prefs.put("threads", "0")
+            NcnnNet.fp16Arith = true; NcnnNet.fp16Storage = true
+            DebugOptions.workers = null; DebugOptions.powersave = 0; DebugOptions.recThreads = null
+            NcnnNet.powersave(0); Runtime.unloadAll()
+        }
+    }
+
+    private fun sweepBody(): String = buildString {
         val w = 1080; val h = 2400
         val dense = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         Canvas(dense).let { dc ->
@@ -29,7 +44,7 @@ object Bench {
         }
         val img = dense.argb(); dense.recycle()
         Runtime.unloadAll()
-        val quads = LocalOcr.enginesForBench()[0].second.detect(img, 1600)
+        val quads = Runtime.use { LocalOcr.enginesForBench().detector.detect(img, 1600) }
         append("cpu ${java.lang.Runtime.getRuntime().availableProcessors()}, big ${NcnnNet.bigCores}, ${quads.size} lines\n")
         data class Cfg(val name: String, val arith: Boolean, val storage: Boolean, val workers: Int, val threads: Int, val ps: Int)
         val big = NcnnNet.bigCores.coerceAtLeast(1)
@@ -44,34 +59,34 @@ object Bench {
         )
         for (c in cfgs) {
             NcnnNet.fp16Arith = c.arith; NcnnNet.fp16Storage = c.storage
-            LocalOcr.workersOverride = c.workers; LocalOcr.powersaveMode = c.ps
-            Runtime.unloadAll(); Runtime.recThreadsOverride = c.threads
-            val r = LocalOcr.enginesForBench()[0].second
-            LocalOcr.recognize(r, img, quads.take(4)) // warm-up
-            val t = SystemClock.elapsedRealtime()
-            val out = LocalOcr.recognize(r, img, quads)
-            val ms = SystemClock.elapsedRealtime() - t
-            append("${c.name}: ${ms / quads.size.coerceAtLeast(1)} ms/line (${ms} ms) ${out.firstOrNull()?.text?.take(24)}\n")
+            DebugOptions.workers = c.workers; DebugOptions.powersave = c.ps
+            Runtime.unloadAll(); DebugOptions.recThreads = c.threads
+            Runtime.use {
+                val r = LocalOcr.enginesForBench().recognizers[0].second
+                LocalOcr.recognize(r, img, quads.take(4)) // warm-up
+                val t = SystemClock.elapsedRealtime()
+                val out = LocalOcr.recognize(r, img, quads)
+                val ms = SystemClock.elapsedRealtime() - t
+                append("${c.name}: ${ms / quads.size.coerceAtLeast(1)} ms/line (${ms} ms) ${out.firstOrNull()?.text?.take(24)}\n")
+            }
         }
         // ONNX Runtime on the same lines, for comparison (debug: rec.onnx pushed to models/ort-latin).
         val onnx = java.io.File(Models.dir("ort-latin"), "rec.onnx")
         if (onnx.exists() && Models.runtimeInstalled) for (th in listOf(4, 2)) {
             Prefs.put("threads", th.toString()); Runtime.unloadAll()
-            val base = LocalOcr.enginesForBench()[0].second
-            val r = org.quesel.core.ocr.PaddleOcr(base.detNet, org.quesel.core.ocr.OrtNet(Runtime.session(onnx)), base.dictForBench)
-            r.recognize(img, quads.take(4))
-            val t = SystemClock.elapsedRealtime()
-            val out = r.recognize(img, quads)
-            val ms = SystemClock.elapsedRealtime() - t
-            append("onnxruntime ${th} threads, sequential: ${ms / quads.size.coerceAtLeast(1)} ms/line (${ms} ms) ${out.firstOrNull()?.text?.take(24)}\n")
+            Runtime.use {
+                val base = LocalOcr.enginesForBench().recognizers[0].second
+                val r = PaddleRecognizer(OrtNet(Runtime.session(onnx)), base.dictForBench)
+                r.recognize(img, quads.take(4))
+                val t = SystemClock.elapsedRealtime()
+                val out = r.recognize(img, quads)
+                val ms = SystemClock.elapsedRealtime() - t
+                append("onnxruntime ${th} threads, sequential: ${ms / quads.size.coerceAtLeast(1)} ms/line (${ms} ms) ${out.firstOrNull()?.text?.take(24)}\n")
+            }
         }
-        Prefs.put("threads", "0")
-        NcnnNet.fp16Arith = true; NcnnNet.fp16Storage = true
-        LocalOcr.workersOverride = null; LocalOcr.powersaveMode = 0; Runtime.recThreadsOverride = null
-        NcnnNet.powersave(0); Runtime.unloadAll()
     }
 
-    fun run(): String = buildString {
+    fun run(): String = if (!BuildConfig.TEST_HOOKS) TEST_ONLY else buildString {
         val w = 1080; val h = 2400
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp); c.drawColor(Color.WHITE)

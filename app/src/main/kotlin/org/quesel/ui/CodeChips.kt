@@ -1,17 +1,15 @@
 package org.quesel.ui
 
-import android.content.res.ColorStateList
-import android.text.TextUtils
-import android.view.Gravity
+import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.view.doOnLayout
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.color.MaterialColors
+import com.google.android.material.motion.MotionUtils
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.ml.Code
@@ -23,9 +21,9 @@ import org.quesel.ml.Code
  */
 class CodeChips(private val activity: LensActivity, private val host: ViewGroup,
                 private val lens: LensView, private val model: SelectionAreas) {
+    private val ctx: Context = activity
     private val auto = ArrayList<Pair<Code, View>>()
     private val autoCodes = ArrayList<Code>()
-    private val enter = android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
 
     fun setAuto(codes: List<Code>) {
         auto.forEach { (_, v) -> (v.parent as? ViewGroup)?.removeView(v) }
@@ -35,7 +33,7 @@ class CodeChips(private val activity: LensActivity, private val host: ViewGroup,
 
     /** Adds [codes] to [area] (null: the automatic whole-screen scan) and shows them. */
     fun add(codes: List<Code>, area: SelectionAreas.Area?) {
-        val list = area?.chipViews ?: auto
+        val list = area?.panel?.chipViews ?: auto
         for (c in codes) {
             if (area != null) {
                 if (area.codes.none { it.text == c.text }) area.codes += c
@@ -51,7 +49,7 @@ class CodeChips(private val activity: LensActivity, private val host: ViewGroup,
     fun sync() {
         val show = lens.mode != LensView.Mode.TRANSLATE
         for ((_, v) in auto) { v.isEnabled = show; v.visibility = if (show) View.VISIBLE else View.INVISIBLE }
-        for (a in model.areas) for ((_, v) in a.chipViews) {
+        for (a in model.areas) for ((_, v) in a.panel.chipViews) {
             val on = show && a === model.current
             v.isEnabled = on; v.visibility = if (on) View.VISIBLE else View.GONE
         }
@@ -60,43 +58,28 @@ class CodeChips(private val activity: LensActivity, private val host: ViewGroup,
 
     /** Removes the chips of an area that is being dropped. */
     fun drop(area: SelectionAreas.Area) {
-        area.chipViews.forEach { (_, v) -> (v.parent as? ViewGroup)?.removeView(v) }
-        area.chipViews.clear()
+        area.panel.chipViews.forEach { (_, v) -> (v.parent as? ViewGroup)?.removeView(v) }
+        area.panel.chipViews.clear()
         sync()
     }
 
     /** Removes every selection's chips, keeping the automatic whole-screen scan. */
     fun clearAreas() {
-        model.areas.forEach { a -> a.chipViews.forEach { (_, v) -> (v.parent as? ViewGroup)?.removeView(v) } }
-        model.areas.forEach { it.chipViews.clear() }
+        model.areas.forEach { a -> a.panel.chipViews.forEach { (_, v) -> (v.parent as? ViewGroup)?.removeView(v) } }
+        model.areas.forEach { it.panel.chipViews.clear() }
         sync()
     }
 
     private fun chipFor(c: Code): MaterialCardView {
-        val action = Entities.forCode(c.text).firstOrNull()
-        val chip = MaterialCardView(activity).apply {
-            radius = activity.dp(20).toFloat(); cardElevation = activity.dp(3).toFloat(); strokeWidth = 0
-            setCardBackgroundColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHigh))
-            contentDescription = c.text
-        }
-        val row = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPaddingRelative(activity.dp(14), 0, activity.dp(2), 0)
-        }
-        row.addView(ImageView(activity).apply {
-            setImageResource(if (action != null) R.drawable.ic_open else R.drawable.ic_qr)
-            imageTintList = ColorStateList.valueOf(MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary))
-        }, LinearLayout.LayoutParams(activity.dp(18), activity.dp(18)).apply { marginEnd = activity.dp(8) })
-        row.addView(activity.tv(c.text.lineSequence().first().removePrefix("https://").removePrefix("http://").take(80),
-            com.google.android.material.R.attr.textAppearanceLabelLarge,
-            if (action != null) androidx.appcompat.R.attr.colorPrimary else com.google.android.material.R.attr.colorOnSurface).apply {
-            isSingleLine = true; ellipsize = TextUtils.TruncateAt.END
-            maxWidth = (resources.displayMetrics.widthPixels * 0.55f).toInt()
-        })
-        row.addView(MaterialButton(activity, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
-            setIconResource(R.drawable.ic_copy); contentDescription = "Copy"; setOnClickListener { activity.copy(c.text) }
-        })
-        chip.addView(row)
+        val action = EntityFinder.forCode(c.text).firstOrNull()
+        val chip = activity.layoutInflater.inflate(R.layout.item_code_chip, host, false) as MaterialCardView
+        val icon = chip.findViewById<ImageView>(R.id.code_chip_icon)
+        val label = chip.findViewById<TextView>(R.id.code_chip_text)
+        icon.setImageResource(if (action != null) R.drawable.ic_open else R.drawable.ic_qr)
+        label.text = c.text.lineSequence().first().removePrefix("https://").removePrefix("http://").take(80)
+        label.maxWidth = (ctx.resources.displayMetrics.widthPixels * 0.55f).toInt()
+        chip.contentDescription = c.text
+        chip.findViewById<MaterialButton>(R.id.code_chip_copy).setOnClickListener { activity.copy(c.text) }
         chip.setOnClickListener {
             if (action != null) activity.openCode(c, action.intent) else activity.showCodes(listOf(c), true)
         }
@@ -104,11 +87,16 @@ class CodeChips(private val activity: LensActivity, private val host: ViewGroup,
         host.addView(chip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         chip.doOnLayout {
             val r = lens.mapToView(c.bounds() ?: return@doOnLayout)
-            val m = activity.dp(8).toFloat()
-            chip.x = (r.centerX() - chip.width / 2f).coerceIn(m, maxOf(m, host.width - chip.width - m))
-            val y = if (r.bottom + m + chip.height < host.height - activity.dp(24)) r.bottom + m else maxOf(m, r.top - m - chip.height)
-            chip.y = if (Prefs.animations) y - activity.dp(6) else y
-            chip.animate().alpha(1f).y(y).setDuration(if (Prefs.animations) 280 else 0).setInterpolator(enter).start()
+            val m = ctx.dp(8)
+            chip.x = (r.centerX() - chip.width / 2f).coerceIn(m.toFloat(), kotlin.math.max(m.toFloat(), host.width - chip.width - m.toFloat()))
+            val y = if (r.bottom + m + chip.height < host.height - ctx.dp(24)) r.bottom + m else kotlin.math.max(m.toFloat(), r.top - m - chip.height)
+            chip.y = if (Prefs.animations) y - ctx.dp(6) else y
+            val duration = if (Prefs.animations)
+                MotionUtils.resolveThemeDuration(activity, com.google.android.material.R.attr.motionDurationMedium2, 300).toLong()
+            else 0L
+            val easing = MotionUtils.resolveThemeInterpolator(activity,
+                com.google.android.material.R.attr.motionEasingEmphasizedInterpolator, androidx.interpolator.view.animation.FastOutSlowInInterpolator())
+            chip.animate().alpha(1f).y(y).setDuration(duration).setInterpolator(easing).start()
         }
         return chip
     }

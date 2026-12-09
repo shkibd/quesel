@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.button.MaterialButton xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="?attr/materialIconButtonStyle"
+    android:layout_width="48dp"
+    android:layout_height="48dp"
+    android:contentDescription="@string/close_pinned_image"
+    app:backgroundTint="?attr/colorSurfaceContainerHigh"
+    app:cornerRadius="24dp"
+    app:icon="@drawable/ic_close"
+    app:iconTint="?attr/colorOnSurface"
+    android:insetBottom="0dp"
+    android:insetLeft="0dp"
+    android:insetRight="0dp"
+    android:insetTop="0dp" />

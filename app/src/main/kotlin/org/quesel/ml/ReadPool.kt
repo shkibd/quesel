@@ -2,7 +2,7 @@ package org.quesel.ml
 
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.NcnnNet
-import org.quesel.core.ocr.PaddleOcr
+import org.quesel.core.ocr.PaddleRecognizer
 import org.quesel.core.ocr.Quad
 import org.quesel.core.ocr.TextLine
 import java.util.concurrent.Executors
@@ -25,13 +25,13 @@ object ReadPool {
     }
 
     /** Reads [quads] with [r]'s networks on [workers] threads; lines come back in [quads] order. */
-    fun read(r: PaddleOcr, img: ArgbImage, quads: List<Quad>, workers: Int, powersave: Int,
+    fun read(r: PaddleRecognizer, img: ArgbImage, quads: List<Quad>, workers: Int, powersave: Int,
              cancelled: () -> Boolean = { false }): List<TextLine> {
         val t0 = System.nanoTime(); reads.incrementAndGet()
         try { return readTimed(r, img, quads, workers, powersave, cancelled) } finally { wallNanos.addAndGet(System.nanoTime() - t0) }
     }
 
-    private fun readTimed(r: PaddleOcr, img: ArgbImage, quads: List<Quad>, workers: Int, powersave: Int,
+    private fun readTimed(r: PaddleRecognizer, img: ArgbImage, quads: List<Quad>, workers: Int, powersave: Int,
                           cancelled: () -> Boolean): List<TextLine> {
         val n = minOf(workers, 4, quads.size)
         if (n <= 1) {
@@ -39,26 +39,36 @@ object ReadPool {
             return if (cancelled()) emptyList() else r.recognize(img, quads)
         }
         // Reader time grows with the crop width, so the widest lines go first.
-        val order = quads.indices.sortedByDescending { PaddleOcr.recWidth(quads[it]) }
-        val next = AtomicInteger()
+        val order = quads.indices.sortedByDescending { PaddleRecognizer.recWidth(quads[it]) }
+        val next = AtomicInteger(); val stop = java.util.concurrent.atomic.AtomicBoolean()
         val found = arrayOfNulls<TextLine>(quads.size)
-        (0 until n).map { pool.submit {
+        val futures = (0 until n).map { pool.submit {
             val tb = System.nanoTime()
-            // Only a real mode needs the affinity change: ncnn's set_cpu_powersave also starts
-            // an OpenMP team sized to the enabled cores, so calling it with 0 in each of the
-            // four workers left four idle teams (tens of threads) behind after every read.
+            // Only a real mode needs the affinity change: ncnn's set_cpu_powersave also starts an
+            // OpenMP team per call, so 0 in each worker left four idle teams behind after every read.
             if (powersave != 0) NcnnNet.powersave(powersave)
             val reader = r.copy() // one pipeline object per worker: it keeps its own buffers
             while (true) {
                 // A superseded run stops taking lines; the lines already read are discarded with it.
-                if (cancelled()) break
+                if (cancelled() || stop.get() || Thread.interrupted()) break
                 val i = next.getAndIncrement()
                 if (i >= order.size) break
                 val q = order[i]
                 found[q] = reader.recognize(img, listOf(quads[q])).firstOrNull()
             }
             busyNanos.addAndGet(System.nanoTime() - tb)
-        } }.forEach { it.get() }
+        } }
+        // If one reader throws, ask the others to stop but let every get() finish: they share the
+        // caller's networks, so returning early would let Runtime.use end while they still read.
+        var failure: Throwable? = null
+        for (f in futures) {
+            try { f.get() } catch (e: java.util.concurrent.ExecutionException) {
+                if (failure == null) { failure = e.cause ?: e; stop.set(true) }
+            } catch (e: java.util.concurrent.CancellationException) {
+                if (failure == null) failure = e
+            } catch (e: InterruptedException) { stop.set(true); futures.forEach { it.cancel(true) }; throw e }
+        }
+        failure?.let { throw it }
         return found.filterNotNull()
     }
 }

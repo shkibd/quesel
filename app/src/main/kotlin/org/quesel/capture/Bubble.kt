@@ -1,17 +1,8 @@
 package org.quesel.capture
 
 import android.content.res.Configuration
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
-import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
-import android.view.WindowManager
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
-import com.google.android.material.color.MaterialColors
 import org.quesel.App
 import org.quesel.Prefs
 
@@ -32,9 +23,8 @@ import org.quesel.Prefs
  * before the session was shown; there is no way to remove it from an already-taken bitmap.
  */
 class Bubble(private val svc: EdgeService) {
-    private val wm = svc.getSystemService(WindowManager::class.java)
     private var window: BubbleWindow? = null
-    private var menu: View? = null
+    private var menu: BubbleMenu? = null
     private var inOverlay = false
     private var inExcludedApp = false
     private var hiddenForShot = false
@@ -45,12 +35,24 @@ class Bubble(private val svc: EdgeService) {
     /** (Re)builds the bubble from the current settings; safe to call repeatedly. */
     fun attach() {
         if (EdgeService.instance !== svc) return
+        if (Prefs.bubbleStyle == SystemBubble.STYLE) {
+            // The system bubble is one notification: update it in place instead of cancelling and
+            // reposting it on every trigger change, which could alert again.
+            cancelTasks()
+            dismissMenu()
+            window?.detach(); window = null
+            hiddenForShot = false
+            val landscape = svc.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            if (!Prefs.bubbleOn || (landscape && Prefs.edgeHideLandscape)) { SystemBubble.hide(svc); return }
+            inExcludedApp = svc.foreground in Prefs.excludedApps
+            updateVisibility()
+            return
+        }
         detach()
         if (!Prefs.bubbleOn) return
         if (svc.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
             Prefs.edgeHideLandscape) return
         inExcludedApp = svc.foreground in Prefs.excludedApps
-        if (Prefs.bubbleStyle == SystemBubble.STYLE) { updateVisibility(); return }
         addButton()
     }
 
@@ -172,68 +174,16 @@ class Bubble(private val svc: EdgeService) {
         val anchor = window?.anchor() ?: return
         val actions = (1..3).map { Prefs.tileAction(it) }.distinct().filter { TileActions.mode(it) != null }
         if (actions.isEmpty()) return
-        val a = BubbleWindow.area(wm)
-        val width = (240 * density()).toInt()
-        val rowH = (46 * density()).toInt()
-        val pad = (6 * density()).toInt()
-        val height = rowH * actions.size + pad * 2
-        val gap = (8 * density()).toInt()
-        val left = (if (anchor.centerX() < a.centerX()) anchor.right + gap else anchor.left - width - gap)
-            .coerceIn(a.left, (a.right - width).coerceAtLeast(a.left))
-        val top = anchor.top.coerceIn(a.top, (a.bottom - height).coerceAtLeast(a.top))
-        val card = LinearLayout(svc).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
-            background = GradientDrawable().apply {
-                cornerRadius = 16 * density()
-                setColor(MaterialColors.getColor(svc, com.google.android.material.R.attr.colorSurface, Color.WHITE))
-            }
-            elevation = 8 * density()
-        }
-        for (action in actions) {
-            card.addView(TextView(svc).apply {
-                text = TileActions.label(svc, action)
-                setTextColor(MaterialColors.getColor(svc, com.google.android.material.R.attr.colorOnSurface, Color.BLACK))
-                textSize = 15f
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding((14 * density()).toInt(), 0, (14 * density()).toInt(), 0)
-                isClickable = true
-                setOnClickListener { dismissMenu(); act(action) }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, rowH))
-        }
-        // Only the card is touchable: an outside tap dismisses the menu and still reaches the app.
-        val root = object : FrameLayout(svc) {
-            override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-                if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) { dismissMenu(); return true }
-                return super.dispatchTouchEvent(e)
-            }
-        }.apply {
-            setBackgroundColor(Color.TRANSPARENT)
-            setOnClickListener { dismissMenu() }
-            addView(card, FrameLayout.LayoutParams(width, height))
-        }
-        val lp = WindowManager.LayoutParams(width, height,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
-            android.graphics.PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.TOP or Gravity.LEFT
-            x = left
-            y = top
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            setFitInsetsTypes(0)
-        }
-        runCatching { wm.addView(root, lp) }
-        menu = root
+        val m = BubbleMenu(svc)
+        // Keep the field empty unless the window was really added: a failed add must not swallow
+        // every later long press.
+        if (m.show(anchor, actions) { action -> dismissMenu(); act(action) }) menu = m
     }
 
     private fun dismissMenu() {
-        menu?.let { runCatching { wm.removeViewImmediate(it) } }
+        menu?.dismiss()
         menu = null
     }
-
-    private fun density() = svc.resources.displayMetrics.density
 
     private fun updateVisibility() {
         val hidden = hiddenForShot || inOverlay || inExcludedApp || svc.foreground in Prefs.excludedApps ||

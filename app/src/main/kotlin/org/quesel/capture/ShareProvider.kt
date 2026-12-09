@@ -16,15 +16,20 @@ import org.quesel.App
 class ShareProvider : ContentProvider() {
     companion object {
         const val AUTHORITY_SUFFIX = ".share"
+        private val lock = Any()
         /** The current share: its file name and bytes, swapped together. An older URI gets nothing. */
         @Volatile private var current: Pair<String, ByteArray>? = null
-        private val drop = Runnable { current = null }
+        /** Which share the pending expiry belongs to; an older expiry must not clear a newer share. */
+        private var generation = 0
 
-        fun offer(pkg: String, jpeg: ByteArray): Uri {
+        fun offer(pkg: String, jpeg: ByteArray): Uri = synchronized(lock) {
             val n = "selection-${java.util.UUID.randomUUID()}.jpg"
             current = n to jpeg
-            App.main.removeCallbacks(drop); App.main.postDelayed(drop, 120_000)
-            return Uri.parse("content://$pkg$AUTHORITY_SUFFIX/$n")
+            val mine = ++generation
+            App.main.postDelayed({
+                synchronized(lock) { if (generation == mine) current = null }
+            }, 120_000)
+            Uri.parse("content://$pkg$AUTHORITY_SUFFIX/$n")
         }
 
         private fun current(uri: Uri): ByteArray? = current?.takeIf { it.first == uri.lastPathSegment }?.second
@@ -36,9 +41,11 @@ class ShareProvider : ContentProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val data = current(uri) ?: throw java.io.FileNotFoundException("expired")
         val (r, w) = ParcelFileDescriptor.createPipe()
-        Thread {
-            runCatching { ParcelFileDescriptor.AutoCloseOutputStream(w).use { it.write(data) } }
-        }.start()
+        // The pipe is disk I/O: write it on the shared IO pool, not a thread of its own. A broken
+        // pipe means the recipient went away, which is harmless but worth a debug line.
+        App.io.execute {
+            logged("share write") { ParcelFileDescriptor.AutoCloseOutputStream(w).use { it.write(data) } }
+        }
         return r
     }
 

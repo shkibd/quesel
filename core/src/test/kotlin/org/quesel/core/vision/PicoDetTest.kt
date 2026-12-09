@@ -1,10 +1,10 @@
 package org.quesel.core.vision
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.quesel.core.geom.Box
 
 class PicoDetTest {
     private fun cls(anchor: Int, label: Int, score: Float): FloatArray {

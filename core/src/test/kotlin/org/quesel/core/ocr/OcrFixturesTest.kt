@@ -19,7 +19,7 @@ class OcrFixturesTest {
         var totalCharacters = 0
         for (entry in manifest) {
             val image = Fixtures.loadImage("ocr/images/${entry.image}")
-            val lines = Models.ocr.run(image)
+            val lines = Models.run(image)
             println("${entry.image}: detected ${lines.size} lines")
             val matched = matchGroundTruth(entry.lines, lines)
             assertEquals("every ground-truth line must be found in ${entry.image}", entry.lines.size, matched.size)
@@ -27,7 +27,7 @@ class OcrFixturesTest {
                 val expected = entry.lines[i]
                 val line = matched[i]
                 assertNotNull("missing ground-truth line '${expected.text}'", line)
-                val actual = line!!
+                val actual = checkNotNull(line)
                 val lineIou = intersectionOverUnion(expected.box, actual.quad.bounds())
                 val edits = editDistance(expected.text, actual.text)
                 val cer = edits.toDouble() / expected.text.length
@@ -67,7 +67,7 @@ class OcrFixturesTest {
         )
         assertEquals((0 until entry.lines.size).toList(), expectedOrder)
 
-        val lines = Models.ocr.run(Fixtures.loadImage("ocr/images/light_ui.png"))
+        val lines = Models.run(Fixtures.loadImage("ocr/images/light_ui.png"))
         for (i in 1 until lines.size) {
             val previous = lines[i - 1].quad.bounds()
             val current = lines[i].quad.bounds()
@@ -89,8 +89,8 @@ class OcrFixturesTest {
         val manifest = Fixtures.loadManifest()
 
         val lightEntry = manifest.first { it.image == "light_ui.png" }
-        val lightLines = Models.ocr.run(Fixtures.loadImage("ocr/images/${lightEntry.image}"))
-        val lightBlocks = PaddleOcr.groupBlocks(lightLines)
+        val lightLines = Models.run(Fixtures.loadImage("ocr/images/${lightEntry.image}"))
+        val lightBlocks = TextLayout.groupBlocks(lightLines)
         val lightBlockIndices = lightBlocks.map { block ->
             block.lines.mapNotNull { line -> bestGroundTruthIndex(lightEntry.lines, line).takeIf { it >= 0 } }
         }
@@ -111,39 +111,12 @@ class OcrFixturesTest {
         assertEquals(listOf(2, 3, 4, 5, 6), paragraphSequence)
 
         val darkEntry = manifest.first { it.image == "dark_ui.png" }
-        val darkLines = Models.ocr.run(Fixtures.loadImage("ocr/images/${darkEntry.image}"))
-        val darkBlocks = PaddleOcr.groupBlocks(darkLines)
+        val darkLines = Models.run(Fixtures.loadImage("ocr/images/${darkEntry.image}"))
+        val darkBlocks = TextLayout.groupBlocks(darkLines)
         println("dark_ui blocks: ${darkBlocks.size}")
         // The bold title must not be merged into the body text below it (very different line height).
         assertTrue("dark_ui should produce 2..4 blocks, got ${darkBlocks.size}", darkBlocks.size in 2..4)
         assertEquals("title must be a block of its own", 1, darkBlocks.first().lines.size)
-    }
-
-    @Test
-    fun printsDetectionAndRecognitionTimings() {
-        assumeFixtures()
-        val image = Fixtures.loadImage("ocr/images/light_ui.png")
-        // Warm up ONNX Runtime and the JIT before measuring.
-        Models.ocr.recognize(image, Models.ocr.detect(image))
-
-        val detectStart = System.nanoTime()
-        val quads = Models.ocr.detect(image)
-        val detectEnd = System.nanoTime()
-        val lines = Models.ocr.recognize(image, quads)
-        val recognizeEnd = System.nanoTime()
-
-        val detectMillis = (detectEnd - detectStart) / 1_000_000.0
-        val recognizeMillis = (recognizeEnd - detectEnd) / 1_000_000.0
-        println(
-            String.format(
-                Locale.ROOT,
-                "light_ui timing: det=%.1f ms, rec=%.1f ms, lines=%d",
-                detectMillis,
-                recognizeMillis,
-                lines.size,
-            ),
-        )
-        assertTrue(lines.isNotEmpty())
     }
 
     private fun assumeFixtures() {

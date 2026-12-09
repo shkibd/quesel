@@ -17,8 +17,7 @@
         <ListPreference app:key="image_engine" app:defaultValue="bing" app:entries="@array/image_engine_names"
             app:entryValues="@array/image_engine_values" app:iconSpaceReserved="false" app:title="Image search" app:useSimpleSummaryProvider="true" />
         <org.quesel.ui.ImageOrderPreference app:key="image_order"
-            app:fragment="org.quesel.ui.ImageOrderFragment" app:iconSpaceReserved="false" app:title="Provider order"
-            app:summary="The order of the providers in the overlay and of the one tried next after a failed upload" />
+            app:fragment="org.quesel.ui.ImageOrderFragment" app:iconSpaceReserved="false" app:title="Provider order" />
         <SwitchPreferenceCompat app:key="image_fallback_on" app:defaultValue="false" app:iconSpaceReserved="false"
             app:title="If the upload fails, try the next provider in the order"
             app:summary="Only the provider after the chosen one, and only when you did not pick a provider chip for this search" />

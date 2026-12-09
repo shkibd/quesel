@@ -27,8 +27,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
-import org.quesel.core.ocr.TextBlock
-import androidx.core.view.doOnLayout
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -41,6 +39,7 @@ import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import org.quesel.App
 import org.quesel.Prefs
@@ -54,7 +53,8 @@ import org.quesel.core.history.HistoryKind
 import org.quesel.core.mt.MtLanguages
 import org.quesel.core.net.ProviderOrder
 import org.quesel.core.ocr.ArgbImage
-import org.quesel.core.ocr.PaddleOcr
+import org.quesel.core.ocr.Paragraphs
+import org.quesel.core.ocr.TextLayout
 import org.quesel.core.ocr.TextLine
 import org.quesel.core.vision.TapTarget
 import org.quesel.history.HistoryStore
@@ -65,13 +65,13 @@ import org.quesel.ml.NeedsModelException
 import org.quesel.ml.Qr
 import org.quesel.ml.SmartSelect
 import org.quesel.ml.TallOcr
-import org.quesel.ml.Translation
 import org.quesel.ml.argb
 import org.quesel.net.BlockedException
 import org.quesel.net.CloudOcr
 import org.quesel.net.ConsentNeeded
 import org.quesel.net.Engines
 import org.quesel.net.Net
+import org.quesel.net.Translation
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.concurrent.CancellationException
@@ -416,7 +416,7 @@ class LensActivity : AppCompatActivity() {
         if (!Prefs.webKeepCookies) runCatching { Web.clearData() }
         // Only this overlay's own download prompts: the settings screen may still be listening.
         downloadListeners.forEach { Models.listeners -= it }; downloadListeners.clear()
-        Entities.clear()
+        EntityFinder.clear()
     }
 
     internal fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -714,7 +714,7 @@ class LensActivity : AppCompatActivity() {
             .setInterpolator(android.view.animation.AccelerateInterpolator()).withEndAction { finish() }.start()
     }
 
-    internal var quietAdds = false
+    private var quietAdds = false
 
     /** New result cards and option chips fade and rise in, slightly staggered. */
     private fun animateChildren(g: ViewGroup) {
@@ -882,7 +882,10 @@ class LensActivity : AppCompatActivity() {
         val island = findViewById<ViewGroup>(R.id.float_island)
         val handOver = { island.visibility = View.INVISIBLE; dismiss() }
         val from = if (floatBarShowing() && island.isLaidOut) org.quesel.capture.LiveControl.originOf(island) { handOver() } else null
-        if (!EdgeModes.startLiveTranslate(svc, from)) { toast("A long screenshot is still running"); return }
+        if (!EdgeModes.startLiveTranslate(svc, from)) {
+            toast(if (EdgeModes.longActive) "A long screenshot is still running" else "Live translation could not start")
+            return
+        }
         if (from == null) dismiss() else island.postDelayed({ handOver() }, 800)
     }
 
@@ -1013,7 +1016,7 @@ class LensActivity : AppCompatActivity() {
         // Translations are drawn over the screen: the panel only opens by itself when it is always shown.
         if (!sheet.isHideable) panel(BottomSheetBehavior.STATE_COLLAPSED)
         withScreenText { all ->
-            val blocks = PaddleOcr.groupBlocks(translatable(all))
+            val blocks = TextLayout.groupBlocks(translatable(all))
             if (blocks.isEmpty()) { reject(); note("No text found on screen."); return@withScreenText }
             val f = frame ?: return@withScreenText
             val t0 = SystemClock.elapsedRealtime()
@@ -1023,9 +1026,9 @@ class LensActivity : AppCompatActivity() {
             val g = gen + 1 // the generation work() is about to start
             work("Translating…", {
                 val ov = withPixels { img -> blocks.map { b -> OverlayStyle.overlayFor(img, b, "") } }
-                val texts = blocks.map { OverlayStyle.paragraph(it.lines) }
+                val texts = blocks.map { Paragraphs.paragraph(it.lines) }
                 Translation.translate(texts, engine = engine ?: sourceTranslator(), source = translateSource) { i, text ->
-                    if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "block $i «${texts[i]}» → «$text»")
+                    if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "block $i translated: ${texts[i].length} to ${text.length} chars")
                     val o = ov[i].let { LensView.Overlay(it.rect, text, it.bg, it.fg, it.lineH, it.angle) }
                     App.ui {
                         if (g != gen || isDestroyed) return@ui
@@ -1075,16 +1078,15 @@ class LensActivity : AppCompatActivity() {
         if (add) {
             val old = areas.current
             if (wasBusy) markInterrupted(old)
-            old?.stash(results)
+            old?.panel?.stash(results)
             if (webKind != null) closeWeb(quiet = true)
         }
-        val rect = r.toImageRect()
-        if (add) areas.add(r, rect, Prefs.afterSelect)
+        if (add) areas.add(r, Prefs.afterSelect)
         else {
             // The chips are canvas children, not part of the Area objects: remove the old ones
             // before replace() drops those objects.
             codeChips.clearAreas()
-            areas.replace(r, rect, Prefs.afterSelect)
+            areas.replace(r, Prefs.afterSelect)
         }
         syncAreas(); onSelection(r, after = after)
     }
@@ -1093,7 +1095,7 @@ class LensActivity : AppCompatActivity() {
         val a = areas.current ?: return
         // A changed region cancels any read, upload or answer still in flight for the old region.
         gen++; busy(false, null)
-        a.rectF = RectF(r); a.rect = r.toImageRect()
+        a.rectF = RectF(r)
         syncAreas(); onSelection(r)
     }
 
@@ -1118,7 +1120,7 @@ class LensActivity : AppCompatActivity() {
      */
     private fun markInterrupted(a: SelectionAreas.Area?) {
         a ?: return
-        if (localOnly(a.action)) a.redo = true else a.interrupted = true
+        a.state = if (localOnly(a.action)) SelectionAreas.AreaState.NEEDS_RERUN else SelectionAreas.AreaState.INTERRUPTED
     }
 
     /** Whether repeating [action] stays on the device (no upload). */
@@ -1144,11 +1146,11 @@ class LensActivity : AppCompatActivity() {
         // A pending smart selection belongs to the area it started in, even if the next one has
         // exactly the same bounds.
         gen++; smartGen++; busy(false, null)
-        from?.stash(results)
+        from?.panel?.stash(results)
         areas.active = i; selText = to.text
         lens.setSelection(RectF(to.rectF)); syncAreas(); reveal(to.rectF)
         setSelectionActions(); panel(BottomSheetBehavior.STATE_HALF_EXPANDED)
-        if (to.redo) { to.redo = false; onSelection(RectF(to.rectF), to.action) } else showResults(to)
+        if (to.state == SelectionAreas.AreaState.NEEDS_RERUN) { to.state = SelectionAreas.AreaState.FRESH; onSelection(RectF(to.rectF), to.action) } else showResults(to)
     }
 
     /** Removes one area from its tab's close icon; removing the last one clears the selection. */
@@ -1183,19 +1185,19 @@ class LensActivity : AppCompatActivity() {
 
     /** Restores the area's panel views, its result page and any interrupted-action notice. */
     private fun showResults(a: SelectionAreas.Area) {
-        selText = a.text; quietAdds = true; val empty = a.restore(results); quietAdds = false
+        selText = a.text; quietAdds = true; val empty = a.panel.restore(results); quietAdds = false
         if (empty) note("Choose what to do with area ${areas.active + 1}.")
-        if (a.interrupted) {
-            a.interrupted = false
+        if (a.state == SelectionAreas.AreaState.INTERRUPTED) {
+            a.state = SelectionAreas.AreaState.FRESH
             val what = when (a.action) { "image" -> "image search"; "translate" -> "translation"; else -> "text read" }
             card("The $what was interrupted when you switched areas.", "Run again") {
                 if (areas.current === a) onSelection(a.rectF, a.action)
             }
         }
-        a.page?.let { p ->
+        a.panel.page?.let { p ->
             // A custom endpoint has no page: show its provider row above the restored answer card.
-            if (p.kind == "chat" && p.url.isEmpty()) chatPanel(p.current, p.providers, p.pick)
-            else { showWeb(p.kind, p.providers, p.current, p.pick); loadWeb(p.url) }
+            if (p.kind == SelectionAreas.PageKind.CHAT && p.url.isEmpty()) chatPanel(p.current, p.providers, p.pick)
+            else { showWeb(p.kind.id, p.providers, p.current, p.pick); loadWeb(p.url) }
         }
     }
 
@@ -1238,8 +1240,8 @@ class LensActivity : AppCompatActivity() {
         val f = frame ?: return
         val a = areas.current ?: return
         // A result page belongs to the old rectangle/action: drop it before anything else runs.
-        if (a.page != null) { a.page = null; if (webKind != null) closeWeb(quiet = true) }
-        a.rect = r.toImageRect(); a.rectF = RectF(r); a.text = null; a.action = action; selText = null
+        if (a.panel.page != null) { a.panel.page = null; if (webKind != null) closeWeb(quiet = true) }
+        a.rectF = RectF(r); a.text = null; a.action = action; selText = null
         val rect = a.rect
         setSelectionActions()
         panel(BottomSheetBehavior.STATE_HALF_EXPANDED)
@@ -1507,7 +1509,7 @@ class LensActivity : AppCompatActivity() {
         selText = t
         textBar?.let {
             it.invalidate(); it.invalidateContentRect(); it.hide(0)
-            Entities.prefetch(t) { textBar?.invalidate() }
+            EntityFinder.prefetch(t) { textBar?.invalidate() }
             return
         }
         val bar = lens.startActionMode(object : ActionMode.Callback2() {
@@ -1516,7 +1518,7 @@ class LensActivity : AppCompatActivity() {
                 val text = selText.orEmpty()
                 menu.clear()
                 fun add(id: Int, title: CharSequence) = menu.add(Menu.NONE, id, id, title).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-                Entities.find(text).firstOrNull()?.let { add(0, it.label) }
+                EntityFinder.find(text).firstOrNull()?.let { add(0, it.label) }
                 add(1, getString(android.R.string.copy))
                 add(2, "Search")
                 add(3, "Translate")
@@ -1527,7 +1529,7 @@ class LensActivity : AppCompatActivity() {
             override fun onActionItemClicked(m: ActionMode, item: MenuItem): Boolean {
                 val text = selText ?: return false
                 when (item.itemId) {
-                    0 -> Entities.find(text).firstOrNull()?.let { entityAction(it) }
+                    0 -> EntityFinder.find(text).firstOrNull()?.let { entityAction(it) }
                     1 -> copy(text)
                     2 -> textSearch(text)
                     3 -> { results.removeAllViews(); translateText(text); raise() }
@@ -1543,7 +1545,7 @@ class LensActivity : AppCompatActivity() {
         }, ActionMode.TYPE_FLOATING)
         textBar = bar
         // The classifier finds dates and addresses off the main thread; re-prepare the bar when it has.
-        Entities.prefetch(t) { textBar?.invalidate() }
+        EntityFinder.prefetch(t) { textBar?.invalidate() }
     }
 
     /** [img] at half size, each pixel the average of a 2×2 block. */
@@ -1660,11 +1662,11 @@ class LensActivity : AppCompatActivity() {
                 else {
                     // The pick closure reads the current areas when it is tapped, so resized or
                     // removed areas upload their current regions rather than the ones at page creation.
-                    val page = SelectionAreas.Page("image", engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, e, Engines.withQuery(e, url, q)) { x ->
+                    val page = SelectionAreas.Page(SelectionAreas.PageKind.IMAGE, engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, e, Engines.withQuery(e, url, q)) { x ->
                         if (many) searchImage(null, x, q, picked = true, all = true)
                         else owner?.let { searchImage(it.rect, x, q, picked = true) }
                     }
-                    owner?.page = page; loadWeb(page.url)
+                    owner?.panel?.page = page; loadWeb(page.url)
                 }
             }.onFailure { err ->
                 if (err is ConsentNeeded) {
@@ -1706,7 +1708,7 @@ class LensActivity : AppCompatActivity() {
         if (Prefs.resultsInBrowser) { browserTab(Engines.textSearchUrl(q, engine)); return }
         showWeb("text", engines, engine) { e -> textSearch(q, e) }
         val page = Engines.textSearchUrl(q, engine)
-        areas.current?.page = SelectionAreas.Page("text", engines, engine, page) { e -> textSearch(q, e) }; loadWeb(page)
+        areas.current?.panel?.page = SelectionAreas.Page(SelectionAreas.PageKind.TEXT, engines, engine, page) { e -> textSearch(q, e) }; loadWeb(page)
     }
 
     /** A result page in the default browser (Custom Tab), at the panel's half height where supported. */
@@ -1747,7 +1749,7 @@ class LensActivity : AppCompatActivity() {
 
     /** Shows a provider row; the caller decides whether a page or a result card sits under it. */
     private fun showProviders(providers: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
-        providerRow = { cur -> options(findViewById(R.id.providers), providers.map { (id, name) -> Opt(name, null, id == cur) { if (id != cur) onPick(id) } }) }
+        providerRow = { cur -> options(findViewById(R.id.providers), providers.map { (id, name) -> Opt.Toggle(name, null, id == cur) { if (id != cur) onPick(id) } }) }
         providerRow?.invoke(current)
         findViewById<View>(R.id.web_bar).visibility = View.VISIBLE
     }
@@ -1773,7 +1775,7 @@ class LensActivity : AppCompatActivity() {
     /** Closes the result page. [settled]: the panel state the user dragged it to (kept). */
     private fun closeWeb(settled: Int? = null, quiet: Boolean = false) {
         if (webKind == null) return
-        if (!quiet) areas.current?.page = null
+        if (!quiet) areas.current?.panel?.page = null
         webKind = null; afterConsent = null; gen++; busy(false, null)
         chatFill?.cancel(); chatFill = null
         web?.apply { stopLoading(); loadUrl("about:blank"); clearHistory() }
@@ -1858,7 +1860,7 @@ class LensActivity : AppCompatActivity() {
         chatFill?.cancel(); chatFill = null
         showWeb("chat", ChatProviders.pairs(), site.id) { chat(it) }
         // The chat belongs to this area: switching away and back reopens its page and provider row.
-        areas.current?.page = SelectionAreas.Page("chat", ChatProviders.pairs(), site.id, site.url, pagePick)
+        areas.current?.panel?.page = SelectionAreas.Page(SelectionAreas.PageKind.CHAT, ChatProviders.pairs(), site.id, site.url, pagePick)
         panel(BottomSheetBehavior.STATE_EXPANDED)
         workGuarded("Opening ${site.name}…", { isCurrent ->
             val jpegs = if (separate) rects.map { selectionJpeg(it) } else listOf(selectionJpeg(null, rects))
@@ -1870,7 +1872,7 @@ class LensActivity : AppCompatActivity() {
                 chatFill = ChatSites.Fill(w, site, ChatSites.script(site, jpegs, prompt)) { state ->
                     if (state != "sent") { toast(ChatSites.problem(state, site)); return@Fill }
                     // Keep the conversation's address (when the page moved) for a return to the area.
-                    areas.current?.page = SelectionAreas.Page("chat", ChatProviders.pairs(), site.id, w.url ?: site.url, pagePick)
+                    areas.current?.panel?.page = SelectionAreas.Page(SelectionAreas.PageKind.CHAT, ChatProviders.pairs(), site.id, w.url ?: site.url, pagePick)
                     recordAiChat(site.name, prompt, rects)
                 }
                 loadWeb(site.url)
@@ -1882,7 +1884,7 @@ class LensActivity : AppCompatActivity() {
     internal fun chatPanel(current: String, providers: List<Pair<String, String>>, pick: (String) -> Unit) {
         ensureSheet()
         webKind = "chat"
-        areas.current?.page = SelectionAreas.Page("chat", providers, current, "") { pick(it) }
+        areas.current?.panel?.page = SelectionAreas.Page(SelectionAreas.PageKind.CHAT, providers, current, "") { pick(it) }
         showProviders(providers, current, pick)
         findViewById<View>(R.id.web_browser).visibility = View.GONE
         findViewById<View>(R.id.web_host).visibility = View.GONE
@@ -1925,9 +1927,9 @@ class LensActivity : AppCompatActivity() {
     private fun translatorChips(current: String?, pick: (String) -> Unit, webLabel: String, web: () -> Unit) {
         val group = ChipGroup(this).apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) } }
         val ready = Engines.TRANSLATORS.filter { Engines.translatorReady(it) }
-        val items = ready.map { e -> Opt(Engines.TRANSLATOR_NAMES.getValue(e), null, e == current) { if (e != current) pick(e) } }.toMutableList()
-        items += Opt(webLabel, R.drawable.ic_open, null, null, web)
-        if (ready.size == 1) items += Opt("Set up DeepL, Google or Microsoft…", null, null) { openSettings() }
+        val items = ready.mapTo(ArrayList<Opt>(ready.size + 1)) { e -> Opt.Toggle(Engines.TRANSLATOR_NAMES.getValue(e), null, e == current) { if (e != current) pick(e) } }
+        items += Opt.Action(webLabel, R.drawable.ic_open, web)
+        if (ready.size == 1) items += Opt.Action("Set up DeepL, Google or Microsoft…") { openSettings() }
         options(group, items)
         section("Translate with"); results.addView(group)
     }
@@ -1939,7 +1941,7 @@ class LensActivity : AppCompatActivity() {
         HistoryStore.record(source, HistoryKind.TRANSLATE, "gt", t, url = url, to = Prefs.targetLang,
             frame = if (thumb != null) frame else null, rect = thumb)
         showWeb("translate", listOf("gt" to "Google Translate"), "gt") {}
-        areas.current?.page = SelectionAreas.Page("translate", listOf("gt" to "Google Translate"), "gt", url) {}
+        areas.current?.panel?.page = SelectionAreas.Page(SelectionAreas.PageKind.TRANSLATE, listOf("gt" to "Google Translate"), "gt", url) {}
         loadWeb(url)
     }
 
@@ -2013,6 +2015,9 @@ class LensActivity : AppCompatActivity() {
 
     internal fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
+    /** Feedback for an action in the visible overlay; the toast stays for screens without a root. */
+    internal fun snack(s: String) = Snackbar.make(findViewById(R.id.root), s, Snackbar.LENGTH_SHORT).show()
+
     /** "Nothing found": a short rejection tick, like the system's selection feedback. */
     private fun reject() = Haptics.tick(findViewById(R.id.root), HapticFeedbackConstants.REJECT)
 
@@ -2029,7 +2034,7 @@ class LensActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ view builders
     private fun setActions(vararg a: Triple<String, Int, () -> Unit>) =
-        options(actions, a.map { (label, icon, fn) -> Opt(label, icon, null, null, fn) })
+        options(actions, a.map { (label, icon, fn) -> Opt.Action(label, icon, fn) })
 
     internal fun tv(text: CharSequence, style: Int, colorAttr: Int = com.google.android.material.R.attr.colorOnSurface) =
         TextView(this).apply {
@@ -2050,6 +2055,8 @@ class LensActivity : AppCompatActivity() {
     internal fun status(text: String) = results.addView(tv(text, com.google.android.material.R.attr.textAppearanceLabelSmall,
         com.google.android.material.R.attr.colorOnSurfaceVariant).apply { updatePadding(top = dp(8)) })
 
+    /** Adds an inflated result card to the panel; helpers own their layout, this owns the panel. */
+    internal fun addResult(v: View) { results.addView(v) }
     internal fun cardView(): Pair<MaterialCardView, LinearLayout> {
         val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(8)) }
         val card = MaterialCardView(this, null, com.google.android.material.R.attr.materialCardViewFilledStyle).apply {
@@ -2067,7 +2074,7 @@ class LensActivity : AppCompatActivity() {
     /** A result card; [markdown] renders an AI answer's formatting (Copy still copies plain text). */
     internal fun textCard(text: String, markdown: Boolean = false, share: Boolean = false) {
         val (_, inner) = cardView()
-        val shown = if (markdown) Markdown.render(text) else text
+        val shown = if (markdown) Markdown.render(this, text) else text
         inner.addView(tv(shown, com.google.android.material.R.attr.textAppearanceBodyLarge).apply { setTextIsSelectable(true); keepText() })
         inner.addView(LinearLayout(this).apply {
             gravity = Gravity.END
@@ -2085,14 +2092,14 @@ class LensActivity : AppCompatActivity() {
     private fun entityChips(src: String) {
         // One chip group per area: restoring another area's views must not bring its chips along.
         val a = areas.current ?: return
-        val group = a.entityGroup ?: ChipGroup(this).apply {
+        val group = a.panel.entityGroup ?: ChipGroup(this).apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
-        }.also { a.entityGroup = it }
+        }.also { a.panel.entityGroup = it }
         (group.parent as? ViewGroup)?.removeView(group)
-        renderEntityChips(group, Entities.find(src))
+        renderEntityChips(group, EntityFinder.find(src))
         if (group.childCount > 0) results.addView(group)
         val g = gen
-        Entities.findAsync(src) { list ->
+        EntityFinder.findAsync(src) { list ->
             if (isDestroyed || g != gen || lens.mode != LensView.Mode.SELECT || selText != src ||
                 areas.current !== a) return@findAsync
             renderEntityChips(group, list)
@@ -2100,7 +2107,7 @@ class LensActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderEntityChips(group: ChipGroup, list: List<Entities.Action>) {
+    private fun renderEntityChips(group: ChipGroup, list: List<EntityFinder.Action>) {
         group.removeAllViews()
         for (a in list) group.addView(Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
             text = a.label; setChipIconResource(R.drawable.ic_open); isChipIconVisible = true
@@ -2110,7 +2117,7 @@ class LensActivity : AppCompatActivity() {
     }
 
     /** Runs an entity action through the same paths the overlay uses for links, search and maps. */
-    private fun entityAction(a: Entities.Action) {
+    private fun entityAction(a: EntityFinder.Action) {
         val query = a.query
         if (query != null) { textSearch(query); return }
         runCatching { startActivity(a.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -2124,7 +2131,7 @@ class LensActivity : AppCompatActivity() {
             inner.addView(tv(c.text, com.google.android.material.R.attr.textAppearanceBodyLarge).apply { setTextIsSelectable(true); keepText() })
             inner.addView(LinearLayout(this).apply {
                 gravity = Gravity.END
-                Entities.forCode(c.text).take(2).forEach { a -> addView(button(a.label, R.drawable.ic_open) {
+                EntityFinder.forCode(c.text).take(2).forEach { a -> addView(button(a.label, R.drawable.ic_open) {
                     openCode(c, a.intent) }) }
                 addView(button("Copy", R.drawable.ic_copy) { copy(c.text) })
             })

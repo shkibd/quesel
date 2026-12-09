@@ -22,13 +22,6 @@ object LongShot {
      */
     class Match(val offset: Int, val header: Int, val footer: Int)
 
-    /** Row hashes of one frame, computed once and reused when it becomes the previous frame. */
-    internal class Rows(val height: Int, val exact: LongArray, val coarse: LongArray)
-
-    /** Fraction of the overlapping rows that must match exactly (or coarsely) to accept an offset. */
-    private const val MIN_EXACT_RATIO = 0.7f
-    private const val MIN_COARSE_RATIO = 0.55f
-
     /**
      * Frame rows 0..[Match.header] and [height]-[Match.footer]..[height] are fixed: excluded from
      * matching. [top] and [bottom] rows are fixed whatever they show (the status and navigation
@@ -37,104 +30,8 @@ object LongShot {
      */
     fun match(prev: ArgbImage, next: ArgbImage, top: Int = 0, bottom: Int = 0): Match {
         require(prev.width == next.width && prev.height == next.height) { "frames must have the same size" }
-        return match(rows(prev), rows(next), top, bottom)
+        return RowMatch.match(RowMatch.rows(prev), RowMatch.rows(next), top, bottom)
     }
-
-    internal fun match(a: Rows, b: Rows, top: Int = 0, bottom: Int = 0): Match {
-        val h = a.height
-        // A blank page can have long runs of identical rows; keep the exclusions to a plausible
-        // title bar and toolbar instead of treating the whole screen as fixed furniture.
-        val cap = max(1, h / 3)
-        val bar0 = top.coerceIn(0, cap)
-        val bar1 = bottom.coerceIn(0, cap)
-        val same = BooleanArray(h) { a.exact[it] == b.exact[it] }
-        // Identical apart from the system bars: nothing new to append.
-        if ((bar0 until h - bar1).all { same[it] }) return Match(0, h, 0)
-        var header = bar0
-        while (header < h && same[header]) header++
-        var footer = bar1
-        while (footer < h - header && same[h - 1 - footer]) footer++
-        header = header.coerceAtMost(max(cap, bar0))
-        footer = footer.coerceAtMost(max(cap, bar1))
-        val content = h - header - footer
-        if (content < 32) return Match(-1, header, footer)
-        val minOverlap = max(16, content / 20)
-
-        val exact = best(a, b, header, h - footer, minOverlap, exact = true)
-        val first = exact?.takeIf { it.second >= MIN_EXACT_RATIO }
-            ?: best(a, b, header, h - footer, minOverlap, exact = false)
-                ?.takeIf { it.second >= MIN_COARSE_RATIO }
-            ?: return Match(-1, header, footer)
-        return Match(first.first, header, footer)
-    }
-
-    /**
-     * The best candidate offset in [top] until [bottom] by matching row features: the returned
-     * pair is (offset, fraction of overlapping rows that match).
-     */
-    private fun best(
-        a: Rows,
-        b: Rows,
-        top: Int,
-        bottom: Int,
-        minOverlap: Int,
-        exact: Boolean,
-    ): Pair<Int, Float>? {
-        val fa = if (exact) a.exact else a.coarse
-        val fb = if (exact) b.exact else b.coarse
-        var bestOffset = -1
-        var bestScore = 0f
-        var d = 1
-        while (d <= bottom - top - minOverlap) {
-            val overlap = bottom - top - d
-            var matched = 0
-            var y = top
-            while (y < bottom - d) {
-                if (fa[y + d] == fb[y]) matched++
-                y++
-            }
-            val score = matched.toFloat() / overlap
-            // Prefer the stronger match; on equal scores the larger overlap (smaller d) wins.
-            if (score > bestScore) { bestScore = score; bestOffset = d }
-            d++
-        }
-        return if (bestOffset < 0) null else bestOffset to bestScore
-    }
-
-    /** Exact row hashes and coarse row signatures, computed once per frame. */
-    internal fun rows(img: ArgbImage): Rows {
-        val w = img.width
-        val h = img.height
-        val px = img.pixels
-        val exact = LongArray(h)
-        val coarse = LongArray(h)
-        for (y in 0 until h) {
-            var hash = -0x340d631b7bdddcdbL // FNV-1a 64 offset basis
-            var x = 0
-            val row = y * w
-            while (x < w) {
-                hash = (hash xor (px[row + x].toLong() and 0xffffffffL)) * 0x100000001b3L
-                x++
-            }
-            exact[y] = hash
-            var sig = 0L
-            var left = 0
-            for (bucket in 0 until 16) {
-                if (left >= w) { sig = sig shl 3; continue }
-                val end = max(left + 1, w * (bucket + 1) / 16).coerceAtMost(w)
-                var sum = 0
-                for (k in left until end) sum += lum(px[row + k])
-                val mean = sum / (end - left)
-                sig = (sig shl 3) or (mean * 8L / 256).coerceIn(0, 7)
-                left = end
-            }
-            coarse[y] = sig
-        }
-        return Rows(h, exact, coarse)
-    }
-
-    private fun lum(p: Int): Int =
-        (((p shr 16) and 0xff) * 299 + ((p shr 8) and 0xff) * 587 + (p and 0xff) * 114) / 1000
 
     /**
      * Streaming stitcher: frames are added in capture order; it keeps the previous frame's row
@@ -142,6 +39,12 @@ object LongShot {
      * bands (see [finishBands]) capped at [maxPixels]. [upward] reads every frame bottom row
      * first and reverses the output at the end; with [jumps] false a frame without overlap is
      * left out (offset -1) instead of being appended as a new page.
+     *
+     * One-shot: [result], [finishRaw] or [finishBands] ends the stitch, and any later [add] or
+     * finish call throws [IllegalStateException]. A second `result()` used to return the cached
+     * first image and a late `add()` used to fail deep in matching; make a new stitcher instead.
+     * The four public calls are synchronized: a frame arriving on another worker races the
+     * finish safely (whichever starts first wins) instead of slipping through the check.
      */
     class Stitcher(
         private val maxPixels: Int = DEFAULT_MAX_PIXELS,
@@ -167,7 +70,7 @@ object LongShot {
         private var footer = 0
         private var frames = 0
         private var last: ArgbImage? = null
-        private var stitched: ArgbImage? = null
+        private var spent = false
         val frameCount: Int get() = frames
         val outputHeight: Int get() = outHeight
         private val maxHeight: Int get() = if (width > 0) max(1, maxPixels / width) else 0
@@ -175,7 +78,10 @@ object LongShot {
             /** Rows per output band: 128 x 1080 px is about 0.5 MB, small enough to release promptly. */
             const val BAND_ROWS = 128
         }
+        private fun open() = check(!spent) { "the stitcher is one-shot; create a new one" }
+        @Synchronized
         fun add(frame: ArgbImage): Step {
+            open()
             if (frames == 0) {
                 width = frame.width
                 height = frame.height
@@ -188,7 +94,8 @@ object LongShot {
             }
             require(frame.width == width && frame.height == height) { "frames must have the same size" }
             val nextRows = rowsOf(frame)
-            val m = match(prevRows!!, nextRows, barFirst, barLast)
+            val previousRows = requireNotNull(prevRows) { "state lost after finish" }
+            val m = RowMatch.match(previousRows, nextRows, barFirst, barLast)
             if (m.offset < 0 && !jumps) return Step(-1, 0, first = false, done = false)
             prev = frame
             prevRows = nextRows
@@ -198,7 +105,7 @@ object LongShot {
             if (bands.isEmpty()) {
                 // The first frame waited for the second one's fixed footer.
                 footer = m.footer
-                append(first!!, 0, height - footer)
+                append(requireNotNull(first) { "state lost after finish" }, 0, height - footer)
                 first = null
             }
             footer = m.footer
@@ -206,45 +113,76 @@ object LongShot {
             else append(frame, m.header, height - m.footer) // a jump (new page): no shared rows
             return Step(m.offset, added, first = false, done = outHeight >= maxHeight)
         }
-        /** The stitched image, or the first frame alone when every later frame was identical. */
+        /**
+         * The stitched image, or the first frame alone when every later frame was identical.
+         * May return the first frame's own pixels ([ArgbImage] is the input): do not mutate it.
+         */
+        @Synchronized
         fun result(): ArgbImage? {
-            stitched?.let { return it }
-            if (bands.isEmpty()) return first.also { stitched = it }
-            finishOutput()
-            val h = outHeight
-            val pixels = IntArray(width * h)
-            copyOutputTo(pixels)
-            bands = ArrayList()
-            return ArgbImage(width, h, pixels).also { stitched = it }
-        }
-        /** The stitched rows as one exact-size array ([Raw.pixels]); see [finishBands] for the app. */
-        fun finishRaw(): Raw? {
-            stitched?.let { return Raw(it.width, it.height, it.pixels) }
-            if (bands.isEmpty()) {
-                val f = first ?: return null
-                release(); return Raw(f.width, f.height, f.pixels)
+            open()
+            val out = if (bands.isEmpty()) {
+                first
+            } else {
+                finishOutput()
+                val h = outHeight
+                val pixels = IntArray(width * h)
+                copyOutputTo(pixels)
+                bands = ArrayList()
+                ArgbImage(width, h, pixels)
             }
-            finishOutput()
-            val pixels = IntArray(width * outHeight)
-            copyOutputTo(pixels)
-            bands = ArrayList()
-            return Raw(width, outHeight, pixels)
+            spent = true
+            return out
+        }
+        /**
+         * The stitched rows as one exact-size array ([Raw.pixels]); see [finishBands] for the app.
+         * For a single frame this is the frame's own array: do not mutate it.
+         */
+        @Synchronized
+        fun finishRaw(): Raw? {
+            open()
+            val out = if (bands.isEmpty()) {
+                val f = first
+                if (f == null) {
+                    null
+                } else {
+                    release()
+                    Raw(f.width, f.height, f.pixels)
+                }
+            } else {
+                finishOutput()
+                val pixels = IntArray(width * outHeight)
+                copyOutputTo(pixels)
+                bands = ArrayList()
+                Raw(width, outHeight, pixels)
+            }
+            spent = true
+            return out
         }
         /**
          * The stitched rows in bands ([BAND_ROWS] rows each): the caller copies a band into its
          * Bitmap and may set the entry to null before the next one, so the Java heap shrinks while
-         * the bitmap is filled instead of holding a second full image. No copy is made.
+         * the bitmap is filled instead of holding a second full image. No copy is made, and a
+         * single frame returns that frame's own array.
          */
+        @Synchronized
         fun finishBands(): RawBands? {
-            stitched?.let { return RawBands(it.width, it.height, it.height, mutableListOf(it.pixels)) }
-            if (bands.isEmpty()) {
-                val f = first ?: return null
-                release(); return RawBands(f.width, f.height, f.height, mutableListOf(f.pixels))
+            open()
+            val out = if (bands.isEmpty()) {
+                val f = first
+                if (f == null) {
+                    null
+                } else {
+                    release()
+                    RawBands(f.width, f.height, f.height, mutableListOf(f.pixels))
+                }
+            } else {
+                finishOutput()
+                val raw = RawBands(width, outHeight, BAND_ROWS, bands)
+                bands = ArrayList()
+                raw
             }
-            finishOutput()
-            val raw = RawBands(width, outHeight, BAND_ROWS, bands)
-            bands = ArrayList()
-            return raw
+            spent = true
+            return out
         }
         /** Appends the last frame's footer, flips an upward output and lets the frames go. */
         private fun finishOutput() {
@@ -256,10 +194,11 @@ object LongShot {
         private fun release() { first = null; prev = null; prevRows = null; last = null }
         /** Row features in reading order: bottom row first for an [upward] stitch. */
         private fun rowsOf(frame: ArgbImage): Rows {
-            val r = rows(frame)
+            val r = RowMatch.rows(frame)
             return if (upward) Rows(r.height, r.exact.reversedArray(), r.coarse.reversedArray()) else r
         }
-        private fun bandAt(row: Int): IntArray = bands[row / BAND_ROWS]!!
+        private fun bandAt(row: Int): IntArray =
+            bands.getOrNull(row / BAND_ROWS) ?: error("band ${row / BAND_ROWS} was not allocated")
         private fun getRow(row: Int, dst: IntArray) { System.arraycopy(bandAt(row), (row % BAND_ROWS) * width, dst, 0, width) }
         private fun setRow(row: Int, src: IntArray) { System.arraycopy(src, 0, bandAt(row), (row % BAND_ROWS) * width, width) }
         /** An [upward] stitch built its output bottom row first: put the rows in screen order, in place. */
@@ -279,7 +218,7 @@ object LongShot {
                 val rows = minOf(BAND_ROWS, maxHeight - bands.size * BAND_ROWS).coerceAtLeast(1)
                 bands.add(IntArray(rows * width))
             }
-            return bands[index]!!
+            return bands[index] ?: error("band $index is null")
         }
         private fun append(src: ArgbImage, y0: Int, y1: Int): Int {
             var n = minOf(y1 - y0, maxHeight - outHeight)
@@ -303,9 +242,10 @@ object LongShot {
         }
         private fun copyOutputTo(dst: IntArray) {
             var offset = 0; var remaining = outHeight * width
-            for (band in bands) {
+            for (index in bands.indices) {
                 if (remaining <= 0) break
-                val n = minOf(band!!.size, remaining)
+                val band = bands[index] ?: error("band $index was released before the output was copied")
+                val n = minOf(band.size, remaining)
                 System.arraycopy(band, 0, dst, offset, n)
                 offset += n; remaining -= n
             }
@@ -322,6 +262,7 @@ object LongShot {
      * Stitches [frames] (in capture order) into one tall image: the fixed header of the first
      * frame once at the top, the new content of every frame, and the fixed footer once at the end.
      * Identical consecutive frames add nothing; a frame without overlap is appended whole.
+     * A single frame comes back as that frame itself (no copy): do not mutate the result.
      */
     fun stitch(frames: List<ArgbImage>): ArgbImage {
         require(frames.isNotEmpty()) { "no frames" }

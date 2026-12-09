@@ -97,7 +97,7 @@ object OcrDir {
         }
     }
 
-    /** Peak resident set size of this process so far, in KiB. */
+    /** Peak resident set size of this process so far, in KiB. A test hook: -1 when /proc is unreadable. */
     private fun vmHwmKb(): Long = runCatching {
         File("/proc/self/status").useLines { lines -> lines.first { it.startsWith("VmHWM:") } }
             .substringAfter(":").trim().substringBefore(" ").toLong()

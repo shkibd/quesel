@@ -33,7 +33,8 @@ import org.quesel.ui.LensActivity
 object SystemBubble {
     const val STYLE = "system"
     const val OFF_MESSAGE = "Bubble off. Turn it back on in Quesel settings, under Activation and Floating bubble."
-    private const val CHANNEL = "bubble"
+    private const val CHANNEL = "bubble_v2"
+    private const val LEGACY_CHANNEL = "bubble"
     private const val SHORTCUT = "quesel_capture"
     private const val ID = 0x51E1
     private const val TAG = "quesel.bubble"
@@ -54,9 +55,13 @@ object SystemBubble {
         // posted flag (the dismiss receiver clears it) and re-check now and then.
         if (posted && SystemClock.elapsedRealtime() - checkedAt < 30_000) return
         if (posted && active(context)) { checkedAt = SystemClock.elapsedRealtime(); return }
-        if (!canNotify(context)) return
+        if (!canNotify(context)) { posted = false; return }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        // Posting a bubble notification the system will not show as a bubble only leaves a normal
+        // notification behind; leave the setting's explanation to the Settings screen instead.
+        if (!nm.areBubblesAllowed()) { posted = false; return }
         ensureChannel(nm)
+        if (nm.getNotificationChannel(CHANNEL)?.canBubble() == false) { posted = false; return }
         val person = person(context)
         if (!pushShortcut(context, person)) return
         val pi = PendingIntent.getActivity(
@@ -88,14 +93,18 @@ object SystemBubble {
             .setContentIntent(pi)
             .setDeleteIntent(delete)
             .setOnlyAlertOnce(true)
+            // Silent in place: a rebuild of the bubble must not sound or vibrate, on any channel.
+            .setSound(null)
+            .setVibrate(null)
             .setShowWhen(false)
             .build()
-        runCatching { nm.notify(TAG, ID, n) }.onSuccess { posted = true; checkedAt = SystemClock.elapsedRealtime() }
+        logged("bubble notification") { nm.notify(TAG, ID, n) }
+            .onSuccess { posted = true; checkedAt = SystemClock.elapsedRealtime() }
     }
 
     /** Cancels the bubble, if any. Safe when the style is the overlay one. */
     fun hide(context: Context) {
-        runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(TAG, ID) }
+        runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(TAG, ID) } // not posted: harmless
         posted = false
         if (!Prefs.bubbleOn || Prefs.bubbleStyle != STYLE) removeShortcut(context)
     }
@@ -112,7 +121,7 @@ object SystemBubble {
     private fun active(context: Context): Boolean = runCatching {
         context.getSystemService(NotificationManager::class.java)?.activeNotifications
             ?.any { it.id == ID && it.tag == TAG } == true
-    }.getOrDefault(false)
+    }.getOrDefault(false) // no notification service: treat as not posted
 
     /** The user dismissed the bubble, so turn the setting off like the overlay's dismiss target. */
     fun dismissed(context: Context) {
@@ -140,8 +149,8 @@ object SystemBubble {
         val app = Intent(Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(app) }.onFailure {
-            runCatching {
+        logged("bubble settings") { context.startActivity(app) }.onFailure {
+            logged("notification settings") {
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -150,8 +159,12 @@ object SystemBubble {
     }
 
     private fun ensureChannel(nm: NotificationManager) {
+        // The old channel was created with IMPORTANCE_DEFAULT. A channel's importance can only be
+        // lowered by creating it again, and an existing id keeps the user's old settings; a new id
+        // starts at low importance and the old channel is removed, so an upgrade stops alerting.
+        if (nm.getNotificationChannel(LEGACY_CHANNEL) != null) nm.deleteNotificationChannel(LEGACY_CHANNEL)
         if (nm.getNotificationChannel(CHANNEL) != null) return
-        val ch = NotificationChannel(CHANNEL, "Capture bubble", NotificationManager.IMPORTANCE_DEFAULT).apply {
+        val ch = NotificationChannel(CHANNEL, "Capture bubble", NotificationManager.IMPORTANCE_LOW).apply {
             description = "A floating bubble that opens the Quesel capture"
             setShowBadge(false)
             setAllowBubbles(true)
@@ -166,7 +179,7 @@ object SystemBubble {
         .setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
         .build()
 
-    private fun pushShortcut(context: Context, person: Person): Boolean = runCatching {
+    private fun pushShortcut(context: Context, person: Person): Boolean = logged("bubble shortcut") {
         val shortcut = ShortcutInfo.Builder(context, SHORTCUT)
             .setShortLabel("Capture")
             .setLongLabel("Capture the screen with Quesel")
@@ -178,7 +191,7 @@ object SystemBubble {
             .setPerson(person)
             .setRank(0)
             .build()
-        val sm = context.getSystemService(ShortcutManager::class.java) ?: return@runCatching false
+        val sm = context.getSystemService(ShortcutManager::class.java) ?: return@logged false
         sm.pushDynamicShortcut(shortcut)
         // The SDK's push is void, so check that it was actually published (rate limit, support).
         sm.dynamicShortcuts.any { it.id == SHORTCUT }
@@ -190,6 +203,6 @@ object SystemBubble {
             val sm = context.getSystemService(ShortcutManager::class.java) ?: return@runCatching
             sm.removeLongLivedShortcuts(listOf(SHORTCUT))
             sm.removeDynamicShortcuts(listOf(SHORTCUT))
-        }
+        } // an already removed shortcut: harmless
     }
 }

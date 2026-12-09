@@ -1,8 +1,24 @@
 <resources>
     <style name="Theme.Quesel" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowLightStatusBar">?attr/isLightTheme</item>
-        <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
+        <item name="preferenceTheme">@style/PreferenceThemeOverlay.Quesel</item>
+    </style>
+
+    <!-- Material 3 preference rows: role colours and the theme type scale on every theme. -->
+    <style name="PreferenceThemeOverlay.Quesel" parent="@style/PreferenceThemeOverlay">
+        <item name="preferenceStyle">@style/Preference.Quesel</item>
+        <item name="preferenceCategoryStyle">@style/PreferenceCategory.Quesel</item>
+        <item name="preferenceCategoryTitleTextColor">?attr/colorPrimary</item>
+        <item name="preferenceCategoryTitleTextAppearance">?attr/textAppearanceTitleSmall</item>
         <item name="switchPreferenceCompatStyle">@style/Pref.Switch</item>
+    </style>
+
+    <style name="Preference.Quesel" parent="@style/Preference.Material">
+        <item name="android:layout">@layout/preference_m3</item>
+    </style>
+
+    <style name="PreferenceCategory.Quesel" parent="@style/Preference.Category.Material">
+        <item name="android:layout">@layout/preference_category_m3</item>
     </style>
 
     <!-- Lens overlay: transparent, no window animation, drawn edge-to-edge over the frozen frame. -->
@@ -18,6 +34,7 @@
         <item name="android:enforceNavigationBarContrast">false</item>
     </style>
     <style name="Pref.Switch" parent="Preference.SwitchPreferenceCompat.Material">
+        <item name="android:layout">@layout/preference_m3</item>
         <item name="android:widgetLayout">@layout/pref_switch</item>
     </style>
 
@@ -29,10 +46,10 @@
         <item name="colorSurfaceContainerLow">@android:color/black</item>
         <item name="colorSurfaceContainer">@android:color/black</item>
         <!-- Dialogs and menus sit on High: just off black so they stand out from the page. -->
-        <item name="colorSurfaceContainerHigh">#FF121212</item>
-        <item name="colorSurfaceContainerHighest">#FF1A1A1A</item>
+        <item name="colorSurfaceContainerHigh">@color/black_surface_high</item>
+        <item name="colorSurfaceContainerHighest">@color/black_surface_highest</item>
         <item name="colorSurfaceDim">@android:color/black</item>
-        <item name="colorSurfaceBright">#FF141414</item>
+        <item name="colorSurfaceBright">@color/black_surface_bright</item>
         <!-- Dark-theme elevation overlay would lift black surfaces (cards, the sheet) to grey. -->
         <item name="elevationOverlayEnabled">false</item>
     </style>
@@ -57,5 +74,12 @@
     <style name="SheetShape">
         <item name="cornerSizeBottomLeft">0dp</item>
         <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+
+    <!-- Compact option rows: the M3 label style, emphasized (not just coloured) when selected. -->
+    <style name="TextAppearance.Quesel.CompactOption" parent="TextAppearance.Material3.LabelLarge" />
+
+    <style name="TextAppearance.Quesel.CompactOption.Selected">
+        <item name="android:textStyle">bold</item>
     </style>
 </resources>

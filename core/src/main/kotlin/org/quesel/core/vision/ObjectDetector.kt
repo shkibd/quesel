@@ -1,8 +1,10 @@
 package org.quesel.core.vision
 
+import org.quesel.core.geom.Weights
+import org.quesel.core.geom.bilinear
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.NcnnNet
-import kotlin.math.floor
+import java.io.IOException
 
 /**
  * Anything that can propose an object box for a tap (the real detector or a test double).
@@ -21,11 +23,15 @@ interface BoxDetector {
  */
 class ObjectDetector(private val net: NcnnNet, val inputSize: Int = PicoDet.INPUT) : BoxDetector {
 
-    init { require(inputSize == PicoDet.INPUT) { "the converted model is fixed at 320x320" } }
+    init {
+        require(inputSize == PicoDet.INPUT) { "the converted model is fixed at 320x320" }
+        require(net.outputs.size == PicoDet.OUTPUTS) {
+            "the PicoDet export has ${net.outputs.size} outputs, expected ${PicoDet.OUTPUTS}"
+        }
+    }
 
     override fun detect(img: ArgbImage, tapX: Float, tapY: Float, cropSide: Int,
                         scoreThreshold: Float): PicoDet.Detection? {
-        if (net.outputs.size < 8) return null
         val w = img.width; val h = img.height
         val side = minOf(cropSide, w, h)
         if (side < 64) return null
@@ -33,7 +39,15 @@ class ObjectDetector(private val net: NcnnNet, val inputSize: Int = PicoDet.INPU
         val oy = (tapY - side / 2f).coerceIn(0f, (h - side).toFloat())
         val tensor = FloatArray(3 * inputSize * inputSize)
         cropToTensor(img, ox.toInt(), oy.toInt(), side, inputSize, tensor)
-        val outputs = runCatching { net.runAll(tensor, intArrayOf(1, 3, inputSize, inputSize)) }.getOrNull() ?: return null
+        // A failed ncnn call (a bad crop, an inference error) leaves the fixed square, as the
+        // smart-selection compromise says; Errors (OOM, a missing native symbol) must propagate.
+        val outputs = try {
+            net.runAll(tensor, intArrayOf(1, 3, inputSize, inputSize))
+        } catch (e: IOException) {
+            return null
+        }
+        // decodeAll throws if a feature level is missing/mis-shaped: a changed export fails
+        // loudly here instead of selecting nothing on every tap.
         val dets = PicoDet.decodeAll(outputs, ox, oy, side.toFloat() / inputSize, side.toFloat() / inputSize,
             w, h, scoreThreshold)
         return PicoDet.choose(dets, tapX, tapY, w, h)
@@ -45,54 +59,29 @@ class ObjectDetector(private val net: NcnnNet, val inputSize: Int = PicoDet.INPU
      */
     private fun cropToTensor(src: ArgbImage, x0: Int, y0: Int, side: Int, size: Int, out: FloatArray) {
         val plane = size * size
-        val xLow = IntArray(size); val xHigh = IntArray(size); val xWeight = FloatArray(size)
-        val yLow = IntArray(size); val yHigh = IntArray(size); val yWeight = FloatArray(size)
-        weights(side, size, xLow, xHigh, xWeight)
-        weights(side, size, yLow, yHigh, yWeight)
+        val x = Weights(side, size)
+        val y = Weights(side, size)
         val srcW = src.width
         val px = src.pixels
         var o = 0
-        for (y in 0 until size) {
-            val row0 = (y0 + yLow[y]) * srcW
-            val row1 = (y0 + yHigh[y]) * srcW
-            val fy = yWeight[y]
-            for (x in 0 until size) {
-                val sx0 = x0 + xLow[x]; val sx1 = x0 + xHigh[x]
-                val fx = xWeight[x]
+        for (row in 0 until size) {
+            val row0 = (y0 + y.low[row]) * srcW
+            val row1 = (y0 + y.high[row]) * srcW
+            val fy = y.weight[row]
+            for (col in 0 until size) {
+                val sx0 = x0 + x.low[col]; val sx1 = x0 + x.high[col]
+                val fx = x.weight[col]
                 val p00 = px[row0 + sx0]; val p10 = px[row0 + sx1]
                 val p01 = px[row1 + sx0]; val p11 = px[row1 + sx1]
-                val b = channel(p00, p10, p01, p11, 0, fx, fy)
-                val g = channel(p00, p10, p01, p11, 8, fx, fy)
-                val r = channel(p00, p10, p01, p11, 16, fx, fy)
+                val b = bilinear(p00, p10, p01, p11, 0, fx, fy)
+                val g = bilinear(p00, p10, p01, p11, 8, fx, fy)
+                val r = bilinear(p00, p10, p01, p11, 16, fx, fy)
                 out[o] = b * B_SCALE - B_OFFSET
                 out[plane + o] = g * G_SCALE - G_OFFSET
                 out[2 * plane + o] = r * R_SCALE - R_OFFSET
                 o++
             }
         }
-    }
-
-    private fun weights(srcSize: Int, dstSize: Int, low: IntArray, high: IntArray, weight: FloatArray) {
-        val scale = srcSize.toDouble() / dstSize
-        val max = srcSize - 1
-        for (i in 0 until dstSize) {
-            var v = (i + 0.5) * scale - 0.5
-            if (v < 0.0) v = 0.0 else if (v > max) v = max.toDouble()
-            val lo = floor(v).toInt()
-            low[i] = lo
-            high[i] = if (lo < max) lo + 1 else max
-            weight[i] = (v - lo).toFloat()
-        }
-    }
-
-    private fun channel(p00: Int, p10: Int, p01: Int, p11: Int, shift: Int, fx: Float, fy: Float): Float {
-        val c00 = (p00 ushr shift) and 0xFF
-        val c10 = (p10 ushr shift) and 0xFF
-        val c01 = (p01 ushr shift) and 0xFF
-        val c11 = (p11 ushr shift) and 0xFF
-        val top = c00 + (c10 - c00) * fx
-        val bottom = c01 + (c11 - c01) * fx
-        return top + (bottom - top) * fy
     }
 
     private companion object {

@@ -1,9 +1,9 @@
 package org.quesel.ui
 
 import android.text.format.Formatter
-import android.view.Gravity
 import android.view.View
-import android.widget.LinearLayout
+import android.widget.TextView
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import org.quesel.R
 import org.quesel.ml.Models
@@ -14,16 +14,27 @@ internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, then: (
     if (ids.isEmpty()) { card(why, null, null); return }
     val total = ids.sumOf { if (it == Models.RUNTIME) Models.runtimeDownloadSize else Models.pack(it)?.size ?: 0 }
     val names = ids.joinToString(", ") { if (it == Models.RUNTIME) "AI engine (ONNX Runtime ${Models.runtimeVersion})" else Models.pack(it)?.title ?: it }
-    val (_, inner) = cardView()
-    inner.addView(tv(why, com.google.android.material.R.attr.textAppearanceTitleSmall))
-    inner.addView(tv("One-time download, then it works offline: $names · ${Formatter.formatShortFileSize(this, total)}" +
-        if (Net.allowed(Net.MODELS)) "" else "\nModel downloads are currently blocked by your network settings.",
-        com.google.android.material.R.attr.textAppearanceBodySmall, com.google.android.material.R.attr.colorOnSurfaceVariant))
-    val bar = LinearProgressIndicator(this).apply { max = 1000; visibility = View.GONE }
-    inner.addView(bar)
-    val btn = button("Download", R.drawable.ic_download) {}
-    inner.addView(LinearLayout(this).apply { gravity = Gravity.END; addView(btn) })
+    val prompt = layoutInflater.inflate(R.layout.card_download_prompt, null, false)
+    prompt.layoutParams = android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = (this@downloadPrompt as android.content.Context).dp(8) }
+    val title = prompt.findViewById<TextView>(R.id.prompt_title)
+    val detail = prompt.findViewById<TextView>(R.id.prompt_detail)
+    val bar = prompt.findViewById<LinearProgressIndicator>(R.id.prompt_progress)
+    val btn = prompt.findViewById<MaterialButton>(R.id.prompt_download)
+    title.text = why
+    detail.text = "One-time download, then it works offline: $names · ${Formatter.formatShortFileSize(this, total)}" +
+        if (Net.allowed(Net.MODELS)) "" else "\nModel downloads are currently blocked by your network settings."
+    addResult(prompt)
     var promptListener: Models.Listener? = null
+    fun discard() {
+        promptListener?.let { Models.listeners -= it; downloadListeners -= it }
+        promptListener = null
+    }
+    // The prompt is removed by the next action (`busy` clears the panel): its listener must go
+    // with it, or a late completion would re-run the action captured for a card nobody sees.
+    prompt.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = Unit
+        override fun onViewDetachedFromWindow(v: View) = discard()
+    })
     // The prompt belongs to the areas and mode it was made for: by the time the download ends
     // the user may have selected, switched to or removed another area, and the retry must not
     // then run its captured rects against whatever is active.
@@ -31,17 +42,21 @@ internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, then: (
     btn.setOnClickListener {
         btn.isEnabled = false; bar.visibility = View.VISIBLE
         val pending = ids.filter { !Models.installed(it) }.toMutableList()
-        // One listener per prompt: a retry replaces it, and it goes away once the download is done.
-        promptListener?.let { Models.listeners -= it; downloadListeners -= it }
+        // One listener per prompt: a retry replaces it, and it goes away once the prompt is gone.
+        discard()
         val l = object : Models.Listener {
             override fun onChange(id: String, done: Long, total: Long, error: String?) {
                 if (id !in pending || isDestroyed) return
-                if (error != null) { btn.isEnabled = true; btn.text = "Retry"; toast(error); return }
+                if (!btn.isAttachedToWindow) { discard(); return }
+                if (error != null) { btn.isEnabled = true; btn.text = "Retry"; bar.visibility = View.GONE; snack(error); return }
                 if (total > 0) bar.setProgressCompat((done * 1000 / total).toInt(), true)
                 if (Models.installed(id)) {
                     pending.remove(id)
                     if (pending.isEmpty()) {
-                        Models.listeners -= this; downloadListeners -= this
+                        discard()
+                        bar.isIndeterminate = false
+                        bar.setProgressCompat(1000, false)
+                        btn.text = "Installed"; btn.isEnabled = false
                         if (stillWanted()) then()
                     } else Models.download(pending[0])
                 }
@@ -49,6 +64,11 @@ internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, then: (
         }
         promptListener = l
         Models.listeners += l; downloadListeners += l
-        if (pending.isEmpty()) { if (stillWanted()) then() } else Models.download(pending[0])
+        if (pending.isEmpty()) {
+            discard()
+            bar.isIndeterminate = false; bar.setProgressCompat(1000, false)
+            btn.text = "Installed"; btn.isEnabled = false
+            if (stillWanted()) then()
+        } else Models.download(pending[0])
     }
 }

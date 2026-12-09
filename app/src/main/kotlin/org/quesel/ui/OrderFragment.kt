@@ -1,13 +1,11 @@
 package org.quesel.ui
 
 import android.os.Bundle
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -15,7 +13,6 @@ import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.color.MaterialColors
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.ProviderOrder
@@ -45,21 +42,10 @@ abstract class OrderFragment : Fragment() {
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
-        val ctx = requireContext()
-        val root = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(4), dp(16), dp(16))
-        }
-        root.addView(TextView(ctx).apply {
-            text = intro
-            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
-            setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant))
-            setPadding(0, dp(8), 0, dp(12))
-        })
-        val list = RecyclerView(ctx).apply {
-            layoutManager = LinearLayoutManager(ctx)
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
+        val root = inflater.inflate(R.layout.fragment_order, container, false)
+        root.findViewById<TextView>(R.id.intro).text = intro
+        val list = root.findViewById<RecyclerView>(R.id.order_list)
+        list.layoutManager = LinearLayoutManager(requireContext())
         adapter = Adapter()
         list.adapter = adapter
         touchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
@@ -70,7 +56,6 @@ abstract class OrderFragment : Fragment() {
             override fun isLongPressDragEnabled() = false
         })
         touchHelper.attachToRecyclerView(list)
-        root.addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         return root
     }
 
@@ -88,32 +73,10 @@ abstract class OrderFragment : Fragment() {
         return true
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
     private inner class Adapter : RecyclerView.Adapter<Holder>() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-            val ctx = parent.context
-            val row = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(56)
-            }
-            val name = TextView(ctx).apply {
-                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge)
-            }
-            row.addView(name, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            val handle = ImageView(ctx).apply {
-                setImageResource(R.drawable.ic_drag_handle)
-                imageTintList = android.content.res.ColorStateList.valueOf(
-                    MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant))
-                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-                scaleType = ImageView.ScaleType.CENTER
-                isFocusable = true
-            }
-            row.addView(handle)
-            row.layoutParams = RecyclerView.LayoutParams(
-                RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT)
-            return Holder(name, handle, row)
+            val row = LayoutInflater.from(parent.context).inflate(R.layout.item_order_row, parent, false)
+            return Holder(row, row.findViewById(R.id.order_name), row.findViewById(R.id.order_handle))
         }
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
@@ -121,6 +84,7 @@ abstract class OrderFragment : Fragment() {
             val text = label(id)
             holder.name.text = text
             holder.handle.contentDescription = "Reorder $text"
+            holder.handle.setImageResource(R.drawable.ic_drag_handle)
             holder.handle.setOnTouchListener { _, event: MotionEvent ->
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) touchHelper.startDrag(holder)
                 false
@@ -140,7 +104,7 @@ abstract class OrderFragment : Fragment() {
         override fun getItemCount() = order.size
     }
 
-    private class Holder(val name: TextView, val handle: ImageView, row: View) : RecyclerView.ViewHolder(row)
+    private class Holder(row: View, val name: TextView, val handle: ImageView) : RecyclerView.ViewHolder(row)
 }
 
 /** Settings → Overlay → Action order: the chips under a selection. */

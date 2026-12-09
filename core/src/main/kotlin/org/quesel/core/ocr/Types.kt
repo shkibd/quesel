@@ -8,52 +8,11 @@ class ArgbImage(val width: Int, val height: Int, val pixels: IntArray) {
     }
 }
 
-/** Quadrilateral in source-image pixel coordinates, points clockwise from top-left. */
-class Quad(val xs: FloatArray, val ys: FloatArray) {
-    init {
-        require(xs.size == 4 && ys.size == 4) { "a quad must have four points" }
-    }
+/** [org.quesel.core.geom.Quad], kept at its historical package for callers. */
+typealias Quad = org.quesel.core.geom.Quad
 
-    /** Axis-aligned bounds as left, top, right, bottom. */
-    fun bounds(): FloatArray {
-        var left = xs[0]
-        var right = xs[0]
-        var top = ys[0]
-        var bottom = ys[0]
-        for (i in 1 until 4) {
-            if (xs[i] < left) left = xs[i]
-            if (xs[i] > right) right = xs[i]
-            if (ys[i] < top) top = ys[i]
-            if (ys[i] > bottom) bottom = ys[i]
-        }
-        return floatArrayOf(left, top, right, bottom)
-    }
-
-    /** Direction of the top edge in radians; positive turns clockwise on screen (y grows down). */
-    fun angle(): Float = kotlin.math.atan2(ys[1] - ys[0], xs[1] - xs[0])
-
-    /** Text height: the mean length of the left and right edges (the bounds overstate it when slanted). */
-    fun height(): Float =
-        (kotlin.math.hypot(xs[3] - xs[0], ys[3] - ys[0]) + kotlin.math.hypot(xs[2] - xs[1], ys[2] - ys[1])) / 2
-
-    /** Bounds (left, top, right, bottom) in a frame turned by [theta]: the points rotated by -[theta]. */
-    fun boundsIn(theta: Float): FloatArray {
-        if (theta == 0f) return bounds()
-        val c = kotlin.math.cos(theta); val s = kotlin.math.sin(theta)
-        var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
-        for (i in 0 until 4) {
-            val x = xs[i] * c + ys[i] * s; val y = -xs[i] * s + ys[i] * c
-            if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y
-        }
-        return floatArrayOf(l, t, r, b)
-    }
-}
-
-/**
- * A rectangle turned by [angle] radians about its centre ([cx], [cy]), in image pixels: where a
- * slanted block of text sits.
- */
-class TurnedBox(val cx: Float, val cy: Float, val width: Float, val height: Float, val angle: Float)
+/** [org.quesel.core.geom.TurnedBox], kept at its historical package for callers. */
+typealias TurnedBox = org.quesel.core.geom.TurnedBox
 
 class TextLine(
     val text: String,

@@ -16,13 +16,16 @@ class TileActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val mode = intent.getStringExtra(EXTRA_MODE) ?: TileActions.mode(TileActions.SELECT)
+        // This activity is finishing (noHistory); delayed work must not keep it or use it as a
+        // context. The service and the application context outlive it.
+        val app = applicationContext
         finish()
         App.main.postDelayed({
             val service = EdgeService.instance
             if (service != null) {
                 service.capture(mode)
             } else {
-                startActivity(Intent(this, SettingsActivity::class.java)
+                app.startActivity(Intent(app, SettingsActivity::class.java)
                     .putExtra("open", "activation")
                     .putExtra("activation_message", TileActions.A11Y_OFF)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

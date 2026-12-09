@@ -2,16 +2,18 @@ package org.quesel.core.ocr
 
 import kotlin.math.min
 
-/** A rectangle of a source image, in its pixels. */
-class Region(val left: Int, val top: Int, val width: Int, val height: Int) {
-    init { require(width > 0 && height > 0) { "region dimensions must be positive" } }
-}
+/** [org.quesel.core.geom.Region], kept at its historical package for callers. */
+typealias Region = org.quesel.core.geom.Region
 
 /**
  * Lays crops out for one upload: a row for one or two, a two-column grid for more. The crops
  * keep their aspect ratio and are only ever shrunk, so that the composition fits [maxSide] on the
  * longest side; [gap] pixels of white separate them, so a search service sees the separate
  * selections as distinct pictures rather than as one scene.
+ *
+ * A single crop that is the whole image and already fits [maxSide] is returned itself, not
+ * copied: treat the result as read-only in that case (the same ownership rule as Android's
+ * `Bitmap.createBitmap`).
  */
 fun composeCrops(parts: List<ArgbImage>, maxSide: Int, gap: Int): ArgbImage =
     compose(parts.map { it to Region(0, 0, it.width, it.height) }, maxSide, gap)
@@ -19,6 +21,9 @@ fun composeCrops(parts: List<ArgbImage>, maxSide: Int, gap: Int): ArgbImage =
 /**
  * [composeCrops] for [regions] of one [src] image: each region is scaled straight from the
  * source into the result, so no full-size copy of any crop is made first.
+ *
+ * A single region that covers the whole [src] and fits [maxSide] returns [src] itself, not a
+ * copy: do not mutate the result then.
  */
 fun composeRegions(src: ArgbImage, regions: List<Region>, maxSide: Int, gap: Int): ArgbImage {
     for (r in regions) require(r.left >= 0 && r.top >= 0 && r.left + r.width <= src.width && r.top + r.height <= src.height) {

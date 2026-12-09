@@ -1,5 +1,7 @@
 package org.quesel.core.ocr
 
+import org.quesel.core.geom.Weights
+import org.quesel.core.geom.bilinear
 import kotlin.math.abs
 import kotlin.math.floor
 
@@ -22,29 +24,23 @@ internal object ImageOps {
         val srcH = src.height
         val srcPixels = src.pixels
 
-        val x0 = IntArray(dstW)
-        val x1 = IntArray(dstW)
-        val wx = FloatArray(dstW)
-        fillWeights(srcW, dstW, x0, x1, wx)
-        val y0 = IntArray(dstH)
-        val y1 = IntArray(dstH)
-        val wy = FloatArray(dstH)
-        fillWeights(srcH, dstH, y0, y1, wy)
+        val x = Weights(srcW, dstW)
+        val y = Weights(srcH, dstH)
 
         var o = 0
-        for (y in 0 until dstH) {
-            val row0 = y0[y] * srcW
-            val row1 = y1[y] * srcW
-            val fy = wy[y]
-            for (x in 0 until dstW) {
-                val p00 = srcPixels[row0 + x0[x]]
-                val p10 = srcPixels[row0 + x1[x]]
-                val p01 = srcPixels[row1 + x0[x]]
-                val p11 = srcPixels[row1 + x1[x]]
-                val fx = wx[x]
-                out[o] = channel(p00, p10, p01, p11, 0, fx, fy) * B_SCALE + B_OFFSET
-                out[plane + o] = channel(p00, p10, p01, p11, 8, fx, fy) * G_SCALE + G_OFFSET
-                out[2 * plane + o] = channel(p00, p10, p01, p11, 16, fx, fy) * R_SCALE + R_OFFSET
+        for (row in 0 until dstH) {
+            val row0 = y.low[row] * srcW
+            val row1 = y.high[row] * srcW
+            val fy = y.weight[row]
+            for (col in 0 until dstW) {
+                val p00 = srcPixels[row0 + x.low[col]]
+                val p10 = srcPixels[row0 + x.high[col]]
+                val p01 = srcPixels[row1 + x.low[col]]
+                val p11 = srcPixels[row1 + x.high[col]]
+                val fx = x.weight[col]
+                out[o] = bilinear(p00, p10, p01, p11, 0, fx, fy) * B_SCALE + B_OFFSET
+                out[plane + o] = bilinear(p00, p10, p01, p11, 8, fx, fy) * G_SCALE + G_OFFSET
+                out[2 * plane + o] = bilinear(p00, p10, p01, p11, 16, fx, fy) * R_SCALE + R_OFFSET
                 o++
             }
         }
@@ -55,49 +51,66 @@ internal object ImageOps {
      * [a, b, c, d, e, f, g, h] with sx = (a*x + b*y + c) / (g*x + h*y + 1), sy likewise.
      */
     fun homography(quad: Quad, width: Double, height: Double): DoubleArray {
-        val dstX = doubleArrayOf(0.0, width, width, 0.0)
-        val dstY = doubleArrayOf(0.0, 0.0, height, height)
-        val matrix = Array(8) { DoubleArray(9) }
+        val out = DoubleArray(8)
+        homography(quad, width, height, DoubleArray(72), out)
+        return out
+    }
+
+    /**
+     * [homography] writing into caller-owned scratch: [matrix] is the 8x9 linear system and
+     * [out] the eight coefficients. Both are reused for every line instead of allocated per box.
+     */
+    internal fun homography(quad: Quad, width: Double, height: Double, matrix: DoubleArray, out: DoubleArray) {
+        require(matrix.size >= 72) { "the linear system needs 8x9 doubles" }
+        require(out.size >= 8) { "a homography has eight coefficients" }
+        java.util.Arrays.fill(matrix, 0, 72, 0.0)
         for (k in 0 until 4) {
-            val x = dstX[k]
-            val y = dstY[k]
+            // The four crop corners, inline: two DoubleArray(4) per line were the remaining
+            // allocation in this hot path.
+            val x = if (k == 1 || k == 2) width else 0.0
+            val y = if (k == 2 || k == 3) height else 0.0
             val u = quad.xs[k].toDouble()
             val v = quad.ys[k].toDouble()
-            // Fill the two rows in place: the old doubleArrayOf rows replaced the allocated ones,
-            // so every line left 16 small arrays for the collector.
-            val first = matrix[2 * k]
-            first[0] = x; first[1] = y; first[2] = 1.0
-            first[6] = -x * u; first[7] = -y * u; first[8] = u
-            val second = matrix[2 * k + 1]
-            second[3] = x; second[4] = y; second[5] = 1.0
-            second[6] = -x * v; second[7] = -y * v; second[8] = v
+            val first = 2 * k * 9
+            matrix[first] = x; matrix[first + 1] = y; matrix[first + 2] = 1.0
+            matrix[first + 6] = -x * u; matrix[first + 7] = -y * u; matrix[first + 8] = u
+            val second = (2 * k + 1) * 9
+            matrix[second + 3] = x; matrix[second + 4] = y; matrix[second + 5] = 1.0
+            matrix[second + 6] = -x * v; matrix[second + 7] = -y * v; matrix[second + 8] = v
         }
         for (column in 0 until 8) {
             var pivot = column
             for (row in column + 1 until 8) {
-                if (abs(matrix[row][column]) > abs(matrix[pivot][column])) pivot = row
+                if (abs(matrix[row * 9 + column]) > abs(matrix[pivot * 9 + column])) pivot = row
             }
-            if (abs(matrix[pivot][column]) < 1e-12) return affineFallback(quad, width, height)
+            if (abs(matrix[pivot * 9 + column]) < 1e-12) {
+                affineFallback(quad, width, height, out)
+                return
+            }
             if (pivot != column) {
-                val tmp = matrix[pivot]
-                matrix[pivot] = matrix[column]
-                matrix[column] = tmp
+                for (c in 0 until 9) {
+                    val tmp = matrix[pivot * 9 + c]
+                    matrix[pivot * 9 + c] = matrix[column * 9 + c]
+                    matrix[column * 9 + c] = tmp
+                }
             }
-            val divisor = matrix[column][column]
-            for (c in column until 9) matrix[column][c] /= divisor
+            val base = column * 9
+            val divisor = matrix[base + column]
+            for (c in column until 9) matrix[base + c] /= divisor
             for (row in 0 until 8) {
                 if (row == column) continue
-                val factor = matrix[row][column]
+                val factor = matrix[row * 9 + column]
                 if (factor == 0.0) continue
-                for (c in column until 9) matrix[row][c] -= factor * matrix[column][c]
+                val rowBase = row * 9
+                for (c in column until 9) matrix[rowBase + c] -= factor * matrix[base + c]
             }
         }
-        return DoubleArray(8) { matrix[it][8] }
+        for (i in 0 until 8) out[i] = matrix[i * 9 + 8]
     }
 
     /**
-     * Samples a quad into a normalised BGR CHW crop of [targetW] x [targetH], with a row stride of
-     * [outStride]. [outOffset] points at the first channel plane for this batch item.
+     * Samples a quad into a normalised BGR CHW crop of [targetW] x [targetH]. [out] is filled
+     * from its start; it must hold three planes of [targetH] x [targetW].
      */
     @Suppress("LongParameterList")
     fun cropToTensor(
@@ -109,10 +122,9 @@ internal object ImageOps {
         rotated: Boolean,
         transform: DoubleArray,
         out: FloatArray,
-        outOffset: Int,
-        outStride: Int,
     ) {
-        val plane = targetH * outStride
+        val plane = targetH * targetW
+        require(out.size >= 3 * plane) { "output tensor is too small" }
         val scaleX = if (rotated) cropH.toDouble() / targetW else cropW.toDouble() / targetW
         val scaleY = if (rotated) cropW.toDouble() / targetH else cropH.toDouble() / targetH
         val srcW = src.width
@@ -121,7 +133,7 @@ internal object ImageOps {
         val maxX = srcW - 1
         val maxY = srcH - 1
 
-        var index = outOffset
+        var index = 0
         for (ty in 0 until targetH) {
             val cy = (ty + 0.5) * scaleY - 0.5
             for (tx in 0 until targetW) {
@@ -154,61 +166,26 @@ internal object ImageOps {
                 val p10 = srcPixels[row0 + ix1]
                 val p01 = srcPixels[row1 + ix]
                 val p11 = srcPixels[row1 + ix1]
-                out[index] = channel(p00, p10, p01, p11, 0, fx, fy) * REC_SCALE - 1.0f
-                out[index + plane] = channel(p00, p10, p01, p11, 8, fx, fy) * REC_SCALE - 1.0f
-                out[index + 2 * plane] = channel(p00, p10, p01, p11, 16, fx, fy) * REC_SCALE - 1.0f
+                out[index] = bilinear(p00, p10, p01, p11, 0, fx, fy) * REC_SCALE - 1.0f
+                out[index + plane] = bilinear(p00, p10, p01, p11, 8, fx, fy) * REC_SCALE - 1.0f
+                out[index + 2 * plane] = bilinear(p00, p10, p01, p11, 16, fx, fy) * REC_SCALE - 1.0f
                 index++
             }
-            index += outStride - targetW
         }
     }
 
-    private fun fillWeights(srcSize: Int, dstSize: Int, low: IntArray, high: IntArray, weight: FloatArray) {
-        val scale = srcSize.toDouble() / dstSize
-        val max = srcSize - 1
-        for (i in 0 until dstSize) {
-            var value = (i + 0.5) * scale - 0.5
-            if (value < 0.0) value = 0.0 else if (value > max) value = max.toDouble()
-            val lo = floor(value).toInt()
-            val hi = if (lo < max) lo + 1 else max
-            low[i] = lo
-            high[i] = hi
-            weight[i] = (value - lo).toFloat()
-        }
-    }
-
-    private fun channel(
-        p00: Int,
-        p10: Int,
-        p01: Int,
-        p11: Int,
-        shift: Int,
-        fx: Float,
-        fy: Float,
-    ): Float {
-        val c00 = (p00 ushr shift) and 0xFF
-        val c10 = (p10 ushr shift) and 0xFF
-        val c01 = (p01 ushr shift) and 0xFF
-        val c11 = (p11 ushr shift) and 0xFF
-        val top = c00 + (c10 - c00) * fx
-        val bottom = c01 + (c11 - c01) * fx
-        return top + (bottom - top) * fy
-    }
-
-    private fun affineFallback(quad: Quad, width: Double, height: Double): DoubleArray {
+    private fun affineFallback(quad: Quad, width: Double, height: Double, out: DoubleArray) {
         val ax = (quad.xs[1] - quad.xs[0]) / width
         val bx = (quad.xs[3] - quad.xs[0]) / height
         val ay = (quad.ys[1] - quad.ys[0]) / width
         val by = (quad.ys[3] - quad.ys[0]) / height
-        return doubleArrayOf(
-            ax.toDouble(),
-            bx.toDouble(),
-            quad.xs[0].toDouble(),
-            ay.toDouble(),
-            by.toDouble(),
-            quad.ys[0].toDouble(),
-            0.0,
-            0.0,
-        )
+        out[0] = ax.toDouble()
+        out[1] = bx.toDouble()
+        out[2] = quad.xs[0].toDouble()
+        out[3] = ay.toDouble()
+        out[4] = by.toDouble()
+        out[5] = quad.ys[0].toDouble()
+        out[6] = 0.0
+        out[7] = 0.0
     }
 }

@@ -1,21 +1,16 @@
 package org.quesel.core.vision
 
+import org.quesel.core.geom.Box
+
 /**
- * PP-PicoDet 320 output decoding. The exported ncnn graph runs the sigmoid/objectness part; each
- * of the four feature levels gives 80 class scores and 4 x 8 distribution bins per anchor:
- *
- *   level  stride  grid    class tensor  box tensor
- *   0       8      40x40   [1600, 80]    [1600, 32]
- *   1      16      20x20   [ 400, 80]    [ 400, 32]
- *   2      32      10x10   [ 100, 80]    [ 100, 32]
- *   3      64       5x5    [  25, 80]    [  25, 32]
- *
- * Softmax over the eight bins gives the distance to each box side in stride units, as in
- * PaddleDetection's PicoDet post-processing. Pure arithmetic, so it is testable without the model.
+ * PP-PicoDet 320 decoding: four levels (stride 8/16/32/64, grids 40/20/10/5) of 80 class scores
+ * and 4 x 8 distance bins per anchor. Pure arithmetic, testable without the model.
  */
 object PicoDet {
     const val INPUT = 320
     const val CLASSES = 80
+    /** Class and box tensor per feature level. */
+    const val OUTPUTS = 8
     private const val REG_MAX = 7
     private val STRIDES = intArrayOf(8, 16, 32, 64)
 
@@ -85,10 +80,7 @@ object PicoDet {
         return out
     }
 
-    /**
-     * The object under the finger: the smallest box containing the tap. A spurious tiny box would
-     * win that comparison, so boxes below [minAreaFrac] of the screen are ignored.
-     */
+    /** The smallest box containing the tap; boxes below [minAreaFrac] of the screen are ignored. */
     fun choose(dets: List<Detection>, tapX: Float, tapY: Float, width: Int, height: Int,
                minAreaFrac: Float = 0.0012f): Detection? {
         val minArea = width * height * minAreaFrac
@@ -99,21 +91,48 @@ object PicoDet {
             .minWithOrNull(compareBy<Detection>({ it.box.area }, { -it.score }))
     }
 
-    /** Decodes all eight output tensors (class/box pairs per level). */
-    @Suppress("LongParameterList")
+    /**
+     * Pairs tensors by shape (anchor count, 80 vs 32 columns), not position. A level without
+     * its two tensors is an error, not a silent drop.
+     */
     fun decodeAll(
         outputs: List<Pair<FloatArray, IntArray>>, originX: Float, originY: Float,
         scaleX: Float, scaleY: Float, imageWidth: Int, imageHeight: Int,
         scoreThreshold: Float = 0.30f,
     ): List<Detection> {
-        if (outputs.size < STRIDES.size * 2) return emptyList()
+        require(outputs.size == OUTPUTS) { "PicoDet needs $OUTPUTS outputs, got ${outputs.size}" }
+        val missing = STRIDES.indices.filter { level ->
+            val anchors = anchorsOf(level)
+            outputs.none { isClassTensor(it.second, anchors) } || outputs.none { isBoxTensor(it.second, anchors) }
+        }
+        check(missing.isEmpty()) {
+            "PicoDet export is missing a tensor for level(s) $missing; shapes " +
+                outputs.joinToString { it.second.contentToString() }
+        }
         val all = ArrayList<Detection>()
         for (level in STRIDES.indices) {
-            val (cls, cs) = outputs[level * 2]
-            val (dis, ds) = outputs[level * 2 + 1]
-            all += decode(cls, cs, dis, ds, STRIDES[level], originX, originY, scaleX, scaleY,
-                imageWidth, imageHeight, scoreThreshold)
+            val anchors = anchorsOf(level)
+            val cls = outputs.first { isClassTensor(it.second, anchors) }
+            val dis = outputs.first { isBoxTensor(it.second, anchors) }
+            all += decode(cls.first, cls.second, dis.first, dis.second, STRIDES[level], originX, originY,
+                scaleX, scaleY, imageWidth, imageHeight, scoreThreshold)
         }
         return nms(all)
     }
+
+    private fun anchorsOf(level: Int): Int {
+        val grid = INPUT / STRIDES[level]
+        return grid * grid
+    }
+
+    /** Anchor count of a `[n, classes]` or `[1, n, classes]` tensor. */
+    private fun anchorCount(shape: IntArray): Int = if (shape.size == 3) shape[1] else if (shape.size == 2) shape[0] else -1
+
+    private fun classCount(shape: IntArray): Int = if (shape.size == 3) shape[2] else if (shape.size == 2) shape[1] else -1
+
+    private fun isClassTensor(shape: IntArray, anchors: Int): Boolean =
+        anchorCount(shape) == anchors && classCount(shape) == CLASSES
+
+    private fun isBoxTensor(shape: IntArray, anchors: Int): Boolean =
+        anchorCount(shape) == anchors && classCount(shape) == 4 * (REG_MAX + 1)
 }

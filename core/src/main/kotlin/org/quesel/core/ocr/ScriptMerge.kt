@@ -55,7 +55,7 @@ object ScriptMerge {
         // Screen-wide script vote from each box's most confident reading, weighted by letters.
         val votes = HashMap<String, Double>()
         for (readings in byQuad.values) {
-            val top = readings.maxByOrNull { it.second.confidence }!!.second
+            val top = readings.maxByOrNull { it.second.confidence }?.second ?: readings.first().second
             for (c in top.text) if (c.isLetter()) scriptOf(c)?.let { votes[it] = (votes[it] ?: 0.0) + top.confidence }
         }
         val screen = votes.maxByOrNull { it.value }?.key
@@ -70,7 +70,7 @@ object ScriptMerge {
                 if (own != null && own == screen) s += 0.25
                 if (most > 0) s -= 0.6 * (1.0 - l.text.count { it.isLetter() }.toDouble() / most)
                 s
-            }!!.second
+            }?.second ?: readings.first().second
         }
     }
 }

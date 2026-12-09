@@ -7,8 +7,7 @@
             app:summary="OpenAI-compatible services, each with a name, a base URL ending in /v1, a model and an optional API key"
             app:fragment="org.quesel.ui.AiEndpointsFragment" />
         <org.quesel.ui.ChatOrderPreference app:key="chat_order" app:fragment="org.quesel.ui.ChatOrderFragment"
-            app:iconSpaceReserved="false" app:title="AI chat order"
-            app:summary="The first provider answers; the others can be picked in the panel" />
+            app:iconSpaceReserved="false" app:title="AI chat order" />
         <EditTextPreference app:key="chat_prompt" app:iconSpaceReserved="false" app:title="Default question"
             app:summary="Sent with the selection when the search bar is empty" />
     </PreferenceCategory>

@@ -1,6 +1,7 @@
 package org.quesel.ui
 
 import android.app.Activity
+import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -51,7 +52,7 @@ object Theming {
         when (val c = Prefs.themeColor) {
             "wallpaper" -> DynamicColors.applyToActivityIfAvailable(a)
             "default" -> Unit
-            else -> (if (c == "custom") parseColor(Prefs.themeCustom) else ACCENTS[c])?.let { seed ->
+            else -> accentSeed(c)?.let { seed ->
                 DynamicColors.applyToActivityIfAvailable(a, DynamicColorsOptions.Builder().setContentBasedSource(seed).build())
             }
         }
@@ -60,20 +61,12 @@ object Theming {
         else if (Prefs.themeBlack && dark) a.theme.applyStyle(R.style.ThemeOverlay_Quesel_Black, true)
     }
 
-    /**
-     * A context with the app's theme and accent for windows the accessibility service shows
-     * itself (live translation's control and language picker), which have no activity theme.
-     */
-    fun themed(c: android.content.Context): android.content.Context {
-        val base = android.view.ContextThemeWrapper(c, R.style.Theme_Quesel)
-        return when (val col = Prefs.themeColor) {
-            "wallpaper" -> DynamicColors.wrapContextIfAvailable(base)
-            "default" -> base
-            else -> (if (col == "custom") parseColor(Prefs.themeCustom) else ACCENTS[col])?.let { seed ->
-                DynamicColors.wrapContextIfAvailable(base, DynamicColorsOptions.Builder().setContentBasedSource(seed).build())
-            } ?: base
-        }
-    }
+    /** A context with the app's full theme for windows the accessibility service shows itself. */
+    fun serviceContext(c: Context): Context = serviceTheme(c)
+
+    /** The parsed accent seed for a colour setting, or null for the default purple. */
+    internal fun accentSeed(setting: String): Int? =
+        if (setting == "custom") parseColor(Prefs.themeCustom) else ACCENTS[setting]
 
     private fun customBgMode() = if (ColorUtils.calculateLuminance(parseColor(Prefs.themeBgCustom) ?: Color.BLACK) > 0.4) "light" else "dark"
 
@@ -83,15 +76,18 @@ object Theming {
      * Material's resources-loader override (Android 11+). Containers are lifted slightly towards
      * the text colour so fields and cards stay visible.
      */
-    private fun customBackground(a: Activity, bg: Int) {
+    internal fun backgroundRoles(bg: Int): Map<Int, Int> {
         val on = if (ColorUtils.calculateLuminance(bg) > 0.4) 0xFF1B1B1F.toInt() else 0xFFE6E1E5.toInt()
         fun mix(f: Float) = ColorUtils.blendARGB(bg, on, f)
-        val map = mapOf(
+        return mapOf(
             R.color.lr_bg to bg, R.color.lr_bg_high to mix(0.06f), R.color.lr_bg_highest to mix(0.11f),
             R.color.lr_bg_variant to mix(0.16f), R.color.lr_on_bg to on, R.color.lr_on_bg_variant to mix(0.72f),
         )
+    }
+
+    private fun customBackground(a: Activity, bg: Int) {
         @Suppress("RestrictedApi")
-        val ok = com.google.android.material.color.ColorResourcesOverride.getInstance()?.applyIfPossible(a, map) == true
+        val ok = com.google.android.material.color.ColorResourcesOverride.getInstance()?.applyIfPossible(a, backgroundRoles(bg)) == true
         if (ok) a.theme.applyStyle(R.style.ThemeOverlay_Quesel_CustomBackground, true)
     }
 
@@ -102,19 +98,19 @@ object Theming {
         if ((kind == "none" || kind == "glow") && bright == 1f) return null
         val m = when (kind) {
             "dim" -> { // towards the dim colour (black by default)
-                val c = filterColor("dim"); val a = 0.45f
+                val c = filterColor("dim") ?: return null; val a = 0.45f
                 ColorMatrix(floatArrayOf(1 - a, 0f, 0f, 0f, Color.red(c) * a, 0f, 1 - a, 0f, 0f, Color.green(c) * a,
                     0f, 0f, 1 - a, 0f, Color.blue(c) * a, 0f, 0f, 0f, 1f, 0f))
             }
             "grey" -> ColorMatrix().apply { setSaturation(0f) }
             "sepia" -> { // luminance in the tone colour, scaled so that white stays light
-                val c = filterColor("sepia"); val mx = maxOf(Color.red(c), Color.green(c), Color.blue(c), 1) / 255f
+                val c = filterColor("sepia") ?: return null; val mx = maxOf(Color.red(c), Color.green(c), Color.blue(c), 1) / 255f
                 val r = Color.red(c) / 255f / mx; val g = Color.green(c) / 255f / mx; val b = Color.blue(c) / 255f / mx
                 ColorMatrix(floatArrayOf(0.299f * r, 0.587f * r, 0.114f * r, 0f, 0f, 0.299f * g, 0.587f * g, 0.114f * g, 0f, 0f,
                     0.299f * b, 0.587f * b, 0.114f * b, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
             }
             "warm", "cool" -> { // colour kept, multiplied by the (brightness-normalised) filter colour
-                val c = filterColor(kind); val mx = maxOf(Color.red(c), Color.green(c), Color.blue(c), 1).toFloat()
+                val c = filterColor(kind) ?: return null; val mx = maxOf(Color.red(c), Color.green(c), Color.blue(c), 1).toFloat()
                 scale(Color.red(c) / mx, Color.green(c) / mx, Color.blue(c) / mx)
             }
             "contrast" -> ColorMatrix(floatArrayOf(
@@ -122,7 +118,7 @@ object Theming {
             "invert" -> ColorMatrix(floatArrayOf(
                 -1f, 0f, 0f, 0f, 255f, 0f, -1f, 0f, 0f, 255f, 0f, 0f, -1f, 0f, 255f, 0f, 0f, 0f, 1f, 0f))
             "tint" -> { // luminance carried in the tint colour (a duotone from black to the colour)
-                val c = filterColor("tint")
+                val c = filterColor("tint") ?: return null
                 val r = Color.red(c) / 255f; val g = Color.green(c) / 255f; val b = Color.blue(c) / 255f
                 ColorMatrix(floatArrayOf(
                     0.299f * r, 0.587f * r, 0.114f * r, 0f, 0f, 0.299f * g, 0.587f * g, 0.114f * g, 0f, 0f,
@@ -145,9 +141,9 @@ object Theming {
         "tint" to ("capture_tint" to "#FF9800"),
     )
 
-    private fun filterColor(kind: String): Int {
+    private fun filterColor(kind: String): Int? {
         val (key, def) = FILTER_COLORS.getValue(kind)
-        return parseColor(Prefs.sp.getString(key, null)) ?: parseColor(def)!!
+        return parseColor(Prefs.sp.getString(key, null)) ?: parseColor(def)
     }
 
     private fun scale(r: Float, g: Float, b: Float) = ColorMatrix().apply { setScale(r, g, b, 1f) }
@@ -219,8 +215,8 @@ object Theming {
 
         /** Frees both bitmaps once this overlay is replaced (a view resize) or the view goes away. */
         fun release() {
-            glow?.recycle()
-            grainTile?.recycle()
+            glow?.takeIf { !it.isRecycled }?.recycle()
+            grainTile?.takeIf { !it.isRecycled }?.recycle()
         }
 
         private val glowAlpha = glowPaint.alpha

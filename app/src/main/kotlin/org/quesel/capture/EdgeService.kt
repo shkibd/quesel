@@ -27,9 +27,9 @@ import kotlin.math.abs
 /**
  * Screen-edge triggers ([Triggers]): strips on any edge, opened by a long press, a double tap or
  * a swipe in.
- * - Reads window content only at the moment of a capture, and only with "Use the apps' own text"
- *   on (see [ScreenText]); subscribes to window-change events only while an app exclusion list
- *   is configured.
+ * - Reads window content only for a capture: the app's own text (with "Use the apps' own text"
+ *   on, see [ScreenText]), the exclusion check, smart selection and the modes' scrolling.
+ *   Subscribes to window events only while an exclusion list is set or a mode runs.
  * - Idle cost: only the overlay windows (strips and optionally the bubble), no threads or timers.
  * - A quick tap on the strip is re-injected underneath (dispatchGesture) so apps keep working.
  */
@@ -72,6 +72,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     override fun onServiceConnected() {
         instance = this
         wm = getSystemService(WindowManager::class.java); bubble = Bubble(this)
+        orientation = resources.configuration.orientation
         Triggers.migrate() // before the listener: its synchronous commit would re-enter attach(), strips twice
         Prefs.sp.registerOnSharedPreferenceChangeListener(this)
         applyEventFilter()
@@ -97,7 +98,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
 
     private fun setLocked(locked: Boolean) {
         this.locked = locked
-        if (locked) org.quesel.history.HistoryKey.forget() // the history key works only while unlocked
+        // The history key works only while unlocked; the parsed entries go with it.
+        if (locked) { org.quesel.history.HistoryKey.forget(); org.quesel.history.HistoryStore.release() }
         Pins.setLocked(locked)
         bubble?.setLocked(locked)
     }
@@ -139,8 +141,11 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig); attach(); Pins.onConfigurationChanged()
+        super.onConfigurationChanged(newConfig)
+        if (newConfig.orientation != orientation) { orientation = newConfig.orientation; EdgeModes.onRotated() }
+        attach(); Pins.onConfigurationChanged()
     }
+    private var orientation = Configuration.ORIENTATION_UNDEFINED
     override fun onUnbind(intent: Intent?): Boolean = run { Pins.clear(); super.onUnbind(intent) }
 
     internal fun applyEventFilter() {
@@ -176,21 +181,15 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         val along = if (t.vertical) bounds.height() else bounds.width()
         val len = (along * t.lengthPct / 100f).toInt().coerceAtLeast((48 * d).toInt())
         val thick = (t.thicknessDp * d).toInt().coerceAtLeast((8 * d).toInt())
-        val lp = WindowManager.LayoutParams(if (t.vertical) thick else len, if (t.vertical) len else thick,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT).apply {
-            gravity = when (t.edge) {
-                "top" -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                "left" -> Gravity.LEFT or Gravity.CENTER_VERTICAL
-                "right" -> Gravity.RIGHT or Gravity.CENTER_VERTICAL
-                else -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            }
+        val gravity = when (t.edge) {
+            "top" -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            "left" -> Gravity.LEFT or Gravity.CENTER_VERTICAL
+            "right" -> Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            else -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        }
+        val lp = OverlayWindow.params(if (t.vertical) thick else len, if (t.vertical) len else thick, gravity = gravity).apply {
             val off = (along * t.offsetPct / 100f).toInt()
             if (t.vertical) y = off else x = off
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            setFitInsetsTypes(0)
         }
         val v = View(this)
         if (t.visible) {

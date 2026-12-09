@@ -1,7 +1,7 @@
 package org.quesel.ml
 
+import org.quesel.Sha256
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * Records which catalogue version an installed model file is. A verified download leaves a
@@ -17,11 +17,15 @@ object ModelStamps {
      */
     fun current(f: File, sha256: String): Boolean {
         if (!f.exists()) return false
+        var deleted = false
         if (!stampOf(f).exists()) {
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return true
-            check(f, sha256)
-            if (!f.exists()) return false
+            deleted = check(f, sha256)
         }
+        // Outside the ModelStamps monitor: Runtime.unloadAll takes the Runtime monitor, and a
+        // loader inside Runtime must be able to take this one (that order deadlocked).
+        if (deleted) { Runtime.unloadAll(); Models.invalidate() }
+        if (!f.exists()) return false
         return runCatching { stampOf(f).readText().trim() }.getOrNull().equals(sha256, true)
     }
 
@@ -29,22 +33,24 @@ object ModelStamps {
 
     /** Hashes each existing, unstamped file once: a match is stamped, a mismatch deleted so it is downloaded again. */
     fun verify(files: List<Pair<File, String>>) {
-        for ((f, sha) in files) check(f, sha)
+        var deleted = false
+        for ((f, sha) in files) deleted = check(f, sha) || deleted
+        if (deleted) { Runtime.unloadAll(); Models.invalidate() }
     }
 
-    /** One file at a time, so a loader asking for a file waits for its check instead of hashing it twice. */
+    /**
+     * One file at a time, so a loader asking for a file waits for its check instead of hashing it
+     * twice. Returns true when the file was deleted as stale; the caller unloads afterwards.
+     */
     @Synchronized
-    private fun check(f: File, sha: String) {
-        if (!f.exists() || stampOf(f).exists()) return
-        val got = runCatching { sha256(f) }.getOrNull() ?: return
-        if (got.equals(sha, true)) stamp(f, sha) else { Runtime.unloadAll(); f.delete() }
+    private fun check(f: File, sha: String): Boolean {
+        if (!f.exists() || stampOf(f).exists()) return false
+        // An unreadable file stays unstamped and is checked again at the next start.
+        val got = runCatching { Sha256.of(f) }.getOrNull() ?: return false
+        if (got.equals(sha, true)) { stamp(f, sha); return false }
+        f.delete()
+        return true
     }
 
     private fun stampOf(f: File) = File(f.path + ".sha256")
-
-    private fun sha256(f: File): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
-        return md.digest().joinToString("") { "%02x".format(it) }
-    }
 }

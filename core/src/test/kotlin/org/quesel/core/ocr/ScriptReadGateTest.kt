@@ -42,7 +42,7 @@ class ScriptReadGateTest {
             return boxes.mapNotNull { canned[it]?.get(cyr) }
         }
 
-        fun calls(cyr: Boolean): List<Int> = (if (cyr) cyrillic else latin).map { index[it]!! }
+        fun calls(cyr: Boolean): List<Int> = (if (cyr) cyrillic else latin).map { index.getValue(it) }
     }
 
     @Test
@@ -184,10 +184,10 @@ class ScriptReadGateTest {
     @Test
     fun rotatedBoxUsesItsLongSide() {
         // 100 x 200 is read as a rotated line: height >= 1.5 * width, aspect 2, width 48 * 2.
-        assertEquals(96, PaddleOcr.recWidth(quad(0, 100f, 200f)))
+        assertEquals(96, PaddleRecognizer.recWidth(quad(0, 100f, 200f)))
         // The same aspect upright gives the same input width; dividing the other way would give 24.
-        assertEquals(96, PaddleOcr.recWidth(quad(1, 200f, 100f)))
-        assertEquals(48, PaddleOcr.recWidth(quad(2, 100f, 100f)))
+        assertEquals(96, PaddleRecognizer.recWidth(quad(1, 200f, 100f)))
+        assertEquals(48, PaddleRecognizer.recWidth(quad(2, 100f, 100f)))
     }
 
     @Test

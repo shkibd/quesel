@@ -9,20 +9,13 @@ import java.util.Locale
 object Prefs {
     val sp: SharedPreferences by lazy { PreferenceManager.getDefaultSharedPreferences(App.instance) }
 
+    // A preference written with another type by an older version falls back to the default here
+    // instead of crashing the settings screen.
     private fun b(k: String, d: Boolean) = runCatching { sp.getBoolean(k, d) }.getOrDefault(d)
     private fun i(k: String, d: Int) = runCatching { sp.getInt(k, d) }.getOrElse { sp.getString(k, null)?.toIntOrNull() ?: d }
     private fun s(k: String, d: String) = runCatching { sp.getString(k, d) }.getOrNull()?.takeIf { it.isNotBlank() } ?: d
 
-    // Activation
-    val edgeEnabled get() = b("edge_enabled", true)
-    val edgeWidthPct get() = i("edge_width", 40)
-    val edgeHeightDp get() = i("edge_height", 20)
-    val edgeOffsetPct get() = i("edge_offset", 0)
-    val edgeHoldMs get() = i("edge_hold", 450)
-    val edgeVisible get() = b("edge_visible", true)
-    val edgePassthrough get() = b("edge_passthrough", true)
-    val edgeHaptic get() = b("edge_haptic", true)
-    val edgeOpenOnHold get() = s("edge_open", "hold") == "hold" // hold: open at the threshold; release: open on lift
+    // Activation. The old single-strip edge_* keys are read only by Triggers.migrate().
     val edgeHideLandscape get() = b("edge_hide_landscape", true)
     // Read on every window change and edge touch: parsed again only when the setting changed.
     @Volatile private var excluded: Pair<String, Set<String>> = "" to emptySet()
@@ -80,7 +73,6 @@ object Prefs {
     /** Experimental: result pages in the panel get the panel's background colour ([org.quesel.ui.PageTheme]). */
     val pageTheme get() = b("page_theme", false)
     val captureFilter get() = s("capture_filter", "glow")
-    val captureTint get() = s("capture_tint", "#FF9800")
     val captureStrength get() = i("capture_strength", 35)
     val captureBrightness get() = i("capture_brightness", 100)
     val capturePalette get() = s("capture_palette", "prism")
@@ -108,6 +100,9 @@ object Prefs {
 
     /** Carries settings of older versions over (also after importing an old export). */
     fun migrate() {
+        // Older imports could copy secret_* keys into the default preferences as plaintext.
+        val plaintextSecrets = sp.all.keys.filter { it.startsWith("secret_") }
+        if (plaintextSecrets.isNotEmpty()) sp.edit().also { e -> plaintextSecrets.forEach(e::remove) }.apply()
         AiEndpoints.migrate()
         if (!sp.contains("after_select") && (sp.contains("auto_image_search") || sp.contains("auto_ocr_selection"))) {
             put("after_select", when { b("auto_image_search", false) -> "image"; !b("auto_ocr_selection", true) -> "none"; else -> "text" })
@@ -120,6 +115,7 @@ object Prefs {
         if (sp.contains("web_block_full")) {
             val urls = org.quesel.core.net.BlocklistPresets.migrated(blocklistUrls, sp.getBoolean("web_block_full", false))
             sp.edit().putString("web_block_urls", urls.joinToString("\n")).remove("web_block_full").apply()
+            // Best effort: a leftover cache file is harmless, the new URL list is what matters.
             runCatching { java.io.File(App.instance.filesDir, "blocklist-hosts.txt").delete() }
         }
         // Text recognition no longer uses the GPU; drop the switch and its crash guard once.
@@ -166,7 +162,11 @@ object Prefs {
     val historyKeepDays get() = i("history_days", 30)
 
     // Translation
-    val targetLang get() = s("target_lang", Locale.getDefault().language.ifBlank { "en" })
+    /** Values of the target-language list; the resources array is read once. */
+    val targetLanguages: Set<String> by lazy { App.instance.resources.getStringArray(R.array.lang_values).toSet() }
+    /** The stored language when the list offers it, otherwise the device's or English. */
+    val targetLang get() = org.quesel.core.settings.SettingsSchema.repairTargetLanguage(
+        s("target_lang", ""), targetLanguages, Locale.getDefault().language)
     val translateEngine get() = s("translate_engine", "local")
     val translateFallback get() = s("translate_fallback", "none")
     val libreUrl get() = s("libre_url", "").trimEnd('/')
@@ -199,11 +199,14 @@ object Prefs {
         }
     }.apply()
 
-    /** Export everything except secrets (those live in the separate Vault file) and counters. */
+    /**
+     * Export everything except secrets (those live in the separate Vault file), the traffic
+     * counters and the cached blocklist host counts (derived data, rewritten on the next update).
+     */
     fun exportJson(): String {
         val o = JSONObject()
         for ((k, v) in sp.all) {
-            if (k.startsWith("stat_")) continue
+            if (k.startsWith("secret_") || k.startsWith("stat_") || k.startsWith("blocklist_hosts_")) continue
             o.put(k, if (v is Set<*>) org.json.JSONArray(v.toList()) else v)
         }
         return JSONObject().put("quesel_settings", 1).put("values", o).toString(2)

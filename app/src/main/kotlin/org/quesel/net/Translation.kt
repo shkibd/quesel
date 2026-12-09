@@ -1,0 +1,75 @@
+package org.quesel.net
+
+import org.quesel.Prefs
+import org.quesel.ml.LangId
+import org.quesel.ml.LocalMt
+import org.quesel.ml.Models
+import org.quesel.ml.NeedsModelException
+import java.io.IOException
+
+/** Chooses local or cloud translation according to settings and fallbacks. */
+object Translation {
+    class Out(val texts: List<String>, val engine: String, val source: String?)
+
+    /**
+     * Language of each text. Screens mix languages (an English app bar over a German page), so
+     * each text is identified on its own; texts too short to tell take the screen's main
+     * language, which is the commonest one among the others (or that of all the text together).
+     */
+    fun languages(texts: List<String>, target: String): Pair<List<String?>, String?> {
+        val own = texts.map { t -> if (t.count { it.isLetter() } >= 12) LangId.detect(t) else null }
+        val main = own.filterNotNull().filter { it != target }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+            ?: LangId.detect(texts.joinToString(" "))
+        if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel",
+            "languages: main $main, ${own.count { it != null }}/${own.size} texts identified")
+        return own.map { it ?: main } to main
+    }
+
+    /**
+     * Translates [texts] into [target]. [engine] overrides the configured translator (chosen in
+     * the overlay); no fallback then. [source] is a fixed source language (chosen in the
+     * overlay); null identifies each text.
+     */
+    fun translate(texts: List<String>, target: String = Prefs.targetLang, engine: String? = null,
+                  source: String? = null, each: ((Int, String) -> Unit)? = null): Out {
+        val (langs, main) = if (source == null) languages(texts, target) else texts.map { source } to source
+        if (langs.all { it == target }) return Out(texts, "none", main)
+        val chain = engine?.let { listOf(it) } ?: listOf(Prefs.translateEngine, Prefs.translateFallback).filter { it != "none" }.distinct()
+        var err: Exception? = null
+        for (engine in chain) {
+            try {
+                return if (engine == "local") Out(translateLocal(texts, langs, main, target, each), "local", main)
+                else Out(Engines.translateCloud(engine, texts, target, main).also { r -> if (each != null) r.forEachIndexed(each) }, engine, main)
+            } catch (e: Exception) { err = e } // try the next configured engine; the last error is rethrown
+        }
+        throw err ?: IOException("No translation engine enabled")
+    }
+
+    /** Each language group through its own route; text already in [target] stays as it is. */
+    private fun translateLocal(texts: List<String>, langs: List<String?>, main: String?, target: String,
+                               each: ((Int, String) -> Unit)?): List<String> {
+        val out = texts.toMutableList()
+        val groups = texts.indices.filter { langs[it] != target }.groupBy { langs[it] }
+        // The main language first: its text is most of the screen.
+        val order = groups.keys.sortedByDescending { if (it == main) Int.MAX_VALUE else groups.getValue(it).size }
+        val routes = order.associateWith { LocalMt.route(it, target) }.toMutableMap()
+        if (routes[main] == null) {
+            // Too little text to identify, or identified as a language without a model (a short
+            // Polish caption read as Czech): the likeliest language that can be translated.
+            LangId.likeliest(texts.filterIndexed { i, _ -> langs[i] != target }.joinToString(" "), LocalMt.sources(target))?.let { guess ->
+                routes[main] = LocalMt.route(guess, target)
+            }
+        }
+        if (routes[main] == null && routes.values.all { it == null }) throw NeedsModelException(
+            LocalMt.suggest(main, target).let { s -> if (LocalMt.needsRuntime(s) && !Models.runtimeInstalled) listOf(Models.RUNTIME) + s else s },
+            "No offline model for ${main?.let { java.util.Locale(it).displayLanguage } ?: "this language"} → ${java.util.Locale(target).displayLanguage}")
+        for (lang in order) {
+            // Short or similar-language text is often identified wrongly (Polish as Slovak or
+            // Czech): without a model for its language, it goes the screen's main language's way.
+            val route = routes[lang] ?: routes[main] ?: LocalMt.route(main, target) ?: continue
+            val idx = groups.getValue(lang)
+            LocalMt.translate(idx.map { texts[it] }, route) { j, t -> out[idx[j]] = t; each?.invoke(idx[j], t) }
+        }
+        return out
+    }
+}

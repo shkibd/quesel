@@ -1,0 +1,159 @@
+package org.quesel.capture
+
+import android.accessibilityservice.AccessibilityService
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Region
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import org.quesel.Prefs
+import org.quesel.core.ocr.AppText
+import org.quesel.core.ocr.Quad
+import org.quesel.core.ocr.TextLine
+import org.quesel.core.vision.TapTarget
+
+/**
+ * One capture's walk of the accessibility tree, off the main thread. Text and picture nodes of
+ * every app window are collected; status and navigation bar windows are skipped (their clock and
+ * carrier are not app text). Nodes are recycled on API 30-32, where the platform still needs it.
+ */
+internal object ScreenTextReader {
+    fun read(svc: AccessibilityService, frameWidth: Int, frameHeight: Int, topBar: Int, bottomBar: Int,
+             current: () -> Boolean): ScreenText.Read {
+        val out = ArrayList<TextLine>()
+        val found = ArrayList<RectF>()
+        val windows = runCatching { svc.windows }.getOrNull().orEmpty() // no windows: OCR covers the screen
+        val nodes = ArrayList<AccessibilityNodeInfo>()
+        val deadline = SystemClock.elapsedRealtime() + 600
+        var budget = 5000
+        val covered = Region() // windows are listed top first: text under a higher window is hidden
+        val wb = Rect()
+        try {
+            for (win in windows) {
+                if (win.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
+                win.getBoundsInScreen(wb)
+                // The status/navigation bar windows themselves: their clock and carrier are not
+                // app text. An app window is never filtered, not even under a hidden system bar.
+                val inBarWindow = win.type == AccessibilityWindowInfo.TYPE_SYSTEM &&
+                    (wb.bottom <= topBar || wb.top >= frameHeight - bottomBar)
+                // A window whose tree is unavailable is left to OCR.
+                val root = if (inBarWindow) null else runCatching { win.root }.getOrNull()
+                if (root != null) {
+                    nodes += root
+                    val stack = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+                    while (stack.isNotEmpty() && budget-- > 0 && SystemClock.elapsedRealtime() < deadline && current()) {
+                        val n = stack.removeLast()
+                        if (!n.isVisibleToUser) continue
+                        if (Prefs.smartSelect) image(n, found, covered, frameWidth, frameHeight)
+                        val t = n.text
+                        if (Prefs.appText && !t.isNullOrBlank() && !n.isPassword) {
+                            lines(n, t.toString(), covered, frameWidth, frameHeight, out)
+                        }
+                        for (i in n.childCount - 1 downTo 0) {
+                            // The tree can lose a child while it is read: that branch is skipped.
+                            runCatching { n.getChild(i) }.getOrNull()?.let { nodes += it; stack.addLast(it) }
+                        }
+                    }
+                }
+                covered.op(wb, Region.Op.UNION)
+                if (!current()) break
+            }
+            return ScreenText.Read(AppText.dedupe(out), found)
+        } finally {
+            if (Build.VERSION.SDK_INT < 33) {
+                nodes.forEach { runCatching { it.recycle() } }
+                windows.forEach { runCatching { it.recycle() } }
+            }
+        }
+    }
+
+    /** Status bar and navigation bar heights, in screen pixels; call on the main thread. */
+    internal fun bars(svc: AccessibilityService): Pair<Int, Int> = logged("screen bar insets") {
+        val wm = svc.getSystemService(WindowManager::class.java) ?: return@logged 0 to 0
+        val i = wm.maximumWindowMetrics.windowInsets.getInsetsIgnoringVisibility(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        i.top to i.bottom
+    }.getOrDefault(0 to 0)
+
+    /**
+     * Accessibility node for a picture. Chrome and other WebViews expose `<img>` elements as
+     * `android.view.View` nodes with a content description rather than an ImageView class; both
+     * are taken. Toolbar icons match too, but a tap on one is a reasonable request to select it,
+     * and the smallest containing region wins.
+     */
+    private fun image(n: AccessibilityNodeInfo, out: MutableList<RectF>, covered: Region,
+                      frameWidth: Int, frameHeight: Int) {
+        val nb = Rect(); n.getBoundsInScreen(nb)
+        if (nb.isEmpty || covered.contains(nb.centerX(), nb.centerY())) return
+        val cls = n.className?.toString().orEmpty()
+        val image = cls.endsWith("ImageView") ||
+            (n.contentDescription != null && n.text.isNullOrBlank() && n.childCount == 0 &&
+                (cls == "android.view.View" || cls.endsWith("Image")))
+        if (!image) return
+        val min = maxOf(frameWidth, frameHeight) * 0.025f
+        if (nb.width() < min || nb.height() < min) return
+        // A window-sized node is a container, not a picture: selecting it would select the screen.
+        if (!TapTarget.isPicture(nb.width().toFloat(), nb.height().toFloat(), frameWidth, frameHeight)) return
+        out += RectF(nb)
+    }
+
+    /** Splits one node's text into visual lines using the per-character boxes the app reports. */
+    private fun lines(n: AccessibilityNodeInfo, text: String, covered: Region, frameWidth: Int, frameHeight: Int,
+                      out: MutableList<TextLine>) {
+        val nb = Rect(); n.getBoundsInScreen(nb)
+        if (nb.isEmpty) return
+        val len = minOf(text.length, 3000)
+        var rects: Array<*>? = null
+        if (AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY in n.availableExtraData) {
+            val args = Bundle().apply {
+                putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX, 0)
+                putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH, len)
+            }
+            if (n.refreshWithExtraData(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY, args))
+                @Suppress("DEPRECATION") rects = n.extras.getParcelableArray(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY)
+        }
+        // Some apps (Chrome's web content) report the whole block's box for every character:
+        // that places nothing, so such text is left to OCR like a picture.
+        rects?.let { rs ->
+            val boxes = rs.take(len).filterIndexed { i, r -> r is RectF && !text[i].isWhitespace() }
+            if (boxes.size >= 2 && boxes.distinct().size * 3 < boxes.size) rects = null
+        }
+        if (rects == null) {
+            if (AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY in n.availableExtraData) return
+            // No character boxes: only a short single line can be placed (spread over the node).
+            val t = text.trim()
+            if ('\n' in t || nb.height() > maxOf(frameWidth, frameHeight) * 0.04f || covered.contains(nb.centerX(), nb.centerY())) return
+            val pos = FloatArray(t.length) { (it + 0.5f) / t.length }
+            out += line(t, RectF(nb), pos)
+            return
+        }
+        val sb = StringBuilder(); val centers = ArrayList<Float>(); val box = RectF(); var lastRight = 0f
+        fun flush() {
+            while (sb.isNotEmpty() && sb.last() == ' ') { sb.setLength(sb.length - 1); centers.removeAt(centers.size - 1) }
+            if (sb.isNotBlank() && box.width() > 0 && box.height() > 0)
+                out += line(sb.toString(), RectF(box), FloatArray(centers.size) { (centers[it] - box.left) / box.width() })
+            sb.setLength(0); centers.clear(); box.setEmpty()
+        }
+        for (i in 0 until len) {
+            val ch = text[i]
+            if (ch == '\n' || ch == '\r') { flush(); continue }
+            val r = rects.getOrNull(i) as? RectF
+            if (ch.isWhitespace()) { if (sb.isNotEmpty()) { sb.append(' '); centers += r?.centerX() ?: lastRight } ; continue }
+            if (r == null || r.isEmpty || !nb.contains(r.centerX().toInt(), r.centerY().toInt()) ||
+                covered.contains(r.centerX().toInt(), r.centerY().toInt())) { flush(); continue }
+            // A character left of the previous one or off its band starts a new (wrapped) line.
+            if (sb.isNotEmpty() && (r.centerY() !in box.top..box.bottom || r.left < lastRight - r.height())) flush()
+            sb.append(ch); centers += r.centerX(); lastRight = r.right
+            if (box.isEmpty) box.set(r) else box.union(r)
+        }
+        flush()
+    }
+
+    private fun line(text: String, b: RectF, pos: FloatArray) =
+        TextLine(text, Quad(floatArrayOf(b.left, b.right, b.right, b.left), floatArrayOf(b.top, b.top, b.bottom, b.bottom)), 1f, pos)
+}

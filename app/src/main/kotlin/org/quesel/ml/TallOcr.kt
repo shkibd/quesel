@@ -18,7 +18,9 @@ object TallOcr {
         val out = ArrayList<TextLine>()
         var top = 0
         while (true) {
-            if (cancelled()) return out
+            // Same contract as LocalOcr.run: a cancelled read has no result, never a prefix
+            // that a caller could publish as the whole page.
+            if (cancelled()) return emptyList()
             val bottom = minOf(top + tile, img.height)
             val part = if (top == 0 && bottom == img.height) img else crop(img, top, bottom)
             val shiftedSkip = if (skip == null) null else { q: Quad -> skip(offset(q, top)) }

@@ -82,25 +82,39 @@ internal object Geometry {
     }
 
     /**
-     * Rotates a four-point cyclic sequence so that it starts at the top-left corner. The
-     * incoming order must already be cyclic (clockwise on screen or counter-clockwise, but not
-     * an arbitrary permutation).
-     */
-    /**
      * Orders the four corners top-left, top-right, bottom-right, bottom-left exactly like
      * PaddleOCR's get_mini_boxes: the two leftmost points by x give TL/BL (smaller y is TL),
      * the two rightmost give TR/BR. Picking the minimum-y corner instead breaks on boxes tilted
      * slightly clockwise (the top-right corner is then the highest) and rotates the crop by 90°.
+     *
+     * A compare-exchange network on local indices: the per-box IntArray and boxed sort of the
+     * obvious implementation are avoided in this hot path.
      */
     fun startAtTopLeft(xs: FloatArray, ys: FloatArray) {
-        val idx = (0 until 4).sortedWith(compareBy<Int>({ xs[it] }, { ys[it] }))
-        val (l0, l1) = if (ys[idx[0]] <= ys[idx[1]]) idx[0] to idx[1] else idx[1] to idx[0]
-        val (r0, r1) = if (ys[idx[2]] <= ys[idx[3]]) idx[2] to idx[3] else idx[3] to idx[2]
-        val order = intArrayOf(l0, r0, r1, l1)
-        val rx = FloatArray(4) { xs[order[it]] }
-        val ry = FloatArray(4) { ys[order[it]] }
-        rx.copyInto(xs)
-        ry.copyInto(ys)
+        fun before(i: Int, j: Int) = xs[i] < xs[j] || (xs[i] == xs[j] && ys[i] < ys[j])
+        var a = 0
+        var b = 1
+        var c = 2
+        var d = 3
+        if (before(b, a)) { val t = a; a = b; b = t }
+        if (before(d, c)) { val t = c; c = d; d = t }
+        if (before(c, a)) { val t = a; a = c; c = t }
+        if (before(d, b)) { val t = b; b = d; d = t }
+        if (before(c, b)) { val t = b; b = c; c = t }
+        val l0: Int
+        val l1: Int
+        if (ys[a] <= ys[b]) { l0 = a; l1 = b } else { l0 = b; l1 = a }
+        val r0: Int
+        val r1: Int
+        if (ys[c] <= ys[d]) { r0 = c; r1 = d } else { r0 = d; r1 = c }
+        val tlX = xs[l0]; val tlY = ys[l0]
+        val blX = xs[l1]; val blY = ys[l1]
+        val trX = xs[r0]; val trY = ys[r0]
+        val brX = xs[r1]; val brY = ys[r1]
+        xs[0] = tlX; ys[0] = tlY
+        xs[1] = trX; ys[1] = trY
+        xs[2] = brX; ys[2] = brY
+        xs[3] = blX; ys[3] = blY
     }
 
     private fun minAreaRectPacked(packed: LongArray): RotatedRect {

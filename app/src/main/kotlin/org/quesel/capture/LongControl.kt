@@ -2,11 +2,9 @@ package org.quesel.capture
 
 import android.content.Context
 import android.graphics.Color
-import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -16,12 +14,15 @@ import androidx.transition.TransitionListenerAdapter
 import androidx.transition.TransitionManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.color.MaterialColors
 import com.google.android.material.divider.MaterialDivider
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.transition.MaterialContainerTransform
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.ui.Motion
+import org.quesel.ui.dp
+import org.quesel.ui.dpF
+import org.quesel.ui.themeColor
 
 /**
  * The control of a long screenshot, in the style of the overlay's menus and the live translation
@@ -43,15 +44,17 @@ class LongControl(
 ) {
     companion object {
         /** Screen pixels above the bottom edge that the pill's window can cover; swipes start above. */
-        fun reservedBottom(context: Context): Int = (128 * context.resources.displayMetrics.density).toInt()
+        fun reservedBottom(context: Context): Int {
+            val wm = context.getSystemService(WindowManager::class.java)
+            val inset = if (wm != null) OverlayWindow.bottomInset(wm) else 0
+            return context.dp(128) + inset
+        }
     }
 
     private val wm = svc.getSystemService(WindowManager::class.java)
     /** The app's Material theme; services get no activity theme of their own. */
-    private val context: Context = org.quesel.ui.Theming.themed(svc)
-    private val d = context.resources.displayMetrics.density
-    private fun dp(v: Int) = (v * d).toInt()
-    private val surface = MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurfaceContainerHigh, 0xFF2B2930.toInt())
+    private val context: Context = org.quesel.ui.serviceTheme(svc)
+    private val surface = context.themeColor(com.google.android.material.R.attr.colorSurfaceContainerHigh)
     private var root: FrameLayout? = null
     private var menu: View? = null
     private var pill: View? = null
@@ -62,28 +65,28 @@ class LongControl(
         if (root != null) return true
         val list = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(12), 0, dp(8))
+            setPadding(0, context.dp(12), 0, context.dp(8))
             addView(TextView(context).apply {
                 text = "Long screenshot"
                 setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleSmall)
                 setTextColor(color(com.google.android.material.R.attr.colorOnSurface))
-                setPadding(dp(16), 0, dp(16), 0)
+                setPadding(context.dp(16), 0, context.dp(16), 0)
             })
             // On a short (landscape) screen the hint goes, to leave more of the app to scroll.
             if (context.resources.configuration.screenHeightDp >= 480) addView(TextView(context).apply {
                 text = "Scroll to where it should start, then choose"
                 setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
                 setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant))
-                setPadding(dp(16), dp(2), dp(16), dp(8))
-            }) else setPadding(0, dp(12), 0, dp(4))
-            addView(row(R.drawable.ic_arrow_down, "Scroll down", null) { choose(LongCapture.Direction.DOWN) }, LinearLayout.LayoutParams(-1, dp(48)))
-            addView(row(R.drawable.ic_arrow_up, "Scroll up", null) { choose(LongCapture.Direction.UP) }, LinearLayout.LayoutParams(-1, dp(48)))
+                setPadding(context.dp(16), context.dp(2), context.dp(16), context.dp(8))
+            }) else setPadding(0, context.dp(12), 0, context.dp(4))
+            addView(row(R.drawable.ic_arrow_down, "Scroll down", null) { choose(LongCapture.Direction.DOWN) }, LinearLayout.LayoutParams(-1, context.dp(48)))
+            addView(row(R.drawable.ic_arrow_up, "Scroll up", null) { choose(LongCapture.Direction.UP) }, LinearLayout.LayoutParams(-1, context.dp(48)))
             addView(row(R.drawable.ic_swap_vert, "Both ways", "The whole page, from the top") { choose(LongCapture.Direction.BOTH) },
-                LinearLayout.LayoutParams(-1, dp(56)))
-            addView(MaterialDivider(context), LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(8), 0, dp(8)) })
-            addView(row(R.drawable.ic_close, "Cancel", null) { onCancel() }, LinearLayout.LayoutParams(-1, dp(48)))
+                LinearLayout.LayoutParams(-1, context.dp(56)))
+            addView(MaterialDivider(context), LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, context.dp(8), 0, context.dp(8)) })
+            addView(row(R.drawable.ic_close, "Cancel", null) { onCancel() }, LinearLayout.LayoutParams(-1, context.dp(48)))
         }
-        val card = card(16f).apply { addView(list, FrameLayout.LayoutParams(dp(264), -2)) }
+        val card = card(16f).apply { addView(list, FrameLayout.LayoutParams(context.dp(264), -2)) }
         menu = card
         return addWindow(card)
     }
@@ -91,7 +94,7 @@ class LongControl(
     /** The running pill: straight away, or grown out of the menu after a choice. False when no window could be added. */
     fun showRunning(label: String): Boolean {
         if (pill != null) return true
-        val card = card(28f).apply { addView(pillRow(label), FrameLayout.LayoutParams(-2, dp(56))) }
+        val card = card(28f).apply { addView(pillRow(label), FrameLayout.LayoutParams(-2, context.dp(56))) }
         val from = menu
         val frame = root
         if (from == null || frame == null) {
@@ -110,7 +113,7 @@ class LongControl(
         (frame.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
             lp.width = WindowManager.LayoutParams.MATCH_PARENT; lp.height = frame.height
             lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            runCatching { wm.updateViewLayout(frame, lp) }
+            runCatching { wm.updateViewLayout(frame, lp) } // the mode may have been stopped meanwhile
         }
         // In case the transform never reports its end (cancelled, window hidden): the menu goes anyway.
         frame.postDelayed({ if (root === frame && from.parent != null) { frame.removeView(from); wrap(frame) } }, 900)
@@ -124,7 +127,7 @@ class LongControl(
                 drawingViewId = frame.id
                 scrimColor = Color.TRANSPARENT
                 setAllContainerColors(surface)
-                duration = 320
+                duration = Motion.long2(context).toLong()
                 addListener(object : TransitionListenerAdapter() {
                     override fun onTransitionEnd(transition: Transition) {
                         if (root !== frame || from.parent == null) return
@@ -152,7 +155,7 @@ class LongControl(
     fun destroy() {
         val v = root
         root = null; menu = null; pill = null; status = null
-        v?.let { runCatching { wm.removeViewImmediate(it) } }
+        v?.let { runCatching { wm.removeViewImmediate(it) } } // already detached by the system: harmless
     }
 
     private fun choose(direction: LongCapture.Direction) {
@@ -165,7 +168,7 @@ class LongControl(
         val frame = FrameLayout(context).apply {
             // A resource id: the container transform looks its name up.
             id = R.id.long_control_root
-            setPadding(dp(8), dp(8), dp(8), dp(8)); clipToPadding = false; clipChildren = false
+            setPadding(context.dp(8), context.dp(8), context.dp(8), context.dp(8)); clipToPadding = false; clipChildren = false
             addView(card, cardParams())
         }
         if (Prefs.animations) {
@@ -174,11 +177,11 @@ class LongControl(
                 // Grows from its bottom edge, towards the middle of the screen.
 
                 card.pivotX = card.width / 2f; card.pivotY = card.height.toFloat()
-                card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220)
-                    .setInterpolator(PathInterpolator(0.05f, 0.7f, 0.1f, 1f)).start()
+                card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(Motion.medium2(context).toLong())
+                    .setInterpolator(Motion.standard(context)).start()
             }
         }
-        if (runCatching { wm.addView(frame, windowParams()) }.isFailure) return false
+        if (logged("long screenshot control") { wm.addView(frame, windowParams()) }.isFailure) return false
         root = frame
         return true
     }
@@ -188,14 +191,14 @@ class LongControl(
         val lp = frame.layoutParams as? WindowManager.LayoutParams ?: return
         lp.width = WindowManager.LayoutParams.WRAP_CONTENT; lp.height = WindowManager.LayoutParams.WRAP_CONTENT
         lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        if (runCatching { wm.updateViewLayout(frame, lp) }.isFailure) onBroken()
+        if (logged("long screenshot controls") { wm.updateViewLayout(frame, lp) }.isFailure) onBroken()
     }
 
     private fun pillRow(label: String): LinearLayout {
         val progress = CircularProgressIndicator(context).apply {
             isIndeterminate = true
-            indicatorSize = dp(20)
-            trackThickness = dp(3)
+            indicatorSize = context.dp(20)
+            trackThickness = context.dp(3)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         val text = TextView(context).apply {
@@ -205,7 +208,7 @@ class LongControl(
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             // Room for the progress, Stop and cancel on a narrow screen.
-            maxWidth = (context.resources.displayMetrics.widthPixels - dp(260)).coerceAtLeast(dp(48))
+            maxWidth = (context.resources.displayMetrics.widthPixels - context.dp(260)).coerceAtLeast(context.dp(48))
         }
         status = text
         val stop = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonTonalStyle).apply {
@@ -225,9 +228,9 @@ class LongControl(
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), 0, 0, 0)
+            setPadding(context.dp(16), 0, 0, 0)
             addView(progress, LinearLayout.LayoutParams(-2, -2))
-            addView(text, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); marginEnd = dp(12) })
+            addView(text, LinearLayout.LayoutParams(-2, -2).apply { marginStart = context.dp(12); marginEnd = context.dp(12) })
             addView(stop, LinearLayout.LayoutParams(-2, -2))
             addView(cancel, LinearLayout.LayoutParams(-2, -2))
         }
@@ -237,7 +240,7 @@ class LongControl(
     private fun row(icon: Int, label: String, detail: String?, run: () -> Unit): View = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(16), 0, dp(16), 0)
+        setPadding(context.dp(16), 0, context.dp(16), 0)
         isClickable = true; isFocusable = true
         background = context.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).run {
             getDrawable(0).also { recycle() }
@@ -246,7 +249,7 @@ class LongControl(
             setImageResource(icon)
             imageTintList = android.content.res.ColorStateList.valueOf(color(com.google.android.material.R.attr.colorOnSurfaceVariant))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(24), dp(24)))
+        }, LinearLayout.LayoutParams(context.dp(24), context.dp(24)))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(context).apply {
@@ -259,30 +262,26 @@ class LongControl(
                 setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
                 setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant))
             })
-        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = context.dp(12) })
         setOnClickListener { run() }
     }
 
     private fun card(radiusDp: Float) = MaterialCardView(context).apply {
-        radius = radiusDp * d
-        cardElevation = 6 * d
+        radius = context.dpF(radiusDp)
+        cardElevation = context.dpF(6f)
         setCardBackgroundColor(surface)
         strokeWidth = 0
     }
 
+
     private fun cardParams() = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
 
-    private fun color(attr: Int) = MaterialColors.getColor(context, attr, Color.GRAY)
+    private fun color(attr: Int) = context.themeColor(attr)
 
-    private fun windowParams() = WindowManager.LayoutParams(
+    private fun windowParams() = OverlayWindow.params(
         WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-        PixelFormat.TRANSLUCENT,
+        gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
     ).apply {
-        gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        y = dp(48)
-        setFitInsetsTypes(0)
+        y = OverlayWindow.bottomInset(wm) + context.dp(48)
     }
 }

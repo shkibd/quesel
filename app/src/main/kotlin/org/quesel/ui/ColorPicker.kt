@@ -1,6 +1,5 @@
 package org.quesel.ui
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -14,41 +13,37 @@ import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.InputFilter
 import android.text.TextWatcher
+import android.util.AttributeSet
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.LinearLayout
-import com.google.android.material.color.MaterialColors
+import androidx.core.view.ViewCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import org.quesel.R
 
-/**
- * A Material 3 colour picker dialog: saturation/brightness square, hue bar, preset swatches,
- * a live preview and a hex field, all kept in step. Returns "#RRGGBB".
- */
+/** A Material 3 colour picker dialog: SV square, hue bar, preset swatches and a hex field. */
 object ColorPicker {
-    // One row: purple, blue, cyan, green, amber, coral, pink.
+    // Preset accent colours are data, not theme roles: each swatch shows the colour it sets.
     private val PRESETS = intArrayOf(
         0xFF6750A4.toInt(), 0xFF0B57D0.toInt(), 0xFF00B4D8.toInt(), 0xFF386A20.toInt(),
         0xFFF4B740.toInt(), 0xFFFF7B54.toInt(), 0xFFE2557B.toInt(),
     )
+    private val PRESET_NAMES = arrayOf("Purple", "Blue", "Cyan", "Green", "Amber", "Coral", "Pink")
 
-    fun show(ctx: Context, title: CharSequence?, initial: String?, onDismiss: () -> Unit = {}, onPick: (String) -> Unit) {
-        val d = ctx.resources.displayMetrics.density
-        fun dp(v: Int) = (v * d).toInt()
+    fun show(ctx: Context, title: CharSequence?, initial: String?, onCancel: () -> Unit = {}, onPick: (String) -> Unit) {
         val hsv = FloatArray(3)
         Color.colorToHSV(Theming.parseColor(initial) ?: PRESETS[0], hsv)
-
-        val sv = SvSquare(ctx)
-        val hue = HueBar(ctx)
-        val preview = View(ctx)
-        val hexLayout = TextInputLayout(ctx).apply { prefixText = "#"; hint = "Hex" }
-        val hex = TextInputEditText(hexLayout.context).apply {
-            isSingleLine = true; filters = arrayOf(InputFilter.LengthFilter(6), InputFilter.AllCaps())
+        val box = LayoutInflater.from(ctx).inflate(R.layout.dialog_color_picker, null)
+        val sv = box.findViewById<SvSquare>(R.id.sv)
+        val hue = box.findViewById<HueBar>(R.id.hue)
+        val preview = box.findViewById<View>(R.id.preview)
+        val hexLayout = box.findViewById<TextInputLayout>(R.id.hex_layout)
+        val hex = box.findViewById<TextInputEditText>(R.id.hex).apply {
+            filters = arrayOf(InputFilter.LengthFilter(6), InputFilter.AllCaps())
         }
-        hexLayout.addView(hex)
         var updating = false
 
         fun color() = Color.HSVToColor(hsv)
@@ -57,8 +52,8 @@ object ColorPicker {
             sv.hue = hsv[0]; sv.s = hsv[1]; sv.v = hsv[2]; sv.invalidate()
             hue.hue = hsv[0]; hue.invalidate()
             preview.background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat(); setColor(color())
-                setStroke(dp(1), MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorOutline, Color.GRAY))
+                cornerRadius = ctx.dpF(12f); setColor(color())
+                setStroke(ctx.dp(1), ctx.themeColor(com.google.android.material.R.attr.colorOutline))
             }
             if (!fromHex) { hex.setText(String.format("%06X", color() and 0xFFFFFF)); hex.setSelection(hex.length()) }
             updating = false
@@ -74,92 +69,117 @@ object ColorPicker {
             }
         })
 
-        // Fixed-size round swatches, spread evenly on one line.
-        val swatches = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        // Two rows of 48 dp touch targets around 32 dp visuals: seven fit a narrow dialog.
+        val rows = arrayOf(
+            box.findViewById<LinearLayout>(R.id.swatch_row_1),
+            box.findViewById<LinearLayout>(R.id.swatch_row_2),
+        )
+        val inflater = LayoutInflater.from(ctx)
         for ((i, c) in PRESETS.withIndex()) {
-            if (i > 0) swatches.addView(android.widget.Space(ctx), LinearLayout.LayoutParams(0, 1, 1f))
-            swatches.addView(View(ctx).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL; setColor(c)
-                    setStroke(dp(1), MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorOutlineVariant, Color.GRAY))
-                }
-                contentDescription = String.format("#%06X", c and 0xFFFFFF)
-                setOnClickListener { Color.colorToHSV(c, hsv); sync() }
-            }, LinearLayout.LayoutParams(dp(32), dp(32)))
-        }
-
-        val root = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(8), dp(24), 0)
-            addView(sv, LinearLayout.LayoutParams(-1, dp(180)))
-            addView(hue, LinearLayout.LayoutParams(-1, dp(28)).apply { topMargin = dp(16) })
-            addView(swatches, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-                addView(preview, LinearLayout.LayoutParams(dp(56), dp(56)))
-                addView(hexLayout, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(16) })
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            val item = inflater.inflate(R.layout.item_color_swatch, rows[i / 4], false)
+            item.contentDescription = PRESET_NAMES[i]
+            item.findViewById<View>(R.id.swatch).background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(c)
+                setStroke(ctx.dp(1), ctx.themeColor(com.google.android.material.R.attr.colorOutlineVariant))
+            }
+            item.setOnClickListener { Color.colorToHSV(c, hsv); sync() }
+            rows[i / 4].addView(item)
         }
         sync()
+
+        var picked = false
         MaterialAlertDialogBuilder(ctx).setTitle(title)
-            .setView(android.widget.ScrollView(ctx).apply { addView(root, FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT)) })
-            .setPositiveButton(android.R.string.ok) { _, _ -> onPick(String.format("#%06X", color() and 0xFFFFFF)) }
+            .setView(box)
+            .setPositiveButton(android.R.string.ok) { _, _ -> picked = true; onPick(String.format("#%06X", color() and 0xFFFFFF)) }
             .setNegativeButton(android.R.string.cancel, null)
-            .setOnDismissListener { onDismiss() }.show()
+            .setOnDismissListener { if (!picked) onCancel() }.show()
     }
 
-    /** Saturation (x) and brightness (y) for the current hue. */
-    @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-    private class SvSquare(ctx: Context) : View(ctx) {
-        var hue = 0f; var s = 1f; var v = 1f
-        var onChange: (Float, Float) -> Unit = { _, _ -> }
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3 * resources.displayMetrics.density }
-        private val rect = RectF()
-        private val radius = 12 * resources.displayMetrics.density
+}
 
-        override fun onDraw(c: Canvas) {
-            rect.set(0f, 0f, width.toFloat(), height.toFloat())
+/** Saturation (x) and brightness (y) for the current hue. */
+class SvSquare @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
+    var hue = 0f; var s = 1f; var v = 1f
+    var onChange: (Float, Float) -> Unit = { _, _ -> }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = context.dpF(3f)
+    }
+    private val rect = RectF()
+    private val corner = context.dpF(12f)
+    private val marker = context.dpF(10f)
+    private var shaderFor = Triple(-1f, 0, 0) // the gradient's hue and size: rebuilt only when they change
+
+    init {
+        isClickable = true
+        isFocusable = true
+        ViewCompat.addAccessibilityAction(this, "More saturated") { _, _ -> s = (s + 0.1f).coerceAtMost(1f); onChange(s, v); true }
+        ViewCompat.addAccessibilityAction(this, "Less saturated") { _, _ -> s = (s - 0.1f).coerceAtLeast(0f); onChange(s, v); true }
+        ViewCompat.addAccessibilityAction(this, "Brighter") { _, _ -> v = (v + 0.1f).coerceAtMost(1f); onChange(s, v); true }
+        ViewCompat.addAccessibilityAction(this, "Darker") { _, _ -> v = (v - 0.1f).coerceAtLeast(0f); onChange(s, v); true }
+    }
+
+    override fun onDraw(c: Canvas) {
+        rect.set(0f, 0f, width.toFloat(), height.toFloat())
+        val key = Triple(hue, width, height)
+        if (key != shaderFor) {
+            shaderFor = key
             val pure = Color.HSVToColor(floatArrayOf(hue, 1f, 1f))
+            // White, black and transparent are colour-space primitives of the gradient, not roles.
             paint.shader = ComposeShader(
                 LinearGradient(0f, 0f, width.toFloat(), 0f, Color.WHITE, pure, Shader.TileMode.CLAMP),
                 LinearGradient(0f, 0f, 0f, height.toFloat(), Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP),
                 PorterDuff.Mode.SRC_OVER)
-            c.drawRoundRect(rect, radius, radius, paint)
-            val x = s * width; val y = (1 - v) * height; val r = 10 * resources.displayMetrics.density
-            ring.color = Color.BLACK; c.drawCircle(x, y, r + ring.strokeWidth / 2, ring)
-            ring.color = Color.WHITE; c.drawCircle(x, y, r - ring.strokeWidth / 2, ring)
         }
-
-        override fun onTouchEvent(e: MotionEvent): Boolean {
-            parent.requestDisallowInterceptTouchEvent(true)
-            onChange((e.x / width).coerceIn(0f, 1f), 1 - (e.y / height).coerceIn(0f, 1f))
-            return true
-        }
+        c.drawRoundRect(rect, corner, corner, paint)
+        val x = s * width; val y = (1 - v) * height
+        ring.color = Color.BLACK; c.drawCircle(x, y, marker + ring.strokeWidth / 2, ring)
+        ring.color = Color.WHITE; c.drawCircle(x, y, marker - ring.strokeWidth / 2, ring)
     }
 
-    @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-    private class HueBar(ctx: Context) : View(ctx) {
-        var hue = 0f
-        var onChange: (Float) -> Unit = {}
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3 * resources.displayMetrics.density }
-        private val rect = RectF()
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (width == 0 || height == 0) return false
+        parent.requestDisallowInterceptTouchEvent(true)
+        onChange((e.x / width).coerceIn(0f, 1f), 1 - (e.y / height).coerceIn(0f, 1f))
+        if (e.actionMasked == MotionEvent.ACTION_UP) performClick()
+        return true
+    }
+}
 
-        override fun onDraw(c: Canvas) {
-            val colors = IntArray(7) { Color.HSVToColor(floatArrayOf(it * 60f, 1f, 1f)) }
-            paint.shader = LinearGradient(0f, 0f, width.toFloat(), 0f, colors, null, Shader.TileMode.CLAMP)
-            rect.set(0f, height * 0.2f, width.toFloat(), height * 0.8f)
-            c.drawRoundRect(rect, height / 2f, height / 2f, paint)
-            val x = (hue / 360f * width).coerceIn(height / 2f, width - height / 2f); val r = height / 2f - ring.strokeWidth
-            ring.color = Color.BLACK; c.drawCircle(x, height / 2f, r + ring.strokeWidth / 2, ring)
-            ring.color = Color.WHITE; c.drawCircle(x, height / 2f, r - ring.strokeWidth / 2, ring)
-        }
+class HueBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
+    var hue = 0f
+    var onChange: (Float) -> Unit = {}
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = context.dpF(3f)
+    }
+    private val rect = RectF()
 
-        override fun onTouchEvent(e: MotionEvent): Boolean {
-            parent.requestDisallowInterceptTouchEvent(true)
-            onChange((e.x / width).coerceIn(0f, 1f) * 359.9f)
-            return true
-        }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        paint.shader = LinearGradient(0f, 0f, w.toFloat(), 0f, IntArray(7) { Color.HSVToColor(floatArrayOf(it * 60f, 1f, 1f)) }, null, Shader.TileMode.CLAMP)
+    }
+    init {
+        isClickable = true
+        isFocusable = true
+        ViewCompat.addAccessibilityAction(this, "Previous hue") { _, _ -> hue = (hue - 10f + 360f) % 360f; onChange(hue); true }
+        ViewCompat.addAccessibilityAction(this, "Next hue") { _, _ -> hue = (hue + 10f) % 360f; onChange(hue); true }
+    }
+
+    override fun onDraw(c: Canvas) {
+        // A 28 dp visual track inside the 48 dp touch target from the layout.
+        rect.set(0f, height * 0.2f, width.toFloat(), height * 0.8f)
+        c.drawRoundRect(rect, height / 2f, height / 2f, paint)
+        val x = (hue / 360f * width).coerceIn(height / 2f, width - height / 2f)
+        val r = height / 2f - ring.strokeWidth
+        ring.color = Color.BLACK; c.drawCircle(x, height / 2f, r + ring.strokeWidth / 2, ring)
+        ring.color = Color.WHITE; c.drawCircle(x, height / 2f, r - ring.strokeWidth / 2, ring)
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (width == 0) return false
+        parent.requestDisallowInterceptTouchEvent(true)
+        onChange((e.x / width).coerceIn(0f, 1f) * 359.9f)
+        if (e.actionMasked == MotionEvent.ACTION_UP) performClick()
+        return true
     }
 }

@@ -53,13 +53,22 @@ internal object Models {
             File(imageDir, "manifest.json").isFile &&
             listOf("light_ui.png", "dark_ui.png", "colored.png").all { File(imageDir, it).isFile }
 
-    val ocr: PaddleOcr by lazy {
-        val environment = OrtEnvironment.getEnvironment()
-        val dict = PaddleDict.parseYaml(dictFile.readText())
-        val det = environment.createSession(detFile.absolutePath)
-        val rec = environment.createSession(recFile.absolutePath)
-        PaddleOcr(det, rec, dict)
+    private fun environment() = OrtEnvironment.getEnvironment()
+
+    val detector: PaddleDetector by lazy {
+        PaddleDetector(OrtNet(environment().createSession(detFile.absolutePath)))
     }
+
+    val recognizer: PaddleRecognizer by lazy {
+        PaddleRecognizer(
+            OrtNet(environment().createSession(recFile.absolutePath)),
+            PaddleDict.parseYaml(dictFile.readText()),
+        )
+    }
+
+    /** Detect + recognize + reading order, as the app's [org.quesel.core.ocr.TextLayout] consumers see it. */
+    fun run(image: ArgbImage, maxSide: Int = 960): List<TextLine> =
+        TextLayout.readingOrder(recognizer.recognize(image, detector.detect(image, maxSide)))
 }
 
 internal data class GroundTruthLine(val text: String, val box: IntArray)

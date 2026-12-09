@@ -4,10 +4,10 @@ import android.util.Log
 import org.json.JSONObject
 import org.quesel.App
 import org.quesel.BuildConfig
+import org.quesel.Sha256
 import org.quesel.core.ocr.NcnnNet
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 
 /**
  * Fused-activation `.param` rewrites bundled for the OCR detector and the v5 script readers
@@ -67,10 +67,11 @@ object NcnnLat {
         ready["$packId/$paramName"]?.let { return it }
         val dest = File(File(App.instance.noBackupFilesDir, "ncnn-lat"), "${packId}-${paramName}")
         return try {
-            if (!dest.isFile || sha256(dest) != entry.sha256) extract(entry, dest)
+            if (!dest.isFile || Sha256.of(dest) != entry.sha256) extract(entry, dest)
             ready["$packId/$paramName"] = dest
             dest
         } catch (e: IOException) {
+            // A missing or damaged rewrite only costs speed: load() falls back to the original .param.
             null
         }
     }
@@ -82,7 +83,7 @@ object NcnnLat {
         App.instance.assets.open("ncnn-lat/${entry.asset}").use { input ->
             tmp.outputStream().use { input.copyTo(it) }
         }
-        val got = sha256(tmp)
+        val got = Sha256.of(tmp)
         if (got != entry.sha256) {
             tmp.delete()
             throw IOException("bundled ${entry.asset} does not match its pinned SHA-256")
@@ -92,10 +93,5 @@ object NcnnLat {
             throw IOException("could not move ${entry.asset} into place")
         }
         return dest
-    }
-
-    private fun sha256(f: File): String = MessageDigest.getInstance("SHA-256").let { md ->
-        f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
-        md.digest().joinToString("") { "%02x".format(it) }
     }
 }

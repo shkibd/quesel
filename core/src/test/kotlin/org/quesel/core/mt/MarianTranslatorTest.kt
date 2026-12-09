@@ -6,7 +6,6 @@ import org.junit.AfterClass
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume
 import org.junit.Test
 import org.quesel.core.json.MiniJson
 import java.io.File
@@ -21,20 +20,20 @@ class MarianTranslatorTest {
         val text: String,
     )
 
-    private object Fixtures {
+    private object Model {
         var encoder: OrtSession? = null
         var decoder: OrtSession? = null
         var translator: MarianTranslator? = null
 
-        fun dir(): File {
-            val dir = File(System.getProperty("quesel.fixtures") ?: "core/fixtures", "mt-de-en")
-            Assume.assumeTrue("missing fixtures in $dir", dir.isDirectory)
-            return dir
-        }
-
         fun translator(): MarianTranslator {
             translator?.let { return it }
-            val dir = dir()
+            val dir = Fixtures.require(
+                "encoder_model_quantized.onnx",
+                "decoder_model_merged_quantized.onnx",
+                "source.spm",
+                "vocab.json",
+                "config.json",
+            )
             val env = OrtEnvironment.getEnvironment()
             val options = OrtSession.SessionOptions()
             val encoderSession: OrtSession
@@ -57,7 +56,7 @@ class MarianTranslatorTest {
         }
 
         fun references(): List<Reference> {
-            val dir = dir()
+            val dir = Fixtures.require("reference.json")
             @Suppress("UNCHECKED_CAST")
             val raw = MiniJson.parse(File(dir, "reference.json").readText()) as List<Map<*, *>>
             return raw.map { entry ->
@@ -84,13 +83,13 @@ class MarianTranslatorTest {
         @JvmStatic
         @AfterClass
         fun closeSessions() {
-            Fixtures.close()
+            Model.close()
         }
     }
 
     @Test
     fun parsesConfigAndVocab() {
-        val dir = Fixtures.dir()
+        val dir = Fixtures.require("config.json", "vocab.json")
         val config = MarianConfig.parse(
             File(dir, "config.json").readText(),
             File(dir, "generation_config.json").takeIf { it.isFile }?.readText(),
@@ -98,7 +97,7 @@ class MarianTranslatorTest {
         assertEquals(58100, config.decoderStartId)
         assertEquals(0, config.eosId)
         assertEquals(58100, config.padId)
-        assertEquals(6, config.layers)
+        assertEquals(6, config.layers ?: -1)
         assertEquals(8, config.heads)
         assertEquals(512, config.dModel)
         assertEquals(512, config.maxLength)
@@ -114,38 +113,43 @@ class MarianTranslatorTest {
 
     @Test
     fun encodeMatchesReferenceInputIds() {
-        val translator = Fixtures.translator()
-        for (entry in Fixtures.references()) {
+        val translator = Model.translator()
+        for (entry in Model.references()) {
             assertArrayEquals("input ids for ${entry.src}", entry.inputIds, translator.encode(entry.src))
         }
     }
 
     @Test
     fun generateMatchesReferenceOutputIds() {
-        val translator = Fixtures.translator()
+        val translator = Model.translator()
         val timings = HashMap<String, Double>()
-        for (entry in Fixtures.references()) {
+        for (entry in Model.references()) {
             val started = System.nanoTime()
             val output = translator.generate(entry.inputIds, maxNewTokens = 128)
             val elapsedMs = (System.nanoTime() - started) / 1_000_000.0
             timings[entry.src] = elapsedMs
             assertArrayEquals("output ids for ${entry.src}", entry.outputIds, output)
+            println(
+                "%s: %.1f ms, %d tokens, %.2f ms/token".format(
+                    entry.src, elapsedMs, output.size, elapsedMs / output.size,
+                )
+            )
         }
-        val longest = Fixtures.references().maxByOrNull { it.src.length } ?: return
+        val longest = Model.references().maxByOrNull { it.src.length } ?: return
         println("Longest reference sentence translated in %.1f ms: %s".format(timings[longest.src], longest.src))
     }
 
     @Test
     fun decodeMatchesReferenceText() {
-        val translator = Fixtures.translator()
-        for (entry in Fixtures.references()) {
+        val translator = Model.translator()
+        for (entry in Model.references()) {
             assertEquals("decoded text for ${entry.src}", entry.text, translator.decode(entry.outputIds))
         }
     }
 
     @Test
     fun translatesParagraphSentenceBySentence() {
-        val translator = Fixtures.translator()
+        val translator = Model.translator()
         assertEquals(
             "Hello, world! It's a test.",
             translator.translate("Hallo Welt! Das ist ein Test."),

@@ -3,28 +3,17 @@ package org.quesel.ui
 import android.graphics.RectF
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.TextBlock
-import org.quesel.core.ocr.TextLine
 
-/** Text and placement shared by the overlay's Translate mode and live screen translation. */
+/** Placement of translated blocks shared by the overlay's Translate mode and live screen translation. */
 object OverlayStyle {
-    /** Joins wrapped lines into one sentence stream so the translator sees whole sentences. */
-    fun paragraph(lines: List<TextLine>): String {
-        val sb = StringBuilder()
-        for (l in lines) {
-            val t = l.text.trim()
-            if (sb.isEmpty()) { sb.append(t); continue }
-            if (sb.endsWith("-") && t.firstOrNull()?.isLowerCase() == true) sb.setLength(sb.length - 1) else sb.append(' ')
-            sb.append(t)
-        }
-        return sb.toString()
-    }
-
     /**
      * Covers a text block with its translation in colours sampled from just outside the block.
      * A slanted block gets a rectangle turned to its angle, so it covers its own text and not
-     * its neighbours'.
+     * its neighbours'. [block] must have at least one line (as every [TextBlock] from block
+     * grouping does): an empty block has no line height to place text on.
      */
     fun overlayFor(img: ArgbImage, block: TextBlock, text: String): LensView.Overlay {
+        require(block.lines.isNotEmpty()) { "a translated block needs at least one line" }
         val box = block.box()
         val lineH = block.lines.map { it.quad.height() }.sorted()[block.lines.size / 2]
         val c = kotlin.math.cos(box.angle); val s = kotlin.math.sin(box.angle)

@@ -3,6 +3,7 @@ package org.quesel.core.vision
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.quesel.core.geom.Box
 import org.quesel.core.ocr.ArgbImage
 
 class ObjectSelectorTest {

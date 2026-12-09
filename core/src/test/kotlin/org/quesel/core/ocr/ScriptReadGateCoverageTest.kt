@@ -9,7 +9,7 @@ import org.junit.Test
 class ScriptReadGateCoverageTest {
     private val quad = Quad(floatArrayOf(0f, 600f, 600f, 0f), floatArrayOf(0f, 0f, 40f, 40f))
 
-    /** Centres of single-frame CTC runs at [frames] out of [steps]: how PaddleOcr places them. */
+    /** Centres of single-frame CTC runs at [frames] out of [steps]: how PaddleRecognizer places them. */
     private fun frames(steps: Int, vararg frames: Int) = FloatArray(frames.size) { (frames[it] + 0.5f) / steps }
 
     /**
