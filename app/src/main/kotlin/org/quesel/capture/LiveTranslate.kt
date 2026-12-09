@@ -156,7 +156,8 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             if (!run) { bmp?.recycle(); processing = false; return }
             if (bmp == null) {
                 processing = false
-                if (code == Shots.EXCLUDED) stop("Live translation stopped: excluded app")
+                if (code == Shots.LOCKED) stop("Live translation stopped: the phone locked")
+                else if (code == Shots.EXCLUDED) stop("Live translation stopped: excluded app")
                 else if (code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) stop("Live translation stopped: this app blocks screenshots")
                 else { dirty = true; schedule(500) }
                 return
@@ -170,12 +171,17 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             App.bg.execute {
                 // Stopped (or superseded) while this frame waited for the pool: no OCR for it.
                 if (!run || my != gen) { bmp.recycle(); App.ui { processing = false; schedule() }; return@execute }
-                val img = runCatching { bmp.argb() }.getOrNull()
-                bmp.recycle()
-                if (img == null) { App.ui { processing = false; schedule() }; return@execute }
+                // One software copy of the GPU frame. Its signature is read row by row, so a still
+                // screen (most frames) costs no second full-size pixel array.
+                val sw = runCatching { if (bmp.config == android.graphics.Bitmap.Config.HARDWARE) bmp.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else bmp }.getOrNull()
+                if (sw !== bmp) bmp.recycle()
+                if (sw == null) { App.ui { processing = false; schedule() }; return@execute }
                 // A whole-display shot starts with the status bar, whose clock is no news.
-                val sig = signature(img, if (bounds == null) (TOP_DP * svc.resources.displayMetrics.density / map.sy).toInt() else 0)
+                val sig = signature(sw, if (bounds == null) (TOP_DP * svc.resources.displayMetrics.density / map.sy).toInt() else 0)
                 val changed = lastProcessed?.let { meaningful(it, sig) } ?: true
+                val img = if (changed) runCatching { sw.argb() }.getOrNull() else null
+                sw.recycle()
+                if (changed && img == null) { App.ui { processing = false; schedule() }; return@execute }
                 if (!changed) {
                     App.ui {
                         unchanged++
@@ -186,7 +192,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
                     return@execute
                 }
                 App.ui { unchanged = 0 }
-                val result = runCatching { translate(img, map, my) }
+                val result = runCatching { translate(img!!, map, my) }
                 App.ui {
                     if (run && my == gen) {
                         result.onSuccess { blocks ->
@@ -297,20 +303,22 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
      * rows, from every second pixel: a single changed line of text changes several cells in a row,
      * which point samples could miss between them.
      */
-    private fun signature(img: ArgbImage, skipTop: Int): IntArray {
-        val top = skipTop.coerceIn(0, img.height - 1)
-        val rows = ((img.height - top) / SIG_ROW_PX).coerceIn(1, 256)
+    private fun signature(img: android.graphics.Bitmap, skipTop: Int): IntArray {
+        val width = img.width; val height = img.height
+        val top = skipTop.coerceIn(0, height - 1)
+        val rows = ((height - top) / SIG_ROW_PX).coerceIn(1, 256)
         val out = IntArray(rows * SIG_COLS)
         val count = IntArray(out.size)
-        val h = img.height - top
+        val h = height - top
+        val line = IntArray(width)
         var y = top
-        while (y < img.height) {
+        while (y < height) {
             val row = ((y - top).toLong() * rows / h).toInt() * SIG_COLS
-            val base = y * img.width
+            img.getPixels(line, 0, width, 0, y, width, 1)
             var x = 0
-            while (x < img.width) {
-                val p = img.pixels[base + x]
-                val cell = row + (x.toLong() * SIG_COLS / img.width).toInt()
+            while (x < width) {
+                val p = line[x]
+                val cell = row + (x.toLong() * SIG_COLS / width).toInt()
                 out[cell] += (((p shr 16) and 0xff) * 299 + ((p shr 8) and 0xff) * 587 + (p and 0xff) * 114) / 1000
                 count[cell]++
                 x += 2
@@ -382,7 +390,8 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         private const val SETTLE_MS = 450L
         private const val CONTENT_GAP_MS = 3000L
         /** The slowest pace of window shots on a still screen. */
-        private const val IDLE_MS = 6000L
+        // Still screens: any change the app reports brings the normal pace back at once.
+        private const val IDLE_MS = 15000L
         private const val SIG_COLS = 24
         private const val SIG_ROW_PX = 16
         private const val TIMEOUT_MS = 10 * 60 * 1000L

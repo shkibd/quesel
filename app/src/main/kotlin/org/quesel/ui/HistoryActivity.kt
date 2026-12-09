@@ -1,7 +1,5 @@
 package org.quesel.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
@@ -72,8 +70,17 @@ class HistoryActivity : AppCompatActivity() {
     private val adapter = Adapter()
     private val rows = ArrayList<Row>()
     private var all: List<HistoryEntry> = emptyList()
+    /** Lowercase search fields per entry, built off the UI thread with [all]. */
+    private var haystacks: List<String> = emptyList(); private var loadGen = 0
+    /** Decoded thumbnails: ~100 KB each at most, so scrolls do not decode the files again. */
+    private val thumbs = object : android.util.LruCache<Long, android.graphics.Bitmap>(4 shl 20) { override fun sizeOf(key: Long, value: android.graphics.Bitmap) = value.byteCount }
     private var query = ""
     private var web: android.webkit.WebView? = null
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        Theming.prepare() // before the AppCompat delegate reads the day/night mode
+        super.attachBaseContext(newBase)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_Quesel)
@@ -115,16 +122,17 @@ class HistoryActivity : AppCompatActivity() {
             }
         })
     }
-
     override fun onResume() {
         super.onResume()
         HistoryStore.prune()
         reload()
     }
+    override fun onStop() { super.onStop(); HistoryStore.release() }
 
     override fun onDestroy() {
         super.onDestroy()
-        web?.let { Web.release(it); it.stopLoading(); (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
+        thumbs.evictAll()
+        web?.let { Web.release(it); it.stopLoading(); (it.parent as? ViewGroup)?.removeView(it); if (!Prefs.webKeepCookies) it.clearCache(true); it.destroy() }
         web = null
         if (!Prefs.webKeepCookies) runCatching { Web.clearData() }
     }
@@ -146,7 +154,6 @@ class HistoryActivity : AppCompatActivity() {
         })
         return true
     }
-
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
         android.R.id.home -> { finish(); true }
         R.id.history_clear -> { confirmClear(); true }
@@ -155,11 +162,17 @@ class HistoryActivity : AppCompatActivity() {
         }
         else -> super.onOptionsItemSelected(item)
     }
-
-    private fun reload() = HistoryStore.entries { list ->
-        if (isDestroyed) return@entries
-        all = list.sortedWith(compareByDescending<HistoryEntry> { it.time }.thenByDescending { it.id })
-        refresh()
+    private fun reload() {
+        val my = ++loadGen
+        HistoryStore.entries { list ->
+            if (isDestroyed) return@entries
+            // Sorting and the lowercase search fields are the heavy part: keep them off the UI thread.
+            App.bg.execute {
+                val sorted = list.sortedWith(compareByDescending<HistoryEntry> { it.time }.thenByDescending { it.id })
+                val hay = sorted.map { HistoryLog.haystack(it) }
+                App.ui { if (!isDestroyed && my == loadGen) { all = sorted; haystacks = hay; refresh() } }
+            }
+        }
     }
 
     private fun refresh() {
@@ -167,7 +180,7 @@ class HistoryActivity : AppCompatActivity() {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         var day: LocalDate? = null
-        for (entry in HistoryLog.filter(all, query)) {
+        for (entry in HistoryLog.filter(all, haystacks, query)) {
             val date = Instant.ofEpochMilli(entry.time).atZone(zone).toLocalDate()
             if (date != day) { day = date; rows += Row.Day(dayLabel(date, today)) }
             rows += Row.Item(entry)
@@ -200,7 +213,7 @@ class HistoryActivity : AppCompatActivity() {
             else showWeb(url)
         } else {
             if (entry.text.isEmpty()) { toast("Nothing to open"); return }
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("text", entry.text))
+            copySensitive(entry.text)
             if (android.os.Build.VERSION.SDK_INT < 33) toast("Copied")
         }
     }
@@ -223,7 +236,7 @@ class HistoryActivity : AppCompatActivity() {
         }
         webTitle.text = Uri.parse(url).host ?: "Results"
         webPanel.visibility = View.VISIBLE
-        if (org.quesel.net.Net.isAllowedUrl(url)) web?.loadUrl(url)
+        if (org.quesel.net.Net.isAllowedPageUrl(url)) web?.loadUrl(url)
     }
 
     private fun closeWeb() {
@@ -333,9 +346,14 @@ class HistoryActivity : AppCompatActivity() {
         val file = HistoryStore.thumbnailFile(entry)
         holder.thumb.visibility = if (file != null) View.VISIBLE else View.GONE
         holder.thumb.tag = entry.id
-        if (file != null) App.bg.execute {
-            val bitmap = BitmapFactory.decodeFile(file.absolutePath)
-            App.ui { if (holder.thumb.tag == entry.id) holder.thumb.setImageBitmap(bitmap) else bitmap?.recycle() }
+        if (file != null) {
+            val cached = thumbs.get(entry.id)
+            if (cached != null) holder.thumb.setImageBitmap(cached) else App.bg.execute {
+                // The file is 320 px; the 52 dp view shows ~160 px at 3x.
+                val bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = 2 })
+                if (bitmap != null) thumbs.put(entry.id, bitmap)
+                App.ui { if (holder.thumb.tag == entry.id) holder.thumb.setImageBitmap(bitmap) }
+            }
         }
         holder.itemView.setOnClickListener { openEntry(entry) }
         holder.itemView.setOnLongClickListener { confirmDelete(entry); true }

@@ -82,12 +82,15 @@ object HistoryStore {
         if (ok) cache = emptyList()
         val thumbsGone = thumbs().listFiles()?.all { it.delete() } ?: true
         // Recent results kept in memory are part of what the user asked to forget.
-        org.quesel.net.Net.clearCache(); org.quesel.ml.LocalMt.clearCache()
+        org.quesel.net.Net.clearCache(); org.quesel.ml.LocalMt.clearCache(); org.quesel.ml.LangId.clearCache()
         App.ui { done(ok && thumbsGone) }
     }
 
     /** Applies the age and entry limits now (also done after every recorded entry). */
     fun prune() = io.execute { pruneNow(System.currentTimeMillis()) }
+
+    /** Drops the parsed entries; the next use reads them from disk again (called when History closes). */
+    fun release() = io.execute { cache = null }
 
     /** The JPEG for [entry], if thumbnails were on when it was recorded and the file still exists. */
     fun thumbnailFile(entry: HistoryEntry): File? =

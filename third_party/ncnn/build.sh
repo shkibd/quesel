@@ -134,6 +134,21 @@ for p in "${patch_files[@]}"; do
   patch -d "$src" -p1 --fuzz=0 -s < "$p" || fail "patch failed: $(basename "$p")"
 done
 
+# ---- layers --------------------------------------------------------------------------------
+# Only the layers Quesel's OCR networks use (every .param in models.json and assets/ncnn-lat),
+# plus those ncnn creates internally for them (packing, casts, padding, fused activations, the
+# Gemm/Softmax inside attention and deconvolution). The rest is left out (1.7 MB less for arm64).
+# A network with another layer fails to load: add its layer here together with it.
+KEEP_LAYERS="BinaryOp Convolution ConvolutionDepthWise HardSwish Split Swish Reshape Gemm LayerNorm
+  Pooling HardSigmoid Permute GELU MultiHeadAttention Input Concat Squeeze Softmax Interp Reduction
+  Deconvolution Sigmoid Padding ExpandDims BatchNorm Packing Cast Crop Flatten InnerProduct Clip ReLU
+  Mish Bias Scale Dequantize Quantize Requantize Noop MemoryData Eltwise UnaryOp QueselLatV1"
+layer_flags=()
+while read -r layer; do
+  [[ " $(echo $KEEP_LAYERS) " == *" $layer "* ]] || layer_flags+=("-DWITH_LAYER_${layer,,}=OFF")
+done < <(grep -oE 'ncnn_add_layer\([A-Za-z0-9_]+' "$src/src/CMakeLists.txt" | sed 's/ncnn_add_layer(//')
+echo "ncnn layers left out: ${#layer_flags[@]}"
+
 # ---- build -------------------------------------------------------------------------------
 
 export SOURCE_DATE_EPOCH="$EXPECTED_EPOCH"
@@ -168,6 +183,11 @@ for abi in "${ABIS[@]}"; do
     -DNCNN_BUILD_BENCHMARK=OFF \
     -DNCNN_BUILD_TESTS=OFF \
     -DNCNN_PYTHON=OFF \
+    -DNCNN_INT8=OFF \
+    -DNCNN_PIXEL_ROTATE=OFF \
+    -DNCNN_PIXEL_AFFINE=OFF \
+    -DNCNN_PIXEL_DRAWING=OFF \
+    "${layer_flags[@]}" \
     -DCMAKE_C_FLAGS="$common_flags" \
     -DCMAKE_CXX_FLAGS="$common_flags" \
     -DCMAKE_SHARED_LINKER_FLAGS="$ld_flags" \

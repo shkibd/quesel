@@ -20,11 +20,20 @@ object Theming {
         "amber" to 0xFFB06000.toInt(), "red" to 0xFFB3261E.toInt(), "pink" to 0xFF9C4167.toInt(),
     )
 
+    private val HEX = Regex("[0-9a-fA-F]{6}")
+
     fun parseColor(s: String?): Int? {
         val t = s?.trim()?.removePrefix("#") ?: return null
-        if (!Regex("[0-9a-fA-F]{6}").matches(t)) return null
+        if (!HEX.matches(t)) return null
         return Color.parseColor("#$t")
     }
+
+    /**
+     * Applies the saved day/night choice before the activity's theme is resolved. Done here, not
+     * in Application.onCreate, so a process started only for the accessibility service does not
+     * load AppCompat at all.
+     */
+    fun prepare() = AppCompatDelegate.setDefaultNightMode(nightMode())
 
     /** A custom background decides light or dark itself, so text and accents keep their contrast. */
     fun nightMode() = when (if (Prefs.themeBackground == "custom") customBgMode() else Prefs.themeMode) {
@@ -166,6 +175,8 @@ object Theming {
         private val glow: android.graphics.Bitmap?
         private val glowPaint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
         private val grainPaint: android.graphics.Paint?
+        /** The noise tile behind [grainPaint]'s shader; kept so [release] can free it. */
+        private val grainTile: android.graphics.Bitmap?
         private val dst = android.graphics.Rect(0, 0, w, h)
 
         init {
@@ -191,18 +202,26 @@ object Theming {
             }
             glowPaint.alpha = (Prefs.captureStrength / 100f * 0.72f * 255).toInt()
             val grain = if (kind == "none") 0 else Prefs.captureGrain
-            grainPaint = if (grain <= 0) null else android.graphics.Paint().apply {
+            grainTile = if (grain <= 0) null else {
                 val n = 192
                 val rnd = java.util.Random(7)
                 val px = IntArray(n * n) { val g = rnd.nextInt(256); Color.rgb(g, g, g) }
-                val tile = android.graphics.Bitmap.createBitmap(px, n, n, android.graphics.Bitmap.Config.ARGB_8888)
+                android.graphics.Bitmap.createBitmap(px, n, n, android.graphics.Bitmap.Config.ARGB_8888)
+            }
+            grainPaint = grainTile?.let { tile -> android.graphics.Paint().apply {
                 shader = android.graphics.BitmapShader(tile, android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT)
                 blendMode = android.graphics.BlendMode.OVERLAY
                 alpha = (grain / 100f * 0.45f * 255).toInt()
-            }
+            } }
         }
 
         val empty get() = glow == null && grainPaint == null
+
+        /** Frees both bitmaps once this overlay is replaced (a view resize) or the view goes away. */
+        fun release() {
+            glow?.recycle()
+            grainTile?.recycle()
+        }
 
         private val glowAlpha = glowPaint.alpha
         private val grainAlpha = grainPaint?.alpha ?: 0

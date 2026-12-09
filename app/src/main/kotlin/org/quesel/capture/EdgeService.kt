@@ -41,7 +41,18 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     internal var foreground = ""
     internal var lastShot = 0L
     private var shotHidden = false
-    internal var shotInFlight = false
+    /**
+     * A platform screenshot is pending. Bounded: if its callback never arrives (the service was
+     * rebound mid-shot), later captures do not wait on it forever.
+     */
+    private var shotInFlightSince = 0L
+    internal var shotInFlight: Boolean
+        get() = shotInFlightSince != 0L && SystemClock.elapsedRealtime() - shotInFlightSince < 5000
+        set(v) { shotInFlightSince = if (v) SystemClock.elapsedRealtime().coerceAtLeast(1) else 0L; if (v) shotToken++ }
+    /** Which shot the in-flight flag belongs to: a callback that outlived the bound must not end a newer shot. */
+    internal var shotToken = 0
+    /** Ends shot [token] if it is still the current one; false for a late callback of an older shot. */
+    internal fun endShot(token: Int): Boolean { if (token != shotToken) return false; shotInFlight = false; return true }
     internal var capturePending = false
     /** Callers waiting for the rate-limited capture that is already pending. */
     internal val pendingCaptureDone = ArrayList<() -> Unit>()
@@ -86,7 +97,10 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         }
     }
 
+    private var locked = false
+
     private fun setLocked(locked: Boolean) {
+        this.locked = locked
         Pins.setLocked(locked)
         bubble?.setLocked(locked)
     }
@@ -95,7 +109,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         EdgeModes.stopAll(this)
         runCatching { unregisterReceiver(lockReceiver) }
         instance = null
-        held?.recycle(); held = null; Pins.clear()
+        held?.recycle(); held = null; Pins.clear(); ScreenText.clear()
+        shotInFlight = false
         pendingCaptureDone.clear()
         Prefs.sp.unregisterOnSharedPreferenceChangeListener(this)
         bubble?.detach(); bubble = null; detach()
@@ -105,6 +120,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         when (e?.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> e.packageName?.let {
+                // Lockdown shows the lock screen with the screen on: no SCREEN_OFF arrives.
+                if (!locked && keyguardLocked()) setLocked(true)
                 foreground = it.toString()
                 bubble?.onForeground(foreground)
                 EdgeModes.onForeground()
@@ -226,6 +243,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
                 MotionEvent.ACTION_MOVE -> {
                     if (!moved && (abs(e.x - downX) > slop || abs(e.y - downY) > slop)) {
                         moved = true; v.removeCallbacks(fire)
+                        // A move ends a hold or a tap (often a system swipe): no models for it.
+                        if (t.gesture != "swipe") v.removeCallbacks(warm)
                     }
                     if (t.gesture == "swipe" && !fired && !excluded) {
                         val inward = when (t.edge) { "top" -> e.rawY - downRawY; "left" -> e.rawX - downRawX
@@ -248,6 +267,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
                 }
                 MotionEvent.ACTION_CANCEL -> { // a system gesture took over (the launcher may pilfer a hold)
                     v.removeCallbacks(fire)
+                    if (!fired) v.removeCallbacks(warm)
                     if (fired && t.gesture == "hold") release(open = t.openOnHold)
                 }
             }

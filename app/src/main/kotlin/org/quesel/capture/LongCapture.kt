@@ -113,6 +113,7 @@ class LongCapture(private val svc: EdgeService) {
             busy = false
             when {
                 !run -> Unit
+                code == Shots.LOCKED -> abort("Stopped: the phone locked")
                 code == Shots.EXCLUDED -> abort("Not captured: this app is excluded")
                 code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> abort("This app blocks screenshots")
                 bmp == null -> abort("Screenshot failed ($code)")
@@ -172,6 +173,7 @@ class LongCapture(private val svc: EdgeService) {
         if (bmp == null) {
             busy = false
             when {
+                code == Shots.LOCKED -> abort("Stopped: the phone locked")
                 code == Shots.EXCLUDED -> abort("Not captured: this app is excluded")
                 code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> finish("This app blocks screenshots")
                 retries < 8 -> {
@@ -273,7 +275,7 @@ class LongCapture(private val svc: EdgeService) {
         worker {
             stitcher = LongShot.stitch()
             // One copy of the stitched rows (into the Bitmap); the frames are let go before it.
-            val composed = runCatching { st.finishRaw()?.toBitmap() }
+            val composed = runCatching { st.finishBands()?.toBitmap() }
             val bmp = composed.getOrNull()
             val failed = bmp == null && st.frameCount > 0
             App.ui {
@@ -332,9 +334,20 @@ class LongCapture(private val svc: EdgeService) {
         i.top to i.bottom
     }.getOrDefault(0 to 0)
 
-    private fun LongShot.Raw.toBitmap(): Bitmap {
+    /**
+     * Copies the stitched rows band by band and drops each band after it is copied, so the full
+     * IntArray is never held next to the full bitmap (the stitcher used to return one).
+     */
+    private fun LongShot.RawBands.toBitmap(): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bmp.setPixels(pixels, 0, width, 0, 0, width, height)
+        var row = 0
+        for (i in bands.indices) {
+            val band = bands[i] ?: continue
+            val rows = minOf(bandRows, height - row)
+            bmp.setPixels(band, 0, width, 0, row, width, rows)
+            bands[i] = null
+            row += rows
+        }
         return bmp
     }
 

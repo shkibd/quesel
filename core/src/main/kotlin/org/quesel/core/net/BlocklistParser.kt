@@ -13,6 +13,9 @@ package org.quesel.core.net
 object BlocklistParser {
     private val HOSTS_PREFIXES = setOf("0.0.0.0", "127.0.0.1")
 
+    /** Whitespace between the address and the host name; compiled once, not once per list line. */
+    private val WHITESPACE = Regex("\\s+")
+
     fun parse(text: String): Set<String> {
         val hosts = LinkedHashSet<String>()
         for (raw in text.lineSequence()) {
@@ -24,7 +27,7 @@ object BlocklistParser {
             val host = when {
                 line.startsWith("||") -> line.takeIf { it.endsWith("^") }?.removePrefix("||")?.dropLast(1)
                 else -> {
-                    val tokens = line.split(Regex("\\s+"))
+                    val tokens = line.split(WHITESPACE)
                     when {
                         tokens.size == 1 -> tokens[0]
                         tokens.size >= 2 && tokens[0] in HOSTS_PREFIXES -> tokens[1]

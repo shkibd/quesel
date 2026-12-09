@@ -1,7 +1,5 @@
 package org.quesel.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Rect
@@ -85,13 +83,23 @@ import java.util.concurrent.CancellationException
 class LensActivity : AppCompatActivity() {
     private lateinit var lens: LensView
     private lateinit var sheet: BottomSheetBehavior<View>
-    private lateinit var results: LinearLayout
-    private lateinit var actions: ChipGroup
-    private lateinit var aiChat: AiChat
     private lateinit var selectionMenu: SelectionMenu
-    private lateinit var progress: LinearProgressIndicator
-    private lateinit var query: TextInputEditText
     private lateinit var modes: MaterialButtonToggleGroup
+    // The sheet's ~40 views are inflated on first use: a default open shows only the floating bar.
+    private var sheetReady = false
+    private var idlePending = false
+    private lateinit var sheetContent: LinearLayout
+    private lateinit var areaBar: View
+    private lateinit var areaTabs: AreaTabs
+    private lateinit var _results: LinearLayout
+    private lateinit var _actions: ChipGroup
+    private lateinit var _progress: LinearProgressIndicator
+    private lateinit var _query: TextInputEditText
+    private lateinit var aiChat: AiChat
+    private val results get(): LinearLayout { ensureSheet(); return _results }
+    private val actions get(): ChipGroup { ensureSheet(); return _actions }
+    private val progress get(): LinearProgressIndicator { ensureSheet(); return _progress }
+    private val query get(): TextInputEditText { ensureSheet(); return _query }
     private var frame: Bitmap? = null
     // Background tasks still reading [frame]; it is recycled when the last one ends after destroy.
     private val frameUsers = java.util.concurrent.atomic.AtomicInteger(0)
@@ -108,6 +116,19 @@ class LensActivity : AppCompatActivity() {
         return copy
     }
 
+    /** [r] of [f] scaled to fit [maxW]×[maxH] in one step: no full-resolution crop first. */
+    private fun scaledCrop(f: Bitmap, r: Rect, maxW: Int, maxH: Int): Bitmap {
+        val s = minOf(1f, maxW.toFloat() / r.width(), maxH.toFloat() / r.height())
+        val m = android.graphics.Matrix().apply { setScale(s, s) }
+        val cut = Bitmap.createBitmap(f, r.left, r.top, r.width(), r.height(), m, true)
+        // The whole frame unscaled comes back as the frame itself: callers recycle the result.
+        if (cut === f) return f.copy(Bitmap.Config.ARGB_8888, false)
+        // From a hardware frame this is a hardware bitmap: copy it to one the encoder can read.
+        return if (cut.config == Bitmap.Config.HARDWARE) cut.copy(Bitmap.Config.ARGB_8888, false).also { cut.recycle() } else cut
+    }
+
+    private fun scaledCrop(f: Bitmap, r: Rect, maxSide: Int) = scaledCrop(f, r, maxSide, maxSide)
+
     private fun recycleIfIdle() {
         if (released && frameUsers.get() == 0) synchronized(frameUsers) { frame?.recycle(); frame = null }
     }
@@ -117,21 +138,49 @@ class LensActivity : AppCompatActivity() {
         frameUsers.incrementAndGet()
         App.bg.execute { try { if (!released) task() } finally { frameUsers.decrementAndGet(); recycleIfIdle() } }
     }
+
+    /** Like [bg], but [always] runs even when the overlay was released before the task started. */
+    private fun bg(task: () -> Unit, always: () -> Unit) {
+        frameUsers.incrementAndGet()
+        App.bg.execute { try { if (!released) task() } finally { always(); frameUsers.decrementAndGet(); recycleIfIdle() } }
+    }
     /**
-     * Software copy of the frame's pixels, made once. The frame is a hardware bitmap: every read
-     * of it is a copy back from graphics memory, slow enough to show (~0.4 s per selection on
-     * the emulator), while cutting regions out of this array costs next to nothing.
+     * Software copy of the frame's pixels, made while a reader needs it. The frame is a hardware
+     * bitmap: every read of it is a copy back from graphics memory, slow enough to show (~0.4 s
+     * per selection on the emulator), while cutting regions out of this array costs next to
+     * nothing. The copy is dropped as soon as no reader and no scheduled open-path reader is
+     * left, and rebuilt lazily when a later selection or translation needs it.
      */
     private var pixelCache: ArgbImage? = null
+    private var pixelUsers = 0
+    /** Pre-read and the automatic QR scan, from scheduling to completion: the copy outlives both. */
+    private var eagerPixels = 0
     private val pixelLock = Any()
 
-    private fun pixels(r: Rect? = null): ArgbImage {
-        val full = synchronized(pixelLock) { pixelCache ?: (frame ?: throw IllegalStateException("no frame")).argb().also { pixelCache = it } }
-        if (r == null || (r.left == 0 && r.top == 0 && r.width() == full.width && r.height() == full.height)) return full
-        val out = IntArray(r.width() * r.height())
-        for (y in 0 until r.height()) System.arraycopy(full.pixels, (r.top + y) * full.width + r.left, out, y * r.width(), r.width())
-        return ArgbImage(r.width(), r.height(), out)
+    private fun <T> withPixels(r: Rect? = null, block: (ArgbImage) -> T): T {
+        val full = synchronized(pixelLock) {
+            val c = pixelCache ?: (frame ?: throw IllegalStateException("no frame")).argb().also { pixelCache = it }
+            pixelUsers++
+            c
+        }
+        try {
+            val img = if (r == null || (r.left == 0 && r.top == 0 && r.width() == full.width && r.height() == full.height)) full
+                else {
+                    val out = IntArray(r.width() * r.height())
+                    for (y in 0 until r.height()) System.arraycopy(full.pixels, (r.top + y) * full.width + r.left, out, y * r.width(), r.width())
+                    ArgbImage(r.width(), r.height(), out)
+                }
+            return block(img)
+        } finally { synchronized(pixelLock) { pixelUsers--; dropPixelsIfIdle() } }
     }
+
+    /** Runs an open-path task on [bg]; the pixel copy is kept while it may still need it. */
+    private fun runEager(task: () -> Unit) {
+        synchronized(pixelLock) { eagerPixels++ }
+        bg(task) { synchronized(pixelLock) { eagerPixels--; dropPixelsIfIdle() } }
+    }
+
+    private fun dropPixelsIfIdle() { if (pixelUsers == 0 && eagerPixels == 0) pixelCache = null }
 
     private val areas = SelectionAreas(); private val area get() = areas.current
     private val selRect: Rect? get() = area?.rect
@@ -139,7 +188,7 @@ class LensActivity : AppCompatActivity() {
     private val online get() = Prefs.showSource && Prefs.online
     private var selText: String? = null
     private var adding = false
-    private lateinit var areaBar: View; private lateinit var areaTabs: AreaTabs
+
     private lateinit var codeChips: CodeChips
     private var screenLines: List<TextLine>? = null
     private var gen = 0
@@ -170,6 +219,11 @@ class LensActivity : AppCompatActivity() {
     /** An engine chosen from the "Translate with" chips; null follows the settings. */
     private var engineOverride: String? = null
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        Theming.prepare() // before the AppCompat delegate reads the day/night mode
+        super.attachBaseContext(newBase)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         Shot.mark("onCreate")
         setTheme(R.style.Theme_Quesel_Lens)
@@ -192,12 +246,8 @@ class LensActivity : AppCompatActivity() {
         lens = LensView(this).also { findViewById<ViewGroup>(R.id.canvas_host).addView(it, ViewGroup.LayoutParams(-1, -1)) }
         lens.frame = f
         selectionMenu = SelectionMenu(this, findViewById(R.id.canvas_host))
-        results = findViewById(R.id.results); actions = findViewById(R.id.actions)
-        aiChat = AiChat(this, results, { id -> chat(id) }, { rect -> selectionJpeg(rect) }, ::recordAiChat)
-        areaBar = findViewById(R.id.area_bar)
-        areaTabs = AreaTabs(findViewById(R.id.area_tabs)) { g, items -> options(g, items) }
         codeChips = CodeChips(this, findViewById(R.id.canvas_host), lens, areas)
-        progress = findViewById(R.id.progress); query = findViewById<TextInputEditText>(R.id.query).keepText(); modes = findViewById(R.id.modes)
+        modes = findViewById(R.id.modes)
         sheetView = findViewById<MaterialCardView>(R.id.sheet)
         sheet = BottomSheetBehavior.from(sheetView)
         floatBar = findViewById(R.id.float_bar)
@@ -221,8 +271,6 @@ class LensActivity : AppCompatActivity() {
                 else if (revealed != null) follow()
             }
         })
-        animateChildren(results); animateChildren(actions)
-
         val top = findViewById<View>(R.id.top)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -231,7 +279,7 @@ class LensActivity : AppCompatActivity() {
             statusBarH = maxOf(statusBarH, insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars()).top)
             top.updatePadding(top = maxOf(bars.top, statusBarH) + dp(4))
             bottomInset = maxOf(bars.bottom, ime.bottom)
-            findViewById<View>(R.id.sheet_content).updatePadding(bottom = bottomInset)
+            if (sheetReady) sheetContent.updatePadding(bottom = bottomInset)
             floatBar.updatePadding(bottom = dp(16) + bars.bottom)
             // Fully expanded, the panel stops below the (captured) status bar and camera cutout.
             sheet.expandedOffset = maxOf(bars.top, statusBarH)
@@ -239,8 +287,6 @@ class LensActivity : AppCompatActivity() {
             insets
         }
         sheetView.post { updatePeek() }
-        // The collapsed height follows the rows above the progress bar (they change with the result page).
-        progress.addOnLayoutChangeListener { _, _, top, _, _, _, oldTop, _, _ -> if (top != oldTop && webKind == null) updatePeek() }
         // The frozen frame already contains the status bar; a live one on top would double the clock.
         WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -254,8 +300,6 @@ class LensActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.more).setOnClickListener { showMoreMenu(it) }
         findViewById<View>(R.id.lang_chip).setOnClickListener { showLanguagePicker() }
-        findViewById<View>(R.id.web_close).setOnClickListener { closeWeb() }
-        findViewById<View>(R.id.web_browser).setOnClickListener { web?.url?.let { open(it) } }
         modes.visibility = if (Prefs.showModes) View.VISIBLE else View.GONE
         val source = findViewById<MaterialButtonToggleGroup>(R.id.source)
         source.visibility = if (Prefs.showSource) View.VISIBLE else View.GONE
@@ -278,14 +322,6 @@ class LensActivity : AppCompatActivity() {
             Haptics.tick(findViewById(R.id.root), HapticFeedbackConstants.CLOCK_TICK)
             when (id) { R.id.mode_text -> enterText(); R.id.mode_translate -> enterTranslate() }
         }
-        // The keyboard's search key, or Enter from a hardware keyboard or a keyboard without one.
-        query.setOnEditorActionListener { _, a, e ->
-            val enter = e?.keyCode == android.view.KeyEvent.KEYCODE_ENTER && e.action == android.view.KeyEvent.ACTION_DOWN
-            if (a == EditorInfo.IME_ACTION_SEARCH || enter) { submitQuery(); true } else false
-        }
-        findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.query_layout).setEndIconOnClickListener { submitQuery() }
-        // Typing keeps the panel at half height (the field sits above the keyboard); drag up for more.
-        query.setOnFocusChangeListener { _, has -> if (has && sheet.state == BottomSheetBehavior.STATE_HIDDEN) panel(BottomSheetBehavior.STATE_HALF_EXPANDED) }
         findViewById<View>(R.id.float_search).setOnClickListener {
             panel(BottomSheetBehavior.STATE_HALF_EXPANDED)
             query.requestFocus(); getSystemService(InputMethodManager::class.java).showSoftInput(query, 0)
@@ -326,10 +362,17 @@ class LensActivity : AppCompatActivity() {
         })
 
         Shot.mark("views")
-        window.decorView.viewTreeObserver.addOnDrawListener(object : android.view.ViewTreeObserver.OnDrawListener {
-            var done = false
-            override fun onDraw() { if (!done) { done = true; Shot.mark("first draw") } }
-        })
+        if (org.quesel.BuildConfig.DEBUG) {
+            val decor = window.decorView
+            decor.viewTreeObserver.addOnDrawListener(object : android.view.ViewTreeObserver.OnDrawListener {
+                private var done = false
+                override fun onDraw() {
+                    if (done) return
+                    // Not removable while it is being dispatched, and the observer may be replaced.
+                    done = true; Shot.mark("first draw"); decor.post { decor.viewTreeObserver.removeOnDrawListener(this) }
+                }
+            })
+        }
         preRead()
         showIdle()
         intro()
@@ -369,7 +412,7 @@ class LensActivity : AppCompatActivity() {
         screenRead?.cancel(true)
         released = true; recycleIfIdle()
         synchronized(pixelLock) { pixelCache = null }
-        web?.let { Web.release(it); it.stopLoading(); (it.parent as? ViewGroup)?.removeView(it); it.destroy() }; web = null
+        web?.let { Web.release(it); it.stopLoading(); (it.parent as? ViewGroup)?.removeView(it); if (!Prefs.webKeepCookies) it.clearCache(true); it.destroy() }; web = null
         if (!Prefs.webKeepCookies) runCatching { Web.clearData() }
         // Only this overlay's own download prompts: the settings screen may still be listening.
         downloadListeners.forEach { Models.listeners -= it }; downloadListeners.clear()
@@ -377,6 +420,52 @@ class LensActivity : AppCompatActivity() {
     }
 
     internal fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    /**
+     * Inflates the panel's content on first use. With the "floating bar" style (the default) a
+     * plain open never shows the panel, so its ~40 views (and the TextInputLayout's theme work)
+     * are not paid for until the user selects something or opens the search field.
+     */
+    private fun ensureSheet() {
+        if (sheetReady) return
+        sheetReady = true
+        findViewById<android.view.ViewStub>(R.id.sheet_stub)?.inflate()
+        sheetContent = findViewById(R.id.sheet_content)
+        _results = findViewById(R.id.results); _actions = findViewById(R.id.actions)
+        _progress = findViewById(R.id.progress); _query = findViewById<TextInputEditText>(R.id.query).keepText()
+        areaBar = findViewById(R.id.area_bar)
+        areaTabs = AreaTabs(findViewById(R.id.area_tabs)) { g, items -> options(g, items) }
+        aiChat = AiChat(this, _results, { id -> chat(id) }, { rect -> selectionJpeg(rect) }, ::recordAiChat)
+        animateChildren(_results); animateChildren(_actions)
+        sheetContent.updatePadding(bottom = bottomInset)
+        // The collapsed height follows the rows above the progress bar (they change with the result page).
+        _progress.addOnLayoutChangeListener { _, _, top, _, _, _, oldTop, _, _ -> if (top != oldTop && webKind == null) updatePeek() }
+        // The keyboard's search key, or Enter from a hardware keyboard or a keyboard without one.
+        _query.setOnEditorActionListener { _, a, e ->
+            val enter = e?.keyCode == android.view.KeyEvent.KEYCODE_ENTER && e.action == android.view.KeyEvent.ACTION_DOWN
+            if (a == EditorInfo.IME_ACTION_SEARCH || enter) { submitQuery(); true } else false
+        }
+        findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.query_layout).setEndIconOnClickListener { submitQuery() }
+        // Typing keeps the panel at half height (the field sits above the keyboard); drag up for more.
+        _query.setOnFocusChangeListener { _, has -> if (has && sheet.state == BottomSheetBehavior.STATE_HIDDEN) panel(BottomSheetBehavior.STATE_HALF_EXPANDED) }
+        findViewById<View>(R.id.web_close).setOnClickListener { closeWeb() }
+        findViewById<View>(R.id.web_browser).setOnClickListener { web?.url?.let { open(it) } }
+        if (idlePending) { idlePending = false; idleContent() }
+        updatePeek()
+        sheetView.post { updatePeek() }
+    }
+
+    /** The resting panel content: whole-screen actions and the hint. */
+    private fun idleContent() {
+        _results.removeAllViews()
+        // Whole-screen actions (long screenshot, live translation, save, share) live in the More menu.
+        setActions(
+            Triple("Text", R.drawable.ic_text) { modes.check(R.id.mode_text) },
+            Triple("Translate", R.drawable.ic_translate) { modes.check(R.id.mode_translate) },
+            Triple("Search screen", R.drawable.ic_image_search) { searchImage(null) },
+        )
+        note("Circle, scribble or tap anything to select it.")
+    }
 
     /**
      * Opens Quesel's settings, optionally at a page, and closes the overlay first so the captured
@@ -406,6 +495,7 @@ class LensActivity : AppCompatActivity() {
     }
 
     private fun panel(state: Int) {
+        if (state != BottomSheetBehavior.STATE_HIDDEN) ensureSheet()
         paintSheet()
         if (state != BottomSheetBehavior.STATE_HIDDEN && morphOpen(state)) return
         if (state != BottomSheetBehavior.STATE_HIDDEN) bar(false)
@@ -440,7 +530,7 @@ class LensActivity : AppCompatActivity() {
         val r0 = from.height() / 2; val r1 = dp(28).toFloat()
         val c0 = MaterialColors.getColor(sheetView, com.google.android.material.R.attr.colorSurfaceContainerHigh)
         val c1 = MaterialColors.getColor(sheetView, com.google.android.material.R.attr.colorSurfaceContainerLow)
-        val content = findViewById<View>(R.id.sheet_content)
+        val content = sheetContent
         val provider = sheetView.outlineProvider; val clip = sheetView.clipToOutline
         val cur = RectF(from); var rad = r0
         morphTop = target
@@ -615,7 +705,7 @@ class LensActivity : AppCompatActivity() {
     internal fun dismiss() {
         if (closing) return
         closing = true; smartGen++
-        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(query.windowToken, 0)
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(window.decorView.windowToken, 0)
         if (!Prefs.animations) { finish(); return }
         sheetView.animate().translationY(dp(220).toFloat()).setDuration(260).setInterpolator(android.view.animation.AccelerateInterpolator()).start()
         floatBar.animate().translationY(dp(40).toFloat()).alpha(0f).setDuration(210).start()
@@ -643,6 +733,7 @@ class LensActivity : AppCompatActivity() {
 
     /** In half height the panel runs past the screen bottom: end the page where the screen ends. */
     private fun fitWeb() {
+        if (!sheetReady) return
         val host = findViewById<View>(R.id.web_host)
         val off = if (webKind == null) 0 else maxOf(0, sheetView.bottom - (sheetView.parent as View).height)
         val lp = host.layoutParams as LinearLayout.LayoutParams
@@ -652,7 +743,7 @@ class LensActivity : AppCompatActivity() {
     /** Over the result page only the header drags the panel; the page itself scrolls. */
     override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
         if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN && ::sheet.isInitialized) {
-            sheet.isDraggable = webKind == null || run {
+            sheet.isDraggable = webKind == null || !sheetReady || run {
                 val host = findViewById<View>(R.id.web_host); val loc = IntArray(2); host.getLocationOnScreen(loc)
                 e.rawY < loc[1] || e.rawY >= loc[1] + host.height
             }
@@ -668,10 +759,12 @@ class LensActivity : AppCompatActivity() {
         screenRead = fut
         syncReading()
         fut.whenComplete { _, _ -> App.ui { if (!isDestroyed) syncReading() } }
-        bg {
+        runEager {
             val t0 = SystemClock.elapsedRealtime()
-            try { fut.complete(withAppText(TallOcr.run(pixels(), 1600, appSkip))); Shot.mark("pre-read ${SystemClock.elapsedRealtime() - t0} ms") }
-            catch (e: Throwable) { fut.completeExceptionally(e) }
+            try {
+                fut.complete(withAppText(withPixels { TallOcr.run(it, 1600, appSkip) }))
+                Shot.mark("pre-read ${SystemClock.elapsedRealtime() - t0} ms")
+            } catch (e: Throwable) { fut.completeExceptionally(e) }
         }
     }
 
@@ -691,7 +784,8 @@ class LensActivity : AppCompatActivity() {
     private fun advanceLines(): List<TextLine>? = screenRead?.let { runCatching { it.get(30, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull() }
 
     private fun updatePeek() {
-        val pv = progress
+        if (!sheetReady) return
+        val pv = _progress
         sheet.peekHeight = pv.top + pv.height + dp(12) + bottomInset
     }
 
@@ -746,9 +840,9 @@ class LensActivity : AppCompatActivity() {
     private fun syncReading() { lens.reading = lens.mode == LensView.Mode.TEXT && (busyNow || screenRead?.isDone == false) }
 
     private fun busy(on: Boolean, label: String?) {
-        progress.visibility = if (on) View.VISIBLE else View.INVISIBLE
+        if (on && label != null) { results.removeAllViews(); note(label) } // inflates the panel
+        if (sheetReady) progress.visibility = if (on) View.VISIBLE else View.INVISIBLE
         lens.busy = on; busyNow = on; syncReading()
-        if (on && label != null) { results.removeAllViews(); note(label) }
     }
 
     // ------------------------------------------------------------------ modes
@@ -762,15 +856,11 @@ class LensActivity : AppCompatActivity() {
     private fun showIdle() {
         gen++; busy(false, null); smartGen++; adding = false; lens.addMode = false
         codeChips.clearAreas(); areas.clear(); syncAreas(); selText = null
-        results.removeAllViews(); lens.setSelection(null); unreveal()
+        lens.setSelection(null); unreveal()
         selectionMenu.hide()
-        // Whole-screen actions (long screenshot, live translation, save, share) live in the More menu.
-        setActions(
-            Triple("Text", R.drawable.ic_text) { modes.check(R.id.mode_text) },
-            Triple("Translate", R.drawable.ic_translate) { modes.check(R.id.mode_translate) },
-            Triple("Search screen", R.drawable.ic_image_search) { searchImage(null) },
-        )
-        note("Circle, scribble or tap anything to select it.")
+        // A hidden panel is not inflated: its content is shown when ensureSheet() first runs.
+        if (!sheetReady && sheet.state != BottomSheetBehavior.STATE_HIDDEN) ensureSheet()
+        if (sheetReady) idleContent() else idlePending = true
         idlePanel()
     }
 
@@ -825,7 +915,7 @@ class LensActivity : AppCompatActivity() {
             else if (app != null) "Reading text in pictures…" else "Reading text on device…", {
             if (cloud) { val side = 1600; val s = minOf(1f, side / maxOf(f.width, f.height).toFloat())
                 withAppText(CloudOcr.run(jpegOf(f, null, side, 90), 1f / s)) }
-            else advanceLines() ?: withAppText(TallOcr.run(pixels(), 1600, appSkip))
+            else advanceLines() ?: withAppText(withPixels { TallOcr.run(it, 1600, appSkip) })
         }) { r ->
             r.onSuccess { lines ->
                 got(lines, "${SystemClock.elapsedRealtime() - t0} ms · ${Formatter.formatShortFileSize(this, Net.sent.get() - sent0)} sent")
@@ -872,12 +962,10 @@ class LensActivity : AppCompatActivity() {
     /** JPEG of (a region of) [f], longest side at most [maxSide]: what online recognition uploads. */
     private fun jpegOf(f: Bitmap, r: Rect?, maxSide: Int, quality: Int): ByteArray {
         val rect = r ?: Rect(0, 0, f.width, f.height)
-        val crop = cropOf(f, rect)
-        val s = minOf(1f, maxSide / maxOf(crop.width, crop.height).toFloat())
-        val scaled = if (s < 1f) Bitmap.createScaledBitmap(crop, maxOf(1, (crop.width * s).toInt()), maxOf(1, (crop.height * s).toInt()), true) else crop
+        val scaled = scaledCrop(f, rect, maxSide)
         val out = ByteArrayOutputStream()
         scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
-        if (scaled !== crop) scaled.recycle(); crop.recycle()
+        scaled.recycle()
         return out.toByteArray()
     }
 
@@ -934,8 +1022,7 @@ class LensActivity : AppCompatActivity() {
             val shown = arrayOfNulls<LensView.Overlay>(blocks.size)
             val g = gen + 1 // the generation work() is about to start
             work("Translating…", {
-                val img = pixels()
-                val ov = blocks.map { b -> OverlayStyle.overlayFor(img, b, "") }
+                val ov = withPixels { img -> blocks.map { b -> OverlayStyle.overlayFor(img, b, "") } }
                 val texts = blocks.map { OverlayStyle.paragraph(it.lines) }
                 Translation.translate(texts, engine = engine ?: sourceTranslator(), source = translateSource) { i, text ->
                     if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "block $i «${texts[i]}» → «$text»")
@@ -1020,8 +1107,8 @@ class LensActivity : AppCompatActivity() {
     /** One tab per area (with a close icon) once there are several. */
     private fun syncAreas() {
         lens.areas = areas.areas.map { RectF(it.rectF) }; lens.active = areas.active.coerceAtLeast(0)
-        areaBar.visibility = if (areas.size > 1) View.VISIBLE else View.GONE
-        if (areas.size > 1) areaTabs.render(areas, { switchArea(it) }, { removeArea(it) }, { showIdle() })
+        if (sheetReady) areaBar.visibility = if (areas.size > 1) View.VISIBLE else View.GONE
+        if (sheetReady && areas.size > 1) areaTabs.render(areas, { switchArea(it) }, { removeArea(it) }, { showIdle() })
         codeChips.sync()
     }
 
@@ -1176,8 +1263,11 @@ class LensActivity : AppCompatActivity() {
         var fromScreen = false
         val g = gen + 1 // the generation work() is about to start
         work(if (ocr && !quick) (if (cloud) "Reading the selection online…" else "Looking at the selection on device…") else null, {
+            // A tap during the pre-read answers a square, is then refined to the object box and
+            // answers again: stop the superseded run instead of letting two OCRs compete for cores.
+            if (g != gen) throw CancellationException("selection superseded")
             val tA = SystemClock.elapsedRealtime()
-            val img = pixels(rect)
+            val img = pixelsFast(rect)
             val tB = SystemClock.elapsedRealtime()
             // Codes are looked for alongside the text, not before it: a thorough scan of a large
             // region alone takes about as long as reading it. Large regions get the quick scan.
@@ -1193,8 +1283,9 @@ class LensActivity : AppCompatActivity() {
             val padded = Rect(maxOf(0, rect.left - m), maxOf(0, rect.top - m), minOf(f.width, rect.right + m), minOf(f.height, rect.bottom + m))
             val lines = if (!ocr) null else whole ?: if (!cloud && !LocalOcr.ready) emptyList() else inside(
                 if (cloud) CloudOcr.run(jpegOf(f, padded, 1600, 90), 1f / minOf(1f, 1600f / maxOf(padded.width(), padded.height())))
-                else LocalOcr.run(if (padded == rect) img else pixels(padded), 1280), padded, rect)
+                else LocalOcr.run(if (padded == rect) img else pixelsFast(padded), 1280, cancelled = { g != gen }), padded, rect)
             if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "selection: pixels ${tB - tA} ms, text ${SystemClock.elapsedRealtime() - tB} ms")
+            if (g != gen) throw CancellationException("selection superseded")
             // Text found: show it now and add any codes when their scan ends. Otherwise the codes
             // are the answer (or decide the "nothing found" note): wait for them.
             if (!lines.isNullOrEmpty()) {
@@ -1321,13 +1412,15 @@ class LensActivity : AppCompatActivity() {
         }
     }
 
-    /** Like [pixels], but crops straight from the frame when the full-screen cache does not exist yet. */
+    /** Like [withPixels], but crops straight from the frame when the full-screen cache does not exist yet. */
     private fun pixelsFast(r: Rect): ArgbImage {
-        val cached = synchronized(pixelLock) { pixelCache }
+        val cached = synchronized(pixelLock) { pixelCache?.also { pixelUsers++ } }
         if (cached == null) return (frame ?: throw IllegalStateException("no frame")).argb(r)
-        val out = IntArray(r.width() * r.height())
-        for (y in 0 until r.height()) System.arraycopy(cached.pixels, (r.top + y) * cached.width + r.left, out, y * r.width(), r.width())
-        return ArgbImage(r.width(), r.height(), out)
+        try {
+            val out = IntArray(r.width() * r.height())
+            for (y in 0 until r.height()) System.arraycopy(cached.pixels, (r.top + y) * cached.width + r.left, out, y * r.width(), r.width())
+            return ArgbImage(r.width(), r.height(), out)
+        } finally { synchronized(pixelLock) { pixelUsers--; dropPixelsIfIdle() } }
     }
 
     /**
@@ -1391,12 +1484,7 @@ class LensActivity : AppCompatActivity() {
         val maxW = (screen.width() * 0.55f).toInt().coerceAtLeast(1)
         val maxH = (screen.height() * 0.5f).toInt().coerceAtLeast(1)
         bg {
-            val crop = cropOf(f, Rect(left, top, right, bottom))
-            val scale = minOf(1f, maxW.toFloat() / crop.width, maxH.toFloat() / crop.height)
-            val pinned = if (scale < 1f) {
-                Bitmap.createScaledBitmap(crop, maxOf(1, (crop.width * scale).toInt()), maxOf(1, (crop.height * scale).toInt()), true)
-            } else crop
-            if (pinned !== crop) crop.recycle()
+            val pinned = scaledCrop(f, Rect(left, top, right, bottom), maxW, maxH)
             App.ui {
                 if (isDestroyed) { pinned.recycle(); return@ui }
                 if (!Pins.add(pinned, screenX, screenY, revealRect)) {
@@ -1474,17 +1562,24 @@ class LensActivity : AppCompatActivity() {
 
     private fun scanScreenCodes() {
         val f = frame ?: return
-        bg {
-            // Downscale for speed: most codes on a phone screen are large enough at half resolution.
-            val full = pixels()
-            // Small codes (a few pixels per module) only read at full resolution: try that next.
-            val codes = (if (maxOf(f.width, f.height) > 1400) Qr.scan(half(full), 2f, thorough = false) else emptyList())
-                .ifEmpty { Qr.scan(full, 1f, thorough = false) }
-            Shot.mark("qr scanned")
-            App.ui {
-                if (isDestroyed || codes.isEmpty()) return@ui
-                // Found by the automatic scan: outlined on screen with a small preview under each.
-                codeChips.setAuto(codes)
+        runEager {
+            withPixels { full ->
+                // Downscale for speed: most codes on a phone screen are large enough at half resolution.
+                // The full-resolution multi-format pass (~0.3 s) then runs only when the half-size
+                // pass found nothing but a QR-shaped structure is there; its own finder-pattern
+                // pass is cheap, and no QR that pass would decode can be rejected by it first.
+                val codes = if (maxOf(f.width, f.height) <= 1400) Qr.scan(full, 1f, thorough = false) else {
+                    val halfCodes = Qr.scan(half(full), 2f, thorough = false)
+                    if (halfCodes.isNotEmpty()) halfCodes
+                    else if (Qr.qrLike(full)) Qr.scan(full, 1f, thorough = false)
+                    else emptyList()
+                }
+                Shot.mark("qr scanned")
+                App.ui {
+                    if (isDestroyed || codes.isEmpty()) return@ui
+                    // Found by the automatic scan: outlined on screen with a small preview under each.
+                    codeChips.setAuto(codes)
+                }
             }
         }
     }
@@ -1501,16 +1596,13 @@ class LensActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ online actions (explicit)
     internal fun selectionJpeg(rect: Rect?, rects: List<Rect> = listOfNotNull(rect)): ByteArray {
-        if (rects.size > 1) return MultiSearch.jpeg(pixels(), rects)
+        if (rects.size > 1) return withPixels { MultiSearch.jpeg(it, rects) }
         val f = frame ?: throw IllegalStateException("no frame")
         val r = rects.firstOrNull() ?: Rect(0, 0, f.width, f.height)
-        val crop = cropOf(f, r)
-        val max = Prefs.imageMaxSide
-        val s = minOf(1f, max / maxOf(crop.width, crop.height).toFloat())
-        val scaled = if (s < 1f) Bitmap.createScaledBitmap(crop, maxOf(1, (crop.width * s).toInt()), maxOf(1, (crop.height * s).toInt()), true) else crop
+        val scaled = scaledCrop(f, r, Prefs.imageMaxSide)
         val out = ByteArrayOutputStream()
         scaled.compress(Bitmap.CompressFormat.JPEG, Prefs.imageQuality.coerceIn(40, 95), out) // fresh encode: no EXIF/metadata
-        if (scaled !== crop) scaled.recycle(); crop.recycle()
+        scaled.recycle()
         return out.toByteArray()
     }
 
@@ -1625,6 +1717,7 @@ class LensActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ in-app result panel
     /** Opens the result panel with a provider switcher; [onPick] runs when another provider is chosen. */
     private fun showWeb(kind: String, providers: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
+        ensureSheet()
         webKind = kind
         showProviders(providers, current, onPick)
         findViewById<View>(R.id.web_browser).visibility = View.VISIBLE
@@ -1665,7 +1758,7 @@ class LensActivity : AppCompatActivity() {
         if (webKind == null) return
         // Search URLs can come from settings (SearXNG, custom templates): never javascript: or
         // plain HTTP to the Internet.
-        if (!org.quesel.net.Net.isAllowedUrl(url)) { webError(java.io.IOException("Only HTTPS addresses can be opened: $url")) {}; return }
+        if (!org.quesel.net.Net.isAllowedPageUrl(url)) { webError(java.io.IOException("Only HTTPS addresses can be opened: $url")) {}; return }
         web?.loadUrl(url)
     }
 
@@ -1710,6 +1803,7 @@ class LensActivity : AppCompatActivity() {
 
     /** Opens the first provider in the AI chat order, or [id] when one was picked in the panel. */
     private fun chat(id: String? = null, whole: Boolean? = null) {
+        ensureSheet()
         // A provider picked in the panel, or a retry, keeps what the first request sent.
         val all = whole ?: (id != null && chatWhole)
         chatWhole = all
@@ -1785,6 +1879,7 @@ class LensActivity : AppCompatActivity() {
 
     /** Puts the AI chat provider row above the result card; there is no page under it. */
     internal fun chatPanel(current: String, providers: List<Pair<String, String>>, pick: (String) -> Unit) {
+        ensureSheet()
         webKind = "chat"
         areas.current?.page = SelectionAreas.Page("chat", providers, current, "") { pick(it) }
         showProviders(providers, current, pick)
@@ -1864,7 +1959,7 @@ class LensActivity : AppCompatActivity() {
     }
 
     internal fun copy(t: String) {
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("text", t))
+        copySensitive(t)
         Haptics.tick(findViewById(R.id.root), HapticFeedbackConstants.CONFIRM)
         if (Build.VERSION.SDK_INT < 33) toast("Copied")
     }

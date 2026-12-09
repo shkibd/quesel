@@ -80,14 +80,20 @@ object HistoryLog {
         return Pruned(kept, entries.filter { it.id !in keptIds })
     }
 
+    /** The lowercase fields [filter] searches in one entry. */
+    fun haystack(e: HistoryEntry): String =
+        (e.text + " " + e.provider + " " + e.kind + " " + e.sourceApp + " " + e.from + " " + e.to).lowercase()
+
     /** Entries whose text, provider, kind or language pair contain every word of [query]. */
-    fun filter(entries: List<HistoryEntry>, query: String): List<HistoryEntry> {
+    fun filter(entries: List<HistoryEntry>, query: String): List<HistoryEntry> =
+        filter(entries, entries.map { haystack(it) }, query)
+
+    /** [filter] with the lowercase haystacks built once (when the list is loaded, off the UI thread). */
+    fun filter(entries: List<HistoryEntry>, haystacks: List<String>, query: String): List<HistoryEntry> {
         val words = query.lowercase().split(' ', '\t', '\n').filter { it.isNotBlank() }
         if (words.isEmpty()) return entries
-        return entries.filter { e ->
-            val hay = (e.text + " " + e.provider + " " + e.kind + " " + e.sourceApp + " " + e.from + " " + e.to).lowercase()
-            words.all { it in hay }
-        }
+        require(haystacks.size == entries.size) { "one haystack per entry" }
+        return entries.filterIndexed { i, _ -> words.all { it in haystacks[i] } }
     }
 
     private fun StringBuilder.appendField(name: String, value: String) {

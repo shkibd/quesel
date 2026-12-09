@@ -43,6 +43,9 @@ object Shot {
 
     @Synchronized fun clear() { bitmap?.recycle(); bitmap = null }
 
+    /** Frees a parked frame no overlay took within a few seconds (low memory). */
+    @Synchronized fun dropStale() { if (bitmap != null && System.currentTimeMillis() - at > 10_000) clear() }
+
     fun open(c: Context, b: Bitmap, mode: String? = null, source: String? = null) {
         set(b, source)
         c.startActivity(Intent(c, LensActivity::class.java)

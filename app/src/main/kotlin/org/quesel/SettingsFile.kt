@@ -124,6 +124,7 @@ object SettingsFile {
     fun importJson(raw: String, withSensitive: Boolean): Int {
         val values = importValues(raw)
         val endpointsBefore = AiEndpoints.all
+        val libreBefore = Prefs.libreUrl
         val e = Prefs.sp.edit()
         var n = 0
         for ((k, v) in values) {
@@ -141,6 +142,8 @@ object SettingsFile {
         e.apply()
         Prefs.migrate()
         AiEndpoints.dropMovedKeys(endpointsBefore)
+        // The LibreTranslate key belongs to its server: a file that moves the URL drops it.
+        if (Prefs.libreUrl != libreBefore && !AiEndpoints.sameServer(libreBefore, Prefs.libreUrl)) Vault.put(App.instance, "libre_key", null)
         return n
     }
 }

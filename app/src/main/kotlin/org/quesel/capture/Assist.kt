@@ -38,6 +38,8 @@ class AssistSession(c: Context) : VoiceInteractionSession(c) {
         } else if (screenshot != null) {
             // Without the service nothing can tell which app is on screen: the source stays
             // unknown and the exclusions cannot apply.
+            // No accessibility read belongs to this frame: never merge an older one into it.
+            ScreenText.clear()
             Shot.set(screenshot.copy(screenshot.config ?: Bitmap.Config.ARGB_8888, false) ?: screenshot)
             startAssistantActivity(Intent(context, org.quesel.ui.LensActivity::class.java))
         } else {

@@ -124,10 +124,11 @@ class PaddleOcr(
             }
             val batchSize = end - start
             val batchFloats = batchSize * 3 * REC_HEIGHT * maxWidth
-            if (recTensor.size != batchFloats) {
+            // Grow only: a line narrower than the widest one already read reuses the buffer.
+            if (recTensor.size < batchFloats) {
                 recTensor = FloatArray(batchFloats)
             } else {
-                recTensor.fill(0.0f)
+                java.util.Arrays.fill(recTensor, 0, batchFloats, 0.0f)
             }
             val plane = REC_HEIGHT * maxWidth
             val tPrep = System.nanoTime()
@@ -204,9 +205,11 @@ class PaddleOcr(
                 }
             }
 
+            // The cheap mean-confidence reject comes before the geometry: a rejected component
+            // does not need its minimum-area rectangle fitted.
+            if (probabilitySum / componentSize < post.boxThreshold) continue
             val rect = Geometry.minAreaRect(componentXs, componentYs, componentSize)
             if (rect.minSide < MIN_COMPONENT_SIDE) continue
-            if (probabilitySum / componentSize < post.boxThreshold) continue
             val unclipped = Geometry.unclip(rect, post.unclipRatio)
             if (unclipped.minSide < MIN_UNCLIPPED_SIDE) continue
 
@@ -220,10 +223,11 @@ class PaddleOcr(
             Geometry.startAtTopLeft(xs, ys)
             boxes.add(Quad(xs, ys))
         }
-        boxes.sortWith(
-            compareBy<Quad>({ (it.bounds()[1] / 10.0f).toInt() }, { it.bounds()[0] }),
-        )
-        return boxes
+        // Bounds once per box: the comparator used to allocate a FloatArray on every comparison.
+        if (boxes.size < 2) return boxes
+        return boxes.map { q -> val b = q.bounds(); OrderedBox(q, (b[1] / 10.0f).toInt(), b[0]) }
+            .sortedWith(compareBy<OrderedBox> { it.band }.thenBy { it.left })
+            .map { it.quad }
     }
 
     private fun growComponentBuffers() {
@@ -379,6 +383,9 @@ class PaddleOcr(
 
         private data class PositionedLine(val line: TextLine, val top: Float, val left: Float)
 
+        /** A detected box with its sort keys, so sorting does not recompute bounds per comparison. */
+        private class OrderedBox(val quad: Quad, val band: Int, val left: Float)
+
         /** How [recognize] crops a box and what input width it feeds the recognizer. */
         private class RecShape(val cropWidth: Int, val cropHeight: Int, val rotated: Boolean, val targetWidth: Int)
 
@@ -407,15 +414,23 @@ class PaddleOcr(
 
         private class MutableBlock {
             val lines = ArrayList<TextLine>()
-            fun append(line: TextLine) { lines.add(line) }
+            /** See [closedQuote]; recomputed only when a line is appended, not for every candidate. */
+            private var closed = false
+            /** The last line's angle and bounds in its own frame, reused by [canFollow]. */
+            var lastAngle = 0f; private set
+            var lastBounds = FloatArray(0); private set
+
+            fun append(line: TextLine) {
+                lines.add(line); closed = computeClosedQuote()
+                val quad = line.quad; lastAngle = quad.angle()
+                lastBounds = quad.boundsIn(if (abs(lastAngle) < TextBlock.UPRIGHT) 0f else lastAngle)
+            }
 
             fun lastQuad(): Quad = lines[lines.size - 1].quad
+            fun closedQuote(): Boolean = closed
 
-            /**
-             * A quotation that opened on the first line and closed on the last: the next line is
-             * its attribution or a reply ("…kaszę" / Gryczan:), translated on its own.
-             */
-            fun closedQuote(): Boolean {
+            /** A quotation that opened on the first line and closed on the last: the next line is its reply. */
+            private fun computeClosedQuote(): Boolean {
                 val first = lines[0].text.trimStart()
                 val last = lines[lines.size - 1].text.trimEnd().trimEnd('.', ',', '!', '?', ':', ';', '…')
                 return first.isNotEmpty() && first[0] in OPEN_QUOTES && last.length > 1 && last[last.length - 1] in CLOSE_QUOTES
@@ -426,16 +441,16 @@ class PaddleOcr(
         private const val CLOSE_QUOTES = "\"”“»’'"
 
         /**
-         * Whether [nextQuad] continues the paragraph that [lastQuad] ends. Compared in the last
-         * line's own frame, so slanted text (a tilted sign, a photographed page) groups like
-         * upright text; lines at clearly different angles never join.
+         * Whether [nextQuad] continues the paragraph that the last line of a block ends. Compared in
+         * that line's frame ([lastAngle]/[lastBounds]); [nextBounds0] is the next line's upright bounds.
          */
-        private fun canFollow(lastQuad: Quad, nextQuad: Quad): Boolean {
-            val a = lastQuad.angle()
-            if (abs(a - nextQuad.angle()) > MAX_ANGLE_DIFFERENCE) return false
-            val theta = if (abs(a) < TextBlock.UPRIGHT) 0f else a
-            val last = lastQuad.boundsIn(theta)
-            val next = nextQuad.boundsIn(theta)
+        private fun canFollow(
+            lastAngle: Float, lastBounds: FloatArray, nextQuad: Quad, nextAngle: Float, nextBounds0: FloatArray,
+        ): Boolean {
+            if (abs(lastAngle - nextAngle) > MAX_ANGLE_DIFFERENCE) return false
+            val theta = if (abs(lastAngle) < TextBlock.UPRIGHT) 0f else lastAngle
+            val last = lastBounds
+            val next = if (theta == 0f) nextBounds0 else nextQuad.boundsIn(theta)
             val lastHeight = last[3] - last[1]
             val nextHeight = next[3] - next[1]
             if (lastHeight <= 0.0f || nextHeight <= 0.0f) return false
@@ -465,7 +480,7 @@ class PaddleOcr(
          */
         private fun inRows(lines: List<TextLine>): List<TextLine> {
             if (lines.size < 2) return lines
-            val theta = TextBlock(lines).box().angle
+            val theta = TextBlock.frameAngle(lines)
             val framed = lines.map { it to it.quad.boundsIn(theta) }.sortedBy { (it.second[1] + it.second[3]) / 2 }
             val rows = ArrayList<MutableList<Pair<TextLine, FloatArray>>>()
             for (f in framed) {
@@ -497,17 +512,11 @@ class PaddleOcr(
             }
             val blocks = ArrayList<MutableBlock>()
             for (line in ordered) {
-                var target: MutableBlock? = null
-                for (i in blocks.indices.reversed()) {
-                    if (!blocks[i].closedQuote() && canFollow(blocks[i].lastQuad(), line.quad)) {
-                        target = blocks[i]
-                        break
-                    }
-                }
-                if (target == null) {
-                    target = MutableBlock()
-                    blocks.add(target)
-                }
+                // The next line's keys do not depend on the candidate block: compute them once.
+                val nextAngle = line.quad.angle(); val nextBounds0 = line.quad.bounds()
+                val target = blocks.lastOrNull {
+                    !it.closedQuote() && canFollow(it.lastAngle, it.lastBounds, line.quad, nextAngle, nextBounds0)
+                } ?: MutableBlock().also { blocks.add(it) }
                 target.append(line)
             }
             return blocks.map { TextBlock(inRows(it.lines)) }

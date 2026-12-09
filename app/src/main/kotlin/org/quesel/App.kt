@@ -16,9 +16,25 @@ class App : Application() {
         super.onCreate()
         instance = this
         Prefs.migrate()
-        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(org.quesel.ui.Theming.nightMode())
         // Models installed before files were stamped with their hash are checked once.
-        io.execute { runCatching { org.quesel.ml.Models.verifyInstalled() } }
+        io.execute {
+            runCatching { org.quesel.ml.Models.verifyInstalled() }
+            org.quesel.ml.LocalOcr.invalidate()
+            org.quesel.ml.LocalOcr.ready // warms the cached install check off the main thread
+        }
+    }
+
+    /**
+     * Short of memory: free the models now instead of after the idle time, and a screenshot that
+     * no overlay took. Not on UI_HIDDEN: closing the overlay must keep them for a quick reopen.
+     */
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_BACKGROUND || level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL) {
+            bg.execute { org.quesel.ml.Runtime.unloadAll() }
+            org.quesel.capture.Shot.dropStale()
+        }
     }
 
     companion object {

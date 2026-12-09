@@ -39,7 +39,8 @@ object Runtime {
         return NcnnNet(param, bin, t).also { nets[param.path] = it }
     }
     @Volatile var recThreadsOverride: Int? = null
-    private val unload = Runnable { unloadAll() }
+    // Closing the networks (a translation model is ~250 MB) is slow: never on the UI thread.
+    private val unload = Runnable { App.bg.execute { unloadAll() } }
 
     val available get() = loaded || Models.runtimeInstalled
 
@@ -47,7 +48,8 @@ object Runtime {
     fun env(): OrtEnvironment {
         if (!loaded) {
             val lib = Models.runtimeFile()
-            if (!lib.exists()) throw NeedsModelException(listOf(Models.RUNTIME), "The local AI engine is not downloaded")
+            // Native code: only the file whose hash was checked against the pinned one.
+            if (!lib.exists() || !Models.runtimeInstalled) throw NeedsModelException(listOf(Models.RUNTIME), "The local AI engine is not downloaded")
             // The JNI bridge in the APK links against libonnxruntime.so by soname; loading it here
             // first makes the dynamic linker reuse this copy.
             System.load(lib.absolutePath)
@@ -116,7 +118,11 @@ object Runtime {
         sessions.values.forEach { runCatching { it.close() } }
         nets.values.forEach { runCatching { it.close() } }
         extras.values.forEach { if (it is java.io.Closeable) runCatching { it.close() } }
+        LangId.clearCache()
+        val hadNets = nets.isNotEmpty()
         sessions.clear(); extras.clear(); nets.clear()
+        // Hand the freed native pages back to the system now, not at the next allocation.
+        if (hadNets) Ncnn.purge()
     }
 
     val loadedCount @Synchronized get() = sessions.size + nets.size

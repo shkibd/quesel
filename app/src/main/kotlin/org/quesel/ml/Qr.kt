@@ -1,0 +1,57 @@
+package org.quesel.ml
+
+import android.graphics.PointF
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.FormatException
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.NotFoundException
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.multi.GenericMultipleBarcodeReader
+import com.google.zxing.qrcode.detector.Detector
+import org.quesel.core.ocr.ArgbImage
+
+class Code(val text: String, val format: String, val points: List<PointF>) {
+    /**
+     * The code's area in frame pixels. For a QR code the reported points are the centres of the
+     * finder patterns, 3.5 modules in from the edges: widen by about that much.
+     */
+    fun bounds(): android.graphics.RectF? {
+        if (points.size < 2) return null
+        val r = android.graphics.RectF(points[0].x, points[0].y, points[0].x, points[0].y)
+        points.forEach { r.union(it.x, it.y) }
+        val grow = if (points.size >= 3) maxOf(r.width(), r.height()) * 0.14f else 0f
+        r.inset(-(grow + 8f), -(grow + 8f))
+        return r
+    }
+}
+
+object Qr {
+    private val formats = listOf(BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX, BarcodeFormat.AZTEC,
+            BarcodeFormat.PDF_417, BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E,
+            BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.ITF)
+    private val hard = mapOf(DecodeHintType.TRY_HARDER to true, DecodeHintType.POSSIBLE_FORMATS to formats)
+    private val fast = mapOf(DecodeHintType.POSSIBLE_FORMATS to formats)
+
+    /** Finds all codes in [img]; [scale] maps points back if the image was downscaled. */
+    /** [thorough]: TRY_HARDER (several times slower); for user selections, not the automatic whole-screen pass. */
+    fun scan(img: ArgbImage, scale: Float = 1f, dx: Float = 0f, dy: Float = 0f, thorough: Boolean = true): List<Code> = runCatching {
+        val src = RGBLuminanceSource(img.width, img.height, img.pixels)
+        GenericMultipleBarcodeReader(MultiFormatReader()).decodeMultiple(BinaryBitmap(HybridBinarizer(src)), if (thorough) hard else fast).map { r ->
+            Code(r.text, r.barcodeFormat.name, r.resultPoints.orEmpty().filterNotNull().map { PointF(dx + it.x * scale, dy + it.y * scale) })
+        }.distinctBy { it.text }
+    }.getOrDefault(emptyList())
+
+    /**
+     * Whether zxing's QR detector finds the three finder patterns in [img]. The detector is the
+     * first step of every QR decode, so a full-resolution image it rejects cannot hold a QR the
+     * full-resolution multi-format pass would return: this hint escalates to that pass without
+     * losing a code, while a screen with no QR-shaped structure skips it.
+     */
+    fun qrLike(img: ArgbImage): Boolean = try {
+        Detector(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(img.width, img.height, img.pixels))).blackMatrix).detect(fast)
+        true
+    } catch (e: NotFoundException) { false } catch (e: FormatException) { true } catch (e: Throwable) { true }
+}

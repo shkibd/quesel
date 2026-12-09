@@ -88,15 +88,13 @@ class TextBlock(val lines: List<TextLine>) {
      * [UPRIGHT] of horizontal (then the same rectangle as [bounds]).
      */
     fun box(): TurnedBox {
-        val angles = lines.map { it.quad.angle() }.sorted()
-        val median = if (angles.isEmpty()) 0f else angles[angles.size / 2]
-        val theta = if (kotlin.math.abs(median) < UPRIGHT) 0f else median
+        if (lines.isEmpty()) return TurnedBox(0f, 0f, 0f, 0f, 0f)
+        val theta = frameAngle(lines)
         var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
         for (line in lines) {
             val q = line.quad.boundsIn(theta)
             if (q[0] < l) l = q[0]; if (q[1] < t) t = q[1]; if (q[2] > r) r = q[2]; if (q[3] > b) b = q[3]
         }
-        if (lines.isEmpty()) return TurnedBox(0f, 0f, 0f, 0f, 0f)
         val mx = (l + r) / 2; val my = (t + b) / 2
         val c = kotlin.math.cos(theta); val s = kotlin.math.sin(theta)
         return TurnedBox(mx * c - my * s, mx * s + my * c, r - l, b - t, theta)
@@ -105,5 +103,18 @@ class TextBlock(val lines: List<TextLine>) {
     companion object {
         /** Lines within this many radians (about 3 degrees) of horizontal are treated as upright. */
         const val UPRIGHT = 0.05f
+
+        /**
+         * The frame [box] uses for [lines] and their readers use for row ordering: the median
+         * line angle, or 0 when that is within [UPRIGHT]. Computed without materialising the
+         * block's text or bounds.
+         */
+        internal fun frameAngle(lines: List<TextLine>): Float {
+            if (lines.isEmpty()) return 0f
+            val angles = FloatArray(lines.size) { lines[it].quad.angle() }
+            angles.sort()
+            val median = angles[angles.size / 2]
+            return if (kotlin.math.abs(median) < UPRIGHT) 0f else median
+        }
     }
 }

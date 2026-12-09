@@ -74,6 +74,7 @@ object Models {
     fun prune() {
         val known = packs.map { it.id }.toSet() + RUNTIME
         root.listFiles()?.filter { it.isDirectory && it.name !in known }?.forEach { Runtime.unloadAll(); it.deleteRecursively() }
+        LocalOcr.invalidate()
     }
 
     fun delete(id: String) {
@@ -88,8 +89,10 @@ object Models {
     private val jobs = HashMap<String, Future<*>>()
     private val cancelled: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
     fun running(id: String) = synchronized(jobs) { jobs.containsKey(id) }
-    private fun notifyChanged(id: String, done: Long = 0, total: Long = 0, err: String? = null) =
+    private fun notifyChanged(id: String, done: Long = 0, total: Long = 0, err: String? = null) {
+        LocalOcr.invalidate() // the cached LocalOcr.ready answer depends on what is installed
         App.ui { listeners.forEach { it.onChange(id, done, total, err) } }
+    }
 
     /**
      * Asks a download to stop. Its job stays registered until the worker has really finished, so
@@ -146,7 +149,7 @@ object Models {
             c.readTimeout = 60_000
             try {
                 val code = c.responseCode
-                if (code in 300..399) { url = java.net.URL(java.net.URL(url), c.getHeaderField("Location")).toString(); continue }
+                if (code in 300..399) { url = Net.requireHttpsRedirect(java.net.URL(java.net.URL(url), c.getHeaderField("Location")).toString()); continue }
                 if (code == 200 && have > 0) { have = 0; md.reset(); part.delete() } // server ignored Range
                 if (code != 200 && code != 206) throw IOException("HTTP $code for ${f.name}")
                 c.inputStream.use { input ->

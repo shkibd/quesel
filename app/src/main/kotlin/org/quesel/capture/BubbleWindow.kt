@@ -113,6 +113,8 @@ internal class BubbleWindow(
         hidden = on
         val v = root ?: return
         val p = v.layoutParams as? WindowManager.LayoutParams ?: return
+        // Called on every window change: no relayout when nothing changes.
+        if ((v.visibility == View.INVISIBLE) == on && (p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0) == on) return
         p.flags = if (on) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         v.visibility = if (on) View.INVISIBLE else View.VISIBLE

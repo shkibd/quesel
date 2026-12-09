@@ -79,6 +79,23 @@ object Net {
         u.protocol == "https" || (u.protocol == "http" && isLocalHost(u.host))
     }.getOrDefault(false)
 
+    /**
+     * Whether a result page may load [url]: HTTPS, or plain HTTP only to the origin of a
+     * self-hosted page the user configured (SearXNG, a custom search template). A page can
+     * then not reach other devices on the local network.
+     */
+    fun isAllowedPageUrl(url: String): Boolean = runCatching {
+        val u = URL(url)
+        u.protocol == "https" || (u.protocol == "http" && isLocalHost(u.host) && origin(u) in selfHostedPages())
+    }.getOrDefault(false)
+
+    private fun origin(u: URL) = u.host.lowercase() + ":" + (if (u.port >= 0) u.port else u.defaultPort)
+    private fun selfHostedPages(): Set<String> = listOf(Prefs.searxUrl, Prefs.textCustomUrl, Prefs.imageCustomUrl)
+        .mapNotNullTo(HashSet()) { s -> runCatching { URL(s).takeIf { it.protocol == "http" }?.let(::origin) }.getOrNull() }
+
+    /** A redirect target for downloads: HTTPS only (the pinned sources never need anything else). */
+    fun requireHttpsRedirect(url: String) = url.takeIf { it.startsWith("https://", ignoreCase = true) } ?: throw IOException("Refused a redirect to a non-HTTPS address")
+
     fun open(feature: String, url: String, method: String = "GET", headers: Map<String, String> = emptyMap()): HttpURLConnection {
         check(feature)
         val u = URL(url)
@@ -134,10 +151,23 @@ object Net {
     }
 
     // ---- RAM cache + in-flight deduplication (keyed by a hash of the request incl. payload) ----
-    private class Entry(val at: Long, val value: Any)
+    private class Entry(val at: Long, val value: Any, val bytes: Long)
+    // Bounded by count and by size: a server sending near-limit answers cannot pin much memory.
+    private var cachedBytes = 0L
     private val cache = object : LinkedHashMap<String, Entry>(32, 0.75f, true) {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Entry>) = size > 48
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Entry>) = false
     }
+    private fun estimate(v: Any?): Long = when (v) {
+        is String -> 2L * v.length; is ByteArray -> v.size.toLong(); is Collection<*> -> 16L + v.sumOf { estimate(it) }
+        is Pair<*, *> -> estimate(v.first) + estimate(v.second); else -> 64L
+    }
+    private fun put(key: String, e: Entry) {
+        cache.remove(key)?.let { cachedBytes -= it.bytes }
+        cache[key] = e; cachedBytes += e.bytes
+        val it = cache.entries.iterator()
+        while ((cache.size > 48 || cachedBytes > CACHE_BYTES) && it.hasNext()) { cachedBytes -= it.next().value.bytes; it.remove() }
+    }
+    private const val CACHE_BYTES = 16L shl 20
     private val inflight = ConcurrentHashMap<String, Future<Any>>()
 
     @Suppress("UNCHECKED_CAST")
@@ -147,7 +177,7 @@ object Net {
             // Expired results (screen text, translations, AI answers) are dropped now, not only
             // when the same request comes again.
             val now = System.currentTimeMillis()
-            cache.values.removeAll { now - it.at >= ttl }
+            cache.values.removeAll { e -> (now - e.at >= ttl).also { if (it) cachedBytes -= e.bytes } }
             cache[key]?.let { return it.value as T }
         }
         val task = FutureTask(Callable<Any> { compute() })
@@ -155,7 +185,7 @@ object Net {
         val f = existing ?: task.also { it.run() }
         try {
             val v = f.get() as T
-            if (ttl > 0) synchronized(cache) { cache[key] = Entry(System.currentTimeMillis(), v) }
+            if (ttl > 0) { val e = Entry(System.currentTimeMillis(), v, estimate(v)); synchronized(cache) { put(key, e) } }
             return v
         } catch (e: java.util.concurrent.ExecutionException) {
             throw e.cause ?: e
@@ -164,7 +194,7 @@ object Net {
         }
     }
 
-    fun clearCache() = synchronized(cache) { cache.clear() }
+    fun clearCache() = synchronized(cache) { cache.clear(); cachedBytes = 0 }
 
     fun persistCounters() {
         val s = sent.getAndSet(0); val r = received.getAndSet(0)

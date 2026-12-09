@@ -393,9 +393,8 @@ class MarianTranslator(
 
     private fun splitSentences(text: String): List<Segment> {
         val result = ArrayList<Segment>()
-        val boundary = Regex("(?<=[.!?])\\s+|\\r\\n|\\r|\\n")
         var start = 0
-        for (match in boundary.findAll(text)) {
+        for (match in BOUNDARY.findAll(text)) {
             val part = text.substring(start, match.range.first)
             if (part.isNotBlank()) {
                 result.add(Segment(part, match.value))
@@ -418,6 +417,9 @@ class MarianTranslator(
         private const val PAST_PREFIX = "past_key_values."
         private const val PRESENT_PREFIX = "present."
         private const val MAX_CHUNK_TOKENS = 400
+
+        /** Sentence and line boundaries; compiled once, not once per translated line. */
+        private val BOUNDARY = Regex("(?<=[.!?])\\s+|\\r\\n|\\r|\\n")
     }
 }
 

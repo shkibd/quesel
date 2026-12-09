@@ -4,17 +4,9 @@ import org.quesel.core.ocr.Ncnn
 import org.quesel.core.ocr.NcnnNet
 
 import android.graphics.Bitmap
-import android.graphics.PointF
 import android.graphics.Rect
 import android.view.textclassifier.TextClassificationManager
 import android.view.textclassifier.TextLanguage
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.MultiFormatReader
-import com.google.zxing.RGBLuminanceSource
-import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.multi.GenericMultipleBarcodeReader
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.core.mt.MarianConfig
@@ -91,7 +83,19 @@ object LocalOcr {
         }
     }
 
-    val ready get() = missing().isEmpty()
+    /**
+     * [missing] hits the filesystem (a stat and a stamp read per model file), so the answer is
+     * cached: it changes only with the OCR settings or when a model is installed or removed.
+     */
+    @Volatile private var readyKey: String? = null
+    @Volatile private var readyValue = false
+    val ready get(): Boolean {
+        val key = Prefs.ocrSpeed + '\u0000' + Prefs.ocrScripts
+        if (key != readyKey) { readyValue = missing().isEmpty(); readyKey = key }
+        return readyValue
+    }
+    /** Forgets the cached [ready] answer (models changed on disk). */
+    fun invalidate() { readyKey = null }
 
     /**
      * Detects + recognizes text. Lines from every enabled, installed script model are scored and
@@ -107,7 +111,11 @@ object LocalOcr {
                    val readers: List<String> = emptyList(), val gated: Boolean = false)
     @Volatile var lastRun: RunStats? = null
 
-    /** Detection and one recognizer per enabled script (ncnn networks are cached by [Runtime]). */
+    /**
+     * Detection and one recognizer per enabled script (ncnn networks are cached by [Runtime]).
+     * The recognizers, and with them their tensors, are made per run on purpose: kept per thread
+     * they held 15-30 MB through the idle window and measured no faster.
+     */
     private fun engines(): List<Pair<String, PaddleOcr>> {
         val detId = detPack()
         val det = NcnnLat.load(detId, "det.param", Models.file(detId, "det.bin"), Runtime.threads(), recognizer = false)
@@ -136,8 +144,9 @@ object LocalOcr {
     @Volatile var powersaveMode = 0
 
     /** Reads [quads] with [r]'s networks, spread over [Runtime.threads] workers. */
-    fun recognize(r: PaddleOcr, img: ArgbImage, quads: List<org.quesel.core.ocr.Quad>): List<TextLine> =
-        ReadPool.read(r, img, quads, workersOverride ?: Runtime.threads(), powersaveMode)
+    fun recognize(r: PaddleOcr, img: ArgbImage, quads: List<org.quesel.core.ocr.Quad>,
+                  cancelled: () -> Boolean = { false }): List<TextLine> =
+        ReadPool.read(r, img, quads, workersOverride ?: Runtime.threads(), powersaveMode, cancelled)
 
     /** The engines for a debug sweep. */
     fun enginesForBench() = engines()
@@ -146,23 +155,28 @@ object LocalOcr {
      * [skip]: boxes not worth reading, e.g. where the app's own text already is (checked after
      * detection, so a late answer still helps).
      */
-    fun run(img: ArgbImage, maxSide: Int = 1280, skip: ((org.quesel.core.ocr.Quad) -> Boolean)? = null): List<TextLine> {
+    fun run(img: ArgbImage, maxSide: Int = 1280, skip: ((org.quesel.core.ocr.Quad) -> Boolean)? = null,
+            cancelled: () -> Boolean = { false }): List<TextLine> {
+        if (cancelled()) return emptyList()
         val m = missing(); if (m.isNotEmpty()) throw NeedsModelException(m, "Local text recognition needs a download")
         // The user waits for this, but callers run it on App.bg at background priority.
         val tid = android.os.Process.myTid(); val priority = android.os.Process.getThreadPriority(tid)
         if (priority > 0) runCatching { android.os.Process.setThreadPriority(0) }
-        try { return runAtPriority(img, maxSide, skip) } finally { if (priority > 0) runCatching { android.os.Process.setThreadPriority(priority) } }
+        try { return runAtPriority(img, maxSide, skip, cancelled) } finally { if (priority > 0) runCatching { android.os.Process.setThreadPriority(priority) } }
     }
 
-    private fun runAtPriority(img: ArgbImage, maxSide: Int, skip: ((org.quesel.core.ocr.Quad) -> Boolean)?): List<TextLine> {
+    private fun runAtPriority(img: ArgbImage, maxSide: Int, skip: ((org.quesel.core.ocr.Quad) -> Boolean)?,
+                              cancelled: () -> Boolean): List<TextLine> {
         return Runtime.use {
             val recs = engines()
+            if (cancelled()) return@use emptyList()
             val t0 = android.os.SystemClock.elapsedRealtime()
             val found = recs[0].second.detect(img, maxSide).also { Ncnn.purge() }
+            if (cancelled()) return@use emptyList()
             val quads = if (skip == null) found else found.filterNot(skip)
             val t1 = android.os.SystemClock.elapsedRealtime()
             if (quads.isEmpty()) {
-                lastRun = RunStats(t1 - t0, 0, t1 - t0, 0, 0)
+                if (!cancelled()) lastRun = RunStats(t1 - t0, 0, t1 - t0, 0, 0)
                 return@use emptyList()
             }
             // Balanced, Latin + Cyrillic, full screen (1600) or selection (1280), both measured: the
@@ -170,10 +184,21 @@ object LocalOcr {
             val latin = recs.firstOrNull { it.first == LATIN }?.second
             val cyrillic = recs.firstOrNull { it.first == "cyrillic" }?.second
             val gated = if (v6RecPack() == null && (maxSide == 1600 || maxSide == 1280) && recs.size == 2 && latin != null && cyrillic != null)
-                ScriptReadGate.read(quads) { cyr, boxes -> if (boxes.isEmpty()) emptyList() else recognize(if (cyr) cyrillic else latin, img, boxes) }
+                ScriptReadGate.read(quads) { cyr, boxes ->
+                    if (boxes.isEmpty() || cancelled()) emptyList() else recognize(if (cyr) cyrillic else latin, img, boxes, cancelled)
+                }
             else null
-            val best = ScriptMerge.merge(if (gated == null) recs.map { (script, r) -> script to recognize(r, img, quads) }
-                else listOf(LATIN to gated.latin, "cyrillic" to gated.cyrillic))
+            val best = if (gated != null) ScriptMerge.merge(listOf(LATIN to gated.latin, "cyrillic" to gated.cyrillic))
+            else {
+                val per = ArrayList<Pair<String, List<TextLine>>>(recs.size)
+                for ((script, r) in recs) {
+                    if (cancelled()) return@use emptyList()
+                    per += script to recognize(r, img, quads, cancelled)
+                }
+                ScriptMerge.merge(per)
+            }
+            // A superseded run must not overwrite the stats (and so the "unreadable" hint) of the run that replaced it.
+            if (cancelled()) return@use emptyList()
             val t2 = android.os.SystemClock.elapsedRealtime()
             lastRun = RunStats(t1 - t0, t2 - t1, t2 - t0, gated?.latinCalls ?: if (latin != null) quads.size else 0, // ungated: every box
                 gated?.cyrillicCalls ?: if (cyrillic != null) quads.size else 0, recs.map { it.first }, gated != null)
@@ -195,17 +220,20 @@ object LocalOcr {
 
     /** Groups lines into visual rows (vertical centres overlapping), rows top-down, each row left-right. */
     fun rows(lines: List<TextLine>): List<List<TextLine>> {
-        val out = ArrayList<MutableList<TextLine>>()
-        for (l in lines.sortedBy { (it.quad.bounds()[1] + it.quad.bounds()[3]) / 2 }) {
-            val b = l.quad.bounds(); val c = (b[1] + b[3]) / 2; val h = b[3] - b[1]
-            val row = out.lastOrNull()?.takeIf { r ->
-                val rb = r[0].quad.bounds(); kotlin.math.abs((rb[1] + rb[3]) / 2 - c) < 0.5f * minOf(h, rb[3] - rb[1])
-            }
-            if (row != null) row.add(l) else out.add(mutableListOf(l))
+        if (lines.isEmpty()) return emptyList()
+        // Bounds once per line: the old comparators allocated a FloatArray per comparison.
+        val keyed = lines.map { RowLine(it, it.quad.bounds()) }.sortedBy { (it.bounds[1] + it.bounds[3]) / 2 }
+        val out = ArrayList<MutableList<RowLine>>()
+        for (k in keyed) {
+            val b = k.bounds; val c = (b[1] + b[3]) / 2; val h = b[3] - b[1]
+            val row = out.lastOrNull()?.takeIf { r -> val rb = r[0].bounds; kotlin.math.abs((rb[1] + rb[3]) / 2 - c) < 0.5f * minOf(h, rb[3] - rb[1]) }
+            if (row != null) row.add(k) else out.add(mutableListOf(k))
         }
-        out.forEach { r -> r.sortBy { it.quad.bounds()[0] } }
-        return out
+        out.forEach { r -> r.sortWith(compareBy { it.bounds[0] }) }
+        return out.map { r -> r.map { it.line } }
     }
+
+    private class RowLine(val line: TextLine, val bounds: FloatArray)
 }
 
 object LangId {
@@ -216,12 +244,23 @@ object LangId {
         tc.detectLanguage(TextLanguage.Request.Builder(text.take(500)).build())
     }.getOrNull()
 
+    /** Languages by text (it cannot change): screen text, so small; cleared with the models and the history. */
+    private const val NONE = ""
+    private val cache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>) = size > 300
+    }
+    fun clearCache() = synchronized(cache) { cache.clear() }
+
     /** On-device language identification by the platform TextClassifier (no model shipped). */
     fun detect(text: String): String? {
-        val res = hypotheses(text) ?: return null
-        if (res.localeHypothesisCount == 0) return null
-        val loc = res.getLocale(0)
-        return if (res.getConfidenceScore(loc) < 0.3f) null else code(loc.toLocale().language)
+        if (!org.quesel.Prefs.textClassifier) return null // turned off: do not answer from the cache
+        val key = text.take(500); synchronized(cache) { cache[key] }?.let { return it.ifEmpty { null } }
+        val res = hypotheses(text)
+        val language = if (res == null || res.localeHypothesisCount == 0) null else res.getLocale(0).let { loc ->
+            if (res.getConfidenceScore(loc) < 0.3f) null else code(loc.toLocale().language)
+        }
+        synchronized(cache) { cache[key] = language ?: NONE }
+        return language
     }
 
     /**
@@ -425,36 +464,4 @@ object Translation {
         }
         return out
     }
-}
-
-class Code(val text: String, val format: String, val points: List<PointF>) {
-    /**
-     * The code's area in frame pixels. For a QR code the reported points are the centres of the
-     * finder patterns, 3.5 modules in from the edges: widen by about that much.
-     */
-    fun bounds(): android.graphics.RectF? {
-        if (points.size < 2) return null
-        val r = android.graphics.RectF(points[0].x, points[0].y, points[0].x, points[0].y)
-        points.forEach { r.union(it.x, it.y) }
-        val grow = if (points.size >= 3) maxOf(r.width(), r.height()) * 0.14f else 0f
-        r.inset(-(grow + 8f), -(grow + 8f))
-        return r
-    }
-}
-
-object Qr {
-    private val formats = listOf(BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX, BarcodeFormat.AZTEC,
-            BarcodeFormat.PDF_417, BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E,
-            BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.ITF)
-    private val hard = mapOf(DecodeHintType.TRY_HARDER to true, DecodeHintType.POSSIBLE_FORMATS to formats)
-    private val fast = mapOf(DecodeHintType.POSSIBLE_FORMATS to formats)
-
-    /** Finds all codes in [img]; [scale] maps points back if the image was downscaled. */
-    /** [thorough]: TRY_HARDER (several times slower); for user selections, not the automatic whole-screen pass. */
-    fun scan(img: ArgbImage, scale: Float = 1f, dx: Float = 0f, dy: Float = 0f, thorough: Boolean = true): List<Code> = runCatching {
-        val src = RGBLuminanceSource(img.width, img.height, img.pixels)
-        GenericMultipleBarcodeReader(MultiFormatReader()).decodeMultiple(BinaryBitmap(HybridBinarizer(src)), if (thorough) hard else fast).map { r ->
-            Code(r.text, r.barcodeFormat.name, r.resultPoints.orEmpty().filterNotNull().map { PointF(dx + it.x * scale, dy + it.y * scale) })
-        }.distinctBy { it.text }
-    }.getOrDefault(emptyList())
 }

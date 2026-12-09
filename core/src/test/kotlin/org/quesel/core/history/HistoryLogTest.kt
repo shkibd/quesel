@@ -76,4 +76,14 @@ class HistoryLogTest {
         assertEquals(all, HistoryLog.filter(all, "  "))
         assertTrue(HistoryLog.filter(all, "nothing").isEmpty())
     }
+
+    @Test
+    fun filterWithPrecomputedHaystacksMatchesThePlainFilter() {
+        val all = listOf(entry(1, 1, HistoryKind.TRANSLATE, "Guten Morgen").copy(provider = "deepl"),
+            entry(2, 2, HistoryKind.IMAGE, ""))
+        val hay = all.map { HistoryLog.haystack(it) }
+        assertEquals(HistoryLog.filter(all, "MORGEN deepl"), HistoryLog.filter(all, hay, "MORGEN deepl"))
+        assertEquals(HistoryLog.filter(all, "  "), HistoryLog.filter(all, hay, "  "))
+        assertTrue(HistoryLog.filter(all, hay, "nothing").isEmpty())
+    }
 }

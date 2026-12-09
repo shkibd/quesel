@@ -49,6 +49,9 @@ object ScreenText {
         }
     }
 
+    /** Drops the read of a capture that failed or was cancelled: nothing will take it. */
+    fun clear() { pending = null }
+
     /** The read started for the current capture, now owned by the caller (null if none). */
     fun take(): CompletableFuture<Read>? {
         val f = pending; pending = null

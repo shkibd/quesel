@@ -79,7 +79,7 @@ object Web {
                 if (feature()?.let { Net.allowed(it) } != true) return true
                 return when {
                     u.scheme != "https" && u.scheme != "http" -> true // intent:, market:, … are not followed
-                    !Net.isAllowedUrl(u.toString()) -> true // plain HTTP only to the local network
+                    !Net.isAllowedPageUrl(u.toString()) -> true // plain HTTP only to the configured self-hosted page
                     isProvider(u.host) -> false
                     req.isForMainFrame -> { onExternal(u); true }
                     else -> false
@@ -96,14 +96,15 @@ object Web {
             }
 
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
-                if (feature()?.let { Net.allowed(it) } != true || !Net.isAllowedUrl(req.url.toString())) return blocked()
+                if (feature()?.let { Net.allowed(it) } != true || !Net.isAllowedPageUrl(req.url.toString())) return blocked()
                 if (req.isForMainFrame || !Prefs.webBlock || !Blocklist.blocks(req.url)) return null
                 Blocklist.blocked.incrementAndGet()
                 if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "blocked ${req.url.host}${req.url.path}")
                 return WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
             }
         }
-        if (Prefs.webBlock) App.bg.execute { Blocklist.load() }
+        // The lists load lazily in Blocklist.blocks() on the first request: reading and parsing a
+        // 200k-line list for a panel that never shows a page was pure duplicated work.
         // Service workers fetch outside the WebViewClient, and Android does not say for which
         // WebView: a worker request must be allowed for every open result page (the strictest
         // wins), and with none open it is blocked. (Redirects of a page's resources cannot be
@@ -116,7 +117,7 @@ object Web {
                 override fun shouldInterceptRequest(req: WebResourceRequest): WebResourceResponse? {
                     val features = synchronized(open) { open.values.toList() }
                     if (features.isEmpty() || features.any { f -> f()?.let { Net.allowed(it) } != true } ||
-                        !Net.isAllowedUrl(req.url.toString())) return blocked()
+                        !Net.isAllowedPageUrl(req.url.toString())) return blocked()
                     return if (Prefs.webBlock && Blocklist.blocks(req.url)) blocked() else null
                 }
             })
@@ -126,8 +127,12 @@ object Web {
     /** The live result WebViews and their features (null: no page shown); see [release]. */
     private val open = java.util.WeakHashMap<WebView, () -> String?>()
 
-    /** Before destroying a WebView from [create]: its feature no longer counts, nor holds its activity. */
-    fun release(view: WebView) { synchronized(open) { open.remove(view) } }
+    /** Before destroying a WebView from [create]: its feature no longer counts, nor holds its activity.
+     *  The last one drops the parsed blocklists (tens of MB of strings, read again on demand). */
+    fun release(view: WebView) {
+        val last = synchronized(open) { open.remove(view); open.isEmpty() }
+        if (last) Blocklist.drop()
+    }
 
     private fun blocked() = WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
 
@@ -146,14 +151,15 @@ object Web {
 
     /** Cookies for [url] as kept by the WebView, to send with a native upload to the same site. */
     fun cookies(url: String): String? = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
-
     fun storeCookies(url: String, setCookie: List<String>?) {
         if (setCookie.isNullOrEmpty()) return
         val cm = CookieManager.getInstance()
         setCookie.forEach { cm.setCookie(url, it) }
     }
 
-    fun clearData() {
+    /** Cookies and site storage; with [view] also the HTTP cache (pages with the search in them). */
+    fun clearData(view: WebView? = null) {
+        view?.clearCache(true)
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()
         WebStorage.getInstance().deleteAllData()
@@ -184,12 +190,9 @@ object Blocklist {
     /** Hosts from the user's downloaded lists and the free-text list, merged; null until first loaded. */
     @Volatile private var own: Set<String>? = null
     val blocked = java.util.concurrent.atomic.AtomicInteger()
-
     private val dir get() = java.io.File(App.instance.filesDir, "blocklists")
-
     /** One downloaded user list and its host count. */
     data class ListInfo(val url: String, val hosts: Int)
-
     /**
      * Called on the WebView's request thread: the first request of a cold start waits for the
      * user's lists, so no page loads before they apply.
@@ -206,10 +209,16 @@ object Blocklist {
             h = h.substring(dot + 1)
         }
     }
-
     /** Loads the cached lists from disk into the lookup set. */
-    fun load(): Set<String> =
-        (cachedHosts() + org.quesel.core.net.BlocklistParser.parse(Prefs.blocklistExtra)).also { own = it }
+    fun load(): Set<String> {
+        val gen = generation
+        val set = cachedHosts() + org.quesel.core.net.BlocklistParser.parse(Prefs.blocklistExtra)
+        synchronized(this) { if (gen == generation) own = set }; return set
+    }
+
+    @Volatile private var generation = 0 // a load running across [drop] must not restore the set
+    /** Forgets the parsed lists (the next [blocks] reads them again); never waits for a running parse. */
+    fun drop() = synchronized(this) { generation++; own = null }
 
     private fun cachedHosts(): Set<String> = HashSet<String>().apply {
         for (url in Prefs.blocklistUrls) {
@@ -218,12 +227,22 @@ object Blocklist {
         }
     }
 
-    /** Cached per-list host counts for the settings summary (no network). */
+    /** Per-list host counts for the settings summary (no network). */
     fun cached(): List<ListInfo> = Prefs.blocklistUrls.mapNotNull { url ->
         val f = fileFor(url)
-        if (!f.exists()) null else ListInfo(url, runCatching { f.useLines { lines -> lines.count { it.isNotBlank() } } }.getOrDefault(0))
+        if (!f.exists()) null else ListInfo(url, hostCount(url, f))
     }
 
+    /** The count is stored when a list is written: counting a 5 MB list again on every settings resume was visible. */
+    private fun hostCount(url: String, f: java.io.File): Int {
+        val key = countKey(url)
+        Prefs.sp.getInt(key, -1).takeIf { it >= 0 }?.let { return it }
+        val n = runCatching { f.useLines { lines -> lines.count { it.isNotBlank() } } }.getOrDefault(0)
+        Prefs.put(key, n)
+        return n
+    }
+
+    private fun countKey(url: String) = "blocklist_hosts_" + fileFor(url).name
     /**
      * Downloads [urls] (by default every configured list) and returns each list's host count.
      * One update at a time; every list is downloaded and staged before any cached list is
@@ -241,25 +260,25 @@ object Blocklist {
                 out += ListInfo(url, hosts.size)
             }
             for ((tmp, f) in staged) if (!tmp.renameTo(f)) throw java.io.IOException("Could not store ${f.name}")
+            out.forEach { Prefs.put(countKey(it.url), it.hosts) }
         } finally {
             staged.forEach { it.first.delete() }
         }
         // Drop caches of lists the user removed.
         val keep = Prefs.blocklistUrls.map { fileFor(it).name }.toSet()
         dir.listFiles()?.filter { it.isFile && it.name !in keep }?.forEach { it.delete() }
-        load()
+        drop() // the next page request reads the new files
         out
     }
 
     /** Held while lists download (not the lookup's lock, which a page load may wait on). */
     private val updating = Any()
-
     private fun fetch(url: String): Set<String> {
         var current = url
         for (hop in 0..5) {
             val r = Net.request(Net.MODELS, current, maxBytes = 16 shl 20)
             if (r.code in 300..399) {
-                current = r.location ?: throw java.io.IOException("HTTP ${r.code} without a Location for $current")
+                current = Net.requireHttpsRedirect(r.location ?: throw java.io.IOException("HTTP ${r.code} without a Location for $current"))
                 continue
             }
             if (r.code != 200) throw java.io.IOException("HTTP ${r.code} for $current")

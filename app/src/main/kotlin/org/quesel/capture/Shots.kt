@@ -12,6 +12,8 @@ import org.quesel.Prefs
 object Shots {
     const val FAILED = -1
     const val EXCLUDED = -2
+    /** The lock screen is up: nothing is captured over it. */
+    const val LOCKED = -3
     /** The hidden overlays need a frame or two to leave the screen before it is captured. */
     const val HIDE_MS = 120L
 }
@@ -22,6 +24,9 @@ object Shots {
  * path (triggers, bubble, tiles, long screenshots, live translation) checks this just before
  * taking the screenshot.
  */
+fun EdgeService.keyguardLocked(): Boolean =
+    getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+
 fun EdgeService.excludedOnScreen(): Boolean {
     val excluded = Prefs.excludedApps
     if (excluded.isEmpty()) return false
@@ -53,32 +58,35 @@ fun EdgeService.appOnScreen(): String =
 fun EdgeService.takeShot(after: (Bitmap?, Int) -> Unit) {
     // A rebound service is the live one; the old instance's connection no longer exists.
     EdgeService.instance?.let { if (it !== this) { it.takeShot(after); return } }
+    // The service was disabled: no retry chain may keep the destroyed instance alive.
+    if (EdgeService.instance == null) { after(null, Shots.FAILED); return }
     if (shotInFlight) { App.main.postDelayed({ takeShot(after) }, 100); return }
     val wait = 1000 - (SystemClock.elapsedRealtime() - lastShot)
     if (wait > 0) { App.main.postDelayed({ takeShot(after) }, wait); return }
     // Claimed from the start of the hide delay, so a second request cannot slip in while the first
     // one's overlays are leaving, nor shoot after they came back.
     shotInFlight = true
+    val token = shotToken
     // Wait for hidden overlays to leave the display only when something was visible.
     val delay = if (hideForShot()) Shots.HIDE_MS else 0L
     App.main.postDelayed({
-        if (EdgeService.instance !== this) { shotInFlight = false; showAfterShot(); after(null, Shots.FAILED); return@postDelayed }
+        if (EdgeService.instance !== this) { if (endShot(token)) showAfterShot(); after(null, Shots.FAILED); return@postDelayed }
         // Re-check right before the platform call: the screen may have changed while hidden.
-        if (excludedOnScreen()) { shotInFlight = false; showAfterShot(); after(null, Shots.EXCLUDED); return@postDelayed }
+        // A running mode can outlive an unlock (a lock without the screen going off).
+        if (keyguardLocked()) { if (endShot(token)) showAfterShot(); after(null, Shots.LOCKED); return@postDelayed }
+        if (excludedOnScreen()) { if (endShot(token)) showAfterShot(); after(null, Shots.EXCLUDED); return@postDelayed }
         lastShot = SystemClock.elapsedRealtime()
         takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
             override fun onSuccess(s: AccessibilityService.ScreenshotResult) {
                 val hb = s.hardwareBuffer
                 val bmp = Bitmap.wrapHardwareBuffer(hb, s.colorSpace)
                 hb.close()
-                shotInFlight = false
-                showAfterShot()
+                if (endShot(token)) showAfterShot()
                 after(bmp, 0)
             }
 
             override fun onFailure(code: Int) {
-                shotInFlight = false
-                showAfterShot()
+                if (endShot(token)) showAfterShot()
                 after(null, code)
             }
         })
@@ -95,9 +103,11 @@ fun EdgeService.takeShot(after: (Bitmap?, Int) -> Unit) {
 @androidx.annotation.RequiresApi(34)
 fun EdgeService.takeAppWindowShot(after: (Bitmap?, android.graphics.Rect?, Int) -> Unit) {
     EdgeService.instance?.let { if (it !== this) { it.takeAppWindowShot(after); return } }
+    if (EdgeService.instance == null) { after(null, null, Shots.FAILED); return }
     if (shotInFlight) { App.main.postDelayed({ takeAppWindowShot(after) }, 100); return }
     val wait = 1000 - (SystemClock.elapsedRealtime() - lastShot)
     if (wait > 0) { App.main.postDelayed({ takeAppWindowShot(after) }, wait); return }
+    if (keyguardLocked()) { after(null, null, Shots.LOCKED); return }
     if (excludedOnScreen()) { after(null, null, Shots.EXCLUDED); return }
     val apps = runCatching { windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } }.getOrDefault(emptyList())
     val bounds = android.graphics.Rect()
@@ -107,17 +117,18 @@ fun EdgeService.takeAppWindowShot(after: (Bitmap?, android.graphics.Rect?, Int) 
     w.getBoundsInScreen(bounds)
     lastShot = SystemClock.elapsedRealtime()
     shotInFlight = true
+    val token = shotToken
     takeScreenshotOfWindow(w.id, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
         override fun onSuccess(s: AccessibilityService.ScreenshotResult) {
             val hb = s.hardwareBuffer
             val bmp = Bitmap.wrapHardwareBuffer(hb, s.colorSpace)
             hb.close()
-            shotInFlight = false
+            endShot(token)
             after(bmp, bounds, 0)
         }
 
         override fun onFailure(code: Int) {
-            shotInFlight = false
+            endShot(token)
             after(null, null, code)
         }
     })
@@ -138,7 +149,7 @@ private fun EdgeService.capture(mode: String?, done: (() -> Unit)?, id: Int, sin
     // One capture at a time: a trigger ends live translation or a long capture first.
     EdgeModes.stopAllForCapture(this)
     // Nothing is captured over the lock screen (an edge strip held there); tiles unlock first.
-    if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true) { done?.invoke(); return }
+    if (keyguardLocked()) { done?.invoke(); return }
     // The overlay itself must not be captured (a tile pulled down over it, the assistant gesture):
     // close it and capture the app beneath once it has left the screen.
     val now = SystemClock.elapsedRealtime()
@@ -171,15 +182,17 @@ private fun EdgeService.capture(mode: String?, done: (() -> Unit)?, id: Int, sin
     ScreenText.start(this)
     takeShot { bmp, code ->
         if (bmp == null) {
-            if (code != Shots.EXCLUDED) Toast.makeText(this,
+            if (code != Shots.EXCLUDED && code != Shots.LOCKED) Toast.makeText(this,
                 if (code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) "This app blocks screenshots" else "Screenshot failed ($code)",
                 Toast.LENGTH_SHORT).show()
+            // The screen's text (maybe of a window that blocks screenshots) is not kept.
+            ScreenText.clear()
             done?.invoke()
             return@takeShot
         }
         Shot.mark("screenshot")
         // A capture cancelled before it finished, or a service that stopped meanwhile, opens nothing.
-        if (droppedCapture == id || EdgeService.instance !== this) { bmp.recycle(); done?.invoke(); return@takeShot }
+        if (droppedCapture == id || EdgeService.instance !== this) { ScreenText.clear(); bmp.recycle(); done?.invoke(); return@takeShot }
         if (holding) { held = bmp; heldSource = source; heldMode = mode } else Shot.open(this, bmp, mode, source)
         done?.invoke()
     }

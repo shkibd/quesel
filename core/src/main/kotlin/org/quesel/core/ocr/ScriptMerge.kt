@@ -27,9 +27,20 @@ object ScriptMerge {
         else -> null
     }
 
-    /** The script most letters of [text] belong to, or null when it has no letters. */
-    fun dominant(text: String): String? =
-        text.mapNotNull { if (it.isLetter()) scriptOf(it) else null }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+    private val SCRIPTS = arrayOf("latin", "cyrillic", "greek", "arabic", "devanagari", "thai", "korean", "cjk")
+
+    /** The script most letters of [text] belong to, or null when it has no letters; ties go to the first seen. */
+    fun dominant(text: String): String? {
+        val counts = IntArray(SCRIPTS.size); val order = IntArray(SCRIPTS.size); var seen = 0
+        for (c in text) {
+            if (!c.isLetter()) continue
+            val i = scriptOf(c)?.let { SCRIPTS.indexOf(it) } ?: continue
+            if (counts[i]++ == 0) order[seen++] = i
+        }
+        var best = 0
+        for (k in 1 until seen) if (counts[order[k]] > counts[order[best]]) best = k
+        return if (seen == 0) null else SCRIPTS[order[best]]
+    }
 
     /**
      * [candidates]: model script id to that model's lines, all recognised from the same quads

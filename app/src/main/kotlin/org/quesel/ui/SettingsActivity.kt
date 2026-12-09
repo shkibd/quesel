@@ -52,6 +52,11 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     private lateinit var toolbar: MaterialToolbar
     private var searchItem: MenuItem? = null
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        Theming.prepare() // before the AppCompat delegate reads the day/night mode
+        super.attachBaseContext(newBase)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_Quesel)
         Theming.apply(this)
@@ -105,6 +110,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     private fun showActivationMessage() {
         val message = intent.getStringExtra("activation_message") ?: return
         intent.removeExtra("activation_message")
+        if (message !in org.quesel.capture.TileActions.MESSAGES) return
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
@@ -398,6 +404,15 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
                 p.summaryProvider = p.summaryProvider; false
             }
         }
+        // The stored key is for the server it was entered for: a different server needs it again.
+        findPreference<EditTextPreference>("libre_url")?.setOnPreferenceChangeListener { _, v ->
+            if (Vault.has(requireContext(), "libre_key") && !org.quesel.AiEndpoints.sameServer(Prefs.libreUrl, (v as String).trimEnd('/'))) {
+                Vault.put(requireContext(), "libre_key", null)
+                findPreference<EditTextPreference>("secret_libre_key")?.let { it.summaryProvider = it.summaryProvider }
+                toast("The API key was removed: enter it again for this server")
+            }
+            true
+        }
         listOf("text_custom_url", "searx_url", "image_custom_url", "libre_url").forEach { k ->
             findPreference<EditTextPreference>(k)?.let { p ->
                 val base = p.summary
@@ -425,7 +440,10 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
             runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }.onFailure { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             true
         }
-        findPreference<Preference>("web_clear")?.setOnPreferenceClickListener { Web.clearData(); toast("Cleared"); true }
+        findPreference<Preference>("web_clear")?.setOnPreferenceClickListener {
+            // A short-lived WebView only to reach the shared HTTP cache.
+            val v = runCatching { android.webkit.WebView(requireContext()) }.getOrNull()
+            Web.clearData(v); v?.destroy(); toast("Cleared"); true }
         findPreference<Preference>("history")?.setOnPreferenceClickListener {
             startActivity(Intent(requireContext(), HistoryActivity::class.java)); true
         }
@@ -525,11 +543,20 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
             }
         }
-        findPreference<Preference>("models")?.summary = "${org.quesel.ml.Models.installedPacks().size} packs installed · " +
-            Formatter.formatShortFileSize(c, org.quesel.ml.Models.usedBytes()) + " used. Text recognition scripts and translation models."
         findPreference<Preference>("edge_excluded")?.summary =
             Prefs.excludedApps.size.let { if (it == 0) "None" else "$it app${if (it == 1) "" else "s"}" }
-        findPreference<Preference>("web_block_update")?.summary = blocklistSummary()
+        // Model stamps (a dozen file reads) and blocklist host counts are disk work: off the UI thread.
+        App.bg.execute {
+            val packs = org.quesel.ml.Models.installedPacks().size
+            val used = org.quesel.ml.Models.usedBytes()
+            val lists = blocklistSummary()
+            App.ui {
+                if (!isAdded) return@ui
+                findPreference<Preference>("models")?.summary = "$packs packs installed · " +
+                    Formatter.formatShortFileSize(c, used) + " used. Text recognition scripts and translation models."
+                findPreference<Preference>("web_block_update")?.summary = lists
+            }
+        }
         val style = Prefs.bubbleStyle
         findPreference<ListPreference>("bubble_style")?.value = style // its summary is the simple provider from the XML
         findPreference<Preference>("bubble_system_settings")?.apply {

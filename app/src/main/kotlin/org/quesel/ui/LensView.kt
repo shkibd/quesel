@@ -41,7 +41,6 @@ class LensView(c: Context) : View(c) {
         internal var layout: StaticLayout? = null
         internal var layoutW = -1
     }
-
     var frame: Bitmap? = null; set(v) { field = v; requestLayout(); invalidate() }
     var mode = Mode.SELECT; set(v) { field = v; textSel = null; invalidate() }
     var selection: RectF? = null; private set
@@ -53,6 +52,7 @@ class LensView(c: Context) : View(c) {
     var busy = false; set(v) { field = v; if (v) shimmer.start() else if (!reading || readStyle != "scan") shimmer.cancel(); invalidate() }
     var codes: List<Code> = emptyList(); set(v) { field = v; invalidate() }
     var words: List<Word> = emptyList(); set(v) {
+        wordClipStale = true
         if (field.isEmpty() && v.isNotEmpty()) fade { wordsT = it }
         // More words arriving (text found in pictures later) keep the selection: its first and
         // last word are found again in the new, re-sorted list.
@@ -98,7 +98,6 @@ class LensView(c: Context) : View(c) {
     private val readPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val readMatrix = Matrix()
     private var readShader: android.graphics.SweepGradient? = null
-
     var onSelect: (RectF) -> Unit = {}
     /** The active area's corners were dragged; it stays the same area. */
     var onEdit: (RectF) -> Unit = {}
@@ -111,7 +110,6 @@ class LensView(c: Context) : View(c) {
     /** A handle or the finger is moving the text selection (the action bar hides meanwhile). */
     var onTextMoving: () -> Unit = {}
     var onCode: (Code) -> Unit = {}
-
     private val d = resources.displayMetrics.density
     private val primary = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, 0xFF6750A4.toInt())
     private val tertiary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorTertiary, 0xFF7D5260.toInt())
@@ -120,7 +118,6 @@ class LensView(c: Context) : View(c) {
     /** Draws the frozen screen with the appearance filter (display only; analysis uses the raw frame). */
     private val framePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = Theming.captureFilter() }
     private val rawPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-
     // Animation progress (0..1; 1 = settled). With animations off everything stays at 1.
     private val animated = org.quesel.Prefs.animations
     private var introT = 1f
@@ -145,8 +142,8 @@ class LensView(c: Context) : View(c) {
      */
     fun intro() = fade(950, android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)) { introT = it }
     private var effect: Theming.Overlay? = null
-
     private fun makeEffect(w: Int, h: Int) {
+        effect?.release() // a rotation or IME resize replaces the bitmaps: free the old ones now
         effect = if (w > 0 && h > 0) Theming.Overlay(w, h).takeIf { !it.empty } else null
     }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -158,6 +155,11 @@ class LensView(c: Context) : View(c) {
     private val wordSelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val codePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3 * d }
     private val shimmerPaint = Paint()
+    // One gradient per effect moved by a matrix each frame: not a new shader per frame.
+    private val shimmerMatrix = Matrix(); private val shimmerShader = LinearGradient(0f, -60 * d, 0f, 0f, 0x00FFFFFF, 0x55FFFFFF, Shader.TileMode.CLAMP)
+    private val screenShader = LinearGradient(0f, -120 * d, 0f, 0f, 0x00FFFFFF, 0xFFFFFFFF.toInt(), Shader.TileMode.CLAMP)
+    private val sweepShader = LinearGradient(0f, -1f, 0f, 1f, intArrayOf(0, tertiary, primary, 0), floatArrayOf(0f, 0.45f, 0.6f, 1f), Shader.TileMode.CLAMP)
+    private val readBlur = BlurMaskFilter(8 * d, BlurMaskFilter.Blur.NORMAL)
     private var shimmerT = 0f
     private val shimmer = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 1100; repeatCount = ValueAnimator.INFINITE
@@ -165,12 +167,13 @@ class LensView(c: Context) : View(c) {
     }
 
     private val path = Path()
+    private val cornerPath = Path(); private val wordClip = Path() // all word boxes: one frame draw, not one per word
+    private var wordClipStale = true
     private var drawing = false
     private var pathBounds = RectF()
     private var dragCorner = -1
     private var textSel: IntRange? = null
     private var textAnchor = -1
-
     // The platform's own text selection handles (theme drawables), tinted with the accent colour.
     private val handles: Array<android.graphics.drawable.Drawable?> = context.obtainStyledAttributes(
         intArrayOf(android.R.attr.textSelectHandleLeft, android.R.attr.textSelectHandleRight)).let { a ->
@@ -178,7 +181,6 @@ class LensView(c: Context) : View(c) {
     }
     /** 0 none, 1 start handle, 2 end handle being dragged. */
     private var dragHandle = 0
-
     /** Places the handles under the first and last selected word (hotspots as in TextView). */
     private fun layoutHandles(range: IntRange) {
         val first = RectF(toView(words[range.first].rect)); val last = RectF(toView(words[range.last].rect))
@@ -204,7 +206,6 @@ class LensView(c: Context) : View(c) {
     private val badgeLabels = arrayOf("1", "2", "3", "4")
     private var lastTickX = 0f; private var lastTickY = 0f
     private var lassoTicked = false
-
     /** A finger resting on text without moving: the system's long-press tick. */
     private val longPressTick = Runnable {
         if (textAnchor >= 0 && dragHandle == 0) Haptics.tick(this, HapticFeedbackConstants.LONG_PRESS)
@@ -221,10 +222,16 @@ class LensView(c: Context) : View(c) {
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); removeCallbacks(longPressTick); readSpin.cancel(); readFade?.cancel(); shimmer.cancel() }
 
     private fun updateMatrix() {
+        wordClipStale = true
         val f = frame ?: return
         val s = min(width / f.width.toFloat(), height / f.height.toFloat())
         m.setScale(s, s); m.postTranslate((width - f.width * s) / 2, (height - f.height * s) / 2)
         m.invert(inv)
+    }
+
+    private fun buildWordClip() {
+        wordClip.rewind(); for (w in words) { m.mapRect(tmp, w.rect); wordClip.addRect(tmp.left, tmp.top, tmp.right, tmp.bottom, Path.Direction.CW) }
+        wordClipStale = false
     }
 
     private fun toImage(x: Float, y: Float): FloatArray { pts[0] = x; pts[1] = y; inv.mapPoints(pts); return pts }
@@ -269,9 +276,13 @@ class LensView(c: Context) : View(c) {
                 "scan" -> drawScreenShimmer(c, readT)
             }
             val range = textSel
+            // Undim every word with one clipped frame draw, not one full-screen draw per word (~440 on a dense screen).
+            if (words.isNotEmpty()) {
+                if (wordClipStale) buildWordClip()
+                val n = c.save(); c.clipPath(wordClip); c.drawBitmap(f, m, framePaint); c.restoreToCount(n)
+            }
             words.forEachIndexed { i, w ->
                 val r = toView(w.rect)
-                c.save(); c.clipRect(r); c.drawBitmap(f, m, framePaint); c.restore() // undim words
                 val p = if (range != null && i in range) wordSelPaint else wordPaint
                 val a0 = p.alpha; p.alpha = (a0 * wordsT).toInt()
                 c.drawRoundRect(r, 4 * d, 4 * d, p); p.alpha = a0
@@ -291,7 +302,8 @@ class LensView(c: Context) : View(c) {
             if (areas.size > 1) drawBadges(c)
             if (busy) {
                 val y = r.top + r.height() * shimmerT
-                shimmerPaint.shader = LinearGradient(0f, y - 60 * d, 0f, y, 0x00FFFFFF, 0x55FFFFFF, Shader.TileMode.CLAMP)
+                shimmerMatrix.setTranslate(0f, y); shimmerShader.setLocalMatrix(shimmerMatrix)
+                shimmerPaint.alpha = 255; shimmerPaint.shader = shimmerShader
                 c.save(); c.clipRect(r); c.drawRect(r.left, y - 60 * d, r.right, y, shimmerPaint); c.restore()
             }
         } else if (busy) drawScreenShimmer(c)
@@ -310,8 +322,9 @@ class LensView(c: Context) : View(c) {
 
     private fun drawScreenShimmer(c: Canvas, alpha: Float = 1f) {
         val y = height * shimmerT
-        val a = (0x33 * alpha).toInt() shl 24
-        shimmerPaint.shader = LinearGradient(0f, y - 120 * d, 0f, y, 0x00FFFFFF, a or 0xFFFFFF, Shader.TileMode.CLAMP)
+        shimmerMatrix.setTranslate(0f, y); screenShader.setLocalMatrix(shimmerMatrix)
+        shimmerPaint.alpha = (0x33 * alpha).toInt()
+        shimmerPaint.shader = screenShader
         c.drawRect(0f, y - 120 * d, width.toFloat(), y, shimmerPaint)
     }
 
@@ -324,7 +337,7 @@ class LensView(c: Context) : View(c) {
         readPaint.shader = sh
         val inset = 2 * d; val rad = 28 * d
         // A faint wide glow, then a thin line on top.
-        readPaint.strokeWidth = 6 * d; readPaint.maskFilter = BlurMaskFilter(8 * d, BlurMaskFilter.Blur.NORMAL)
+        readPaint.strokeWidth = 6 * d; readPaint.maskFilter = readBlur
         readPaint.alpha = (70 * readT).toInt()
         c.drawRoundRect(inset, inset, w - inset, h - inset, rad, rad, readPaint)
         readPaint.strokeWidth = 1.5f * d; readPaint.maskFilter = null
@@ -336,15 +349,15 @@ class LensView(c: Context) : View(c) {
         val band = height * 0.35f
         val y = height + band - (height + 2 * band) * introT // band centre, bottom to top
         val a = (kotlin.math.sin(Math.PI * introT) * 0x70).toInt().coerceIn(0, 255)
-        fun col(cl: Int) = (cl and 0x00FFFFFF) or (a shl 24)
-        sweepPaint.shader = LinearGradient(0f, y - band, 0f, y + band,
-            intArrayOf(0, col(tertiary), col(primary), 0), floatArrayOf(0f, 0.45f, 0.6f, 1f), Shader.TileMode.CLAMP)
+        shimmerMatrix.setScale(1f, band); shimmerMatrix.postTranslate(0f, y)
+        sweepShader.setLocalMatrix(shimmerMatrix)
+        sweepPaint.alpha = a; sweepPaint.shader = sweepShader
         c.drawRect(0f, y - band, width.toFloat(), y + band, sweepPaint)
     }
 
     private fun drawCorners(c: Canvas, r: RectF) {
         val len = min(28 * d, min(r.width(), r.height()) / 3); val rad = 14 * d
-        val p = Path()
+        val p = cornerPath.also { it.rewind() }
         // four rounded brackets
         p.moveTo(r.left, r.top + len); p.lineTo(r.left, r.top + rad); p.quadTo(r.left, r.top, r.left + rad, r.top); p.lineTo(r.left + len, r.top)
         p.moveTo(r.right - len, r.top); p.lineTo(r.right - rad, r.top); p.quadTo(r.right, r.top, r.right, r.top + rad); p.lineTo(r.right, r.top + len)
@@ -357,7 +370,6 @@ class LensView(c: Context) : View(c) {
 
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val badgeText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD }
-
     /** A numbered dot in each area's top-left corner, the active one in the accent colour. */
     private fun drawBadges(c: Canvas) {
         val rad = 11 * d; badgeText.textSize = 13 * d
@@ -372,8 +384,9 @@ class LensView(c: Context) : View(c) {
         }
     }
 
+    private val overlayTmp = RectF()
     private fun drawOverlays(c: Canvas) {
-        for (o in overlays) OverlayDraw.draw(c, o, RectF(toView(o.rect)), d)
+        for (o in overlays) OverlayDraw.draw(c, o, toView(o.rect, overlayTmp), d)
     }
 
     // ------------------------------------------------------------------ touch
@@ -476,14 +489,29 @@ class LensView(c: Context) : View(c) {
     }
 
     private fun wordAt(x: Float, y: Float, nearest: Boolean): Int {
-        val p = toImage(x, y)
-        val hit = words.indexOfFirst { RectF(it.rect).apply { inset(-6f, -6f) }.contains(p[0], p[1]) }
-        if (hit >= 0 || !nearest || words.isEmpty()) return hit
-        // The nearest line first (vertical distance to its box, 0 inside it), then the nearest
-        // word on that line, so dragging past a line's end stays on that line.
+        val p = toImage(x, y); val px = p[0]; val py = p[1]
+        // Touch moves call this while dragging: test the rects directly, no RectF per word.
+        for (i in words.indices) {
+            val r = words[i].rect
+            if (px >= r.left - 6f && px < r.right + 6f && py >= r.top - 6f && py < r.bottom + 6f) return i
+        }
+        if (!nearest || words.isEmpty()) return -1
+        // The nearest line first (vertical distance to its box), then the nearest word on it.
         fun dist(a: Float, lo: Float, hi: Float) = if (a < lo) lo - a else if (a > hi) a - hi else 0f
-        val line = words.minBy { dist(p[1], it.rect.top, it.rect.bottom) * 1000 + dist(p[0], it.rect.left, it.rect.right) }.line
-        return words.indices.filter { words[it].line == line }.minBy { dist(p[0], words[it].rect.left, words[it].rect.right) }
+        var line = -1; var best = Float.MAX_VALUE
+        for (i in words.indices) {
+            val r = words[i].rect
+            val d = dist(py, r.top, r.bottom) * 1000 + dist(px, r.left, r.right)
+            if (d < best) { best = d; line = words[i].line }
+        }
+        var hit = -1; best = Float.MAX_VALUE
+        for (i in words.indices) {
+            if (words[i].line != line) continue
+            val r = words[i].rect
+            val d = dist(px, r.left, r.right)
+            if (d < best) { best = d; hit = i }
+        }
+        return hit
     }
 
     private fun touchText(e: MotionEvent): Boolean {

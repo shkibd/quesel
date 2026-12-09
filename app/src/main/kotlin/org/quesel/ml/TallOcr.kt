@@ -10,17 +10,19 @@ import org.quesel.core.ocr.TextLine
  * horizontal tiles with a small overlap; the lines keep their coordinates in the tall frame.
  */
 object TallOcr {
-    fun run(img: ArgbImage, maxSide: Int = 1600, skip: ((Quad) -> Boolean)? = null): List<TextLine> {
-        if (img.height <= img.width * 5 / 2) return LocalOcr.run(img, maxSide, skip)
+    fun run(img: ArgbImage, maxSide: Int = 1600, skip: ((Quad) -> Boolean)? = null,
+            cancelled: () -> Boolean = { false }): List<TextLine> {
+        if (img.height <= img.width * 5 / 2) return LocalOcr.run(img, maxSide, skip, cancelled)
         val tile = maxOf(img.width * 3 / 2, 480).coerceAtMost(img.height)
         val overlap = maxOf(24, tile / 10)
         val out = ArrayList<TextLine>()
         var top = 0
         while (true) {
+            if (cancelled()) return out
             val bottom = minOf(top + tile, img.height)
             val part = if (top == 0 && bottom == img.height) img else crop(img, top, bottom)
             val shiftedSkip = if (skip == null) null else { q: Quad -> skip(offset(q, top)) }
-            for (l in LocalOcr.run(part, maxSide, shiftedSkip)) {
+            for (l in LocalOcr.run(part, maxSide, shiftedSkip, cancelled)) {
                 val q = offset(l.quad, top)
                 val b = q.bounds()
                 if (top > 0 && (b[1] + b[3]) / 2 < top + overlap / 2) continue // already read above

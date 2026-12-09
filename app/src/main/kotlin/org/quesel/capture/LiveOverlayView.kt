@@ -17,6 +17,7 @@ class LiveOverlayView(c: Context) : View(c) {
         set(v) { field = v; invalidate() }
 
     private val d = resources.displayMetrics.density
+    private val r = RectF()
 
     init {
         isClickable = false
@@ -25,6 +26,6 @@ class LiveOverlayView(c: Context) : View(c) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        for (o in blocks) OverlayDraw.draw(canvas, o, RectF(o.rect), d)
+        for (o in blocks) { r.set(o.rect); OverlayDraw.draw(canvas, o, r, d) }
     }
 }

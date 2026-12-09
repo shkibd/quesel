@@ -137,16 +137,11 @@ object LongShot {
         (((p shr 16) and 0xff) * 299 + ((p shr 8) and 0xff) * 587 + (p and 0xff) * 114) / 1000
 
     /**
-     * Streaming stitcher: add frames in capture order. It keeps the previous frame's row hashes
-     * (so each frame is hashed once), the first frame until the first overlap is known, and the
-     * growing output pixels, capped at [maxPixels] to protect the app's heap.
-     *
-     * [upward] is for frames taken while scrolling towards the top of a page: the content moves
-     * down between frames and new rows appear at the top. Such a sequence is the downward case
-     * upside down, so every frame is read with its rows reversed, the same matching and appending
-     * run unchanged, and the output's rows are reversed once at the end. With [jumps] false, a
-     * frame that shares no rows with the previous one (a dialog, a refresh, another screen) is
-     * left out and reported with offset -1, instead of being appended as a new page.
+     * Streaming stitcher: frames are added in capture order; it keeps the previous frame's row
+     * hashes, the first frame until the first overlap is known, and the output rows in small
+     * bands (see [finishBands]) capped at [maxPixels]. [upward] reads every frame bottom row
+     * first and reverses the output at the end; with [jumps] false a frame without overlap is
+     * left out (offset -1) instead of being appended as a new page.
      */
     class Stitcher(
         private val maxPixels: Int = DEFAULT_MAX_PIXELS,
@@ -161,24 +156,25 @@ object LongShot {
         private val barLast = if (upward) top else bottom
         /** What one [add] did: [offset] as in [Match], [added] rows appended, [done] when capped. */
         class Step(val offset: Int, val added: Int, val first: Boolean, val done: Boolean)
-
         private var width = 0
         private var height = 0
         private var first: ArgbImage? = null
         private var prev: ArgbImage? = null
         private var prevRows: Rows? = null
-        private var out: IntArray? = null
+        /** The stitched rows, [BAND_ROWS] at a time; a smaller last band at the pixel cap. */
+        private var bands: MutableList<IntArray?> = ArrayList()
         private var outHeight = 0
         private var footer = 0
         private var frames = 0
         private var last: ArgbImage? = null
         private var stitched: ArgbImage? = null
-
         val frameCount: Int get() = frames
         val outputHeight: Int get() = outHeight
-
         private val maxHeight: Int get() = if (width > 0) max(1, maxPixels / width) else 0
-
+        private companion object {
+            /** Rows per output band: 128 x 1080 px is about 0.5 MB, small enough to release promptly. */
+            const val BAND_ROWS = 128
+        }
         fun add(frame: ArgbImage): Step {
             if (frames == 0) {
                 width = frame.width
@@ -199,7 +195,7 @@ object LongShot {
             last = frame
             frames++
             if (m.offset == 0) return Step(0, 0, first = false, done = false)
-            if (out == null) {
+            if (bands.isEmpty()) {
                 // The first frame waited for the second one's fixed footer.
                 footer = m.footer
                 append(first!!, 0, height - footer)
@@ -210,93 +206,118 @@ object LongShot {
             else append(frame, m.header, height - m.footer) // a jump (new page): no shared rows
             return Step(m.offset, added, first = false, done = outHeight >= maxHeight)
         }
-
-        /**
-         * The stitched image, with the last frame's fixed footer once at the bottom. Returns the
-         * first frame alone when every later frame was identical, or null before any frame.
-         */
+        /** The stitched image, or the first frame alone when every later frame was identical. */
         fun result(): ArgbImage? {
             stitched?.let { return it }
-            if (outHeight == 0 || out == null) return first.also { stitched = it }
-            val lastFrame = last
-            if (lastFrame != null && footer > 0) append(lastFrame, height - footer, height)
-            flipOutput()
+            if (bands.isEmpty()) return first.also { stitched = it }
+            finishOutput()
             val h = outHeight
-            val pixels = out!!.copyOf(width * h)
-            out = null
+            val pixels = IntArray(width * h)
+            copyOutputTo(pixels)
+            bands = ArrayList()
             return ArgbImage(width, h, pixels).also { stitched = it }
         }
-
-        /**
-         * The stitched rows without the exact-size copy [result] makes, for a caller that copies
-         * them once more anyway (into a Bitmap): [Raw.pixels] holds [Raw.height] rows of
-         * [Raw.width] from its start and may be longer. The frames are let go first, so only the
-         * output buffer stays alive; the stitcher is spent afterwards.
-         */
+        /** The stitched rows as one exact-size array ([Raw.pixels]); see [finishBands] for the app. */
         fun finishRaw(): Raw? {
             stitched?.let { return Raw(it.width, it.height, it.pixels) }
-            val lastFrame = last
-            first.takeIf { outHeight == 0 || out == null }?.let { f ->
+            if (bands.isEmpty()) {
+                val f = first ?: return null
                 release(); return Raw(f.width, f.height, f.pixels)
             }
-            if (lastFrame != null && footer > 0) append(lastFrame, height - footer, height)
-            flipOutput()
-            val raw = out?.let { Raw(width, outHeight, it) }
-            release(); out = null
+            finishOutput()
+            val pixels = IntArray(width * outHeight)
+            copyOutputTo(pixels)
+            bands = ArrayList()
+            return Raw(width, outHeight, pixels)
+        }
+        /**
+         * The stitched rows in bands ([BAND_ROWS] rows each): the caller copies a band into its
+         * Bitmap and may set the entry to null before the next one, so the Java heap shrinks while
+         * the bitmap is filled instead of holding a second full image. No copy is made.
+         */
+        fun finishBands(): RawBands? {
+            stitched?.let { return RawBands(it.width, it.height, it.height, mutableListOf(it.pixels)) }
+            if (bands.isEmpty()) {
+                val f = first ?: return null
+                release(); return RawBands(f.width, f.height, f.height, mutableListOf(f.pixels))
+            }
+            finishOutput()
+            val raw = RawBands(width, outHeight, BAND_ROWS, bands)
+            bands = ArrayList()
             return raw
         }
-
+        /** Appends the last frame's footer, flips an upward output and lets the frames go. */
+        private fun finishOutput() {
+            val lastFrame = last
+            if (lastFrame != null && footer > 0) append(lastFrame, height - footer, height)
+            flipOutput()
+            release()
+        }
         private fun release() { first = null; prev = null; prevRows = null; last = null }
-
         /** Row features in reading order: bottom row first for an [upward] stitch. */
         private fun rowsOf(frame: ArgbImage): Rows {
             val r = rows(frame)
             return if (upward) Rows(r.height, r.exact.reversedArray(), r.coarse.reversedArray()) else r
         }
-
+        private fun bandAt(row: Int): IntArray = bands[row / BAND_ROWS]!!
+        private fun getRow(row: Int, dst: IntArray) { System.arraycopy(bandAt(row), (row % BAND_ROWS) * width, dst, 0, width) }
+        private fun setRow(row: Int, src: IntArray) { System.arraycopy(src, 0, bandAt(row), (row % BAND_ROWS) * width, width) }
         /** An [upward] stitch built its output bottom row first: put the rows in screen order, in place. */
         private fun flipOutput() {
-            val o = out ?: return
             if (!upward || outHeight < 2) return
-            val tmp = IntArray(width)
-            var a = 0
-            var b = outHeight - 1
+            val top = IntArray(width); val bottom = IntArray(width)
+            var a = 0; var b = outHeight - 1
             while (a < b) {
-                System.arraycopy(o, a * width, tmp, 0, width)
-                System.arraycopy(o, b * width, o, a * width, width)
-                System.arraycopy(tmp, 0, o, b * width, width)
+                getRow(a, top); getRow(b, bottom)
+                setRow(a, bottom); setRow(b, top)
                 a++; b--
             }
         }
-
-        private fun append(src: ArgbImage, y0: Int, y1: Int): Int {
-            var n = y1 - y0
-            if (n <= 0 || width <= 0) return 0
-            n = minOf(n, maxHeight - outHeight)
-            if (n <= 0) return 0
-            val need = (outHeight + n) * width
-            if (out == null) out = IntArray(minOf(maxPixels, max(need, width * height * 2)))
-            if (need > out!!.size) {
-                var cap = max(need, out!!.size * 2)
-                if (cap > maxPixels) cap = maxPixels
-                out = out!!.copyOf(cap)
+        /** The band at [index], allocated full except when the pixel cap leaves fewer rows. */
+        private fun band(index: Int): IntArray {
+            while (bands.size <= index) {
+                val rows = minOf(BAND_ROWS, maxHeight - bands.size * BAND_ROWS).coerceAtLeast(1)
+                bands.add(IntArray(rows * width))
             }
-            if (upward) {
-                // Reading row r of the reversed frame is screen row height - 1 - r.
-                for (k in 0 until n) System.arraycopy(src.pixels, (height - 1 - y0 - k) * width, out!!, (outHeight + k) * width, width)
-            } else System.arraycopy(src.pixels, y0 * width, out!!, outHeight * width, n * width)
-            outHeight += n
+            return bands[index]!!
+        }
+        private fun append(src: ArgbImage, y0: Int, y1: Int): Int {
+            var n = minOf(y1 - y0, maxHeight - outHeight)
+            if (n <= 0 || width <= 0) return 0
+            var done = 0
+            while (done < n) {
+                val rowInBand = outHeight % BAND_ROWS
+                val band = band(outHeight / BAND_ROWS)
+                val take = minOf(n - done, BAND_ROWS - rowInBand)
+                if (upward) {
+                    // Reading row r of the reversed frame is screen row height - 1 - r.
+                    for (k in 0 until take) {
+                        System.arraycopy(src.pixels, (height - 1 - y0 - done - k) * width, band, (rowInBand + k) * width, width)
+                    }
+                } else {
+                    System.arraycopy(src.pixels, (y0 + done) * width, band, rowInBand * width, take * width)
+                }
+                outHeight += take; done += take
+            }
             return n
         }
+        private fun copyOutputTo(dst: IntArray) {
+            var offset = 0; var remaining = outHeight * width
+            for (band in bands) {
+                if (remaining <= 0) break
+                val n = minOf(band!!.size, remaining)
+                System.arraycopy(band, 0, dst, offset, n)
+                offset += n; remaining -= n
+            }
+        }
     }
-
     /** Rows of [width] pixels, [height] of them from the start of [pixels] (see [Stitcher.finishRaw]). */
     class Raw(val width: Int, val height: Int, val pixels: IntArray)
-
+    /** Stitched rows in bands of [bandRows] rows in screen order; a band may be set to null once copied. */
+    class RawBands(val width: Int, val height: Int, val bandRows: Int, val bands: MutableList<IntArray?>)
     /** A streaming stitcher for callers that receive frames one at a time; [stitch] is its batch form. */
     fun stitch(upward: Boolean = false, jumps: Boolean = true, top: Int = 0, bottom: Int = 0): Stitcher =
         Stitcher(upward = upward, jumps = jumps, top = top, bottom = bottom)
-
     /**
      * Stitches [frames] (in capture order) into one tall image: the fixed header of the first
      * frame once at the top, the new content of every frame, and the fixed footer once at the end.
@@ -308,7 +329,6 @@ object LongShot {
         frames.forEach { stitcher.add(it) }
         return stitcher.result() ?: error("no stitched frame")
     }
-
     /** About 48 MB of ARGB pixels; the app passes a width-based cap as well. */
     const val DEFAULT_MAX_PIXELS = 12_000_000
 }

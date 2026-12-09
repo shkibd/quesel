@@ -13,6 +13,7 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
 import org.quesel.Prefs
@@ -39,6 +40,7 @@ object SystemBubble {
 
     /** Whether a bubble notification was posted (and not cancelled) in this process. */
     @Volatile private var posted = false
+    private var checkedAt = 0L
 
     fun shown() = posted
 
@@ -48,7 +50,10 @@ object SystemBubble {
         if (LensActivity.current != null || Shot.bitmap != null) { hide(context); return }
         val svc = EdgeService.instance
         if (svc != null && svc.appOnScreen() in Prefs.excludedApps) { hide(context); return }
-        if (posted && active(context)) return
+        // Asking the notification service is a binder call on every window change: trust the
+        // posted flag (the dismiss receiver clears it) and re-check now and then.
+        if (posted && SystemClock.elapsedRealtime() - checkedAt < 30_000) return
+        if (posted && active(context)) { checkedAt = SystemClock.elapsedRealtime(); return }
         if (!canNotify(context)) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         ensureChannel(nm)
@@ -85,7 +90,7 @@ object SystemBubble {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .build()
-        runCatching { nm.notify(TAG, ID, n) }.onSuccess { posted = true }
+        runCatching { nm.notify(TAG, ID, n) }.onSuccess { posted = true; checkedAt = SystemClock.elapsedRealtime() }
     }
 
     /** Cancels the bubble, if any. Safe when the style is the overlay one. */

@@ -178,7 +178,11 @@ object Engines {
                 "libretranslate" -> texts.map { t ->
                     val base = Prefs.libreUrl.takeIf { it.isNotEmpty() } ?: throw IOException("No LibreTranslate URL configured")
                     val body = JSONObject().put("q", t).put("source", source ?: "auto").put("target", target).put("format", "text")
-                    Vault.get(App.instance, "libre_key")?.let { body.put("api_key", it) }
+                    Vault.get(App.instance, "libre_key")?.takeIf { it.isNotBlank() }?.let {
+                        // A key never travels unencrypted, whatever an imported settings file says.
+                        if (!base.startsWith("https://", ignoreCase = true)) throw IOException("LibreTranslate uses plain HTTP: use HTTPS or remove its API key")
+                        body.put("api_key", it)
+                    }
                     val r = Net.request(Net.TRANSLATE, "$base/translate", "POST", body = body.toString().toByteArray(),
                         contentType = "application/json", maxBytes = 1 shl 20)
                     if (r.code != 200) throw HttpException(r.code, r.body)

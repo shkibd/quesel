@@ -29,7 +29,7 @@ class BubbleActivity : Activity() {
                 SystemBubble.hide(app)
                 startActivity(Intent(app, SettingsActivity::class.java)
                     .putExtra("open", "activation")
-                    .putExtra("activation_message", "Turn on the Quesel accessibility service to capture from the bubble.")
+                    .putExtra("activation_message", TileActions.BUBBLE_A11Y_OFF)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return@postDelayed
             }

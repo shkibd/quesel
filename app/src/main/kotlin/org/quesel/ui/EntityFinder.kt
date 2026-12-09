@@ -42,25 +42,25 @@ object EntityFinder {
     private val running = HashMap<String, CompletableFuture<List<Action>>>()
     private var session = 0
 
-    /** Links, e-mail addresses and phone numbers: cheap enough for the UI thread. */
+    /** Cached links, e-mail addresses and phone numbers; never scans on the calling thread. */
     fun find(text: String): List<Action> {
         val slow = synchronized(cache) { cache[text] }.orEmpty()
-        return merge(quickCached(text), slow)
+        return merge(quickFromCache(text), slow)
     }
 
     /** [find] plus the on-device classifier's dates and addresses, computed off the UI thread. */
     fun findAsync(text: String, done: (List<Action>) -> Unit) {
         val hit = synchronized(cache) { cache[text] }
-        if (hit != null) { App.ui { done(merge(quickCached(text), hit)) }; return }
+        if (hit != null && synchronized(cache) { quickCache.containsKey(text) }) { App.ui { done(merge(quickFromCache(text), hit)) }; return }
         val my = currentSession()
         start(text, my).whenComplete { slow, _ ->
-            if (my == currentSession()) App.ui { done(merge(quickCached(text), slow.orEmpty())) }
+            if (my == currentSession()) App.ui { done(merge(quickFromCache(text), slow.orEmpty())) }
         }
     }
 
     /** Computes what [findAsync] would add and calls [done] on the UI thread when it is cached. */
     fun prefetch(text: String, done: () -> Unit) {
-        if (synchronized(cache) { cache.containsKey(text) }) return
+        if (synchronized(cache) { cache.containsKey(text) && quickCache.containsKey(text) }) return
         val my = currentSession()
         start(text, my).whenComplete { _, _ -> if (my == currentSession()) App.ui { done() } }
     }
@@ -80,6 +80,14 @@ object EntityFinder {
             val future = CompletableFuture<List<Action>>()
             running[text] = future
             App.bg.execute {
+                // The three platform regexes are the UI-thread cost this pass exists to avoid.
+                val quick = if (synchronized(cache) { quickCache.containsKey(text) }) null else quick(text)
+                if (quick != null) synchronized(cache) {
+                    if (my == session) {
+                        quickCache[text] = quick
+                        while (quickCache.size > 24) quickCache.remove(quickCache.keys.first())
+                    }
+                }
                 val result = runCatching { slowActions(text, my) }.getOrNull().orEmpty()
                 synchronized(running) { if (running[text] === future) running.remove(text) }
                 future.complete(result)
@@ -132,19 +140,8 @@ object EntityFinder {
         return out.values.toList()
     }
 
-    /** [quick] once per text: the action bar re-prepares and re-reads it for every tap. */
-    private fun quickCached(text: String): List<Action> {
-        synchronized(cache) { quickCache[text] }?.let { return it }
-        val my = currentSession()
-        val result = quick(text)
-        synchronized(cache) {
-            if (my == session) {
-                quickCache[text] = result
-                while (quickCache.size > 24) quickCache.remove(quickCache.keys.first())
-            }
-        }
-        return result
-    }
+    /** [quick] once per text (computed by [start]): the action bar re-reads it for every tap. */
+    private fun quickFromCache(text: String): List<Action> = synchronized(cache) { quickCache[text] }.orEmpty()
 
     // ------------------------------------------------------------------ slow pass
 

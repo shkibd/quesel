@@ -13,10 +13,12 @@ import kotlin.math.min
 object OverlayDraw {
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    /** Scratch: [draw] runs once per overlay per frame and must not allocate. */
+    private val rect = RectF()
 
     /** [r] is the block in the view's coordinates; [o] keeps its image-space rectangle and text. */
     fun draw(canvas: Canvas, o: LensView.Overlay, r: RectF, d: Float) {
-        val rect = RectF(r).apply { inset(-3 * d, -2 * d) }
+        rect.set(r); rect.inset(-3 * d, -2 * d)
         canvas.save()
         if (o.angle != 0f) canvas.rotate(o.angle, rect.centerX(), rect.centerY())
         bgPaint.color = o.bg

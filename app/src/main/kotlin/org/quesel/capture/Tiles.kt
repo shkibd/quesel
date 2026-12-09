@@ -26,6 +26,10 @@ object TileActions {
 
     /** Shown when a tile is tapped without the accessibility service. */
     const val A11Y_OFF = "Turn on the Quesel accessibility service to use Quick Settings tiles."
+    const val BUBBLE_A11Y_OFF = "Turn on the Quesel accessibility service to capture from the bubble."
+    const val UNAVAILABLE = "This tile's action is not available in this Quesel build. Pick another action in Settings, Activation."
+    /** The only messages the settings screen shows: it is exported, so other apps could send any text. */
+    val MESSAGES = setOf(A11Y_OFF, BUBBLE_A11Y_OFF, UNAVAILABLE)
 
     /** The label the settings use for [action]. */
     fun label(context: Context, action: String): String {
@@ -74,7 +78,7 @@ abstract class QueselTile : TileService() {
     private fun runAction() {
         val mode = TileActions.mode(Prefs.tileAction(slot))
         if (mode == null) {
-            openSettings("This tile's action is not available in this Quesel build. Pick another action in Settings, Activation.")
+            openSettings(TileActions.UNAVAILABLE)
             return
         }
         if (!accessibilityOn(this)) {

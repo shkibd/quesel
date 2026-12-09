@@ -125,6 +125,26 @@ class LongShotTest {
     }
 
     @Test
+    fun finishedBandsHoldTheSameRowsInSeveralBands() {
+        val base = page(64, 600)
+        val frames = listOf(cut(base, 0, 300), cut(base, 210, 300), cut(base, 300, 300))
+        val batch = LongShot.stitch(frames)
+        val stitcher = LongShot.stitch(); frames.forEach { stitcher.add(it) }
+        val bands = stitcher.finishBands()!!
+        assertEquals(batch.width, bands.width); assertEquals(batch.height, bands.height)
+        assertTrue("300+ rows must span more than one band", bands.bands.size > 1)
+        val joined = IntArray(bands.width * bands.height); var offset = 0
+        for (i in bands.bands.indices) {
+            val band = bands.bands[i]!!
+            val rows = minOf(bands.bandRows, bands.height - offset / bands.width, band.size / bands.width)
+            System.arraycopy(band, 0, joined, offset, rows * bands.width)
+            offset += rows * bands.width
+        }
+        assertEquals(bands.width * bands.height, offset)
+        assertArrayEquals(batch.pixels, joined)
+    }
+
+    @Test
     fun rawResultOfOneFrameIsThatFrame() {
         val frame = cut(page(64, 600), 0, 300)
         val stitcher = LongShot.stitch()

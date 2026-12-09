@@ -24,7 +24,13 @@ object Prefs {
     val edgeHaptic get() = b("edge_haptic", true)
     val edgeOpenOnHold get() = s("edge_open", "hold") == "hold" // hold: open at the threshold; release: open on lift
     val edgeHideLandscape get() = b("edge_hide_landscape", true)
-    val excludedApps: Set<String> get() = s("edge_excluded", "").split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    // Read on every window change and edge touch: parsed again only when the setting changed.
+    @Volatile private var excluded: Pair<String, Set<String>> = "" to emptySet()
+    val excludedApps: Set<String> get() {
+        val raw = s("edge_excluded", "")
+        excluded.let { if (it.first == raw) return it.second }
+        return raw.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.toSet().also { excluded = raw to it }
+    }
     val onActivate get() = s("on_activate", "select") // select | text | translate
 
     // Floating bubble and Quick Settings tiles

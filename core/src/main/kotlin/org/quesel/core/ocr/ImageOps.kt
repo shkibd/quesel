@@ -63,8 +63,14 @@ internal object ImageOps {
             val y = dstY[k]
             val u = quad.xs[k].toDouble()
             val v = quad.ys[k].toDouble()
-            matrix[2 * k] = doubleArrayOf(x, y, 1.0, 0.0, 0.0, 0.0, -x * u, -y * u, u)
-            matrix[2 * k + 1] = doubleArrayOf(0.0, 0.0, 0.0, x, y, 1.0, -x * v, -y * v, v)
+            // Fill the two rows in place: the old doubleArrayOf rows replaced the allocated ones,
+            // so every line left 16 small arrays for the collector.
+            val first = matrix[2 * k]
+            first[0] = x; first[1] = y; first[2] = 1.0
+            first[6] = -x * u; first[7] = -y * u; first[8] = u
+            val second = matrix[2 * k + 1]
+            second[3] = x; second[4] = y; second[5] = 1.0
+            second[6] = -x * v; second[7] = -y * v; second[8] = v
         }
         for (column in 0 until 8) {
             var pivot = column
