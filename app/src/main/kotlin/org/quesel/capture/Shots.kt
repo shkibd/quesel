@@ -16,6 +16,21 @@ object Shots {
     const val LOCKED = -3
     /** The hidden overlays need a frame or two to leave the screen before it is captured. */
     const val HIDE_MS = 120L
+    const val TIMEOUT_MS = 5000L // a platform screenshot not answered by then is given up
+}
+
+/** One platform screenshot's single answer: its callback, or a failure after [Shots.TIMEOUT_MS] (a callback lost
+ *  on a rebind kept the overlays hidden); a later callback only frees its picture. [restore]: show what was hidden. */
+private fun EdgeService.answerOnce(token: Int, restore: Boolean, deliver: (Bitmap?, Int) -> Unit): (Bitmap?, Int) -> Unit {
+    val tag = Any(); var answered = false
+    val answer = fun(bmp: Bitmap?, code: Int) {
+        if (answered) { bmp?.recycle(); return }
+        answered = true; App.main.removeCallbacksAndMessages(tag)
+        if (endShot(token) && restore) showAfterShot()
+        deliver(bmp, code)
+    }
+    App.main.postDelayed({ answer(null, Shots.FAILED) }, tag, Shots.TIMEOUT_MS)
+    return answer
 }
 
 /**
@@ -76,20 +91,16 @@ fun EdgeService.takeShot(after: (Bitmap?, Int) -> Unit) {
         if (keyguardLocked()) { if (endShot(token)) showAfterShot(); after(null, Shots.LOCKED); return@postDelayed }
         if (excludedOnScreen()) { if (endShot(token)) showAfterShot(); after(null, Shots.EXCLUDED); return@postDelayed }
         lastShot = SystemClock.elapsedRealtime()
+        val answer = answerOnce(token, restore = true, after)
         takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
             override fun onSuccess(s: AccessibilityService.ScreenshotResult) {
                 val hb = s.hardwareBuffer
                 val bmp = Bitmap.wrapHardwareBuffer(hb, s.colorSpace)
                 hb.close()
-                if (endShot(token)) showAfterShot()
-                after(bmp, 0)
+                answer(bmp, 0)
             }
 
-            override fun onFailure(code: Int) {
-                if (endShot(token)) showAfterShot()
-                after(null, code)
-            }
-        })
+            override fun onFailure(code: Int) = answer(null, code) })
     }, delay)
 }
 
@@ -117,20 +128,16 @@ fun EdgeService.takeAppWindowShot(after: (Bitmap?, android.graphics.Rect?, Int) 
     w.getBoundsInScreen(bounds)
     lastShot = SystemClock.elapsedRealtime()
     shotInFlight = true
-    val token = shotToken
+    val answer = answerOnce(shotToken, restore = false) { bmp, code -> after(bmp, if (bmp != null) bounds else null, code) }
     takeScreenshotOfWindow(w.id, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
         override fun onSuccess(s: AccessibilityService.ScreenshotResult) {
             val hb = s.hardwareBuffer
             val bmp = Bitmap.wrapHardwareBuffer(hb, s.colorSpace)
             hb.close()
-            endShot(token)
-            after(bmp, bounds, 0)
+            answer(bmp, 0)
         }
 
-        override fun onFailure(code: Int) {
-            endShot(token)
-            after(null, null, code)
-        }
+        override fun onFailure(code: Int) = answer(null, code)
     })
 }
 

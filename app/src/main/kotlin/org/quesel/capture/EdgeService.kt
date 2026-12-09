@@ -41,10 +41,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     internal var foreground = ""
     internal var lastShot = 0L
     private var shotHidden = false
-    /**
-     * A platform screenshot is pending. Bounded: if its callback never arrives (the service was
-     * rebound mid-shot), later captures do not wait on it forever.
-     */
+    /** A platform screenshot is pending; bounded, as its callback can be lost (see answerOnce in Shots.kt). */
     private var shotInFlightSince = 0L
     internal var shotInFlight: Boolean
         get() = shotInFlightSince != 0L && SystemClock.elapsedRealtime() - shotInFlightSince < 5000
@@ -58,10 +55,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     internal val pendingCaptureDone = ArrayList<() -> Unit>()
     /** Whether any strip is drawn (not just a touch area), so a screenshot must wait for it to hide. */
     private var stripsVisible = false
-    // The launcher's own bottom-edge gesture handling also sees the hold and, on release, may bring
-    // the previous app back on top of the overlay. "Open on hold" opens at the threshold and, after
-    // release, brings the overlay back to the front if that happened; "open on release" captures at
-    // the threshold but opens only after the finger is lifted.
+    // The launcher also sees the hold (COMPROMISES.md 2): "open on hold" opens at the threshold and
+    // re-fronts the overlay after release; "open on release" opens only once the finger is up.
     internal var holding = false
     private var suspended = false
     internal var held: Bitmap? = null
@@ -77,6 +72,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     override fun onServiceConnected() {
         instance = this
         wm = getSystemService(WindowManager::class.java); bubble = Bubble(this)
+        Triggers.migrate() // before the listener: its synchronous commit would re-enter attach(), strips twice
         Prefs.sp.registerOnSharedPreferenceChangeListener(this)
         applyEventFilter()
         attach()
@@ -101,6 +97,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
 
     private fun setLocked(locked: Boolean) {
         this.locked = locked
+        if (locked) org.quesel.history.HistoryKey.forget() // the history key works only while unlocked
         Pins.setLocked(locked)
         bubble?.setLocked(locked)
     }
@@ -108,8 +105,9 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     override fun onDestroy() {
         EdgeModes.stopAll(this)
         runCatching { unregisterReceiver(lockReceiver) }
-        instance = null
-        held?.recycle(); held = null; Pins.clear(); ScreenText.clear()
+        // A rebind can connect the new instance before the old one is destroyed.
+        if (instance === this) { instance = null; ScreenText.clear(); Shot.graceUntil = 0 }
+        held?.recycle(); held = null; Pins.clear()
         shotInFlight = false
         pendingCaptureDone.clear()
         Prefs.sp.unregisterOnSharedPreferenceChangeListener(this)
@@ -133,7 +131,6 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     }
 
     override fun onInterrupt() = Unit
-
     override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
         // Position-only keys are written when a drag settles; rebuilding the bubble for them
         // would remove the window from under its own spring animation.
@@ -147,9 +144,10 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     override fun onUnbind(intent: Intent?): Boolean = run { Pins.clear(); super.onUnbind(intent) }
 
     internal fun applyEventFilter() {
-        serviceInfo = serviceInfo?.apply {
-            // Window changes are needed for exclusions, live translation and long screenshots (which
-            // app is in front); scrolling hides misplaced boxes.
+        // Null once this instance's connection is gone (a rebind replaced it); setting null crashes.
+        val info = serviceInfo ?: return
+        serviceInfo = info.apply {
+            // Window changes: exclusions, modes (which app is in front); scrolling hides stale boxes.
             eventTypes = if (Prefs.excludedApps.isEmpty() && !EdgeModes.liveActive && !EdgeModes.longActive) 0
             else AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 (if (EdgeModes.liveActive) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0) or
@@ -164,7 +162,6 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
 
     private fun attach() {
         detach(); bubble?.attach()
-        Triggers.migrate()
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         if (landscape && Prefs.edgeHideLandscape) return
         for (t in Triggers.all) if (t.enabled) runCatching { add(t) }
@@ -217,6 +214,9 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
             if (t.haptic) v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             holding = false; Shot.graceUntil = 0; capture(mode)
         }
+        // TalkBack: the strip is a button that captures, like the gesture it stands for.
+        v.contentDescription = getString(org.quesel.R.string.strip_desc)
+        v.setOnClickListener { if (foreground !in Prefs.excludedApps) open() }
         val fire = Runnable {
             fired = true; openOnHold = t.openOnHold; holding = !t.openOnHold
             Shot.graceUntil = if (t.openOnHold) Long.MAX_VALUE else 0
@@ -291,7 +291,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         val source = heldSource; val mode = heldMode
         heldSource = ""; heldMode = null
         if (open) App.main.postDelayed({ if (instance === this) Shot.open(this, b, mode, source) else b.recycle() }, RELEASE_DELAY_MS)
-        else b.recycle()
+        else { b.recycle(); ScreenText.clear() } // its app text must not join a later capture
     }
 
     private fun refront() {

@@ -132,11 +132,13 @@ internal class MoreMenu(private val activity: LensActivity, private val anchor: 
 
 /** Opens the More menu from [anchor], wired to this overlay's whole-screen actions. */
 internal fun LensActivity.showMoreMenu(anchor: View) {
-    val svc = EdgeService.instance
     val items = buildList {
-        if (svc != null) {
+        if (EdgeService.instance != null) {
             add(MoreMenu.Item(R.drawable.ic_long_screenshot, "Long screenshot") {
-                if (EdgeModes.startLongShot(svc)) dismiss() else toast("A long screenshot is already running")
+                // The live instance at the tap: a rebind while the menu was open replaces it.
+                val svc = EdgeService.instance
+                if (svc == null) toast("The accessibility service is off")
+                else if (EdgeModes.startLongShot(svc)) dismiss() else toast("A long screenshot is already running")
             })
             add(MoreMenu.Item(R.drawable.ic_live_translate, "Live translate") { startLiveTranslate() })
         }

@@ -1711,7 +1711,8 @@ class LensActivity : AppCompatActivity() {
 
     /** A result page in the default browser (Custom Tab), at the panel's half height where supported. */
     private fun browserTab(url: String) {
-        if (Prefs.resultsFull) Web.customTab(this, url, 0) else Web.customTab(this, url, (resources.displayMetrics.heightPixels * 0.6f).toInt())
+        val h = if (Prefs.resultsFull) 0 else (resources.displayMetrics.heightPixels * 0.6f).toInt()
+        if (!Web.customTab(this, url, h)) toast("No browser to open the page")
     }
 
     // ------------------------------------------------------------------ in-app result panel

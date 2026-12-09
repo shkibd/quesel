@@ -209,8 +209,8 @@ class HistoryActivity : AppCompatActivity() {
             val feature = featureOf(entry.kind)
             if (!Net.allowed(feature)) { toast(if (Prefs.offline) "Offline mode is on" else "Network for “$feature” is turned off in settings"); return }
             webFeature = feature
-            if (Prefs.resultsInBrowser) Web.customTab(this, url, (resources.displayMetrics.heightPixels * 0.6f).toInt())
-            else showWeb(url)
+            if (!Prefs.resultsInBrowser) showWeb(url)
+            else if (!Web.customTab(this, url, (resources.displayMetrics.heightPixels * 0.6f).toInt())) toast("No browser to open the page")
         } else {
             if (entry.text.isEmpty()) { toast("Nothing to open"); return }
             copySensitive(entry.text)
