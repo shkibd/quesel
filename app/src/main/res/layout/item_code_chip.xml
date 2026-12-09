@@ -39,7 +39,7 @@
             style="?attr/materialIconButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:contentDescription="Copy"
+            android:contentDescription="@string/set_copy"
             app:icon="@drawable/ic_copy" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

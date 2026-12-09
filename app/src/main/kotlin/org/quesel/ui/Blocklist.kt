@@ -3,6 +3,7 @@ package org.quesel.ui
 import android.net.Uri
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.net.Net
 
@@ -98,12 +99,12 @@ object Blocklist {
         try {
             for (url in urls) {
                 val hosts = fetch(url)
-                if (hosts.isEmpty()) throw java.io.IOException("No host names found at $url")
+                if (hosts.isEmpty()) throw java.io.IOException(App.instance.getString(R.string.net_blocklist_no_hosts, url))
                 val f = fileFor(url)
                 staged += stage(f, hosts) to f
                 out += ListInfo(url, hosts.size)
             }
-            for ((tmp, f) in staged) if (!tmp.renameTo(f)) throw java.io.IOException("Could not store ${f.name}")
+            for ((tmp, f) in staged) if (!tmp.renameTo(f)) throw java.io.IOException(App.instance.getString(R.string.net_blocklist_store_failed, f.name))
             out.forEach { Prefs.put(countKey(it.url), it.hosts) }
         } finally {
             staged.forEach { it.first.delete() }
@@ -122,13 +123,13 @@ object Blocklist {
         for (hop in 0..5) {
             val r = Net.request(Feature.MODELS, current, maxBytes = 16 shl 20)
             if (r.code in 300..399) {
-                current = Net.requireHttpsRedirect(r.location ?: throw java.io.IOException("HTTP ${r.code} without a Location for $current"))
+                current = Net.requireHttpsRedirect(r.location ?: throw java.io.IOException(App.instance.getString(R.string.net_redirect_no_location, r.code, current)))
                 continue
             }
-            if (r.code != 200) throw java.io.IOException("HTTP ${r.code} for $current")
+            if (r.code != 200) throw java.io.IOException(App.instance.getString(R.string.net_http_status_for, r.code, current))
             return org.quesel.core.net.BlocklistParser.parse(r.text)
         }
-        throw java.io.IOException("Too many redirects for $url")
+        throw java.io.IOException(App.instance.getString(R.string.net_too_many_redirects, url))
     }
 
     /** Writes [hosts] next to [f] for [update] to move into place. */

@@ -11,7 +11,7 @@
         android:id="@+id/name_layout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="Name">
+        android:hint="@string/set_name">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/name"
@@ -26,7 +26,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:hint="Base URL">
+        android:hint="@string/set_base_url">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/url"
@@ -41,7 +41,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:hint="Model">
+        android:hint="@string/set_model">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/model"
@@ -56,7 +56,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:hint="API key (optional)"
+        android:hint="@string/set_api_key_optional"
         app:endIconMode="password_toggle"
         xmlns:app="http://schemas.android.com/apk/res-auto">
 
@@ -73,6 +73,6 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Remove the stored key"
+        android:text="@string/set_remove_stored_key"
         android:visibility="gone" />
 </LinearLayout>

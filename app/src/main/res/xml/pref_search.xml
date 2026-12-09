@@ -2,57 +2,57 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <PreferenceCategory app:title="Web search" app:iconSpaceReserved="false">
+    <PreferenceCategory app:title="@string/set_web_search" app:iconSpaceReserved="false">
         <ListPreference app:key="text_engine" app:defaultValue="duckduckgo" app:entries="@array/text_engine_names"
-            app:entryValues="@array/text_engine_values" app:iconSpaceReserved="false" app:title="Web search" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="text_custom_url" app:iconSpaceReserved="false" app:title="Custom search URL"
-            app:summary="Use %s for the query, e.g. https://example.org/search?q=%s" />
-        <EditTextPreference app:key="searx_url" app:iconSpaceReserved="false" app:title="SearXNG instance"
-            app:summary="e.g. https://searx.example.org — used for the SearXNG engine and in-app results" />
+            app:entryValues="@array/text_engine_values" app:iconSpaceReserved="false" app:title="@string/set_web_search" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="text_custom_url" app:iconSpaceReserved="false" app:title="@string/set_custom_search_url"
+            app:summary="@string/set_custom_search_url_summary" />
+        <EditTextPreference app:key="searx_url" app:iconSpaceReserved="false" app:title="@string/set_searx_instance"
+            app:summary="@string/set_searx_summary" />
         <SwitchPreferenceCompat app:key="text_in_app" app:defaultValue="false" app:iconSpaceReserved="false"
-            app:title="Show results in the app" app:summary="Fetches only the JSON result list from your SearXNG instance instead of opening a web page" />
+            app:title="@string/set_show_results_in_app" app:summary="@string/set_show_results_in_app_summary" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="Image search" app:iconSpaceReserved="false">
+    <PreferenceCategory app:title="@string/set_image_search" app:iconSpaceReserved="false">
         <ListPreference app:key="image_engine" app:defaultValue="bing" app:entries="@array/image_engine_names"
-            app:entryValues="@array/image_engine_values" app:iconSpaceReserved="false" app:title="Image search" app:useSimpleSummaryProvider="true" />
+            app:entryValues="@array/image_engine_values" app:iconSpaceReserved="false" app:title="@string/set_image_search" app:useSimpleSummaryProvider="true" />
         <org.quesel.ui.ImageOrderPreference app:key="image_order"
-            app:fragment="org.quesel.ui.ImageOrderFragment" app:iconSpaceReserved="false" app:title="Provider order" />
+            app:fragment="org.quesel.ui.ImageOrderFragment" app:iconSpaceReserved="false" app:title="@string/set_provider_order" />
         <SwitchPreferenceCompat app:key="image_fallback_on" app:defaultValue="false" app:iconSpaceReserved="false"
-            app:title="If the upload fails, try the next provider in the order"
-            app:summary="Only the provider after the chosen one, and only when you did not pick a provider chip for this search" />
-        <EditTextPreference app:key="image_custom_url" app:iconSpaceReserved="false" app:title="Custom image search endpoint"
-            app:summary="Multipart POST URL that answers with a redirect to the result page" />
+            app:title="@string/set_image_fallback"
+            app:summary="@string/set_image_fallback_summary" />
+        <EditTextPreference app:key="image_custom_url" app:iconSpaceReserved="false" app:title="@string/set_custom_image_url"
+            app:summary="@string/set_custom_image_url_summary" />
         <EditTextPreference app:key="image_custom_field" app:defaultValue="image" app:iconSpaceReserved="false"
-            app:title="Custom endpoint file field" app:useSimpleSummaryProvider="true" />
-        <org.quesel.ui.SliderPreference app:sliderMin="256" app:sliderMax="2048" app:sliderStep="64" app:unit="px"
-            app:key="image_max_side" app:defaultValue="1024" app:iconSpaceReserved="false" app:title="Uploaded image size (longest side)" />
-        <org.quesel.ui.SliderPreference app:sliderMin="40" app:sliderMax="95" app:sliderStep="1" app:unit="%"
+            app:title="@string/set_custom_image_field" app:useSimpleSummaryProvider="true" />
+        <org.quesel.ui.SliderPreference app:sliderMin="256" app:sliderMax="2048" app:sliderStep="64" app:unit="@string/set_unit_px"
+            app:key="image_max_side" app:defaultValue="1024" app:iconSpaceReserved="false" app:title="@string/set_upload_size" />
+        <org.quesel.ui.SliderPreference app:sliderMin="40" app:sliderMax="95" app:sliderStep="1" app:unit="@string/set_unit_percent"
             app:key="image_quality" app:defaultValue="80"
-            app:iconSpaceReserved="false" app:title="Uploaded JPEG quality" />
+            app:iconSpaceReserved="false" app:title="@string/set_upload_quality" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="Result pages" app:iconSpaceReserved="false">
+    <PreferenceCategory app:title="@string/set_result_pages" app:iconSpaceReserved="false">
         <ListPreference app:key="results_in" app:defaultValue="app" app:entries="@array/results_in_names" app:entryValues="@array/results_in_values"
-            app:iconSpaceReserved="false" app:title="Show result pages" app:useSimpleSummaryProvider="true" />
+            app:iconSpaceReserved="false" app:title="@string/set_show_result_pages" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="web_block" app:defaultValue="true" app:iconSpaceReserved="false"
-            app:title="Block ads and trackers"
-            app:summary="In-app result pages: requests to known ad, analytics and tracking hosts are not loaded (less data, less tracking). A page that breaks can be reloaded with this off" />
+            app:title="@string/set_block_ads"
+            app:summary="@string/set_block_ads_summary" />
         <Preference app:key="web_block_presets" app:dependency="web_block" app:iconSpaceReserved="false"
-            app:title="Add a preset list" app:summary="StevenBlack unified hosts, HaGeZi Light, HaGeZi Multi Pro and OISD small, with their URLs and what they block"
+            app:title="@string/set_add_preset_list" app:summary="@string/set_add_preset_list_summary"
             app:fragment="org.quesel.ui.BlocklistPresetsFragment" />
         <EditTextPreference app:key="web_block_urls" app:defaultValue="" app:dependency="web_block" app:iconSpaceReserved="false"
-            app:title="Your blocklist URLs" app:summary="None"
-            app:dialogMessage="One URL per line. Hosts files (0.0.0.0 host), one host per line and Adblock rules of the form ||host^ are read; everything else is ignored. Lists download only with &quot;Update lists&quot;." />
+            app:title="@string/set_blocklist_urls" app:summary="@string/set_none"
+            app:dialogMessage="@string/set_blocklist_urls_dialog" />
         <EditTextPreference app:key="web_block_extra" app:defaultValue="" app:dependency="web_block" app:iconSpaceReserved="false"
-            app:title="Extra hosts to block" app:summary="None"
-            app:dialogMessage="One host or blocklist rule per line, in the same formats. Hosts are kept in the settings and block the host and its subdomains." />
-        <Preference app:key="web_block_update" app:dependency="web_block" app:iconSpaceReserved="false" app:title="Update lists"
-            app:summary="No lists downloaded yet" />
+            app:title="@string/set_extra_hosts" app:summary="@string/set_none"
+            app:dialogMessage="@string/set_extra_hosts_dialog" />
+        <Preference app:key="web_block_update" app:dependency="web_block" app:iconSpaceReserved="false" app:title="@string/set_update_lists"
+            app:summary="@string/set_no_lists_yet" />
         <SwitchPreferenceCompat app:key="web_keep_cookies" app:defaultValue="true" app:iconSpaceReserved="false"
-            app:title="Remember search site choices"
-            app:summary="Keeps first-party cookies of the result pages shown in Quesel (e.g. your answer to Google's or Bing's consent page). Off: cleared every time the overlay closes" />
-        <Preference app:key="web_clear" app:iconSpaceReserved="false" app:title="Clear search site data"
-            app:summary="Deletes cookies and site storage of the in-app result pages" />
+            app:title="@string/set_keep_cookies"
+            app:summary="@string/set_keep_cookies_summary" />
+        <Preference app:key="web_clear" app:iconSpaceReserved="false" app:title="@string/set_clear_site_data"
+            app:summary="@string/set_clear_site_data_summary" />
     </PreferenceCategory>
 </PreferenceScreen>

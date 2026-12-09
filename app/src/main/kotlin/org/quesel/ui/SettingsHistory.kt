@@ -5,6 +5,7 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.history.HistoryStore
 
 /** Search-history page: the history screen, its on/off switch, age limit and clear action. */
@@ -14,10 +15,10 @@ internal fun SectionFragment.setupHistory() {
     }
     findPreference<androidx.preference.SwitchPreferenceCompat>("history_on")?.setOnPreferenceChangeListener { _, v ->
         if (v == false) HistoryStore.count { n ->
-            if (n > 0 && isAdded) MaterialAlertDialogBuilder(requireContext()).setTitle("Turn off history?")
-                .setMessage("Delete the history entries that are already saved?")
-                .setPositiveButton("Delete") { _, _ -> HistoryStore.clear { ok -> if (!ok) snack("Could not clear the history") } }
-                .setNegativeButton("Keep", null).show()
+            if (n > 0 && isAdded) MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.set_turn_off_history)
+                .setMessage(R.string.set_delete_saved_entries)
+                .setPositiveButton(R.string.set_delete) { _, _ -> HistoryStore.clear { ok -> if (!ok) snack(getString(R.string.set_could_not_clear)) } }
+                .setNegativeButton(R.string.set_keep, null).show()
         }
         true
     }
@@ -25,12 +26,12 @@ internal fun SectionFragment.setupHistory() {
         HistoryStore.prune(); true
     }
     findPreference<Preference>("history_clear")?.setOnPreferenceClickListener {
-        MaterialAlertDialogBuilder(requireContext()).setTitle("Clear search history?")
-            .setMessage("All entries and thumbnails are deleted. This cannot be undone.")
-            .setPositiveButton("Clear") { _, _ -> HistoryStore.clear { ok ->
-                snack(if (ok) "History cleared" else "Could not clear the history")
+        MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.set_clear_history_question)
+            .setMessage(R.string.set_clear_history_message)
+            .setPositiveButton(R.string.set_clear) { _, _ -> HistoryStore.clear { ok ->
+                snack(if (ok) getString(R.string.set_history_cleared) else getString(R.string.set_could_not_clear))
             } }
-            .setNegativeButton("Cancel", null).show(); true
+            .setNegativeButton(R.string.set_cancel, null).show(); true
     }
 }
 

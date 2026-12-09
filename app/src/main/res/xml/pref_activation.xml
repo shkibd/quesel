@@ -2,47 +2,47 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <PreferenceCategory app:key="trigger_list" app:title="Screen-edge triggers" app:iconSpaceReserved="false">
-        <Preference app:key="trigger_add" app:iconSpaceReserved="false" app:title="Add a trigger"
-            app:summary="A strip on any edge: long press, double tap or swipe in, each with its own size and start mode" />
+    <PreferenceCategory app:key="trigger_list" app:title="@string/set_screen_edge_triggers" app:iconSpaceReserved="false">
+        <Preference app:key="trigger_add" app:iconSpaceReserved="false" app:title="@string/set_add_trigger"
+            app:summary="@string/set_add_trigger_summary" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="All triggers" app:iconSpaceReserved="false">
-        <Preference app:key="edge_excluded" app:iconSpaceReserved="false" app:title="Excluded apps"
-            app:summary="None" app:fragment="org.quesel.ui.AppPickerFragment" />
+    <PreferenceCategory app:title="@string/set_all_triggers" app:iconSpaceReserved="false">
+        <Preference app:key="edge_excluded" app:iconSpaceReserved="false" app:title="@string/set_excluded_apps"
+            app:summary="@string/set_none" app:fragment="org.quesel.ui.AppPickerFragment" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="Floating bubble" app:iconSpaceReserved="false">
+    <PreferenceCategory app:title="@string/set_floating_bubble" app:iconSpaceReserved="false">
         <SwitchPreferenceCompat app:key="bubble_on" app:defaultValue="false" app:iconSpaceReserved="false"
-            app:title="Show the bubble" app:summary="A round button you can drag anywhere. Tap to capture; long press for the actions below." />
+            app:title="@string/set_show_bubble" app:summary="@string/set_show_bubble_summary" />
         <ListPreference app:key="bubble_style" app:defaultValue="overlay" app:entries="@array/bubble_style_names"
-            app:entryValues="@array/bubble_style_values" app:iconSpaceReserved="false" app:title="Bubble style"
+            app:entryValues="@array/bubble_style_values" app:iconSpaceReserved="false" app:title="@string/set_bubble_style"
             app:useSimpleSummaryProvider="true" />
-        <org.quesel.ui.SliderPreference app:sliderMin="40" app:sliderMax="80" app:sliderStep="4" app:unit="dp"
-            app:key="bubble_size" app:defaultValue="56" app:iconSpaceReserved="false" app:title="Size" />
-        <org.quesel.ui.SliderPreference app:sliderMin="25" app:sliderMax="100" app:sliderStep="5" app:unit="%"
-            app:key="bubble_opacity" app:defaultValue="90" app:iconSpaceReserved="false" app:title="Opacity" />
+        <org.quesel.ui.SliderPreference app:sliderMin="40" app:sliderMax="80" app:sliderStep="4" app:unit="@string/set_unit_dp"
+            app:key="bubble_size" app:defaultValue="56" app:iconSpaceReserved="false" app:title="@string/set_size" />
+        <org.quesel.ui.SliderPreference app:sliderMin="25" app:sliderMax="100" app:sliderStep="5" app:unit="@string/set_unit_percent"
+            app:key="bubble_opacity" app:defaultValue="90" app:iconSpaceReserved="false" app:title="@string/set_opacity" />
         <SwitchPreferenceCompat app:key="edge_hide_landscape" app:defaultValue="true" app:iconSpaceReserved="false"
-            app:title="Hide in landscape" app:summary="Applies to the bubble and the screen-edge triggers" />
-        <Preference app:key="bubble_system_settings" app:iconSpaceReserved="false" app:title="System bubble settings"
-            app:summary="Android bubbles are allowed." />
+            app:title="@string/set_hide_landscape" app:summary="@string/set_hide_landscape_summary" />
+        <Preference app:key="bubble_system_settings" app:iconSpaceReserved="false" app:title="@string/set_system_bubble_settings"
+            app:summary="@string/set_system_bubble_allowed" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="Quick Settings tiles" app:iconSpaceReserved="false">
+    <PreferenceCategory app:title="@string/set_quick_settings_tiles" app:iconSpaceReserved="false">
         <ListPreference app:key="tile_1_action" app:defaultValue="select" app:entries="@array/activate_names"
-            app:entryValues="@array/activate_values" app:iconSpaceReserved="false" app:title="Quesel 1"
+            app:entryValues="@array/activate_values" app:iconSpaceReserved="false" app:title="@string/set_tile_1"
             app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="tile_2_action" app:defaultValue="text" app:entries="@array/activate_names"
-            app:entryValues="@array/activate_values" app:iconSpaceReserved="false" app:title="Quesel 2"
+            app:entryValues="@array/activate_values" app:iconSpaceReserved="false" app:title="@string/set_tile_2"
             app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="tile_3_action" app:defaultValue="translate" app:entries="@array/activate_names"
-            app:entryValues="@array/activate_values" app:iconSpaceReserved="false" app:title="Quesel 3"
+            app:entryValues="@array/activate_values" app:iconSpaceReserved="false" app:title="@string/set_tile_3"
             app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="Other ways to start" app:iconSpaceReserved="false">
-        <Preference app:key="assistant" app:iconSpaceReserved="false" app:title="Use as digital assistant"
-            app:summary="Optional: start Quesel with your device's assistant gesture (long-press home / handle). The OS supplies the screenshot; no accessibility service needed." />
+    <PreferenceCategory app:title="@string/set_other_ways" app:iconSpaceReserved="false">
+        <Preference app:key="assistant" app:iconSpaceReserved="false" app:title="@string/set_use_as_assistant"
+            app:summary="@string/set_use_as_assistant_summary" />
     </PreferenceCategory>
 
 </PreferenceScreen>

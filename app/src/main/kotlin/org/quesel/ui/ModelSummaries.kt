@@ -2,8 +2,9 @@ package org.quesel.ui
 
 import android.content.Context
 import android.text.format.Formatter
-import org.quesel.core.ml.PackKind
 import org.quesel.Prefs
+import org.quesel.R
+import org.quesel.core.ml.PackKind
 import org.quesel.core.settings.OcrSpeed
 import org.quesel.ml.BergamotModel
 import org.quesel.ml.LocalOcr
@@ -18,33 +19,43 @@ import org.quesel.ml.Runtime
 internal fun modelPageSummaries(ctx: Context, s: Models.Snapshot): List<Pair<String, String>> {
     fun fmt(b: Long) = Formatter.formatShortFileSize(ctx, b)
     val ocr = Models.packs.filter { it.isOcr && it.id in s.installed }
-    val speed = when (Prefs.ocrSpeed) { OcrSpeed.FAST -> "Fast"; OcrSpeed.ACCURATE -> "Accurate"; OcrSpeed.BALANCED -> "Balanced" }
+    val speed = when (Prefs.ocrSpeed) {
+        OcrSpeed.FAST -> ctx.getString(R.string.set_fast)
+        OcrSpeed.ACCURATE -> ctx.getString(R.string.set_accurate)
+        OcrSpeed.BALANCED -> ctx.getString(R.string.set_balanced)
+    }
     val mt = Models.packs.filter { it.kindType == PackKind.MT && it.bergamot }
     val mtIn = mt.filter { it.id in s.installed }
     return listOf(
-        "header" to ("${s.installed.size} installed · ${fmt(s.usedBytes)} on device · ${Runtime.loadedCount} model(s) in memory now. " +
-            "Models load when used and are freed after the idle time."),
-        "models_text" to ("$speed · ${ocr.size} pack(s) installed · ${fmt(ocr.sumOf { it.size })}" +
-            if (LocalOcr.ready) "" else " · needs a download"),
-        "models_translation" to ("${mtIn.size} of ${mt.size} language pairs installed · ${fmt(mtIn.sumOf { it.size })}" +
-            if (BergamotModel.available) "" else " · not available on this CPU"),
-        "models_engine" to ("ONNX Runtime ${Models.runtimeVersion}: ${if (Models.RUNTIME in s.installed) "installed" else "not installed"} · " +
-            "the multilingual model: ${if ("mt-mul-en" in s.installed) "installed" else "not installed"}"),
-        "models_general" to ("Threads: ${if (Prefs.threads == 0) "automatic" else Prefs.threads.toString()} · " +
-            "free model memory after ${Prefs.idleUnloadSec} s" + if (org.quesel.BuildConfig.TEST_HOOKS) " · benchmark" else ""),
+        "header" to ctx.getString(R.string.set_models_header, s.installed.size, fmt(s.usedBytes), Runtime.loadedCount),
+        "models_text" to ctx.getString(
+            if (LocalOcr.ready) R.string.set_models_text_summary else R.string.set_models_text_summary_need,
+            speed, ocr.size, fmt(ocr.sumOf { it.size })),
+        "models_translation" to ctx.getString(
+            if (BergamotModel.available) R.string.set_models_translation_summary else R.string.set_models_translation_summary_cpu,
+            mtIn.size, mt.size, fmt(mtIn.sumOf { it.size })),
+        "models_engine" to ctx.getString(R.string.set_models_engine_summary,
+            Models.runtimeVersion,
+            ctx.getString(if (Models.RUNTIME in s.installed) R.string.set_installed_state else R.string.set_not_installed_state),
+            ctx.getString(if ("mt-mul-en" in s.installed) R.string.set_installed_state else R.string.set_not_installed_state)),
+        "models_general" to ctx.getString(
+            if (org.quesel.BuildConfig.TEST_HOOKS) R.string.set_models_general_summary_benchmark else R.string.set_models_general_summary,
+            if (Prefs.threads == 0) ctx.getString(R.string.set_automatic_lower) else Prefs.threads.toString(),
+            Prefs.idleUnloadSec),
     )
 }
 
 internal fun generalSummary(ctx: Context, s: Models.Snapshot): String =
-    "${s.installed.size} packs installed · ${Formatter.formatShortFileSize(ctx, s.usedBytes)} on device · " +
-        "${Runtime.loadedCount} model(s) in memory now. Text recognition and translation settings are on their own pages."
+    ctx.getString(R.string.set_general_summary, s.installed.size,
+        Formatter.formatShortFileSize(ctx, s.usedBytes), Runtime.loadedCount)
 
 internal fun translationHeader(ctx: Context, packs: List<Pack>, installed: List<Pack>): String =
-    "${installed.size} of ${packs.size} language pairs installed · ${Formatter.formatShortFileSize(ctx, installed.sumOf { it.size })} " +
-        "(Firefox Translations, MPL-2.0). Pairs to and from English; other pairs pivot through English."
+    ctx.getString(R.string.set_translation_header, installed.size, packs.size,
+        Formatter.formatShortFileSize(ctx, installed.sumOf { it.size }))
 
 internal fun describeModel(ctx: Context, id: String, installed: Boolean): String {
     val size = if (id == Models.RUNTIME) Models.runtimeSize else Models.pack(id)?.size ?: 0
-    return if (installed) "Installed · ${Formatter.formatShortFileSize(ctx, size)} · tap to remove"
-    else "${Formatter.formatShortFileSize(ctx, if (id == Models.RUNTIME) Models.runtimeDownloadSize else size)} download · tap to get"
+    return if (installed) ctx.getString(R.string.set_model_installed, Formatter.formatShortFileSize(ctx, size))
+    else ctx.getString(R.string.set_model_download,
+        Formatter.formatShortFileSize(ctx, if (id == Models.RUNTIME) Models.runtimeDownloadSize else size))
 }

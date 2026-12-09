@@ -5,13 +5,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.quesel.core.net.Feature
 import org.quesel.AiEndpoint
+import org.quesel.App
+import org.quesel.R
 import java.io.IOException
 
 /** One OpenAI-compatible chat completion; also the cloud AI translation engine. */
 object AiChat {
     /** Works with OpenAI, OpenRouter, Ollama, llama.cpp, vLLM... */
     fun ask(endpoint: AiEndpoint, key: String?, prompt: String, jpegs: List<ByteArray>, feature: Feature = Feature.AI): String {
-        if (endpoint.url.isEmpty() || endpoint.model.isEmpty()) throw IOException("No AI endpoint configured")
+        if (endpoint.url.isEmpty() || endpoint.model.isEmpty()) throw IOException(App.instance.getString(R.string.net_no_ai_endpoint))
         val content = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
         for (jpeg in jpegs) content.put(JSONObject().put("type", "image_url").put("image_url",
             JSONObject().put("url", "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP))))
@@ -27,13 +29,13 @@ object AiChat {
         val bearer = key?.takeIf { it.isNotBlank() }
         // A key never travels unencrypted, whatever an imported settings file says.
         if (bearer != null && !endpoint.url.startsWith("https://", ignoreCase = true))
-            throw IOException("This endpoint uses plain HTTP: use HTTPS or remove its API key")
+            throw IOException(App.instance.getString(R.string.net_ai_plain_http))
         val headers = bearer?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
         val cacheKey = "ai:${endpoint.url}:${endpoint.model}:$feature:" + Net.sha256(body.toString().toByteArray())
         return Net.cached(cacheKey) {
             val r = Net.request(feature, "${endpoint.url}/chat/completions", "POST", headers,
                 body.toString().toByteArray(), "application/json", 2 shl 20)
-            if (r.code != 200) throw IOException("AI endpoint: HTTP ${r.code} ${r.text.take(200)}")
+            if (r.code != 200) throw IOException(App.instance.getString(R.string.net_ai_http_error, r.code, r.text.take(200)))
             // Reasoning models spend part of the token budget thinking; say so when the answer was cut.
             val choice = JSONObject(r.text).getJSONArray("choices").getJSONObject(0)
             val message = choice.getJSONObject("message")
@@ -41,9 +43,13 @@ object AiChat {
             val text = (if (message.isNull("content")) "" else message.optString("content")).trim()
             if (text.isEmpty()) {
                 val refusal = if (message.isNull("refusal")) "" else message.optString("refusal").take(200)
-                throw IOException(refusal.ifBlank { "AI endpoint returned no answer (${choice.optString("finish_reason").ifBlank { "no reason" }})" })
+                val finish = choice.optString("finish_reason")
+                throw IOException(refusal.ifBlank {
+                    if (finish.isBlank()) App.instance.getString(R.string.net_ai_no_answer_no_reason)
+                    else App.instance.getString(R.string.net_ai_no_answer, finish)
+                })
             }
-            if (choice.optString("finish_reason") == "length") "$text …\n\n(The answer was cut off at the length limit.)" else text
+            if (choice.optString("finish_reason") == "length") App.instance.getString(R.string.net_ai_cut_off, text) else text
         }
     }
 

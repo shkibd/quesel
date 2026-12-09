@@ -32,7 +32,7 @@ import org.quesel.ui.LensActivity
  * settings.
  */
 object SystemBubble {
-    const val OFF_MESSAGE = "Bubble off. Turn it back on in Quesel settings, under Activation and Floating bubble."
+    fun offMessage(context: Context): String = context.getString(R.string.ov_bubble_off_message)
     private const val CHANNEL = "bubble_v2"
     private const val LEGACY_CHANNEL = "bubble"
     private const val SHORTCUT = "quesel_capture"
@@ -60,7 +60,7 @@ object SystemBubble {
         // Posting a bubble notification the system will not show as a bubble only leaves a normal
         // notification behind; leave the setting's explanation to the Settings screen instead.
         if (!nm.areBubblesAllowed()) { posted = false; return }
-        ensureChannel(nm)
+        ensureChannel(context, nm)
         if (nm.getNotificationChannel(CHANNEL)?.canBubble() == false) { posted = false; return }
         val person = person(context)
         if (!pushShortcut(context, person)) return
@@ -83,10 +83,10 @@ object SystemBubble {
             .build()
         val n = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_tile)
-            .setContentTitle("Quesel")
-            .setContentText("Tap the bubble to capture the screen")
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(context.getString(R.string.ov_bubble_capture_hint))
             .setStyle(Notification.MessagingStyle(person)
-                .addMessage("Tap the bubble to capture the screen", System.currentTimeMillis(), person))
+                .addMessage(context.getString(R.string.ov_bubble_capture_hint), System.currentTimeMillis(), person))
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setShortcutId(SHORTCUT)
             .setBubbleMetadata(bubble)
@@ -127,21 +127,22 @@ object SystemBubble {
     fun dismissed(context: Context) {
         Prefs.put("bubble_on", false)
         hide(context)
-        Toast.makeText(context, OFF_MESSAGE, Toast.LENGTH_LONG).show()
+        Toast.makeText(context, offMessage(context), Toast.LENGTH_LONG).show()
     }
 
     /** A short explanation for the Settings row, and whether tapping it can help. */
     fun status(context: Context): String {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            return "Notifications are off for Quesel, so the bubble cannot appear."
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return "Notifications are unavailable."
-        if (!nm.areNotificationsEnabled()) return "Notifications are off for Quesel, so the bubble cannot appear."
-        if (!nm.areBubblesAllowed()) return "Bubbles are off for Quesel. Tap to allow them in the system settings."
-        ensureChannel(nm)
+            return context.getString(R.string.ov_bubble_notifications_off)
+        val nm = context.getSystemService(NotificationManager::class.java)
+            ?: return context.getString(R.string.ov_bubble_notifications_unavailable)
+        if (!nm.areNotificationsEnabled()) return context.getString(R.string.ov_bubble_notifications_off)
+        if (!nm.areBubblesAllowed()) return context.getString(R.string.ov_bubble_bubbles_off)
+        ensureChannel(context, nm)
         if (nm.getNotificationChannel(CHANNEL)?.canBubble() == false)
-            return "The Quesel bubble channel does not allow bubbles. Tap to change it in the system settings."
-        return "Android bubbles are allowed. If no bubble appears, check the system bubble settings."
+            return context.getString(R.string.ov_bubble_channel_off)
+        return context.getString(R.string.ov_bubble_allowed)
     }
 
     /** Opens this app's system bubble settings, falling back to its notification settings. */
@@ -158,14 +159,14 @@ object SystemBubble {
         }
     }
 
-    private fun ensureChannel(nm: NotificationManager) {
+    private fun ensureChannel(context: Context, nm: NotificationManager) {
         // The old channel was created with IMPORTANCE_DEFAULT. A channel's importance can only be
         // lowered by creating it again, and an existing id keeps the user's old settings; a new id
         // starts at low importance and the old channel is removed, so an upgrade stops alerting.
         if (nm.getNotificationChannel(LEGACY_CHANNEL) != null) nm.deleteNotificationChannel(LEGACY_CHANNEL)
         if (nm.getNotificationChannel(CHANNEL) != null) return
-        val ch = NotificationChannel(CHANNEL, "Capture bubble", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "A floating bubble that opens the Quesel capture"
+        val ch = NotificationChannel(CHANNEL, context.getString(R.string.ov_bubble_channel), NotificationManager.IMPORTANCE_LOW).apply {
+            description = context.getString(R.string.ov_bubble_channel_desc)
             setShowBadge(false)
             setAllowBubbles(true)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
@@ -174,15 +175,15 @@ object SystemBubble {
     }
 
     private fun person(context: Context) = Person.Builder()
-        .setName("Quesel")
+        .setName(context.getString(R.string.app_name))
         .setImportant(true)
         .setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
         .build()
 
     private fun pushShortcut(context: Context, person: Person): Boolean = logged("bubble shortcut") {
         val shortcut = ShortcutInfo.Builder(context, SHORTCUT)
-            .setShortLabel("Capture")
-            .setLongLabel("Capture the screen with Quesel")
+            .setShortLabel(context.getString(R.string.ov_shortcut_capture))
+            .setLongLabel(context.getString(R.string.ov_shortcut_long))
             .setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
             .setIntent(Intent(context, BubbleActivity::class.java)
                 .setAction(Intent.ACTION_VIEW)

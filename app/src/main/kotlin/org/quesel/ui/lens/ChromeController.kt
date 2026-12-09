@@ -76,11 +76,11 @@ class ChromeController(private val activity: LensActivity) {
         activity.results.removeAllViews()
         // Whole-screen actions (long screenshot, live translation, save, share) live in the More menu.
         activity.renderer.setActions(
-            Triple("Text", R.drawable.ic_text) { activity.modes.check(R.id.mode_text) },
-            Triple("Translate", R.drawable.ic_translate) { activity.modes.check(R.id.mode_translate) },
-            Triple("Search screen", R.drawable.ic_image_search) { activity.actions.searchImage(null) },
+            Triple(activity.getString(R.string.ov_text), R.drawable.ic_text) { activity.modes.check(R.id.mode_text) },
+            Triple(activity.getString(R.string.ov_translate), R.drawable.ic_translate) { activity.modes.check(R.id.mode_translate) },
+            Triple(activity.getString(R.string.ov_search_screen_action), R.drawable.ic_image_search) { activity.actions.searchImage(null) },
         )
-        activity.renderer.note("Circle, scribble or tap anything to select it.")
+        activity.renderer.note(activity.getString(R.string.ov_select_hint))
     }
 
     /** New result cards and option chips fade and rise in, slightly staggered. */

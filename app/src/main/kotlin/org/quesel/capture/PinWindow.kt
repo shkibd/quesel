@@ -161,7 +161,7 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
         }
 
         init {
-            contentDescription = "Pinned image"
+            contentDescription = context.getString(R.string.ov_pinned_image)
             addView(close, FrameLayout.LayoutParams(context.dp(48), context.dp(48), Gravity.TOP or Gravity.END).apply {
                 topMargin = context.dp(4)
                 rightMargin = context.dp(4)

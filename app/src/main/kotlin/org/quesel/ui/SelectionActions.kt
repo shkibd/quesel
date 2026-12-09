@@ -1,6 +1,8 @@
 package org.quesel.ui
 
+import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.net.ProviderOrder
 
 /**
@@ -23,14 +25,14 @@ object SelectionActions {
     val IDS = Action.entries.map { it.id }
 
     val NAMES = mapOf(
-        "image" to "Search image",
-        "chat" to "AI chat",
-        "copy" to "Copy text",
-        "read" to "Read text",
-        "translate" to "Translate",
-        "search_text" to "Search text",
-        "save" to "Save",
-        "share" to "Share",
+        "image" to R.string.set_search_image,
+        "chat" to R.string.set_ai_chat,
+        "copy" to R.string.set_copy_text,
+        "read" to R.string.set_read_text,
+        "translate" to R.string.set_translate,
+        "search_text" to R.string.set_search_text,
+        "save" to R.string.set_save,
+        "share" to R.string.set_share,
     )
 
     /** The saved order, with an action added in a later version appended. */
@@ -39,5 +41,5 @@ object SelectionActions {
     /** The saved order as actions, for the menu itself. */
     fun actions(): List<Action> = order().mapNotNull(Action::of)
 
-    fun label(id: String) = NAMES[id] ?: id
+    fun label(id: String) = NAMES[id]?.let { App.instance.getString(it) } ?: id
 }

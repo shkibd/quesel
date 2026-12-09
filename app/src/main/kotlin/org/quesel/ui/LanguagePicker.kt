@@ -4,20 +4,20 @@ import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
 import android.widget.ArrayAdapter
+import android.widget.LinearLayout
 import android.widget.ListView
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.textfield.TextInputEditText
-import org.quesel.core.ml.PackKind
+import java.util.Locale
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.ml.PackKind
 import org.quesel.core.mt.MtLanguages
 import org.quesel.core.net.Translator
 import org.quesel.ml.Models
-import java.util.Locale
 
 /**
  * The overlay's translation language picker: From / To, a search field and one single-choice
@@ -56,7 +56,7 @@ object LanguagePicker {
         var shown = listOf<Pair<String?, String>>()
         fun fill(query: String) {
             val all = codes(target, engine).map { it to name(it) }.sortedBy { it.second.lowercase(display) }
-            val choices = if (target) all else listOf(null to "Detect language (Auto)") + all
+            val choices = if (target) all else listOf(null to ctx.getString(R.string.set_detect_language)) + all
             val current = if (target) Prefs.targetLang else source
             shown = choices.filter { (code, n) -> query.isBlank() || n.contains(query, true) || code?.contains(query, true) == true }
             adapter.clear(); adapter.addAll(shown.map { it.second })

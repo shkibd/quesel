@@ -2,7 +2,9 @@ package org.quesel.net
 
 import android.util.Base64
 import org.json.JSONObject
+import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.core.net.ImageProvider
 import java.io.IOException
@@ -20,7 +22,7 @@ object ImageProviders {
     )
 
     fun upload(engine: ImageProvider, jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String =
-        (providers[engine] ?: throw IOException("Unknown engine ${engine.id}")).upload(jpeg, cookies, setCookies)
+        (providers[engine] ?: throw IOException(App.instance.getString(R.string.net_unknown_engine, engine.id))).upload(jpeg, cookies, setCookies)
 }
 
 private object Bing : ImageUpload {
@@ -29,7 +31,7 @@ private object Bing : ImageUpload {
             .field("imageBin", Base64.encodeToString(jpeg, Base64.NO_WRAP))
         val r = Net.request(Feature.IMAGE, "https://www.bing.com/images/search?view=detailv2&iss=sbiupload&FORM=SBIHMP",
             "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
-        return r.location?.takeIf { r.code in 300..399 && "insightsToken" in it } ?: throw IOException("Bing did not accept the image")
+        return r.location?.takeIf { r.code in 300..399 && "insightsToken" in it } ?: throw IOException(App.instance.getString(R.string.net_bing_rejected))
     }
 }
 
@@ -41,7 +43,7 @@ private object Yandex : ImageUpload {
             "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
         val id = runCatching {
             JSONObject(r.text).getJSONArray("blocks").getJSONObject(0).getJSONObject("params").getString("cbirId")
-        }.getOrNull() ?: throw IOException("Yandex did not accept the image (HTTP ${r.code})")
+        }.getOrNull() ?: throw IOException(App.instance.getString(R.string.net_yandex_rejected, r.code))
         return "https://yandex.com/images/search?rpt=imageview&cbir_id=${Engines.enc(id)}"
     }
 }
@@ -53,7 +55,7 @@ private object TinEye : ImageUpload {
             "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 1 shl 20)
         // TinEye answers 4xx with a JSON body when nothing matched; the hash still opens a result page.
         val hash = runCatching { JSONObject(r.text).getString("query_hash") }.getOrNull()
-            ?: throw IOException("TinEye did not accept the image (HTTP ${r.code})")
+            ?: throw IOException(App.instance.getString(R.string.net_tineye_rejected, r.code))
         return "https://tineye.com/search/$hash"
     }
 }
@@ -65,7 +67,7 @@ private object GoogleLens : ImageUpload {
         val r = Net.request(Feature.IMAGE, url, "POST", headers = listOfNotNull(cookies("https://lens.google.com")?.let { "Cookie" to it }).toMap(),
             body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
         setCookies("https://lens.google.com", r.headers.entries.firstOrNull { it.key.equals("Set-Cookie", true) }?.value)
-        val loc = r.location ?: throw IOException("Google Lens did not accept the image (HTTP ${r.code})")
+        val loc = r.location ?: throw IOException(App.instance.getString(R.string.net_lens_rejected, r.code))
         // Without a stored consent choice (EU) Google answers with its consent page. The user
         // answers it in the WebView once; the caller then uploads again with that choice.
         if (android.net.Uri.parse(loc).host?.startsWith("consent.") == true) throw ConsentNeeded(loc)
@@ -75,9 +77,9 @@ private object GoogleLens : ImageUpload {
 
 private object Custom : ImageUpload {
     override fun upload(jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String {
-        val url = Prefs.imageCustomUrl.takeIf { it.isNotBlank() } ?: throw IOException("No custom endpoint configured")
+        val url = Prefs.imageCustomUrl.takeIf { it.isNotBlank() } ?: throw IOException(App.instance.getString(R.string.net_no_custom_endpoint))
         val mp = Multipart().file(Prefs.imageCustomField, "image.jpg", "image/jpeg", jpeg)
         val r = Net.request(Feature.IMAGE, url, "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
-        return r.location ?: throw IOException("Custom endpoint returned no redirect (HTTP ${r.code})")
+        return r.location ?: throw IOException(App.instance.getString(R.string.net_custom_no_redirect, r.code))
     }
 }

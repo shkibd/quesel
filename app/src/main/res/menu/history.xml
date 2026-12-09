@@ -4,15 +4,15 @@
     <item
         android:id="@+id/search"
         android:icon="@drawable/ic_search"
-        android:title="Search history"
+        android:title="@string/set_search_history"
         app:actionViewClass="androidx.appcompat.widget.SearchView"
         app:showAsAction="always|collapseActionView" />
     <item
         android:id="@+id/history_clear"
-        android:title="Clear all"
+        android:title="@string/set_clear_all"
         app:showAsAction="never" />
     <item
         android:id="@+id/history_settings"
-        android:title="History settings"
+        android:title="@string/set_history_settings"
         app:showAsAction="never" />
 </menu>

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- net/: network engines, image providers and cloud translators -->
+    <string name="net_no_ai_endpoint">No AI endpoint configured</string>
+    <string name="net_ai_plain_http">This endpoint uses plain HTTP: use HTTPS or remove its API key</string>
+    <string name="net_ai_http_error">AI endpoint: HTTP %1$d %2$s</string>
+    <string name="net_ai_no_answer">AI endpoint returned no answer (%1$s)</string>
+    <string name="net_ai_no_answer_no_reason">AI endpoint returned no answer (no reason)</string>
+    <string name="net_ai_cut_off">%1$s …\n\n(The answer was cut off at the length limit.)</string>
+    <string name="net_cloud_ocr_key">Online text recognition needs a Google Cloud API key</string>
+    <string name="net_cloud_vision_error">Cloud Vision: %1$s</string>
+    <string name="net_no_searxng">No SearXNG instance configured</string>
+    <string name="net_unknown_image_engine">Unknown image engine %1$s</string>
+    <string name="net_unknown_translation_engine">Unknown translation engine %1$s</string>
+    <string name="net_unknown_engine">Unknown engine %1$s</string>
+    <string name="net_bing_rejected">Bing did not accept the image</string>
+    <string name="net_yandex_rejected">Yandex did not accept the image (HTTP %1$d)</string>
+    <string name="net_tineye_rejected">TinEye did not accept the image (HTTP %1$d)</string>
+    <string name="net_lens_rejected">Google Lens did not accept the image (HTTP %1$d)</string>
+    <string name="net_no_custom_endpoint">No custom endpoint configured</string>
+    <string name="net_custom_no_redirect">Custom endpoint returned no redirect (HTTP %1$d)</string>
+    <string name="net_no_translation_engine">No translation engine enabled</string>
+    <string name="net_no_offline_model">No offline model for %1$s → %2$s</string>
+    <string name="net_no_offline_model_unknown">No offline model for this language → %1$s</string>
+    <string name="net_no_deepl_key">No DeepL API key set</string>
+    <string name="net_no_google_key">No Google Cloud Translation API key set</string>
+    <string name="net_no_ms_key">No Microsoft Translator key set</string>
+    <string name="net_no_libre_url">No LibreTranslate URL configured</string>
+    <string name="net_libre_plain_http">LibreTranslate uses plain HTTP: use HTTPS or remove its API key</string>
+    <string name="net_libre_no_text">LibreTranslate returned no text</string>
+
+    <!-- ml/: on-device models, OCR and translation -->
+    <string name="ml_could_not_load_model">Could not load the translation model</string>
+    <string name="ml_model_closed">Translation model closed</string>
+    <string name="ml_translation_failed">Translation failed</string>
+    <string name="ml_untranslated_text">untranslated text</string>
+    <string name="ml_runtime_not_downloaded">The local AI engine is not downloaded</string>
+    <string name="ml_ocr_needs_download">Local text recognition needs a download</string>
+    <string name="ml_download_cancelled">Cancelled</string>
+    <string name="ml_unknown_pack">unknown pack %1$s</string>
+    <string name="ml_no_parent_dir">No parent directory for %1$s</string>
+    <string name="ml_http_for_file">HTTP %1$d for %2$s</string>
+    <string name="ml_no_usable_response">No usable response for %1$s</string>
+    <string name="ml_unsupported_abi">Unsupported CPU ABI %1$s</string>
+    <string name="ml_no_runtime_entry">No ONNX Runtime entry for %1$s</string>
+    <string name="ml_no_runtime_hash">No ONNX Runtime hash for %1$s</string>
+    <string name="ml_no_range_requests">Server does not support range requests (HTTP %1$d)</string>
+    <string name="ml_bad_aar">Bad AAR</string>
+    <string name="ml_bad_aar_directory">Bad AAR directory</string>
+    <string name="ml_aar_entry_missing">%1$s not found in AAR</string>
+    <string name="ml_aar_entry_size">%1$s has an unexpected size</string>
+    <string name="ml_http_status">HTTP %1$d</string>
+    <string name="ml_checksum_mismatch">Checksum mismatch for %1$s: download discarded</string>
+    <string name="ml_could_not_store">Could not store %1$s</string>
+    <string name="ml_file_too_large">%1$s is larger than its pinned size</string>
+    <string name="ml_delete_failed">Could not remove all files</string>
+    <!-- Net.kt and Blocklist.kt (moved by Claude: owned files) -->
+    <string name="net_offline_on">Offline mode is on</string>
+    <string name="net_feature_disabled">Network for “%1$s” is disabled in settings</string>
+    <string name="net_feature_unmetered_only">Network for “%1$s” is limited to unmetered networks in settings</string>
+    <string name="net_redirect_not_https">Refused a redirect to a non-HTTPS address</string>
+    <string name="net_only_https">Only HTTPS (or plain HTTP to a local-network host) is allowed: %1$s</string>
+    <string name="net_response_too_large">Response larger than %1$d KB</string>
+    <string name="net_blocklist_no_hosts">No host names found at %1$s</string>
+    <string name="net_blocklist_store_failed">Could not store %1$s</string>
+    <string name="net_redirect_no_location">HTTP %1$d without a Location for %2$s</string>
+    <string name="net_http_status_for">HTTP %1$d for %2$s</string>
+    <string name="net_too_many_redirects">Too many redirects for %1$s</string>
+</resources>

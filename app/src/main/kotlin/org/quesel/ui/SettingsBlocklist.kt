@@ -5,6 +5,7 @@ import androidx.preference.Preference
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.net.Net
 
@@ -12,27 +13,29 @@ import org.quesel.net.Net
 internal fun SectionFragment.setupBlocklist() {
     findPreference<EditTextPreference>("web_block_urls")?.summaryProvider = Preference.SummaryProvider<EditTextPreference> { p ->
         val n = p.text?.lineSequence()?.count { it.trim().let { l -> l.isNotEmpty() && !l.startsWith("#") } } ?: 0
-        if (n == 0) "None" else "$n list${if (n == 1) "" else "s"}"
+        if (n == 0) getString(R.string.set_none) else resources.getQuantityString(R.plurals.set_n_lists, n, n)
     }
     findPreference<EditTextPreference>("web_block_extra")?.summaryProvider = Preference.SummaryProvider<EditTextPreference> { p ->
         val n = org.quesel.core.net.BlocklistParser.parse(p.text.orEmpty()).size
-        if (n == 0) "None" else "$n host${if (n == 1) "" else "s"}"
+        if (n == 0) getString(R.string.set_none) else resources.getQuantityString(R.plurals.set_n_hosts, n, n)
     }
     findPreference<Preference>("web_block_update")?.setOnPreferenceClickListener { p ->
-        if (Prefs.blocklistUrls.isEmpty()) { snack("Add a blocklist URL or a preset list first"); return@setOnPreferenceClickListener true }
-        if (!Net.allowed(Feature.MODELS)) { snack("Downloads are blocked on this network (Settings → Network → Model downloads)"); return@setOnPreferenceClickListener true }
-        p.summary = "Downloading…"
+        if (Prefs.blocklistUrls.isEmpty()) { snack(getString(R.string.set_blocklist_need_url)); return@setOnPreferenceClickListener true }
+        if (!Net.allowed(Feature.MODELS)) { snack(getString(R.string.set_downloads_blocked)); return@setOnPreferenceClickListener true }
+        p.summary = getString(R.string.set_downloading)
         App.bg.execute {
             val r = runCatching { Blocklist.update() }
             App.ui {
                 if (!isAdded) return@ui
-                p.summary = blocklistSummary()
+                p.summary = blocklistSummary(requireContext())
                 r.onSuccess { infos ->
-                    val message = if (infos.isEmpty()) "No lists to download."
-                    else infos.joinToString("\n") { "${it.url}\n  ${it.hosts} hosts" } + "\n\nTotal: ${infos.sumOf { it.hosts }} hosts"
-                    MaterialAlertDialogBuilder(requireContext()).setTitle("Blocklists updated").setMessage(message)
-                        .setPositiveButton("OK", null).show()
-                }.onFailure { snack("Update failed: ${it.message}") }
+                    val total = infos.sumOf { it.hosts }
+                    val message = if (infos.isEmpty()) getString(R.string.set_no_lists_to_download)
+                    else infos.joinToString("\n") { getString(R.string.set_blocklist_line, it.url, it.hosts) } +
+                        getString(R.string.set_blocklist_total, total)
+                    MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.set_blocklists_updated).setMessage(message)
+                        .setPositiveButton(android.R.string.ok, null).show()
+                }.onFailure { snack(getString(R.string.set_update_failed, it.message)) }
             }
         }
         true
@@ -42,7 +45,7 @@ internal fun SectionFragment.setupBlocklist() {
         // still has cookies and site storage to clear, but the page cache cannot be reached.
         val v = runCatching { android.webkit.WebView(requireContext()) }.getOrNull()
         Web.clearData(v); v?.destroy()
-        snack(if (v != null) "Cleared" else "Cookies and site data cleared; the page cache needs a WebView")
+        snack(if (v != null) getString(R.string.set_cleared) else getString(R.string.set_cleared_no_webview))
         true
     }
 }

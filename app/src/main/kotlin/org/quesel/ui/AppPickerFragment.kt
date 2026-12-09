@@ -15,10 +15,10 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.textfield.TextInputEditText
+import java.util.Locale
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
-import java.util.Locale
 
 /**
  * Picks the launchable apps in which Quesel's screen-edge triggers stay inactive. The packages
@@ -38,9 +38,9 @@ class AppPickerFragment : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val root = inflater.inflate(R.layout.fragment_app_picker, container, false)
         count = root.findViewById(R.id.count)
-        count.text = "Loading apps…"
+        count.text = getString(R.string.set_loading_apps)
         empty = root.findViewById(R.id.empty)
-        empty.text = "Loading apps…"
+        empty.text = getString(R.string.set_loading_apps)
         val list = root.findViewById<RecyclerView>(R.id.apps)
         list.layoutManager = LinearLayoutManager(requireContext())
         adapter = Adapter()
@@ -52,7 +52,7 @@ class AppPickerFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        activity?.title = "Excluded apps"
+        activity?.title = getString(R.string.set_excluded_apps)
         if (apps.isEmpty()) load() else { filter(); adapter.notifyDataSetChanged() }
     }
 
@@ -76,8 +76,8 @@ class AppPickerFragment : Fragment() {
         shown = if (q.isEmpty()) apps else apps.filter { q in it.label.lowercase(Locale.ROOT) || q in it.pkg.lowercase(Locale.ROOT) }
         adapter.submitList(shown)
         empty.text = when {
-            apps.isEmpty() -> "No launchable apps found"
-            shown.isEmpty() -> "No app matches “$query”"
+            apps.isEmpty() -> getString(R.string.set_no_apps)
+            shown.isEmpty() -> getString(R.string.set_no_app_match, query)
             else -> ""
         }
         empty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
@@ -86,7 +86,7 @@ class AppPickerFragment : Fragment() {
 
     private fun updateCount() {
         val n = Prefs.excludedApps.size
-        count.text = if (n == 0) "None: Quesel works in every app" else "$n app${if (n == 1) "" else "s"} excluded: the screen-edge triggers stay inactive there (the assistant gesture is controlled by Android)"
+        count.text = if (n == 0) getString(R.string.set_no_apps_excluded) else resources.getQuantityString(R.plurals.set_n_apps_excluded_long, n, n)
     }
 
     private fun toggle(position: Int) {

@@ -67,24 +67,24 @@ class LongControl(
             orientation = LinearLayout.VERTICAL
             setPadding(0, context.dp(12), 0, context.dp(8))
             addView(TextView(context).apply {
-                text = "Long screenshot"
+                text = context.getString(R.string.ov_long_screenshot)
                 setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleSmall)
                 setTextColor(color(com.google.android.material.R.attr.colorOnSurface))
                 setPadding(context.dp(16), 0, context.dp(16), 0)
             })
             // On a short (landscape) screen the hint goes, to leave more of the app to scroll.
             if (context.resources.configuration.screenHeightDp >= 480) addView(TextView(context).apply {
-                text = "Scroll to where it should start, then choose"
+                text = context.getString(R.string.ov_long_screenshot_hint)
                 setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
                 setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant))
                 setPadding(context.dp(16), context.dp(2), context.dp(16), context.dp(8))
             }) else setPadding(0, context.dp(12), 0, context.dp(4))
-            addView(row(R.drawable.ic_arrow_down, "Scroll down", null) { choose(LongCapture.Direction.DOWN) }, LinearLayout.LayoutParams(-1, context.dp(48)))
-            addView(row(R.drawable.ic_arrow_up, "Scroll up", null) { choose(LongCapture.Direction.UP) }, LinearLayout.LayoutParams(-1, context.dp(48)))
-            addView(row(R.drawable.ic_swap_vert, "Both ways", "The whole page, from the top") { choose(LongCapture.Direction.BOTH) },
+            addView(row(R.drawable.ic_arrow_down, context.getString(R.string.ov_scroll_down), null) { choose(LongCapture.Direction.DOWN) }, LinearLayout.LayoutParams(-1, context.dp(48)))
+            addView(row(R.drawable.ic_arrow_up, context.getString(R.string.ov_scroll_up), null) { choose(LongCapture.Direction.UP) }, LinearLayout.LayoutParams(-1, context.dp(48)))
+            addView(row(R.drawable.ic_swap_vert, context.getString(R.string.ov_both_ways), context.getString(R.string.ov_both_ways_detail)) { choose(LongCapture.Direction.BOTH) },
                 LinearLayout.LayoutParams(-1, context.dp(56)))
             addView(MaterialDivider(context), LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, context.dp(8), 0, context.dp(8)) })
-            addView(row(R.drawable.ic_close, "Cancel", null) { onCancel() }, LinearLayout.LayoutParams(-1, context.dp(48)))
+            addView(row(R.drawable.ic_close, context.getString(R.string.ov_cancel), null) { onCancel() }, LinearLayout.LayoutParams(-1, context.dp(48)))
         }
         val card = card(16f).apply { addView(list, FrameLayout.LayoutParams(context.dp(264), -2)) }
         menu = card
@@ -144,7 +144,7 @@ class LongControl(
 
     fun setStatus(text: String) {
         status?.text = text
-        status?.contentDescription = "Long screenshot, $text"
+        status?.contentDescription = context.getString(R.string.ov_long_status_desc, text)
     }
 
     /** For a screenshot that must not contain the control. */
@@ -212,17 +212,17 @@ class LongControl(
         }
         status = text
         val stop = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonTonalStyle).apply {
-            this.text = "Stop"
+            this.text = context.getString(R.string.ov_stop)
             maxLines = 1
             setIconResource(R.drawable.ic_stop)
-            contentDescription = "Stop and open the long screenshot"
+            contentDescription = context.getString(R.string.ov_stop_open_long)
             minWidth = 0; minimumWidth = 0
             setOnClickListener { onStop() }
         }
         val cancel = MaterialButton(context, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
             setIconResource(R.drawable.ic_close)
-            contentDescription = "Cancel the long screenshot"
-            tooltipText = "Cancel"
+            contentDescription = context.getString(R.string.ov_cancel_long)
+            tooltipText = context.getString(R.string.ov_cancel)
             setOnClickListener { onCancel() }
         }
         return LinearLayout(context).apply {

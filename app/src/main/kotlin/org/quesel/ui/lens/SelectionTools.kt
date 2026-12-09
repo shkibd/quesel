@@ -3,6 +3,7 @@ package org.quesel.ui.lens
 import android.graphics.Rect
 import android.graphics.RectF
 import org.quesel.App
+import org.quesel.R
 import org.quesel.capture.Pins
 import org.quesel.capture.Shot
 import org.quesel.core.ocr.TextGeometry
@@ -43,8 +44,9 @@ class SelectionTools(private val activity: LensActivity) {
                 if (activity.isDestroyed) { pinned.recycle(); return@ui }
                 if (!Pins.add(pinned, screenX, screenY, revealRect)) {
                     pinned.recycle()
-                    activity.toast(if (Pins.full) "You can pin up to ${Pins.MAX} images" else "Turn on the Quesel accessibility service to pin")
-                } else activity.toast("Pinned")
+                    activity.toast(if (Pins.full) activity.resources.getQuantityString(R.plurals.ov_pin_limit, Pins.MAX, Pins.MAX)
+                        else activity.getString(R.string.ov_pin_needs_a11y))
+                } else activity.toast(activity.getString(R.string.ov_pinned))
             }
         }
     }

@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.preference.Preference
+import java.util.Locale
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.capture.Triggers
@@ -15,11 +16,10 @@ import org.quesel.core.settings.CapturePalette
 import org.quesel.core.settings.ThemeBackground
 import org.quesel.core.settings.ThemeColor
 import org.xmlpull.v1.XmlPullParser
-import java.util.Locale
 
 /** Search across every settings page: XML pages, code-built pages and the trigger settings. */
 class SearchFragment : M3PreferenceFragment() {
-    override val pageTitle get() = "Search settings"
+    override val pageTitle get() = getString(R.string.set_search_settings)
 
     private class Entry(
         val section: String,
@@ -58,7 +58,7 @@ class SearchFragment : M3PreferenceFragment() {
             }
         })
         if (hits.isEmpty()) screen.addPreference(Preference(requireContext()).apply {
-            isIconSpaceReserved = false; isSelectable = false; title = "No settings match “$q”"
+            isIconSpaceReserved = false; isSelectable = false; title = getString(R.string.set_no_settings_match, q)
         })
     }
 
@@ -73,7 +73,9 @@ class SearchFragment : M3PreferenceFragment() {
         private fun index(ctx: Context): List<Entry> {
             val triggerIds = Triggers.all.map { it.id }
             cache?.let { (entries, ids) -> if (ids == triggerIds) return entries }
-            return buildIndex(ctx, triggerIds).also { cache = it to triggerIds }
+            // The cache lives for the process: build from the application context so no Activity
+            // is retained by the entries or their open lambdas.
+            return buildIndex(ctx.applicationContext, triggerIds).also { cache = it to triggerIds }
         }
 
         /** Mirrors SectionFragment.visibility() for the keys the search can offer. */
@@ -115,11 +117,14 @@ class SearchFragment : M3PreferenceFragment() {
                             when {
                                 fragment?.endsWith("ModelsFragment") == true -> {
                                     // ModelsFragment has no focus extra; three entry points cover it.
-                                    add(Entry(title, key, title, "Text recognition scripts, translation models, engine, threads") { ModelsFragment() })
-                                    add(Entry("On-device models", null, "Text recognition", "Scripts and speed modes") { ModelsFragment() })
-                                    add(Entry("On-device models", null, "Translation models", "Offline language packs") { ModelsFragment() })
+                                    add(Entry(title, key, title, ctx.getString(R.string.set_models_search_summary)) { ModelsFragment() })
+                                    add(Entry(ctx.getString(R.string.set_on_device_models), null, ctx.getString(R.string.set_text_recognition), ctx.getString(R.string.set_text_search_summary)) { ModelsFragment() })
+                                    add(Entry(ctx.getString(R.string.set_on_device_models), null, ctx.getString(R.string.set_translation_models), ctx.getString(R.string.set_translation_search_summary)) { ModelsFragment() })
                                 }
-                                fragment == null -> add(Entry("Settings", key, title, attr(root, "summary") ?: "") { SettingsPage.ROOT.fragment("Settings", key) })
+                                fragment == null -> {
+                                    val settingsTitle = ctx.getString(R.string.set_settings)
+                                    add(Entry(settingsTitle, key, title, attr(root, "summary") ?: "") { SettingsPage.ROOT.fragment(settingsTitle, key) })
+                                }
                             }
                         }
                         "extra" -> if (attr(root, "name") == SettingsPage.ARG) {
@@ -155,23 +160,27 @@ class SearchFragment : M3PreferenceFragment() {
                 addAll(prefs)
             }
             // TriggerFragment is built in code: list the settings it offers for every trigger.
+            val activation = ctx.getString(R.string.set_activation)
             Triggers.all.forEachIndexed { n, t ->
-                val group = "Trigger ${n + 1}"
+                val triggerTitle = ctx.getString(R.string.set_trigger_n, n + 1)
                 val fields = listOf(
-                    "enabled" to "On", "edge" to "Edge", "gesture" to "Gesture", "mode" to "Open in",
-                    "length" to "Length (of the edge)", "thickness" to "Thickness", "offset" to "Offset from the centre (of the edge)",
-                    "hold" to "Hold duration", "open" to "Open the overlay", "visible" to "Show the strip",
-                    "passthrough" to "Pass short taps through", "haptic" to "Haptic feedback",
+                    "enabled" to ctx.getString(R.string.set_on), "edge" to ctx.getString(R.string.set_edge),
+                    "gesture" to ctx.getString(R.string.set_gesture), "mode" to ctx.getString(R.string.set_open_in),
+                    "length" to ctx.getString(R.string.set_length), "thickness" to ctx.getString(R.string.set_thickness),
+                    "offset" to ctx.getString(R.string.set_offset),
+                    "hold" to ctx.getString(R.string.set_hold_duration), "open" to ctx.getString(R.string.set_open_overlay),
+                    "visible" to ctx.getString(R.string.set_show_strip),
+                    "passthrough" to ctx.getString(R.string.set_passthrough), "haptic" to ctx.getString(R.string.set_haptic_feedback),
                 )
                 for ((name, title) in fields) {
                     val visible = { name != "hold" && name != "open" || t.gestureOrNull == TriggerGesture.HOLD }
-                    add(Entry("Activation", t.key(name), title, "", group, visible = visible) {
-                        TriggerFragment().apply { arguments = bundleOf("id" to t.id, "title" to "Trigger ${n + 1}") }
+                    add(Entry(activation, t.key(name), title, "", triggerTitle, visible = visible) {
+                        TriggerFragment().apply { arguments = bundleOf("id" to t.id, "title" to triggerTitle) }
                     })
                 }
             }
-            add(Entry("AI assistant", null, "Add endpoint", "A base URL ending in /v1, a model and an optional API key") { AiEndpointsFragment() })
-            add(Entry("Activation", null, "Trigger settings", "Edge, gesture, hold time, size and start mode") { SettingsPage.ACTIVATION.fragment("Activation") })
+            add(Entry(ctx.getString(R.string.set_ai_assistant), null, ctx.getString(R.string.set_add_endpoint), ctx.getString(R.string.set_add_endpoint_summary)) { AiEndpointsFragment() })
+            add(Entry(activation, null, ctx.getString(R.string.set_trigger_settings), ctx.getString(R.string.set_trigger_search_summary)) { SettingsPage.ACTIVATION.fragment(activation) })
         }
     }
 }

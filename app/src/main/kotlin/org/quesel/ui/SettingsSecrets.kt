@@ -7,6 +7,7 @@ import androidx.preference.Preference
 import org.quesel.AiEndpoints
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.SerialQueue
 import org.quesel.Vault
 
@@ -40,7 +41,7 @@ internal fun SectionFragment.setupSecrets() {
     for (k in listOf("secret_deepl_key", "secret_libre_key", "secret_google_key", "secret_ms_key")) findPreference<EditTextPreference>(k)?.apply {
         val name = k.removePrefix("secret_")
         summaryProvider = Preference.SummaryProvider<EditTextPreference> {
-            if (Vault.has(requireContext(), name)) "Stored encrypted with an Android Keystore key" else "Not set"
+            if (Vault.has(requireContext(), name)) getString(R.string.set_key_stored) else getString(R.string.set_not_set)
         }
         setOnPreferenceChangeListener { p, v ->
             // Keystore cipher and file write: on the ordered queue, and a failure is reported.
@@ -48,7 +49,7 @@ internal fun SectionFragment.setupSecrets() {
                 if (!isAdded) return@put
                 // force summary refresh; the plaintext is never written to preferences
                 p.summaryProvider = p.summaryProvider
-                if (error != null) snack("Could not store the key: ${error.message}")
+                if (error != null) snack(getString(R.string.set_key_store_failed, error.message))
             }
             false
         }
@@ -66,8 +67,8 @@ internal fun SectionFragment.setupSecrets() {
             App.ui {
                 if (!isAdded) return@ui
                 findPreference<EditTextPreference>("secret_libre_key")?.let { it.summaryProvider = it.summaryProvider }
-                snack(if (error != null) "Could not remove the old key: ${error.message}"
-                    else "The API key was removed: enter it again for this server")
+                snack(if (error != null) getString(R.string.set_key_remove_failed, error.message)
+                    else getString(R.string.set_key_removed))
             }
         }
         true

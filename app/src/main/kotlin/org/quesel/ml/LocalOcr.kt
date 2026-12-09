@@ -3,6 +3,7 @@ package org.quesel.ml
 import org.quesel.core.ml.PackKind
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.settings.OcrSpeed
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.DetPost
@@ -186,7 +187,7 @@ object LocalOcr {
         val speed = Prefs.ocrSpeed
         val enabled = Prefs.ocrScriptSet
         if (required(speed, enabled).isNotEmpty())
-            throw NeedsModelException(missing(speed, enabled), "Local text recognition needs a download")
+            throw NeedsModelException(missing(speed, enabled), App.instance.getString(R.string.ml_ocr_needs_download))
         // The user waits for this, but callers run it on App.bg at background priority. The
         // priority is advisory: a ROM that refuses the change still reads correctly.
         val tid = android.os.Process.myTid(); val priority = android.os.Process.getThreadPriority(tid)
@@ -201,11 +202,11 @@ object LocalOcr {
             // Live Translation runs): report a download, not an unreadable model.
             val engines = try { engines(speed, enabled) } catch (e: java.io.IOException) {
                 val m = missing(speed, enabled)
-                if (m.isNotEmpty()) throw NeedsModelException(m, "Local text recognition needs a download")
+                if (m.isNotEmpty()) throw NeedsModelException(m, App.instance.getString(R.string.ml_ocr_needs_download))
                 throw e
             }
             val recs = engines.recognizers
-            if (recs.isEmpty()) throw NeedsModelException(missing(speed, enabled), "Local text recognition needs a download")
+            if (recs.isEmpty()) throw NeedsModelException(missing(speed, enabled), App.instance.getString(R.string.ml_ocr_needs_download))
             if (cancelled()) return@use emptyList()
             val t0 = android.os.SystemClock.elapsedRealtime()
             val found = engines.detector.detect(img, maxSide).also { Ncnn.purge() }

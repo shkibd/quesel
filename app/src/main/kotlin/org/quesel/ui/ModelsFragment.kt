@@ -6,8 +6,9 @@ import android.text.format.Formatter
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import org.quesel.core.net.Feature
 import org.quesel.App
+import org.quesel.R
+import org.quesel.core.net.Feature
 import org.quesel.ml.Models
 import org.quesel.net.Net
 
@@ -18,7 +19,7 @@ import org.quesel.net.Net
  * tap here or in the overlay.
  */
 class ModelsFragment : M3PreferenceFragment() {
-    override val pageTitle get() = "On-device models"
+    override val pageTitle get() = getString(R.string.set_on_device_models)
     private val listener = Models.Listener { _, done, total, _ -> if (done == 0L && total == 0L) refreshHeader() }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
@@ -27,10 +28,10 @@ class ModelsFragment : M3PreferenceFragment() {
         val screen = preferenceManager.createPreferenceScreen(ctx)
         preferenceScreen = screen
         screen.addPreference(Preference(ctx).apply { key = "header"; isIconSpaceReserved = false; isSelectable = false })
-        screen.addPreference(entry("models_text", "Text recognition", ModelsTextFragment::class.java))
-        screen.addPreference(entry("models_translation", "Translation languages", ModelsTranslationFragment::class.java))
-        screen.addPreference(entry("models_engine", "Any language → English (Opus-MT)", ModelsEngineFragment::class.java))
-        screen.addPreference(entry("models_general", "General", ModelsGeneralFragment::class.java))
+        screen.addPreference(entry("models_text", getString(R.string.set_text_recognition), ModelsTextFragment::class.java))
+        screen.addPreference(entry("models_translation", getString(R.string.set_translation_languages), ModelsTranslationFragment::class.java))
+        screen.addPreference(entry("models_engine", getString(R.string.set_opus), ModelsEngineFragment::class.java))
+        screen.addPreference(entry("models_general", getString(R.string.set_general), ModelsGeneralFragment::class.java))
     }
 
     private fun entry(key: String, title: String, cls: Class<*>): Preference =
@@ -62,9 +63,9 @@ abstract class ModelPackFragment : M3PreferenceFragment() {
     private val listener = Models.Listener { id, done, total, err ->
         val p = items[id] ?: return@Listener
         when {
-            err != null -> { p.summary = "Failed: $err"; onModelChanged() }
-            Models.running(id) && total > 0 -> p.summary = "Downloading… ${done * 100 / total}% of ${fmt(total)}"
-            Models.running(id) -> p.summary = "Starting download…"
+            err != null -> { p.summary = getString(R.string.set_failed, err); onModelChanged() }
+            Models.running(id) && total > 0 -> p.summary = getString(R.string.set_downloading_progress, (done * 100 / total).toInt(), fmt(total))
+            Models.running(id) -> p.summary = getString(R.string.set_starting_download)
             else -> {
                 // The job is gone (removed before this event): read the final state off the UI thread.
                 val app = requireContext().applicationContext
@@ -99,17 +100,17 @@ abstract class ModelPackFragment : M3PreferenceFragment() {
     private fun onTap(id: String, title: String) {
         val ctx = requireContext()
         when {
-            Models.running(id) -> MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage("Cancel this download? Progress is kept and resumes later.")
-                .setPositiveButton("Cancel download") { _, _ -> Models.cancel(id) }.setNegativeButton("Keep", null).show()
-            Models.installed(id) -> MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage("Remove it from this device?")
-                .setPositiveButton("Remove") { _, _ -> items[id]?.summary = "Removing…"; Models.delete(id) }
-                .setNegativeButton("Cancel", null).show()
+            Models.running(id) -> MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(R.string.set_cancel_download_message)
+                .setPositiveButton(R.string.set_cancel_download) { _, _ -> Models.cancel(id) }.setNegativeButton(R.string.set_keep, null).show()
+            Models.installed(id) -> MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(R.string.set_remove_model_message)
+                .setPositiveButton(R.string.set_remove) { _, _ -> items[id]?.summary = getString(R.string.set_removing); Models.delete(id) }
+                .setNegativeButton(R.string.set_cancel, null).show()
             else -> {
                 val size = if (id == Models.RUNTIME) Models.runtimeDownloadSize else Models.pack(id)?.size ?: 0
                 val blocked = !Net.allowed(Feature.MODELS)
                 MaterialAlertDialogBuilder(ctx).setTitle(title)
-                    .setMessage("Download ${fmt(size)} now?" + if (blocked) "\n\nModel downloads are blocked on the current network (Settings → Network → Model downloads)." else "")
-                    .setPositiveButton("Download") { _, _ -> Models.download(id) }.setNegativeButton("Cancel", null).show()
+                    .setMessage(getString(R.string.set_download_now, fmt(size)) + if (blocked) getString(R.string.set_download_blocked_message) else "")
+                    .setPositiveButton(R.string.set_download) { _, _ -> Models.download(id) }.setNegativeButton(R.string.set_cancel, null).show()
             }
         }
     }

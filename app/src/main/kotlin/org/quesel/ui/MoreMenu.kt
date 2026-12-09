@@ -121,18 +121,18 @@ internal class MoreMenu(private val activity: LensActivity, private val anchor: 
 internal fun LensActivity.showMoreMenu(anchor: View) {
     val items = buildList {
         if (EdgeService.instance != null) {
-            add(MoreMenu.Item(R.drawable.ic_long_screenshot, "Long screenshot") {
+            add(MoreMenu.Item(R.drawable.ic_long_screenshot, getString(R.string.set_long_screenshot)) {
                 // The live instance at the tap: a rebind while the menu was open replaces it.
                 val svc = EdgeService.instance
-                if (svc == null) snack("The accessibility service is off")
-                else if (EdgeModes.startLongShot(svc)) dismiss() else snack("A long screenshot is already running")
+                if (svc == null) snack(getString(R.string.set_a11y_off))
+                else if (EdgeModes.startLongShot(svc)) dismiss() else snack(getString(R.string.set_long_running))
             })
-            add(MoreMenu.Item(R.drawable.ic_live_translate, "Live translate") { startLiveTranslate() })
+            add(MoreMenu.Item(R.drawable.ic_live_translate, getString(R.string.set_live_translate)) { startLiveTranslate() })
         }
-        add(MoreMenu.Item(R.drawable.ic_save, "Save") { saveImage(null) })
-        add(MoreMenu.Item(R.drawable.ic_share, "Share") { shareImage(null) })
-        add(MoreMenu.Item(R.drawable.ic_history, "History") { startActivity(Intent(this@showMoreMenu, HistoryActivity::class.java)) })
-        add(MoreMenu.Item(R.drawable.ic_settings, "Settings", divider = true) { openSettings() })
+        add(MoreMenu.Item(R.drawable.ic_save, getString(R.string.set_save)) { saveImage(null) })
+        add(MoreMenu.Item(R.drawable.ic_share, getString(R.string.set_share)) { shareImage(null) })
+        add(MoreMenu.Item(R.drawable.ic_history, getString(R.string.set_history)) { startActivity(Intent(this@showMoreMenu, HistoryActivity::class.java)) })
+        add(MoreMenu.Item(R.drawable.ic_settings, getString(R.string.set_settings), divider = true) { openSettings() })
     }
     if (anchor.getTag(R.id.more_menu) != null) return
     val menu = MoreMenu(this, anchor, items)

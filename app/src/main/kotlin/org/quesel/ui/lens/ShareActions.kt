@@ -33,9 +33,9 @@ class ShareActions(private val activity: LensActivity) {
     fun open(url: String) {
         // Links can come from result pages and SearXNG answers: web addresses only.
         val scheme = Uri.parse(url).scheme?.lowercase()
-        if (scheme != "https" && scheme != "http") { activity.notify("Not a web address"); return }
+        if (scheme != "https" && scheme != "http") { activity.notify(activity.getString(R.string.ov_not_web_address)); return }
         runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { activity.notify("No browser found") }
+            .onFailure { activity.notify(activity.getString(R.string.ov_no_browser)) }
     }
 
     /** Opens a QR/barcode result and records it in the history. */
@@ -50,7 +50,7 @@ class ShareActions(private val activity: LensActivity) {
     fun copy(t: String) {
         activity.copySensitive(t)
         Haptics.tick(activity.findViewById(R.id.root), HapticFeedbackConstants.CONFIRM)
-        if (Build.VERSION.SDK_INT < 33) activity.notify("Copied")
+        if (Build.VERSION.SDK_INT < 33) activity.notify(activity.getString(R.string.ov_copied))
     }
 
     fun shareText(t: String) {
@@ -61,7 +61,7 @@ class ShareActions(private val activity: LensActivity) {
         frames.onWorker {
             // A crop that cannot be encoded is a real failure and gets a message, not silence.
             val jpeg = runCatching { frames.selectionJpeg(rect) }.getOrElse {
-                App.ui { if (!activity.isDestroyed) activity.notify("Could not share the image") }
+                App.ui { if (!activity.isDestroyed) activity.notify(activity.getString(R.string.ov_could_not_share)) }
                 return@onWorker
             }
             val uri = ShareProvider.offer(activity.packageName, jpeg)
@@ -70,7 +70,7 @@ class ShareActions(private val activity: LensActivity) {
                 runCatching {
                     activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/jpeg")
                         .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
-                }.onFailure { activity.notify("Could not share the image") }
+                }.onFailure { activity.notify(activity.getString(R.string.ov_could_not_share)) }
             }
         }
     }
@@ -96,17 +96,19 @@ class ShareActions(private val activity: LensActivity) {
                     put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
                 }
                 val cr = activity.contentResolver
-                val uri = cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Could not create the file")
-                val stream = cr.openOutputStream(uri) ?: error("Could not open the file")
+                val uri = cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error(activity.getString(R.string.ov_error_create_file))
+                val stream = cr.openOutputStream(uri) ?: error(activity.getString(R.string.ov_error_open_file))
                 try {
                     val written = stream.use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                    check(written) { "Could not encode the image" }
+                    check(written) { activity.getString(R.string.ov_error_encode_image) }
                     val published = cr.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-                    check(published == 1) { "Could not publish the file" }
+                    check(published == 1) { activity.getString(R.string.ov_error_publish_file) }
                 } catch (e: Exception) { cr.delete(uri, null, null); throw e } finally { bmp.recycle() }
                 name
             }
-            App.ui { if (!activity.isDestroyed) activity.notify(r.fold({ "Saved to Pictures/Quesel" }, { "Save failed: ${it.message}" })) }
+            App.ui { if (!activity.isDestroyed) activity.notify(r.fold(
+                { activity.getString(R.string.ov_saved_to_pictures) },
+                { activity.getString(R.string.ov_save_failed, it.message) })) }
         }
     }
 
@@ -125,9 +127,9 @@ class ShareActions(private val activity: LensActivity) {
         reject()
         activity.results.removeAllViews()
         when (e) {
-            is NeedsModelException -> activity.downloadPrompt(e.packIds, e.message ?: "Download needed", retry)
-            is BlockedException -> renderer.card(e.message ?: "Blocked", "Settings") { activity.openSettings() }
-            else -> renderer.card(e.message ?: e.javaClass.simpleName, "Retry", retry)
+            is NeedsModelException -> activity.downloadPrompt(e.packIds, e.message ?: activity.getString(R.string.ov_download_needed), retry)
+            is BlockedException -> renderer.card(e.message ?: activity.getString(R.string.ov_blocked), activity.getString(R.string.ov_settings)) { activity.openSettings() }
+            else -> renderer.card(e.message ?: e.javaClass.simpleName, activity.getString(R.string.ov_retry), retry)
         }
         activity.panel.raise()
     }

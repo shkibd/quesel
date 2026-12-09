@@ -6,6 +6,7 @@ import android.os.SystemClock
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.core.ocr.TextLine
 import org.quesel.net.CloudOcr
@@ -53,7 +54,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
         panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
         selection.reveal(RectF(r))
         when (action) {
-            SelectionAction.NONE -> { activity.results.removeAllViews(); renderer.note("Choose what to do with the selection."); after?.invoke(); return }
+            SelectionAction.NONE -> { activity.results.removeAllViews(); renderer.note(activity.getString(R.string.ov_choose_selection)); after?.invoke(); return }
             SelectionAction.IMAGE -> { activity.results.removeAllViews(); activity.actions.searchImage(rect); after?.invoke(); return }
             SelectionAction.TEXT, SelectionAction.TRANSLATE -> Unit
         }
@@ -73,7 +74,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
         val quick = ocr && (known != null || preDone || appHit != null)
         var fromScreen = false
         val g = activity.gen.current + 1 // the generation work() is about to start
-        activity.work(if (ocr && !quick) (if (cloud) "Reading the selection online…" else "Looking at the selection on device…") else null, {
+        activity.work(if (ocr && !quick) activity.getString(if (cloud) R.string.ov_reading_selection_online else R.string.ov_looking_selection_device) else null, {
             // A tap during the pre-read answers a square, is then refined to the object box and
             // answers again: stop the superseded run instead of letting two OCRs compete for cores.
             if (!activity.gen.isCurrent(g)) throw CancellationException("selection superseded")
@@ -108,20 +109,26 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             res.onFailure { activity.fail(it) { onSelection(r, action, after) }; return@work }
             val (codes, lines) = res.getOrThrow()
             selection.setSelectionActions()
-            renderer.status((if (cloud && ocr && !fromScreen) "Google Cloud Vision" else "On-device") + " · ${SystemClock.elapsedRealtime() - t0} ms" +
-                (if (appHit != null) " · the apps' own text" else if (fromScreen) " · from the screen read" else "") + " · ${android.text.format.Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)} sent")
+            val engine = activity.getString(if (cloud && ocr && !fromScreen) R.string.ov_google_cloud_vision else R.string.ov_on_device_result)
+            val sent = android.text.format.Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)
+            renderer.status(activity.getString(
+                when {
+                    appHit != null -> R.string.ov_selection_status_app_text
+                    fromScreen -> R.string.ov_selection_status_screen
+                    else -> R.string.ov_selection_status
+                }, engine, SystemClock.elapsedRealtime() - t0, sent))
             if (codes.isNotEmpty()) { renderer.showCodes(codes, false); activity.codeChips.add(codes, a) }
             if (!lines.isNullOrEmpty()) {
                 activity.selText = LocalOcr.rows(lines).joinToString("\n") { row -> row.joinToString("   ") { it.text } }; a.text = activity.selText
                 selection.setSelectionActions()
-                renderer.section("Text"); renderer.textCard(activity.selText.orEmpty())
+                renderer.section(activity.getString(R.string.ov_text)); renderer.textCard(activity.selText.orEmpty())
                 selection.entityChips(activity.selText.orEmpty())
             } else if (lines == null && wantText && codes.isEmpty()) {
-                if (activity.online && !CloudOcr.ready) activity.onlineSetupHint("Online text recognition needs a Google Cloud API key with the Vision API enabled.")
-                else activity.downloadPrompt(LocalOcr.missing(), "Recognize text on device") { onSelection(r, action) }
+                if (activity.online && !CloudOcr.ready) activity.onlineSetupHint(activity.getString(R.string.ov_online_ocr_hint))
+                else activity.downloadPrompt(LocalOcr.missing(), activity.getString(R.string.ov_recognize_text_on_device)) { onSelection(r, action) }
             }
             if (lines != null && !cloud && LocalOcr.mostlyUnreadable) activity.scriptHint()
-            else if (codes.isEmpty() && lines.isNullOrEmpty() && lines != null) { activity.reject(); renderer.note("No text or codes in the selection. Search the image instead?") }
+            else if (codes.isEmpty() && lines.isNullOrEmpty() && lines != null) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_or_codes)) }
             if (action == SelectionAction.TRANSLATE) activity.selText?.let { activity.actions.translateText(it) }
             // Answered from the apps' own text: when the screen read ends and finds more in the
             // selection (text in a picture), answer again with it.
@@ -151,7 +158,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
         fun show(r: RectF) { if (r != square) lens.refineSelection(r) }
         fun prompt() {
             if (!SmartSelect.ready)
-                activity.downloadPrompt(SmartSelect.missing(), "Select objects on tap · PP-PicoDet (Apache-2.0)") { }
+                activity.downloadPrompt(SmartSelect.missing(), activity.getString(R.string.ov_smart_select_model)) { }
         }
         var placed = false
         // The square is answered at once and replaced when the object box arrives: one area, re-run.

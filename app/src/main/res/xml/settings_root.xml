@@ -2,48 +2,48 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <Preference app:key="status" app:iconSpaceReserved="false" app:title="Setup" />
+    <Preference app:key="status" app:iconSpaceReserved="false" app:title="@string/set_setup" />
 
     <PreferenceCategory app:iconSpaceReserved="true">
-        <Preference app:key="sec_activation" app:icon="@drawable/ic_touch" app:title="Activation"
-            app:summary="Screen-edge triggers (any edge, long press, double tap, swipe), assistant gesture" app:fragment="org.quesel.ui.SectionFragment">
+        <Preference app:key="sec_activation" app:icon="@drawable/ic_touch" app:title="@string/set_activation"
+            app:summary="@string/set_activation_summary" app:fragment="org.quesel.ui.SectionFragment">
             <extra android:name="xml" android:value="pref_activation" />
         </Preference>
-        <Preference app:key="sec_overlay" app:icon="@drawable/ic_layers" app:title="Overlay"
-            app:summary="Start mode, switches, what happens after selecting, QR codes, long screenshot" app:fragment="org.quesel.ui.SectionFragment">
+        <Preference app:key="sec_overlay" app:icon="@drawable/ic_layers" app:title="@string/set_overlay"
+            app:summary="@string/set_overlay_summary" app:fragment="org.quesel.ui.SectionFragment">
             <extra android:name="xml" android:value="pref_overlay" />
         </Preference>
-        <Preference app:key="sec_appearance" app:icon="@drawable/ic_palette" app:title="Appearance"
-            app:summary="Theme, accent colour, option style, filter over the captured screen" app:fragment="org.quesel.ui.SectionFragment">
+        <Preference app:key="sec_appearance" app:icon="@drawable/ic_palette" app:title="@string/set_appearance"
+            app:summary="@string/set_appearance_summary" app:fragment="org.quesel.ui.SectionFragment">
             <extra android:name="xml" android:value="pref_appearance" />
         </Preference>
-        <Preference app:key="models" app:icon="@drawable/ic_ocr" app:title="On-device models"
+        <Preference app:key="models" app:icon="@drawable/ic_ocr" app:title="@string/set_on_device_models"
             app:fragment="org.quesel.ui.ModelsFragment" />
-        <Preference app:key="sec_search" app:icon="@drawable/ic_search" app:title="Search"
-            app:summary="Web and image search providers, result pages, upload size" app:fragment="org.quesel.ui.SectionFragment">
+        <Preference app:key="sec_search" app:icon="@drawable/ic_search" app:title="@string/set_search"
+            app:summary="@string/set_search_summary" app:fragment="org.quesel.ui.SectionFragment">
             <extra android:name="xml" android:value="pref_search" />
         </Preference>
-        <Preference app:key="history" app:icon="@drawable/ic_history" app:title="Search history"
-            app:summary="Recent searches, translations and image searches on this device; clear or limit them">
+        <Preference app:key="history" app:icon="@drawable/ic_history" app:title="@string/set_search_history"
+            app:summary="@string/set_search_history_summary">
             <extra android:name="xml" android:value="pref_history" />
         </Preference>
-        <Preference app:key="sec_translation" app:icon="@drawable/ic_translate" app:title="Translation"
-            app:summary="Target language, translators, API keys" app:fragment="org.quesel.ui.SectionFragment">
+        <Preference app:key="sec_translation" app:icon="@drawable/ic_translate" app:title="@string/set_translation"
+            app:summary="@string/set_translation_summary" app:fragment="org.quesel.ui.SectionFragment">
             <extra android:name="xml" android:value="pref_translation" />
         </Preference>
-        <Preference app:key="sec_ai" app:icon="@drawable/ic_ai" app:title="AI assistant"
-            app:summary="Optional OpenAI-compatible endpoints and AI chat" app:fragment="org.quesel.ui.SectionFragment">
+        <Preference app:key="sec_ai" app:icon="@drawable/ic_ai" app:title="@string/set_ai_assistant"
+            app:summary="@string/set_ai_summary" app:fragment="org.quesel.ui.SectionFragment">
             <extra android:name="xml" android:value="pref_ai" />
         </Preference>
-        <Preference app:key="sec_network" app:icon="@drawable/ic_shield" app:title="Network and privacy"
-            app:summary="Offline mode, per-feature network access, cache, data used" app:fragment="org.quesel.ui.SectionFragment">
+        <Preference app:key="sec_network" app:icon="@drawable/ic_shield" app:title="@string/set_network_privacy"
+            app:summary="@string/set_network_privacy_summary" app:fragment="org.quesel.ui.SectionFragment">
             <extra android:name="xml" android:value="pref_network" />
         </Preference>
-        <Preference app:key="sec_backup" app:icon="@drawable/ic_backup" app:title="Backup and reset"
-            app:summary="Export, import or reset settings" app:fragment="org.quesel.ui.SectionFragment">
+        <Preference app:key="sec_backup" app:icon="@drawable/ic_backup" app:title="@string/set_backup_reset"
+            app:summary="@string/set_backup_reset_summary" app:fragment="org.quesel.ui.SectionFragment">
             <extra android:name="xml" android:value="pref_backup" />
         </Preference>
-        <Preference app:key="about" app:icon="@drawable/ic_info" app:title="About Quesel"
-            app:summary="No accounts, analytics, ads, crash reporting or Google Play services. Screenshots stay in memory and are discarded when the overlay closes." />
+        <Preference app:key="about" app:icon="@drawable/ic_info" app:title="@string/set_about"
+            app:summary="@string/set_about_summary" />
     </PreferenceCategory>
 </PreferenceScreen>

@@ -6,6 +6,7 @@ import org.json.JSONObject
 import org.quesel.AiEndpoints
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.net.Translator
 import org.quesel.core.net.Feature
 import org.quesel.Vault
@@ -24,12 +25,12 @@ object Translators {
     )
 
     fun translate(engine: Translator, texts: List<String>, target: String, source: String?): List<String> =
-        (providers[engine] ?: throw IOException("Unknown translation engine ${engine.id}")).translate(texts, target, source)
+        (providers[engine] ?: throw IOException(App.instance.getString(R.string.net_unknown_translation_engine, engine.id))).translate(texts, target, source)
 }
 
 private object DeepL : CloudTranslator {
     override fun translate(texts: List<String>, target: String, source: String?): List<String> {
-        val k = Vault.get(App.instance, "deepl_key") ?: throw IOException("No DeepL API key set")
+        val k = Vault.get(App.instance, "deepl_key") ?: throw IOException(App.instance.getString(R.string.net_no_deepl_key))
         val host = if (k.endsWith(":fx")) "api-free.deepl.com" else "api.deepl.com"
         val body = JSONObject().put("text", JSONArray(texts)).put("target_lang", target.uppercase())
         source?.let { body.put("source_lang", it.uppercase()) }
@@ -43,7 +44,7 @@ private object DeepL : CloudTranslator {
 
 private object GoogleCloud : CloudTranslator {
     override fun translate(texts: List<String>, target: String, source: String?): List<String> {
-        val k = Vault.get(App.instance, "google_key") ?: throw IOException("No Google Cloud Translation API key set")
+        val k = Vault.get(App.instance, "google_key") ?: throw IOException(App.instance.getString(R.string.net_no_google_key))
         val body = JSONObject().put("q", JSONArray(texts)).put("target", target).put("format", "text")
         source?.let { body.put("source", it) }
         val r = Net.request(Feature.TRANSLATE, "https://translation.googleapis.com/language/translate/v2", "POST",
@@ -57,7 +58,7 @@ private object GoogleCloud : CloudTranslator {
 
 private object Microsoft : CloudTranslator {
     override fun translate(texts: List<String>, target: String, source: String?): List<String> {
-        val k = Vault.get(App.instance, "ms_key") ?: throw IOException("No Microsoft Translator key set")
+        val k = Vault.get(App.instance, "ms_key") ?: throw IOException(App.instance.getString(R.string.net_no_ms_key))
         val body = JSONArray(texts.map { JSONObject().put("Text", it) })
         val h = buildMap { put("Ocp-Apim-Subscription-Key", k); Prefs.msRegion.takeIf { it.isNotEmpty() }?.let { put("Ocp-Apim-Subscription-Region", it) } }
         val r = Net.request(Feature.TRANSLATE, "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=${Engines.enc(target)}" +
@@ -75,11 +76,11 @@ private object Microsoft : CloudTranslator {
  */
 private object LibreTranslate : CloudTranslator {
     override fun translate(texts: List<String>, target: String, source: String?): List<String> {
-        val base = Prefs.libreUrl.takeIf { it.isNotEmpty() } ?: throw IOException("No LibreTranslate URL configured")
+        val base = Prefs.libreUrl.takeIf { it.isNotEmpty() } ?: throw IOException(App.instance.getString(R.string.net_no_libre_url))
         val key = Vault.get(App.instance, "libre_key")?.takeIf { it.isNotBlank() }
         // A key never travels unencrypted, whatever an imported settings file says.
         if (key != null && !base.startsWith("https://", ignoreCase = true))
-            throw IOException("LibreTranslate uses plain HTTP: use HTTPS or remove its API key")
+            throw IOException(App.instance.getString(R.string.net_libre_plain_http))
         fun request(q: Any) = Net.request(Feature.TRANSLATE, "$base/translate", "POST",
             body = JSONObject().put("q", q).put("source", source ?: "auto").put("target", target).put("format", "text")
                 .apply { if (key != null) put("api_key", key) }.toString().toByteArray(),
@@ -88,7 +89,7 @@ private object LibreTranslate : CloudTranslator {
         fun one(t: String): String {
             val r = request(t)
             if (r.code != 200) throw HttpException(r.code, r.body)
-            return parse(r.text, 1)?.singleOrNull() ?: throw IOException("LibreTranslate returned no text")
+            return parse(r.text, 1)?.singleOrNull() ?: throw IOException(App.instance.getString(R.string.net_libre_no_text))
         }
         // One text: the plain string request every server version takes, without a batch try first.
         if (texts.size == 1) return listOf(one(texts[0]))
@@ -109,7 +110,7 @@ private object LibreTranslate : CloudTranslator {
 
 private object AiTranslator : CloudTranslator {
     override fun translate(texts: List<String>, target: String, source: String?): List<String> {
-        val endpoint = AiEndpoints.firstInChatOrder() ?: throw IOException("No AI endpoint configured")
+        val endpoint = AiEndpoints.firstInChatOrder() ?: throw IOException(App.instance.getString(R.string.net_no_ai_endpoint))
         val numbered = texts.mapIndexed { i, t -> "[$i] $t" }.joinToString("\n")
         val out = AiChat.ask(
             endpoint, AiEndpoints.key(endpoint.id),

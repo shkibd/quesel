@@ -77,7 +77,7 @@ internal class BubbleWindow(
             clipChildren = false
             clipToPadding = false
             addView(face, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
-            contentDescription = "Quesel bubble"
+            contentDescription = svc.getString(R.string.ov_bubble)
             isClickable = true
             isLongClickable = true
         }

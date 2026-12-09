@@ -11,7 +11,7 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Translation language"
+        android:text="@string/set_language_picker_title"
         android:textAppearance="?attr/textAppearanceTitleLarge" />
 
     <TextView
@@ -19,7 +19,7 @@
         android:layout_height="wrap_content"
         android:paddingTop="2dp"
         android:paddingBottom="10dp"
-        android:text="The target is remembered; the source applies to this overlay."
+        android:text="@string/set_language_picker_note"
         android:textAppearance="?attr/textAppearanceBodySmall"
         android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -35,14 +35,14 @@
             style="?attr/materialButtonOutlinedStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="From" />
+            android:text="@string/set_from" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/picker_to"
             style="?attr/materialButtonOutlinedStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="To" />
+            android:text="@string/set_to" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <com.google.android.material.textfield.TextInputLayout
@@ -50,7 +50,7 @@
         style="?attr/textInputOutlinedStyle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="Search languages"
+        android:hint="@string/set_search_languages"
         android:paddingTop="10dp">
 
         <com.google.android.material.textfield.TextInputEditText

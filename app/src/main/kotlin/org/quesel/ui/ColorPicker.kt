@@ -31,7 +31,7 @@ object ColorPicker {
         0xFF6750A4.toInt(), 0xFF0B57D0.toInt(), 0xFF00B4D8.toInt(), 0xFF386A20.toInt(),
         0xFFF4B740.toInt(), 0xFFFF7B54.toInt(), 0xFFE2557B.toInt(),
     )
-    private val PRESET_NAMES = arrayOf("Purple", "Blue", "Cyan", "Green", "Amber", "Coral", "Pink")
+    private val PRESET_NAMES = intArrayOf(R.string.set_colour_purple, R.string.set_colour_blue, R.string.set_colour_cyan, R.string.set_colour_green, R.string.set_colour_amber, R.string.set_colour_coral, R.string.set_colour_pink)
 
     fun show(ctx: Context, title: CharSequence?, initial: String?, onCancel: () -> Unit = {}, onPick: (String) -> Unit) {
         val hsv = FloatArray(3)
@@ -77,7 +77,7 @@ object ColorPicker {
         val inflater = LayoutInflater.from(ctx)
         for ((i, c) in PRESETS.withIndex()) {
             val item = inflater.inflate(R.layout.item_color_swatch, rows[i / 4], false)
-            item.contentDescription = PRESET_NAMES[i]
+            item.contentDescription = ctx.getString(PRESET_NAMES[i])
             item.findViewById<View>(R.id.swatch).background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL; setColor(c)
                 setStroke(ctx.dp(1), ctx.themeColor(com.google.android.material.R.attr.colorOutlineVariant))
@@ -113,10 +113,10 @@ class SvSquare @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
     init {
         isClickable = true
         isFocusable = true
-        ViewCompat.addAccessibilityAction(this, "More saturated") { _, _ -> s = (s + 0.1f).coerceAtMost(1f); onChange(s, v); true }
-        ViewCompat.addAccessibilityAction(this, "Less saturated") { _, _ -> s = (s - 0.1f).coerceAtLeast(0f); onChange(s, v); true }
-        ViewCompat.addAccessibilityAction(this, "Brighter") { _, _ -> v = (v + 0.1f).coerceAtMost(1f); onChange(s, v); true }
-        ViewCompat.addAccessibilityAction(this, "Darker") { _, _ -> v = (v - 0.1f).coerceAtLeast(0f); onChange(s, v); true }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_more_saturated)) { _, _ -> s = (s + 0.1f).coerceAtMost(1f); onChange(s, v); true }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_less_saturated)) { _, _ -> s = (s - 0.1f).coerceAtLeast(0f); onChange(s, v); true }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_brighter)) { _, _ -> v = (v + 0.1f).coerceAtMost(1f); onChange(s, v); true }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_darker)) { _, _ -> v = (v - 0.1f).coerceAtLeast(0f); onChange(s, v); true }
     }
 
     override fun onDraw(c: Canvas) {
@@ -161,8 +161,8 @@ class HueBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null
     init {
         isClickable = true
         isFocusable = true
-        ViewCompat.addAccessibilityAction(this, "Previous hue") { _, _ -> hue = (hue - 10f + 360f) % 360f; onChange(hue); true }
-        ViewCompat.addAccessibilityAction(this, "Next hue") { _, _ -> hue = (hue + 10f) % 360f; onChange(hue); true }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_previous_hue)) { _, _ -> hue = (hue - 10f + 360f) % 360f; onChange(hue); true }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_next_hue)) { _, _ -> hue = (hue + 10f) % 360f; onChange(hue); true }
     }
 
     override fun onDraw(c: Canvas) {

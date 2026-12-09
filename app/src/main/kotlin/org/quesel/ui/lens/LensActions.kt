@@ -51,13 +51,13 @@ class LensActions(private val activity: LensActivity) {
         val svc = EdgeService.instance ?: return
         if (!LocalOcr.ready) {
             panel.raise()
-            activity.downloadPrompt(LocalOcr.missing(), "Live translation needs on-device text recognition") { startLiveTranslate() }
+            activity.downloadPrompt(LocalOcr.missing(), activity.getString(R.string.ov_live_translation_needs_ocr)) { startLiveTranslate() }
             return
         }
         val target = Prefs.targetLang
         if (Models.installedPacks().none { it.kindType == org.quesel.core.ml.PackKind.MT }) {
             panel.raise()
-            activity.downloadPrompt(LocalMt.suggest(null, target), "Translate live on device") { startLiveTranslate() }
+            activity.downloadPrompt(LocalMt.suggest(null, target), activity.getString(R.string.ov_translate_live_on_device)) { startLiveTranslate() }
             return
         }
         // The live pill grows out of the floating bar's island; the overlay closes once it shows.
@@ -65,7 +65,7 @@ class LensActions(private val activity: LensActivity) {
         val handOver = { island.visibility = android.view.View.INVISIBLE; activity.dismiss() }
         val from = if (panel.floatBarShowing() && island.isLaidOut) org.quesel.capture.LiveControl.originOf(island) { handOver() } else null
         if (!EdgeModes.startLiveTranslate(svc, from)) {
-            activity.notify(if (EdgeModes.longActive) "A long screenshot is still running" else "Live translation could not start")
+            activity.notify(activity.getString(if (EdgeModes.longActive) R.string.ov_long_screenshot_running else R.string.ov_live_translation_could_not_start))
             return
         }
         if (from == null) activity.dismiss() else {
@@ -84,8 +84,7 @@ class LensActions(private val activity: LensActivity) {
         if (!activity.online) return "local"
         val pref = Prefs.translateEngine.takeIf { it != "local" && Engines.translatorReady(it) }
         return pref ?: Engines.TRANSLATORS.firstOrNull { it != "local" && Engines.translatorReady(it) }
-            ?: throw java.io.IOException("No online translator is set up: add a DeepL, Google Cloud or Microsoft key in Settings → Translation, " +
-                "or use Google Translate / Google Lens below.")
+            ?: throw java.io.IOException(activity.getString(R.string.ov_no_online_translator))
     }
 
     /** Whether translating a selection could reach an online translator (the same route [translateText] takes). */
@@ -107,14 +106,14 @@ class LensActions(private val activity: LensActivity) {
         if (!activity.sheet.isHideable) panel.show(BottomSheetBehavior.STATE_COLLAPSED)
         activity.reader.withScreenText { all ->
             val blocks = org.quesel.core.ocr.TextLayout.groupBlocks(activity.reader.translatable(all))
-            if (blocks.isEmpty()) { activity.reject(); renderer.note("No text found on screen."); panel.raise(); return@withScreenText }
+            if (blocks.isEmpty()) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_found)); panel.raise(); return@withScreenText }
             val f = frames.frame ?: return@withScreenText
             val t0 = android.os.SystemClock.elapsedRealtime()
             val sent0 = Net.sent.get()
             // One overlay per block: a fallback engine after a partial failure reports blocks again.
             val shown = arrayOfNulls<LensView.Overlay>(blocks.size)
             val g = activity.gen.current + 1 // the generation work() is about to start
-            activity.work("Translating…", {
+            activity.work(activity.getString(R.string.ov_translating), {
                 val ov = frames.withPixels { img -> blocks.map { b -> OverlayStyle.overlayFor(img, b, "") } }
                 val texts = blocks.map { Paragraphs.paragraph(it.lines) }
                 Translation.translate(texts, engine = engine ?: sourceTranslator(), source = activity.translateSource) { i, text ->
@@ -128,23 +127,25 @@ class LensActions(private val activity: LensActivity) {
                 }
             }) { r ->
                 r.onSuccess { out ->
-                    val from = out.source?.let { Locale(it).displayLanguage } ?: "detected language"
+                    val from = out.source?.let { Locale(it).displayLanguage } ?: activity.getString(R.string.ov_detected_language)
                     val to = Locale(Prefs.targetLang).displayLanguage
                     activity.results.removeAllViews()
                     if (out.engine == "none") {
-                        if (LocalOcr.mostlyUnreadable) activity.scriptHint() else renderer.note("The text is already in $to.")
-                        translatorChips(null, { e -> enterTranslate(e) }, "Google Lens") { searchImage(null, "google", picked = true) }
+                        if (LocalOcr.mostlyUnreadable) activity.scriptHint() else renderer.note(activity.getString(R.string.ov_already_in_language, to))
+                        translatorChips(null, { e -> enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(null, "google", picked = true) }
                     } else {
-                        renderer.status("$from → $to · ${Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine} · ${android.os.SystemClock.elapsedRealtime() - t0} ms · ${Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)} sent")
+                        renderer.status(activity.getString(R.string.ov_translation_status, from, to,
+                            Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, android.os.SystemClock.elapsedRealtime() - t0,
+                            Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)))
                         activity.recordHistory(org.quesel.core.history.HistoryKind.TRANSLATE_SCREEN, out.engine,
                             out.texts.joinToString("\n\n"), from = out.source.orEmpty(), to = Prefs.targetLang,
                             thumb = frames.frame?.let { Rect(0, 0, it.width, it.height) })
-                        renderer.note("Tap the screen to compare with the original.")
-                        translatorChips(out.engine, { e -> lens.overlays = emptyList(); enterTranslate(e) }, "Google Lens") { searchImage(null, "google", picked = true) }
+                        renderer.note(activity.getString(R.string.ov_tap_compare))
+                        translatorChips(out.engine, { e -> lens.overlays = emptyList(); enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(null, "google", picked = true) }
                         renderer.textCard(out.texts.joinToString("\n\n"))
                     }
                 }.onFailure { e -> activity.fail(e) { enterTranslate(engine) }
-                    translatorChips(engine, { x -> enterTranslate(x) }, "Google Lens") { searchImage(null, "google", picked = true) } }
+                    translatorChips(engine, { x -> enterTranslate(x) }, activity.getString(R.string.ov_google_lens)) { searchImage(null, "google", picked = true) } }
             }
         }
     }
@@ -158,15 +159,15 @@ class LensActions(private val activity: LensActivity) {
         val rects = if (all) areas.areas.map { Rect(it.rect) } else listOfNotNull(rect)
         val many = rects.size > 1
         val owner = if (rect != null || all) areas.current else null
-        if (!Net.allowed(Feature.IMAGE)) { activity.fail(BlockedException("Image search is disabled in settings")) {}; return }
+        if (!Net.allowed(Feature.IMAGE)) { activity.fail(BlockedException(activity.getString(R.string.ov_image_search_disabled))) {}; return }
         val engines = Engines.imageOrder.filter { it != "custom" || Prefs.imageCustomUrl.isNotBlank() }
         panel.showWeb(ResultKind.IMAGE, engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, engine) { e -> searchImage(rect, e, q, picked = true, all = all) }
         org.quesel.ui.Web.cookies("https://lens.google.com") // loads the WebView cookie store on the UI thread
         // An engine that is not set up must fail, not hand the image to the next provider.
         if (engine !in engines) {
             val name = Engines.IMAGE_NAMES[engine] ?: engine
-            panel.webError(IllegalStateException(if (engine == "custom") "The custom image search endpoint is not set"
-                else "$name is not an available image search provider")) {}
+            panel.webError(IllegalStateException(if (engine == "custom") activity.getString(R.string.ov_custom_endpoint_not_set)
+                else activity.getString(R.string.ov_provider_unavailable, name))) {}
             return
         }
         // Only the next provider, only when the user left the provider to the settings and asked
@@ -174,8 +175,9 @@ class LensActions(private val activity: LensActivity) {
         val fallback = if (!picked && Prefs.imageFallbackOn) ProviderOrder.next(engines, engine) else null
         val tried = listOfNotNull(engine, fallback)
         var consentEngine: String? = null
-        val what = if (many) "${rects.size} areas" else "the selection"
-        activity.workGuarded(if (q.isBlank()) "Uploading $what to ${Engines.IMAGE_NAMES[engine]}…" else "Searching ${Engines.IMAGE_NAMES[engine]} for $what + “${q.take(40)}”…", { isCurrent ->
+        val what = if (many) activity.resources.getQuantityString(R.plurals.ov_areas, rects.size, rects.size) else activity.getString(R.string.ov_the_selection)
+        activity.workGuarded(if (q.isBlank()) activity.getString(R.string.ov_uploading_to, what, Engines.IMAGE_NAMES[engine])
+                else activity.getString(R.string.ov_searching_provider, Engines.IMAGE_NAMES[engine], what, q.take(40)), { isCurrent ->
             if (!isCurrent()) throw CancellationException("image search superseded")
             val jpeg = if (all) frames.selectionJpeg(null, rects) else frames.selectionJpeg(rect)
             var last: Exception? = null
@@ -185,16 +187,18 @@ class LensActions(private val activity: LensActivity) {
                 catch (x: ConsentNeeded) { consentEngine = e; throw x }
                 catch (x: BlockedException) { throw x } catch (x: Exception) { last = x }
             }
-            throw last ?: IllegalStateException("No image search engine enabled")
+            throw last ?: IllegalStateException(activity.getString(R.string.ov_no_image_engine))
         }, watch = if (all) areas.areas.toList() else listOfNotNull(owner)) { r ->
             r.onSuccess { (e, url, size) ->
                 panel.selectProvider(e)
                 // A combined search has no single thumbnail; the text names the area count instead.
                 val thumb = rects.singleOrNull()
                 activity.recordHistory(if (q.isBlank()) org.quesel.core.history.HistoryKind.IMAGE else org.quesel.core.history.HistoryKind.IMAGE_TEXT,
-                    e, if (many && q.isBlank()) "${rects.size} areas" else q, url = Engines.withQuery(e, url, q), thumb = thumb)
-                activity.notify("${Engines.IMAGE_NAMES[e]} · ${Formatter.formatShortFileSize(activity, size.toLong())} sent" +
-                    if (q.isNotBlank() && !Engines.takesQuery(e)) " · ${Engines.IMAGE_NAMES[e]} cannot add words" else "")
+                    e, if (many && q.isBlank()) activity.resources.getQuantityString(R.plurals.ov_areas, rects.size, rects.size) else q,
+                    url = Engines.withQuery(e, url, q), thumb = thumb)
+                activity.notify(if (q.isNotBlank() && !Engines.takesQuery(e))
+                        activity.getString(R.string.ov_sent_notice_no_words, Engines.IMAGE_NAMES[e], Formatter.formatShortFileSize(activity, size.toLong()), Engines.IMAGE_NAMES[e])
+                    else activity.getString(R.string.ov_sent_notice, Engines.IMAGE_NAMES[e], Formatter.formatShortFileSize(activity, size.toLong())))
                 if (Prefs.resultsInBrowser) { panel.closeWeb(); browserTab(Engines.withQuery(e, url, q)) }
                 else {
                     // The pick closure reads the current areas when it is tapped, so resized or
@@ -222,24 +226,26 @@ class LensActions(private val activity: LensActivity) {
         if (Prefs.textInApp && Prefs.searxUrl.isNotEmpty()) {
             // The cards go into the results column; an open result page would hide them.
             panel.endResults(clearPage = true)
-            activity.work("Searching…", { Engines.searxResults(q) }, watch = listOfNotNull(areas.current)) { r ->
+            activity.work(activity.getString(R.string.ov_searching), { Engines.searxResults(q) }, watch = listOfNotNull(areas.current)) { r ->
                 r.onSuccess { list ->
                     val thumb = activity.selectionThumbRect()
                     activity.recordHistory(org.quesel.core.history.HistoryKind.TEXT, "searxng", q,
                         url = Engines.textSearchUrl(q, "searxng"), thumb = thumb)
-                    activity.results.removeAllViews(); renderer.section("Results for “${q.take(60)}”")
-                    if (list.isEmpty()) renderer.note("No results.")
+                    activity.results.removeAllViews(); renderer.section(activity.getString(R.string.ov_results_for, q.take(60)))
+                    if (list.isEmpty()) renderer.note(activity.getString(R.string.ov_no_results))
                     list.forEach { renderer.webResult(it) }
                     panel.show(if (Prefs.resultsFull) BottomSheetBehavior.STATE_EXPANDED else BottomSheetBehavior.STATE_HALF_EXPANDED)
                 }.onFailure { activity.fail(it) { textSearch(q) } }
             }
             return
         }
-        if (!Net.allowed(Feature.SEARCH)) { activity.fail(BlockedException("Web search is disabled in settings")) {}; return }
+        if (!Net.allowed(Feature.SEARCH)) { activity.fail(BlockedException(activity.getString(R.string.ov_web_search_disabled))) {}; return }
         val engines = buildList {
-            addAll(listOf("duckduckgo" to "DuckDuckGo", "google" to "Google", "bing" to "Bing", "startpage" to "Startpage", "brave" to "Brave"))
-            if (Prefs.searxUrl.isNotEmpty()) add("searxng" to "SearXNG")
-            if (Prefs.textCustomUrl.isNotEmpty()) add("custom" to "Custom")
+            addAll(listOf("duckduckgo" to activity.getString(R.string.ov_duckduckgo),
+                "google" to activity.getString(R.string.ov_google), "bing" to activity.getString(R.string.ov_bing),
+                "startpage" to activity.getString(R.string.ov_startpage), "brave" to activity.getString(R.string.ov_brave)))
+            if (Prefs.searxUrl.isNotEmpty()) add("searxng" to activity.getString(R.string.ov_searxng))
+            if (Prefs.textCustomUrl.isNotEmpty()) add("custom" to activity.getString(R.string.ov_custom))
             if (none { it.first == engine }) add(0, engine to engine.replaceFirstChar { it.uppercase() })
         }
         val thumb = activity.selectionThumbRect()
@@ -255,7 +261,7 @@ class LensActions(private val activity: LensActivity) {
     /** A result page in the default browser (Custom Tab), at the panel's half height where supported. */
     private fun browserTab(url: String) {
         val h = if (Prefs.resultsFull) 0 else (activity.resources.displayMetrics.heightPixels * 0.6f).toInt()
-        if (!org.quesel.ui.Web.customTab(activity, url, h)) activity.notify("No browser to open the page")
+        if (!org.quesel.ui.Web.customTab(activity, url, h)) activity.notify(activity.getString(R.string.ov_no_browser_page))
     }
 
     fun submitQuery() {
@@ -273,7 +279,7 @@ class LensActions(private val activity: LensActivity) {
         activity.engineOverride = engine
         activity.translateEngine = engine ?: runCatching { sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
         val sent0 = Net.sent.get()
-        activity.work("Translating…", { Translation.translate(listOf(t), engine = engine ?: sourceTranslator(), source = activity.translateSource) },
+        activity.work(activity.getString(R.string.ov_translating), { Translation.translate(listOf(t), engine = engine ?: sourceTranslator(), source = activity.translateSource) },
             watch = listOfNotNull(areas.current)) { r ->
             r.onSuccess { out ->
                 if (out.engine != "none") {
@@ -282,12 +288,14 @@ class LensActions(private val activity: LensActivity) {
                         from = out.source.orEmpty(), to = Prefs.targetLang, thumb = thumb)
                 }
                 activity.results.removeAllViews()
-                renderer.section("Translation" + (out.source?.let { " from ${Locale(it).displayLanguage}" } ?: ""))
-                renderer.status("${Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine} · ${Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)} sent")
+                renderer.section(if (out.source != null) activity.getString(R.string.ov_translation_from, Locale(out.source).displayLanguage)
+                    else activity.getString(R.string.ov_translation))
+                renderer.status(activity.getString(R.string.ov_sent_notice,
+                    Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)))
                 renderer.textCard(out.texts[0])
-                translatorChips(out.engine, { e -> translateText(t, e) }, "Google Translate (web)") { translateWeb(t) }
+                translatorChips(out.engine, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }
             }.onFailure { activity.fail(it) { translateText(t, engine) } }
-            if (r.isFailure) translatorChips(engine, { e -> translateText(t, e) }, "Google Translate (web)") { translateWeb(t) }
+            if (r.isFailure) translatorChips(engine, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }
         }
     }
 
@@ -297,19 +305,19 @@ class LensActions(private val activity: LensActivity) {
         val ready = Engines.TRANSLATORS.filter { Engines.translatorReady(it) }
         val items = ready.mapTo(ArrayList<Opt>(ready.size + 1)) { e -> Opt.Toggle(Engines.TRANSLATOR_NAMES.getValue(e), null, e == current) { if (e != current) pick(e) } }
         items += Opt.Action(webLabel, R.drawable.ic_open, web)
-        if (ready.size == 1) items += Opt.Action("Set up DeepL, Google or Microsoft…") { activity.openSettings() }
+        if (ready.size == 1) items += Opt.Action(activity.getString(R.string.ov_set_up_translators)) { activity.openSettings() }
         group.options(activity, items)
-        renderer.section("Translate with"); activity.results.addView(group)
+        renderer.section(activity.getString(R.string.ov_translate_with)); activity.results.addView(group)
     }
 
     fun translateWeb(t: String) {
-        if (!Net.allowed(Feature.TRANSLATE)) { activity.fail(BlockedException("Online translation is disabled in settings")) {}; return }
+        if (!Net.allowed(Feature.TRANSLATE)) { activity.fail(BlockedException(activity.getString(R.string.ov_online_translation_disabled))) {}; return }
         val url = Engines.translateWebUrl(t, Prefs.targetLang)
         val thumb = activity.selectionThumbRect()
         activity.recordHistory(org.quesel.core.history.HistoryKind.TRANSLATE, "gt", t, url = url,
             to = Prefs.targetLang, thumb = thumb)
-        panel.showWeb(ResultKind.TRANSLATE, listOf("gt" to "Google Translate"), "gt") {}
-        panel.setPage(ResultKind.TRANSLATE, listOf("gt" to "Google Translate"), "gt", url) {}
+        panel.showWeb(ResultKind.TRANSLATE, listOf("gt" to activity.getString(R.string.ov_google_translate)), "gt") {}
+        panel.setPage(ResultKind.TRANSLATE, listOf("gt" to activity.getString(R.string.ov_google_translate)), "gt", url) {}
         panel.loadWeb(url)
     }
 }

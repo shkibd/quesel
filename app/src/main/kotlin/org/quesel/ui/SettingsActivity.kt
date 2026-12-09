@@ -66,8 +66,8 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     private fun openRequestedPage() {
         when (intent.getStringExtra("open")) {
             "models" -> open(ModelsFragment())
-            "activation" -> if (!showingSection(SettingsPage.ACTIVATION)) open(SettingsPage.ACTIVATION.fragment("Activation"))
-            "history" -> open(SettingsPage.HISTORY.fragment("History"))
+            "activation" -> if (!showingSection(SettingsPage.ACTIVATION)) open(SettingsPage.ACTIVATION.fragment(getString(R.string.set_activation)))
+            "history" -> open(SettingsPage.HISTORY.fragment(getString(R.string.set_history)))
         }
     }
 
@@ -102,7 +102,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         menuInflater.inflate(R.menu.settings, menu)
         val item = menu.findItem(R.id.search); searchItem = item
         (item.actionView as SearchView).apply {
-            queryHint = "Search settings"
+            queryHint = getString(R.string.set_search_settings)
             maxWidth = Int.MAX_VALUE
             setOnQueryTextListener(object : SearchView.OnQueryTextListener {
                 override fun onQueryTextSubmit(q: String) = true.also { clearFocus() }

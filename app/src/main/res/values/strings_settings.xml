@@ -1,0 +1,552 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Activation -->
+    <string name="set_screen_edge_triggers">Screen-edge triggers</string>
+    <string name="set_add_trigger">Add a trigger</string>
+    <string name="set_add_trigger_summary">A strip on any edge: long press, double tap or swipe in, each with its own size and start mode</string>
+    <string name="set_all_triggers">All triggers</string>
+    <string name="set_excluded_apps">Excluded apps</string>
+    <string name="set_none">None</string>
+    <string name="set_floating_bubble">Floating bubble</string>
+    <string name="set_show_bubble">Show the bubble</string>
+    <string name="set_show_bubble_summary">A round button you can drag anywhere. Tap to capture; long press for the actions below.</string>
+    <string name="set_bubble_style">Bubble style</string>
+    <string name="set_size">Size</string>
+    <string name="set_opacity">Opacity</string>
+    <string name="set_hide_landscape">Hide in landscape</string>
+    <string name="set_hide_landscape_summary">Applies to the bubble and the screen-edge triggers</string>
+    <string name="set_system_bubble_settings">System bubble settings</string>
+    <string name="set_system_bubble_allowed">Android bubbles are allowed.</string>
+    <string name="set_quick_settings_tiles">Quick Settings tiles</string>
+    <string name="set_tile_1">Quesel 1</string>
+    <string name="set_tile_2">Quesel 2</string>
+    <string name="set_tile_3">Quesel 3</string>
+    <string name="set_other_ways">Other ways to start</string>
+    <string name="set_use_as_assistant">Use as digital assistant</string>
+    <string name="set_use_as_assistant_summary">Optional: start Quesel with your device\'s assistant gesture (long-press home / handle). The OS supplies the screenshot; no accessibility service needed.</string>
+    <string name="set_on">On</string>
+    <string name="set_edge">Edge</string>
+    <string name="set_gesture">Gesture</string>
+    <string name="set_open_in">Open in</string>
+    <string name="set_length">Length (of the edge)</string>
+    <string name="set_thickness">Thickness</string>
+    <string name="set_offset">Offset from the centre (of the edge)</string>
+    <string name="set_hold_duration">Hold duration</string>
+    <string name="set_open_overlay">Open the overlay</string>
+    <string name="set_show_strip">Show the strip</string>
+    <string name="set_show_strip_summary">A faint pill; off = invisible but still active</string>
+    <string name="set_passthrough">Pass short taps through</string>
+    <string name="set_passthrough_summary">Taps on the strip reach the app underneath (with a double tap trigger, after a short wait)</string>
+    <string name="set_haptic_feedback">Haptic feedback</string>
+    <string name="set_remove_trigger">Remove this trigger</string>
+    <string name="set_new_trigger_edge">New trigger on which edge?</string>
+    <string name="set_trigger_n">Trigger %1$d</string>
+    <string-array name="set_trigger_gestures">
+        <item>Long press</item>
+        <item>Double tap</item>
+        <item>Swipe in from the edge</item>
+    </string-array>
+    <string-array name="set_capture_modes">
+        <item>The overlay\'s start mode</item>
+        <item>Select (circle to search)</item>
+        <item>Select text</item>
+        <item>Translate screen</item>
+    </string-array>
+    <string name="set_unit_percent">%</string>
+    <string name="set_unit_dp">dp</string>
+    <string name="set_unit_px">px</string>
+    <string name="set_unit_min">min</string>
+    <string name="set_unit_seconds">s</string>
+    <string name="set_unit_ms">ms</string>
+
+    <!-- Settings root -->
+    <string name="set_setup">Setup</string>
+    <string name="set_activation">Activation</string>
+    <string name="set_activation_summary">Screen-edge triggers (any edge, long press, double tap, swipe), assistant gesture</string>
+    <string name="set_overlay">Overlay</string>
+    <string name="set_overlay_summary">Start mode, switches, what happens after selecting, QR codes, long screenshot</string>
+    <string name="set_appearance">Appearance</string>
+    <string name="set_appearance_summary">Theme, accent colour, option style, filter over the captured screen</string>
+    <string name="set_on_device_models">On-device models</string>
+    <string name="set_search">Search</string>
+    <string name="set_search_summary">Web and image search providers, result pages, upload size</string>
+    <string name="set_search_history">Search history</string>
+    <string name="set_search_history_summary">Recent searches, translations and image searches on this device; clear or limit them</string>
+    <string name="set_translation">Translation</string>
+    <string name="set_translation_summary">Target language, translators, API keys</string>
+    <string name="set_ai_assistant">AI assistant</string>
+    <string name="set_ai_summary">Optional OpenAI-compatible endpoints and AI chat</string>
+    <string name="set_network_privacy">Network and privacy</string>
+    <string name="set_network_privacy_summary">Offline mode, per-feature network access, cache, data used</string>
+    <string name="set_backup_reset">Backup and reset</string>
+    <string name="set_backup_reset_summary">Export, import or reset settings</string>
+    <string name="set_about">About Quesel</string>
+    <string name="set_about_summary">No accounts, analytics, ads, crash reporting or Google Play services. Screenshots stay in memory and are discarded when the overlay closes.</string>
+    <string name="set_settings">Settings</string>
+
+    <!-- Appearance -->
+    <string name="set_theme">Theme</string>
+    <string name="set_light_or_dark">Light or dark</string>
+    <string name="set_accent_colour">Accent colour</string>
+    <string name="set_custom_accent">Custom accent colour</string>
+    <string name="set_background">Background</string>
+    <string name="set_background_colour">Background colour</string>
+    <string name="set_pure_black">Pure black (AMOLED)</string>
+    <string name="set_pure_black_summary">Black instead of dark grey backgrounds in the dark theme</string>
+    <string name="set_page_theme">Match search pages to the theme (experimental)</string>
+    <string name="set_page_theme_summary">Repaints the background of search and AI chat pages in the panel with the app\'s colour. Only the look changes; some sites may look odd</string>
+    <string name="set_option_style">Option style</string>
+    <string name="set_animations">Animations</string>
+    <string name="set_animations_summary">Opening, closing and panel animations. The system animation speed applies too</string>
+    <string name="set_reading_anim">While text is being read</string>
+    <string name="set_capture_filter">Filter over the captured screen</string>
+    <string name="set_filter">Filter</string>
+    <string name="set_glow_colours">Glow colours</string>
+    <string name="set_first_colour">First colour</string>
+    <string name="set_second_colour">Second colour</string>
+    <string name="set_third_colour">Third colour</string>
+    <string name="set_dim_colour">Dim colour</string>
+    <string name="set_sepia_tone">Sepia tone</string>
+    <string name="set_warm_colour">Warm colour</string>
+    <string name="set_cool_colour">Cool colour</string>
+    <string name="set_tint_colour">Tint colour</string>
+    <string name="set_filter_strength">Filter strength</string>
+    <string name="set_brightness">Brightness</string>
+    <string name="set_grain">Grain</string>
+    <string name="set_grain_summary">Film grain over the filter, for a softer, less flat look</string>
+    <string name="set_capture_note_summary">Changes only how the frozen screen looks. Text recognition, codes, saving and searches use the original pixels.</string>
+    <string name="set_follows_background">Follows the background colour</string>
+
+    <!-- Overlay settings -->
+    <string name="set_when_activated">When activated</string>
+    <string name="set_text_translate_switch">Text / Translate switch</string>
+    <string name="set_text_translate_switch_summary">Shows the mode switch at the top of the overlay</string>
+    <string name="set_on_device_online_switch">On device / Online switch</string>
+    <string name="set_on_device_online_switch_summary">Chooses per use whether text recognition and translation run on this device or with the online services you set up. Off: on device, translators as configured below</string>
+    <string name="set_after_selecting">After selecting a region</string>
+    <string name="set_screen_button">Screen button in the search bar</string>
+    <string name="set_action_order">Action order</string>
+    <string name="set_layout">Layout</string>
+    <string name="set_panel_style">Panel style</string>
+    <string name="set_show_panel">Show the panel when opened</string>
+    <string name="set_show_panel_summary">Off: nothing covers the bottom of the screen until you select something or pick a mode</string>
+    <string name="set_close_button">Close button</string>
+    <string name="set_close_button_summary">The × in the top corner. Without it, close with the back gesture</string>
+    <string name="set_settings_button_overlay">Settings button in the overlay</string>
+    <string name="set_settings_button_overlay_summary">A small gear in the top corner opens Quesel\'s settings; the overlay closes</string>
+    <string name="set_haptic_summary">Short ticks when the overlay opens, the lasso starts and finishes, a selection snaps or a handle crosses a word. Follows the system\'s touch feedback setting</string>
+    <string name="set_results_open_at">Search results open at</string>
+    <string name="set_on_device_analysis">On-device analysis</string>
+    <string name="set_use_app_text">Use the apps\' own text</string>
+    <string name="set_use_app_text_summary">Takes the text the app on screen already provides to accessibility services, at the moment you open the overlay: exact and instant. Text in pictures is still recognised. Stays on the device</string>
+    <string name="set_pre_read">Read the screen in advance</string>
+    <string name="set_pre_read_summary">Recognises the text on device as soon as the overlay opens, so text, translation and selections answer at once. Uses a little battery each time</string>
+    <string name="set_smart_select">Smart selection on tap</string>
+    <string name="set_smart_select_summary">Taps select the object under your finger (a product, plant, face or picture) instead of a fixed square. Falls back to the square when nothing is found; the object model is a one-time download</string>
+    <string name="set_find_codes">Find QR codes and barcodes</string>
+    <string name="set_find_codes_summary">Scans the frozen screen on device as soon as it opens</string>
+    <string name="set_text_classifier">Use Android\'s text classifier</string>
+    <string name="set_text_classifier_summary">Gives selected text to Android\'s text classifier to find more dates and addresses, and text to translate to tell its language. That is another app on the phone: Android System Intelligence on phones with Google services, otherwise the maker\'s. Off: only Quesel\'s own patterns, and on-device translation guesses the language from the script</string>
+    <string name="set_long_screenshot">Long screenshot</string>
+    <string name="set_scroll_direction">Scroll direction</string>
+    <string name="set_scroll_pace">Scrolling pace</string>
+
+    <!-- Search settings -->
+    <string name="set_web_search">Web search</string>
+    <string name="set_custom_search_url">Custom search URL</string>
+    <string name="set_custom_search_url_summary" formatted="false">Use %s for the query, e.g. https://example.org/search?q=%s</string>
+    <string name="set_searx_instance">SearXNG instance</string>
+    <string name="set_searx_summary">e.g. https://searx.example.org — used for the SearXNG engine and in-app results</string>
+    <string name="set_show_results_in_app">Show results in the app</string>
+    <string name="set_show_results_in_app_summary">Fetches only the JSON result list from your SearXNG instance instead of opening a web page</string>
+    <string name="set_image_search">Image search</string>
+    <string name="set_provider_order">Provider order</string>
+    <string name="set_image_fallback">If the upload fails, try the next provider in the order</string>
+    <string name="set_image_fallback_summary">Only the provider after the chosen one, and only when you did not pick a provider chip for this search</string>
+    <string name="set_custom_image_url">Custom image search endpoint</string>
+    <string name="set_custom_image_url_summary">Multipart POST URL that answers with a redirect to the result page</string>
+    <string name="set_custom_image_field">Custom endpoint file field</string>
+    <string name="set_upload_size">Uploaded image size (longest side)</string>
+    <string name="set_upload_quality">Uploaded JPEG quality</string>
+    <string name="set_result_pages">Result pages</string>
+    <string name="set_show_result_pages">Show result pages</string>
+    <string name="set_block_ads">Block ads and trackers</string>
+    <string name="set_block_ads_summary">In-app result pages: requests to known ad, analytics and tracking hosts are not loaded (less data, less tracking). A page that breaks can be reloaded with this off</string>
+    <string name="set_add_preset_list">Add a preset list</string>
+    <string name="set_add_preset_list_summary">StevenBlack unified hosts, HaGeZi Light, HaGeZi Multi Pro and OISD small, with their URLs and what they block</string>
+    <string name="set_blocklist_urls">Your blocklist URLs</string>
+    <string name="set_blocklist_urls_dialog">One URL per line. Hosts files (0.0.0.0 host), one host per line and Adblock rules of the form ||host^ are read; everything else is ignored. Lists download only with \"Update lists\".</string>
+    <string name="set_extra_hosts">Extra hosts to block</string>
+    <string name="set_extra_hosts_dialog">One host or blocklist rule per line, in the same formats. Hosts are kept in the settings and block the host and its subdomains.</string>
+    <string name="set_update_lists">Update lists</string>
+    <string name="set_no_lists_yet">No lists downloaded yet</string>
+    <string name="set_keep_cookies">Remember search site choices</string>
+    <string name="set_keep_cookies_summary">Keeps first-party cookies of the result pages shown in Quesel (e.g. your answer to Google\'s or Bing\'s consent page). Off: cleared every time the overlay closes</string>
+    <string name="set_clear_site_data">Clear search site data</string>
+    <string name="set_clear_site_data_summary">Deletes cookies and site storage of the in-app result pages</string>
+
+    <!-- Translation settings -->
+    <string name="set_translate_into">Translate into</string>
+    <string name="set_translator">Translator</string>
+    <string name="set_translator_fallback">Translator fallback</string>
+    <string name="set_online_translators">Online translators</string>
+    <string name="set_libretranslate_url">LibreTranslate URL</string>
+    <string name="set_libretranslate_summary">Self-hosted or public instance, e.g. https://libretranslate.example.org</string>
+    <string name="set_libretranslate_key">LibreTranslate API key</string>
+    <string name="set_deepl_key">DeepL API key</string>
+    <string name="set_google_key">Google Cloud API key</string>
+    <string name="set_ms_key">Microsoft Translator key</string>
+    <string name="set_ms_region">Microsoft Translator region</string>
+    <string name="set_ms_region_summary">The resource\'s region, e.g. westeurope (leave empty for global resources)</string>
+
+    <!-- AI settings -->
+    <string name="set_endpoints">Endpoints</string>
+    <string name="set_endpoints_summary">OpenAI-compatible services, each with a name, a base URL ending in /v1, a model and an optional API key</string>
+    <string name="set_ai_chat_order">AI chat order</string>
+    <string name="set_default_question">Default question</string>
+    <string name="set_default_question_summary">Sent with the selection when the search bar is empty</string>
+    <string name="set_add_endpoint">Add endpoint</string>
+    <string name="set_add_endpoint_summary">A base URL ending in /v1, a model and an optional API key</string>
+    <string name="set_no_model">No model</string>
+    <string name="set_new_key_hint">New API key (empty keeps the stored one for this server)</string>
+    <string name="set_api_key_optional">API key (optional)</string>
+    <string name="set_new_endpoint">New endpoint</string>
+    <string name="set_edit_endpoint">Edit endpoint</string>
+    <string name="set_https_error">Use an HTTPS address; plain HTTP only on your local network</string>
+    <string name="set_http_key_error">Plain HTTP would send the API key unencrypted: use HTTPS, or remove the key</string>
+    <string name="set_model_name_error">Add the model name</string>
+    <string name="set_stored_key_removed">The stored key was removed: the address points at another server</string>
+    <string name="set_endpoint_save_failed">Could not save the endpoint: %1$s</string>
+    <string name="set_delete_endpoint">Delete %1$s?</string>
+    <string name="set_delete_endpoint_message">Its stored API key is deleted too.</string>
+    <string name="set_endpoint_delete_failed">Could not delete the endpoint: %1$s</string>
+    <string name="set_keep_stored_key_hint">Leave empty to keep the stored key</string>
+    <string name="set_paste_key_hint">Paste the key</string>
+    <string name="set_remove_key">Remove key</string>
+    <string name="set_not_settings_file">Not a Quesel settings file</string>
+    <string name="set_ai_endpoint">AI endpoint</string>
+
+    <!-- History settings -->
+    <string name="set_settings_file">Settings file</string>
+    <string name="set_export_settings">Export settings</string>
+    <string name="set_export_summary">API keys are never exported</string>
+    <string name="set_import_settings">Import settings</string>
+    <string name="set_reset_defaults">Reset to defaults</string>
+    <string name="set_keep_history">Keep history</string>
+    <string name="set_keep_history_summary">Records searches, translations and opened codes on this device only. Nothing is sent anywhere; turning this off asks whether to delete what is already saved</string>
+    <string name="set_save_thumbnails">Save thumbnails of selections</string>
+    <string name="set_save_thumbnails_summary">Keeps a small JPEG of the selected area with each entry, in app-private storage. Off: text only</string>
+    <string name="set_delete_history_older">Delete history older than</string>
+    <string name="set_clear_history">Clear history</string>
+    <string name="set_clear_history_summary">Deletes every entry and thumbnail. The history is excluded from backups and from the settings export</string>
+    <string name="set_clear_all">Clear all</string>
+    <string name="set_history_settings">History settings</string>
+    <string name="set_delete">Delete</string>
+    <string name="set_cancel">Cancel</string>
+    <string name="set_keep">Keep</string>
+    <string name="set_clear">Clear</string>
+    <string name="set_save">Save</string>
+    <string name="set_share">Share</string>
+    <string name="set_remove">Remove</string>
+    <string name="set_turn_off_history">Turn off history?</string>
+    <string name="set_delete_saved_entries">Delete the history entries that are already saved?</string>
+    <string name="set_could_not_clear">Could not clear the history</string>
+    <string name="set_clear_history_question">Clear search history?</string>
+    <string name="set_clear_history_message">All entries and thumbnails are deleted. This cannot be undone.</string>
+    <string name="set_history_cleared">History cleared</string>
+    <string name="set_history_empty">No searches yet. Searches, translations and opened codes appear here, on this device only.</string>
+    <string name="set_history_no_match">Nothing matches “%1$s”.</string>
+    <string name="set_today">Today</string>
+    <string name="set_yesterday">Yesterday</string>
+    <string name="set_delete_entry">Delete this entry?</string>
+    <string name="set_deleted">Deleted</string>
+    <string name="set_could_not_delete">Could not delete</string>
+    <string name="set_history_empty_short">History is empty</string>
+    <string name="set_search_image">Search image</string>
+    <string name="set_image_search_words">Image search with words</string>
+    <string name="set_ai_question">AI question</string>
+    <string name="set_screen_translation">Screen translation</string>
+    <string name="set_code">Code</string>
+    <string name="set_google_translate">Google Translate</string>
+    <string name="set_ai">AI</string>
+
+    <!-- Network settings -->
+    <string name="set_network">Network</string>
+    <string name="set_offline_mode">Offline mode</string>
+    <string name="set_offline_summary">Blocks every request the app could make</string>
+    <string name="set_allowed_per_feature">Allowed per feature</string>
+    <string name="set_image_search_uploads">Image search uploads</string>
+    <string name="set_online_ocr">Online text recognition</string>
+    <string name="set_online_translation">Online translation</string>
+    <string name="set_ai_and_chats">AI assistant and chats</string>
+    <string name="set_model_downloads">Model downloads</string>
+    <string name="set_cache_usage">Cache and usage</string>
+    <string name="set_keep_results">Keep results in memory</string>
+    <string name="set_keep_results_summary">Repeated searches of the same image or text reuse the in-memory answer; 0 disables</string>
+    <string name="set_data_used">Data used</string>
+
+    <!-- Models -->
+    <string name="set_text_recognition">Text recognition</string>
+    <string name="set_translation_languages">Translation languages</string>
+    <string name="set_translation_models">Translation models</string>
+    <string name="set_general">General</string>
+    <string name="set_opus">Any language → English (Opus-MT)</string>
+    <string name="set_options">Options</string>
+    <string name="set_ocr_speed">Text recognition speed</string>
+    <string name="set_fast">Fast</string>
+    <string name="set_balanced">Balanced</string>
+    <string name="set_accurate">Accurate</string>
+    <string name="set_speed_fast_summary">PP-OCRv6 tiny detection and recognition: about 3× faster than Balanced, with about twice the errors (Japanese is not supported).</string>
+    <string name="set_speed_accurate_summary">PP-OCRv5 detection and the PP-OCRv6 small recognizer: the most accurate, 1.2–1.4× slower than Balanced.</string>
+    <string name="set_speed_balanced_summary">PP-OCRv5 mobile detection and script recognizers: the default balance of speed and accuracy.</string>
+    <string name="set_scripts">Scripts (PP-OCRv5)</string>
+    <string name="set_scripts_to_recognize">Scripts to recognize</string>
+    <string name="set_scripts_summary">Each enabled script needs its pack; the most confident reading per line wins. %1$s</string>
+    <string name="set_ppocr_mobile">PP-OCRv5 mobile (Apache-2.0)</string>
+    <string name="set_v6_speed_models">PP-OCRv6 speed models</string>
+    <string name="set_detection">Detection</string>
+    <string name="set_ppocrv6_tiny_title">Text detection (PP-OCRv6 tiny)</string>
+    <string name="set_v6_tiny_title">PP-OCRv6 tiny: Latin and Chinese</string>
+    <string name="set_v6_small_title">PP-OCRv6 small: Latin and Chinese</string>
+    <string name="set_ppocrv5_det_title">Text detection (PP-OCRv5 mobile)</string>
+    <string name="set_used_fast">Used by Fast mode</string>
+    <string name="set_used_fast_long">Used by Fast mode; the v5 script recognizers above still read the other scripts</string>
+    <string name="set_used_accurate">Used by Accurate mode; covers Japanese too</string>
+    <string name="set_used_balanced">Used by Balanced and Accurate modes</string>
+    <string name="set_speed_line">Speed: %1$s. %2$s</string>
+    <string name="set_speed_all_installed">Everything this mode needs is installed.</string>
+    <string name="set_speed_missing_hint">Missing packs, a hint only (installed scripts still read): %1$s.</string>
+    <string name="set_speed_needs_download">Needs a download: %1$s.</string>
+    <string name="set_not_available_cpu">Not available for this phone\'s processor (%1$s)</string>
+    <string name="set_unknown">unknown</string>
+    <string name="set_unsupported_cpu">unsupported CPU</string>
+    <string name="set_no_mt_packs">No Firefox Translations packs installed yet.</string>
+    <string name="set_installed_count">Installed (%1$d)</string>
+    <string name="set_available_count">Available (%1$d)</string>
+    <string name="set_runtime_title">ONNX Runtime %1$s (%2$s)</string>
+    <string name="set_runtime_summary">Engine for the model below only (Firefox Translations and text recognition have their own, built in). Fetched from Maven Central and verified by SHA-256.</string>
+    <string name="set_acceleration">Translation acceleration</string>
+    <string name="set_cpu_default">CPU (default)</string>
+    <string name="set_xnnpack_experimental">XNNPACK (experimental)</string>
+    <string name="set_nnapi_experimental">NNAPI (experimental)</string>
+    <string name="set_accel_xnnpack_summary">XNNPACK; falls back to CPU when it cannot be added on this phone.</string>
+    <string name="set_accel_nnapi_summary">NNAPI; falls back to CPU when it cannot be added on this phone.</string>
+    <string name="set_accel_cpu_summary">CPU (default).</string>
+    <string name="set_opus_summary">Slower and larger; for languages without a Firefox Translations model</string>
+    <string name="set_engine_header">ONNX Runtime: %1$s · the multilingual model: %2$s. Needed only for languages without a Firefox Translations model.</string>
+    <string name="set_installed_state">installed</string>
+    <string name="set_not_installed_state">not installed</string>
+    <string name="set_installed_with_size">installed (%1$s)</string>
+    <string name="set_threads">Threads</string>
+    <string name="set_automatic">Automatic</string>
+    <string name="set_automatic_lower">automatic</string>
+    <string name="set_threads_1">1 (lowest power)</string>
+    <string name="set_idle_unload">Free model memory after idle</string>
+    <string name="set_benchmark">Benchmark</string>
+    <string name="set_benchmark_summary">Measures on-device latency and memory with synthetic content</string>
+    <string name="set_running">Running…</string>
+    <string name="set_object_selection">Object selection (PP-PicoDet, Apache-2.0)</string>
+    <string name="set_object_summary">The object under a tap in the overlay; the fixed square is used when nothing is found</string>
+    <string name="set_models_search_summary">Text recognition scripts, translation models, engine, threads</string>
+    <string name="set_text_search_summary">Scripts and speed modes</string>
+    <string name="set_translation_search_summary">Offline language packs</string>
+    <string name="set_trigger_settings">Trigger settings</string>
+    <string name="set_trigger_search_summary">Edge, gesture, hold time, size and start mode</string>
+    <string name="set_no_settings_match">No settings match “%1$s”</string>
+    <string name="set_failed">Failed: %1$s</string>
+    <string name="set_downloading_progress">Downloading… %1$d%% of %2$s</string>
+    <string name="set_starting_download">Starting download…</string>
+    <string name="set_cancel_download_message">Cancel this download? Progress is kept and resumes later.</string>
+    <string name="set_cancel_download">Cancel download</string>
+    <string name="set_remove_model_message">Remove it from this device?</string>
+    <string name="set_removing">Removing…</string>
+    <string name="set_download_now">Download %1$s now?</string>
+    <string name="set_download_blocked_message">\n\nModel downloads are blocked on the current network (Settings → Network → Model downloads).</string>
+    <string name="set_download">Download</string>
+    <string name="set_retry">Retry</string>
+    <string name="set_installed">Installed</string>
+
+    <!-- Models summaries -->
+    <string name="set_models_header">%1$d installed · %2$s on device · %3$d model(s) in memory now. Models load when used and are freed after the idle time.</string>
+    <string name="set_models_text_summary">%1$s · %2$d pack(s) installed · %3$s</string>
+    <string name="set_models_text_summary_need">%1$s · %2$d pack(s) installed · %3$s · needs a download</string>
+    <string name="set_models_translation_summary">%1$d of %2$d language pairs installed · %3$s</string>
+    <string name="set_models_translation_summary_cpu">%1$d of %2$d language pairs installed · %3$s · not available on this CPU</string>
+    <string name="set_models_engine_summary">ONNX Runtime %1$s: %2$s · the multilingual model: %3$s</string>
+    <string name="set_models_general_summary">Threads: %1$s · free model memory after %2$d s</string>
+    <string name="set_models_general_summary_benchmark">Threads: %1$s · free model memory after %2$d s · benchmark</string>
+    <string name="set_general_summary">%1$d packs installed · %2$s on device · %3$d model(s) in memory now. Text recognition and translation settings are on their own pages.</string>
+    <string name="set_translation_header">%1$d of %2$d language pairs installed · %3$s (Firefox Translations, MPL-2.0). Pairs to and from English; other pairs pivot through English.</string>
+    <string name="set_model_installed">Installed · %1$s · tap to remove</string>
+    <string name="set_model_download">%1$s download · tap to get</string>
+    <string name="set_blocklist_line">%1$s\n  %2$d hosts</string>
+    <string name="set_blocklist_total">\n\nTotal: %1$d hosts</string>
+    <string name="set_version">Version %1$s</string>
+    <string name="set_traffic_summary">Sent %1$s, received %2$s (incl. model downloads). Tap to reset.</string>
+    <string name="set_ready">Ready</string>
+    <string name="set_turn_on">Turn on Quesel</string>
+    <string name="set_a11y_on">Accessibility service on: long-press the bottom edge.</string>
+    <string name="set_a11y_off_hint">Tap to enable the Quesel accessibility service (bottom-edge trigger).</string>
+    <string name="set_assistant_hint">Set as digital assistant: use your assistant gesture.</string>
+    <string name="set_notifications_off">Notifications are off, so Quesel keeps its overlay bubble.</string>
+
+    <!-- Settings search -->
+    <string name="set_search_settings">Search settings</string>
+
+    <!-- Backup and reset -->
+    <string name="set_file_cannot_open">the file could not be opened</string>
+    <string name="set_file_too_large">the file is too large</string>
+    <string name="set_settings_exported">Settings exported</string>
+    <string name="set_export_failed">Export failed: %1$s</string>
+    <string name="set_import_failed">Import failed: %1$s</string>
+    <string name="set_network_settings_in_file">Network settings in this file</string>
+    <string name="set_network_settings_message">These settings decide where your selections, text and API keys are sent. Apply them only if you made this file yourself:\n\n%1$s</string>
+    <string name="set_empty">(empty)</string>
+    <string name="set_apply_all">Apply all</string>
+    <string name="set_skip_these">Skip these</string>
+    <string name="set_imported_settings">Imported %1$d settings</string>
+    <string name="set_reset_question">Reset all settings?</string>
+    <string name="set_reset_message">API keys and downloaded models are kept.</string>
+    <string name="set_reset">Reset</string>
+
+    <!-- Blocklist -->
+    <string name="set_blocklist_need_url">Add a blocklist URL or a preset list first</string>
+    <string name="set_downloads_blocked">Downloads are blocked on this network (Settings → Network → Model downloads)</string>
+    <string name="set_downloading">Downloading…</string>
+    <string name="set_no_lists_to_download">No lists to download.</string>
+    <string name="set_blocklists_updated">Blocklists updated</string>
+    <string name="set_update_failed">Update failed: %1$s</string>
+    <string name="set_cleared">Cleared</string>
+    <string name="set_cleared_no_webview">Cookies and site data cleared; the page cache needs a WebView</string>
+    <string name="set_preset_added_blocked">Added; downloads are blocked by the network settings</string>
+    <string name="set_preset_blocked_snack">Added %1$s; downloads are blocked</string>
+    <string name="set_preset_refresh">Already in the list; refreshing…</string>
+    <string name="set_preset_downloading">Added; downloading…</string>
+    <string name="set_preset_downloaded">Downloaded · %1$d hosts</string>
+    <string name="set_preset_failed">Added; download failed: %1$s</string>
+    <string name="set_list_added">List added and downloaded</string>
+    <string name="set_list_added_failed">List added, download failed: %1$s</string>
+
+    <!-- Secrets -->
+    <string name="set_key_stored">Stored encrypted with an Android Keystore key</string>
+    <string name="set_not_set">Not set</string>
+    <string name="set_key_store_failed">Could not store the key: %1$s</string>
+    <string name="set_key_remove_failed">Could not remove the old key: %1$s</string>
+    <string name="set_key_removed">The API key was removed: enter it again for this server</string>
+
+    <!-- App picker -->
+    <string name="set_loading_apps">Loading apps…</string>
+    <string name="set_no_apps">No launchable apps found</string>
+    <string name="set_no_app_match">No app matches “%1$s”</string>
+    <string name="set_no_apps_excluded">None: Quesel works in every app</string>
+
+    <!-- History screen -->
+    <string name="set_history">History</string>
+    <string name="set_open_in_browser">Open in browser</string>
+    <string name="set_close_results">Close results</string>
+    <string name="set_copy">Copy</string>
+    <string name="set_reorder">Reorder</string>
+    <string name="set_offline_on">Offline mode is on</string>
+    <string name="set_network_feature_off">Network for “%1$s” is turned off in settings</string>
+    <string name="set_no_browser_page">No browser to open the page</string>
+    <string name="set_nothing_to_open">Nothing to open</string>
+    <string name="set_copied">Copied</string>
+    <string name="set_result_not_allowed">This result cannot be opened in the app</string>
+    <string name="set_results">Results</string>
+    <string name="set_no_browser">No browser found</string>
+
+    <!-- Overlay and menus -->
+    <string name="set_area">Area %1$d</string>
+    <string name="set_ask_brave">Ask Brave</string>
+    <string name="set_duck_ai">Duck.ai</string>
+    <string name="set_asking">Asking %1$s…</string>
+    <string name="set_answer">Answer</string>
+    <string name="set_status_sent">%1$s · %2$s sent</string>
+    <string name="set_screen_transcribe">Transcribe the screen</string>
+    <string name="set_screen_translate">Translate the screen</string>
+    <string name="set_screen_chat">Ask AI about the screen</string>
+    <string name="set_ai_chat">AI chat</string>
+    <string name="set_copy_text">Copy text</string>
+    <string name="set_read_text">Read text</string>
+    <string name="set_translate">Translate</string>
+    <string name="set_search_text">Search text</string>
+    <string name="set_chat_no_box">%1$s did not show its chat box</string>
+    <string name="set_chat_no_upload">%1$s has no picture upload here (its page may have changed)</string>
+    <string name="set_chat_no_attach">%1$s did not take the picture (its page may have changed)</string>
+    <string name="set_chat_terms">Filled in. Sending accepts %1$s\'s terms, so press its send button yourself</string>
+    <string name="set_chat_not_ready">%1$s did not accept the question; press its send button yourself</string>
+    <string name="set_chat_wrong_site">%1$s moved to another site; nothing was filled in</string>
+    <string name="set_chat_state">%1$s: %2$s</string>
+    <string name="set_live_translate">Live translate</string>
+    <string name="set_a11y_off">The accessibility service is off</string>
+    <string name="set_long_running">A long screenshot is already running</string>
+    <string name="set_order">Order</string>
+    <string name="set_reorder_named">Reorder %1$s</string>
+    <string name="set_move_up">Move up</string>
+    <string name="set_move_down">Move down</string>
+    <string name="set_action_order_intro">Drag the handles to change the order. Only the actions that apply to the selection are shown, in this order.</string>
+    <string name="set_chat_order_intro">Drag the handles to change the order. The first provider answers when you tap AI chat; the others can be picked in the panel.</string>
+    <string name="set_image_order_intro">Drag the handles to change the order. The providers are offered in this order; with “If the upload fails…” on, the one after the chosen provider is tried once.</string>
+    <string name="set_detect_language">Detect language (Auto)</string>
+    <string name="set_ai_engine">AI engine (ONNX Runtime %1$s)</string>
+    <string name="set_download_prompt_detail">One-time download, then it works offline: %1$s · %2$s</string>
+    <string name="set_download_prompt_blocked">\nModel downloads are currently blocked by your network settings.</string>
+    <string name="set_language_picker_title">Translation language</string>
+    <string name="set_language_picker_note">The target is remembered; the source applies to this overlay.</string>
+    <string name="set_from">From</string>
+    <string name="set_to">To</string>
+    <string name="set_search_apps">Search apps</string>
+    <string name="set_search_languages">Search languages</string>
+    <string name="set_remove_stored_key">Remove the stored key</string>
+    <string name="set_name">Name</string>
+    <string name="set_base_url">Base URL</string>
+    <string name="set_model">Model</string>
+    <string name="set_hex">Hex</string>
+    <string name="set_sv_desc">Saturation and brightness; swipe to choose a colour</string>
+    <string name="set_hue_desc">Hue; swipe to choose the colour family</string>
+    <string name="set_open_link">Open link</string>
+    <string name="set_open">Open</string>
+    <string name="set_wifi_settings">Wi-Fi settings</string>
+    <string name="set_open_in_maps">Open in maps</string>
+    <string name="set_add_to_calendar">Add to calendar</string>
+    <string name="set_convert_web">Convert %1$s (web)</string>
+    <string name="set_colour_purple">Purple</string>
+    <string name="set_colour_blue">Blue</string>
+    <string name="set_colour_cyan">Cyan</string>
+    <string name="set_colour_green">Green</string>
+    <string name="set_colour_amber">Amber</string>
+    <string name="set_colour_coral">Coral</string>
+    <string name="set_colour_pink">Pink</string>
+    <string name="set_colour_more_saturated">More saturated</string>
+    <string name="set_colour_less_saturated">Less saturated</string>
+    <string name="set_colour_brighter">Brighter</string>
+    <string name="set_colour_darker">Darker</string>
+    <string name="set_colour_previous_hue">Previous hue</string>
+    <string name="set_colour_next_hue">Next hue</string>
+
+    <string name="set_slider_value">%1$d %2$s</string>
+    <string name="set_encode_failed">could not encode the combined image</string>
+
+    <!-- Plurals -->
+    <plurals name="set_n_apps">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <plurals name="set_n_apps_excluded_long">
+        <item quantity="one">%1$d app excluded: the screen-edge triggers stay inactive there (the assistant gesture is controlled by Android)</item>
+        <item quantity="other">%1$d apps excluded: the screen-edge triggers stay inactive there (the assistant gesture is controlled by Android)</item>
+    </plurals>
+    <plurals name="set_n_lists">
+        <item quantity="one">%1$d list</item>
+        <item quantity="other">%1$d lists</item>
+    </plurals>
+    <plurals name="set_n_hosts">
+        <item quantity="one">%1$d host</item>
+        <item quantity="other">%1$d hosts</item>
+    </plurals>
+    <string name="set_models_summary">%1$d packs installed · %2$s used. Text recognition scripts and translation models.</string>
+    <plurals name="set_blocklists_cached">
+        <item quantity="one">%1$d list, %2$d hosts cached</item>
+        <item quantity="other">%1$d lists, %2$d hosts cached</item>
+    </plurals>
+</resources>

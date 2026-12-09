@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.capture.TileAction
@@ -19,11 +20,11 @@ import org.quesel.ui.SettingsActivity
  */
 object TileActions {
     /** Shown when a tile is tapped without the accessibility service. */
-    const val A11Y_OFF = "Turn on the Quesel accessibility service to use Quick Settings tiles."
-    const val BUBBLE_A11Y_OFF = "Turn on the Quesel accessibility service to capture from the bubble."
-    const val UNAVAILABLE = "This tile's action is not available in this Quesel build. Pick another action in Settings, Activation."
+    val A11Y_OFF: String get() = App.instance.getString(R.string.ov_tile_a11y_off)
+    val BUBBLE_A11Y_OFF: String get() = App.instance.getString(R.string.ov_tile_bubble_a11y_off)
+    val UNAVAILABLE: String get() = App.instance.getString(R.string.ov_tile_unavailable)
     /** The only messages the settings screen shows: it is exported, so other apps could send any text. */
-    val MESSAGES = setOf(A11Y_OFF, BUBBLE_A11Y_OFF, UNAVAILABLE)
+    val MESSAGES: Set<String> get() = setOf(A11Y_OFF, BUBBLE_A11Y_OFF, UNAVAILABLE)
 
     /** The label the settings use for [action]. */
     fun label(context: Context, action: TileAction): String = label(context, action.id)
@@ -48,7 +49,7 @@ abstract class QueselTile : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         val tile = qsTile ?: return
-        tile.label = "Quesel $slot"
+        tile.label = getString(R.string.ov_tile_label, slot)
         tile.subtitle = TileActions.label(this, Prefs.tileActionId(slot))
         tile.state = Tile.STATE_INACTIVE
         tile.updateTile()

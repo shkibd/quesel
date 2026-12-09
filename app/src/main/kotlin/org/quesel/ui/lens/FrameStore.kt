@@ -5,6 +5,7 @@ import android.graphics.Rect
 import org.quesel.App
 import org.quesel.BuildConfig
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.ml.argb
 import org.quesel.ui.MultiSearch
@@ -115,7 +116,7 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
         return useFrame { f ->
             val r = rects.firstOrNull() ?: Rect(0, 0, f.width, f.height)
             jpegOf(f, r, Prefs.imageMaxSide, Prefs.imageQuality.coerceIn(40, 95))
-        } ?: throw IllegalStateException("no frame")
+        } ?: throw IllegalStateException(App.instance.getString(R.string.ov_error_no_frame))
     }
 
     /** Software copy of the frame's pixels, made while a reader needs it. */
@@ -124,7 +125,7 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
         if (full == null) {
             // The hardware-frame copy is slow; do it outside the lock, with a frame lease so a
             // concurrent release cannot recycle the frame under the read.
-            val fresh = useFrame { it.argb() } ?: throw IllegalStateException("no frame")
+            val fresh = useFrame { it.argb() } ?: throw IllegalStateException(App.instance.getString(R.string.ov_error_no_frame))
             full = synchronized(pixelLock) {
                 val c = pixelCache ?: fresh.also { pixelCache = it }
                 pixelUsers++
@@ -145,7 +146,7 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
     /** Like [withPixels], but crops straight from the frame when the full-screen cache does not exist yet. */
     fun pixelsFast(r: Rect): ArgbImage {
         val cached = synchronized(pixelLock) { pixelCache?.also { pixelUsers++ } }
-        if (cached == null) return (bitmap ?: throw IllegalStateException("no frame")).argb(r)
+        if (cached == null) return (bitmap ?: throw IllegalStateException(App.instance.getString(R.string.ov_error_no_frame))).argb(r)
         try {
             val out = IntArray(r.width() * r.height())
             for (y in 0 until r.height()) System.arraycopy(cached.pixels, (r.top + y) * cached.width + r.left, out, y * r.width(), r.width())

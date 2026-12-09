@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.text.format.Formatter
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.capture.ScreenText
 import org.quesel.capture.Shot
 import org.quesel.core.ocr.Quad
@@ -115,33 +116,41 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         val cloud = cloudReady && !tall
         if (activity.online && !cloudReady) {
             activity.results.removeAllViews()
-            activity.onlineSetupHint("Online text recognition needs a Google Cloud API key with the Vision API enabled. Using on-device recognition.")
+            activity.onlineSetupHint(activity.getString(R.string.ov_online_ocr_hint_using_device))
         }
         val pre = screenRead?.takeIf { !cloud && !it.isCompletedExceptionally && !it.isCancelled }
         fun got(read: List<TextLine>, how: String) {
             lines = read
             Shot.mark("screen OCR ${read.size} lines")
-            activity.renderer.status((if (cloud) "Google Cloud Vision" else "On-device OCR") + " · ${read.size} lines · $how" +
-                if (cloudReady && tall) " · long image read on device" else "")
+            val engine = activity.getString(if (cloud) R.string.ov_google_cloud_vision else R.string.ov_on_device_ocr)
+            activity.renderer.status(if (cloudReady && tall)
+                activity.resources.getQuantityString(R.plurals.ov_ocr_status_long, read.size, engine, read.size, how)
+                else activity.resources.getQuantityString(R.plurals.ov_ocr_status, read.size, engine, read.size, how))
             if (!cloud && LocalOcr.mostlyUnreadable) activity.scriptHint()
             next(read)
         }
         // Read in advance: answer at once.
-        if (pre != null && pre.isDone) { got(pre.get(), "read in advance"); return }
+        if (pre != null && pre.isDone) { got(pre.get(), activity.getString(R.string.ov_read_in_advance)); return }
         // The apps' own text: the whole answer when nothing can read pictures, otherwise shown
         // at once (when [partial] is wanted) while the pictures are read.
         val app = appLines()
-        if (app != null && !cloud && !LocalOcr.ready) { got(app, "the apps' own text"); return }
-        if (app != null && partial) { activity.renderer.status("The apps' own text · ${app.size} lines · reading pictures…"); next(app) }
-        activity.work(if (cloud) "Reading text online…" else if (tall) "Reading the long screenshot on device…"
-            else if (app != null) "Reading text in pictures…" else "Reading text on device…", {
+        if (app != null && !cloud && !LocalOcr.ready) { got(app, activity.getString(R.string.ov_apps_own_text)); return }
+        if (app != null && partial) { activity.renderer.status(activity.resources.getQuantityString(R.plurals.ov_app_text_reading, app.size, app.size)); next(app) }
+        val label = when {
+            cloud -> R.string.ov_reading_text_online
+            tall -> R.string.ov_reading_long_device
+            app != null -> R.string.ov_reading_text_pictures
+            else -> R.string.ov_reading_text_device
+        }
+        activity.work(activity.getString(label), {
             if (cloud) {
                 val side = 1600; val s = minOf(1f, side / maxOf(f.width, f.height).toFloat())
                 withAppText(CloudOcr.run(frames.jpegOf(f, null, side, 90), 1f / s))
             } else advanceLines() ?: withAppText(frames.withPixels { TallOcr.run(it, 1600, appSkip) })
         }) { r ->
             r.onSuccess { read ->
-                got(read, "${SystemClock.elapsedRealtime() - t0} ms · ${Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)} sent")
+                got(read, activity.getString(R.string.ov_ms_sent, SystemClock.elapsedRealtime() - t0,
+                    Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)))
             }.onFailure { activity.fail(it) { withScreenText(partial, next) } }
         }
     }

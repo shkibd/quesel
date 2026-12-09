@@ -2,22 +2,24 @@ package org.quesel.ui
 
 import android.graphics.Rect
 import android.text.format.Formatter
+import java.util.concurrent.CancellationException
 import org.quesel.AiEndpoint
 import org.quesel.AiEndpoints
+import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.net.AiChatOrder
 import org.quesel.net.Engines
 import org.quesel.net.Net
 import org.quesel.ui.lens.ResultsRenderer
-import java.util.concurrent.CancellationException
 
 /** The AI chat providers in the user's order: the web chat sites and the custom endpoints. */
 object ChatProviders {
     fun order(): List<String> = AiChatOrder.resolve(Prefs.chatOrder, AiEndpoints.usable.map { it.id })
 
     fun label(id: String): String = when (id) {
-        AiChatOrder.DUCKAI -> "Duck.ai"
-        AiChatOrder.BRAVE -> "Ask Brave"
+        AiChatOrder.DUCKAI -> App.instance.getString(R.string.set_duck_ai)
+        AiChatOrder.BRAVE -> App.instance.getString(R.string.set_ask_brave)
         else -> AiChatOrder.endpoint(id)?.let { AiEndpoints.get(it)?.name } ?: id
     }
 
@@ -51,7 +53,7 @@ class AiChat(
         val prompt = if (rects.size > 1) "These ${rects.size} images are separate selected areas of the same screen. $question" else question
         val sent0 = Net.sent.get()
         show(AiChatOrder.endpointId(endpoint.id))
-        run("Asking ${endpoint.name}…", { current ->
+        run(renderer.context.getString(R.string.set_asking, endpoint.name), { current ->
             // Separate areas go as separate images in one request.
             val jpegs = rects.map(encode)
             if (!current()) throw CancellationException("AI request superseded")
@@ -60,8 +62,8 @@ class AiChat(
             r.onSuccess { answer ->
                 renderer.clear()
                 show(AiChatOrder.endpointId(endpoint.id))
-                renderer.section("Answer")
-                renderer.status("${endpoint.model} · ${Formatter.formatShortFileSize(renderer.context, Net.sent.get() - sent0)} sent")
+                renderer.section(renderer.context.getString(R.string.set_answer))
+                renderer.status(renderer.context.getString(R.string.set_status_sent, endpoint.model, Formatter.formatShortFileSize(renderer.context, Net.sent.get() - sent0)))
                 renderer.textCard(answer, markdown = true)
                 record(endpoint.name, prompt, rects)
             }.onFailure { fail(it) { open(endpoint, rects, question, watch) } }

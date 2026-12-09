@@ -2,6 +2,7 @@ package org.quesel.ui
 
 import android.Manifest
 import android.app.role.RoleManager
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
@@ -13,14 +14,15 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.capture.SystemBubble
 import org.quesel.capture.accessibilityOn
-import org.quesel.net.Net
 import org.quesel.core.settings.BubbleStyle
 import org.quesel.core.settings.CaptureFilter
 import org.quesel.core.settings.CapturePalette
 import org.quesel.core.settings.ThemeBackground
 import org.quesel.core.settings.ThemeColor
+import org.quesel.net.Net
 
 /** One settings page, the [SettingsPage] named in its arguments (default: the start page). */
 class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPreferenceChangeListener {
@@ -37,7 +39,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
     internal val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!isAdded) return@registerForActivityResult
         Prefs.put("bubble_style", if (granted) BubbleStyle.SYSTEM.wire else BubbleStyle.OVERLAY.wire)
-        if (!granted) snack("Notifications are off, so Quesel keeps its overlay bubble.")
+        if (!granted) snack(getString(R.string.set_notifications_off))
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
@@ -50,12 +52,11 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
     }
 
     /** Cached host counts of the user's lists, for the "Update lists" summary. */
-    internal fun blocklistSummary(): String {
+    internal fun blocklistSummary(ctx: Context): String {
         val lists = Blocklist.cached()
-        val parts = buildList {
-            if (lists.isNotEmpty()) add("${lists.size} list${if (lists.size == 1) "" else "s"}, ${lists.sumOf { it.hosts }} hosts")
-        }
-        return if (parts.isEmpty()) "No lists downloaded yet" else parts.joinToString(" · ") + " cached"
+        if (lists.isEmpty()) return ctx.getString(R.string.set_no_lists_yet)
+        val hosts = lists.sumOf { it.hosts }
+        return ctx.resources.getQuantityString(R.plurals.set_blocklists_cached, lists.size, lists.size, hosts)
     }
 
     /** Shows only the settings that apply to the current choices. */
@@ -102,7 +103,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         findPreference<Preference>("traffic")?.setOnPreferenceClickListener {
             Prefs.sp.edit().remove("stat_sent").remove("stat_received").apply(); refresh(); true
         }
-        findPreference<Preference>("about")?.let { it.summary = "${it.summary}\nVersion ${org.quesel.BuildConfig.VERSION_NAME}" }
+        findPreference<Preference>("about")?.let { it.summary = "${it.summary}\n" + getString(R.string.set_version, org.quesel.BuildConfig.VERSION_NAME) }
         visibility()
     }
 
@@ -124,32 +125,34 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
     internal fun refresh() {
         Net.persistCounters()
         val c = requireContext()
-        findPreference<Preference>("traffic")?.summary = "Sent ${Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_sent", 0))}, " +
-            "received ${Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_received", 0))} (incl. model downloads). Tap to reset."
+        findPreference<Preference>("traffic")?.summary = getString(R.string.set_traffic_summary,
+            Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_sent", 0)),
+            Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_received", 0)))
         findPreference<Preference>("status")?.apply {
             val assistant = c.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
             val on = a11yEnabled()
-            title = if (on || assistant) "Ready" else "Turn on Quesel"
+            title = if (on || assistant) getString(R.string.set_ready) else getString(R.string.set_turn_on)
             summary = buildString {
-                append(if (on) "Accessibility service on: long-press the bottom edge." else "Tap to enable the Quesel accessibility service (bottom-edge trigger).")
-                if (assistant) append("\nSet as digital assistant: use your assistant gesture.")
+                append(if (on) getString(R.string.set_a11y_on) else getString(R.string.set_a11y_off_hint))
+                if (assistant) append("\n" + getString(R.string.set_assistant_hint))
             }
             setOnPreferenceClickListener {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
             }
         }
         findPreference<Preference>("edge_excluded")?.summary =
-            Prefs.excludedApps.size.let { if (it == 0) "None" else "$it app${if (it == 1) "" else "s"}" }
+            Prefs.excludedApps.size.let { if (it == 0) getString(R.string.set_none) else resources.getQuantityString(R.plurals.set_n_apps, it, it) }
         // Model stamps (a dozen file reads) and blocklist host counts are disk work: off the UI thread.
         val my = ++refreshGen
+        val app = c.applicationContext
         App.bg.execute {
             val packs = org.quesel.ml.Models.installedPacks().size
             val used = org.quesel.ml.Models.usedBytes()
-            val lists = blocklistSummary()
+            val lists = blocklistSummary(app)
             App.ui {
                 if (!isAdded || my != refreshGen) return@ui
-                findPreference<Preference>("models")?.summary = "$packs packs installed · " +
-                    Formatter.formatShortFileSize(c, used) + " used. Text recognition scripts and translation models."
+                findPreference<Preference>("models")?.summary = getString(R.string.set_models_summary, packs,
+                    Formatter.formatShortFileSize(c, used))
                 findPreference<Preference>("web_block_update")?.summary = lists
             }
         }

@@ -5,6 +5,8 @@ import android.util.Base64
 import android.webkit.WebView
 import org.json.JSONArray
 import org.json.JSONObject
+import org.quesel.App
+import org.quesel.R
 
 /**
  * AI chats on the web that take pictures without an account: Duck.ai and Ask Brave. Neither has
@@ -31,11 +33,11 @@ object ChatSites {
     )
 
     val ALL = listOf(
-        Site("duckai", "Duck.ai", "https://duck.ai/", "duck.ai",
+        Site("duckai", App.instance.getString(R.string.set_duck_ai), "https://duck.ai/", "duck.ai",
             box = "textarea[name=\"user-prompt\"]", file = "input[type=\"file\"][name=\"upload\"]",
             send = "form[data-chat-footer] button[type=\"submit\"]", attached = "[data-testid=\"image-root\"]",
             terms = "[data-testid=\"duckai-tos-inline-disclaimer\"]", manyImages = true),
-        Site("brave", "Ask Brave", "https://search.brave.com/ask", "search.brave.com",
+        Site("brave", App.instance.getString(R.string.set_ask_brave), "https://search.brave.com/ask", "search.brave.com",
             box = "#tap-input-field", file = "input.tap-image-input",
             send = "button.tap-input-primary-button", attached = ".tap-input-attachment", terms = null, manyImages = false),
     )
@@ -46,13 +48,13 @@ object ChatSites {
 
     /** What a finished script reports, other than "sent". */
     fun problem(state: String, site: Site): String = when (state) {
-        "no-box" -> "${site.name} did not show its chat box"
-        "no-upload" -> "${site.name} has no picture upload here (its page may have changed)"
-        "no-attach" -> "${site.name} did not take the picture (its page may have changed)"
-        "terms" -> "Filled in. Sending accepts ${site.name}'s terms, so press its send button yourself"
-        "not-ready" -> "${site.name} did not accept the question; press its send button yourself"
-        "wrong-site" -> "${site.name} moved to another site; nothing was filled in"
-        else -> "${site.name}: $state"
+        "no-box" -> App.instance.getString(R.string.set_chat_no_box, site.name)
+        "no-upload" -> App.instance.getString(R.string.set_chat_no_upload, site.name)
+        "no-attach" -> App.instance.getString(R.string.set_chat_no_attach, site.name)
+        "terms" -> App.instance.getString(R.string.set_chat_terms, site.name)
+        "not-ready" -> App.instance.getString(R.string.set_chat_not_ready, site.name)
+        "wrong-site" -> App.instance.getString(R.string.set_chat_wrong_site, site.name)
+        else -> App.instance.getString(R.string.set_chat_state, site.name, state)
     }
 
     /**

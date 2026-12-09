@@ -1,9 +1,10 @@
 package org.quesel.ui
 
 import com.google.android.material.button.MaterialButton
+import org.quesel.App
 import org.quesel.Prefs
-import org.quesel.core.settings.ScreenAction
 import org.quesel.R
+import org.quesel.core.settings.ScreenAction
 
 /**
  * The search bar's screen button: its icon and label follow the "Screen button in the search bar"
@@ -21,10 +22,10 @@ object ScreenButton {
     }
 
     fun label(): String = when (action()) {
-        ScreenAction.TRANSCRIBE -> "Transcribe the screen"
-        ScreenAction.TRANSLATE -> "Translate the screen"
-        ScreenAction.CHAT -> "Ask AI about the screen"
-        ScreenAction.IMAGE -> "Search the screen"
+        ScreenAction.TRANSCRIBE -> App.instance.getString(R.string.set_screen_transcribe)
+        ScreenAction.TRANSLATE -> App.instance.getString(R.string.set_screen_translate)
+        ScreenAction.CHAT -> App.instance.getString(R.string.set_screen_chat)
+        ScreenAction.IMAGE -> App.instance.getString(R.string.search_screen)
     }
 
     fun bind(view: MaterialButton) {

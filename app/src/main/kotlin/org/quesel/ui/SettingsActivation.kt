@@ -9,9 +9,11 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.quesel.R
+import org.quesel.capture.Triggers
+import org.quesel.capture.describe
 import org.quesel.core.capture.TriggerEdge
 import org.quesel.core.settings.BubbleStyle
-import org.quesel.capture.Triggers
 
 /** Activation page: bubble style, the assistant row and the per-trigger list. */
 internal fun SectionFragment.setupActivation() {
@@ -39,7 +41,7 @@ internal fun SectionFragment.refreshTriggerList() {
     Triggers.all.forEachIndexed { n, t ->
         cat.addPreference(Preference(requireContext()).apply {
             key = "trigger_item_${t.id}"; order = n; isIconSpaceReserved = false
-            title = "Trigger ${n + 1}"; summary = t.describe()
+            title = getString(R.string.set_trigger_n, n + 1); summary = t.describe()
             fragment = TriggerFragment::class.java.name
             extras.putString("id", t.id)
         })
@@ -48,7 +50,7 @@ internal fun SectionFragment.refreshTriggerList() {
         order = 1000
         setOnPreferenceClickListener {
             val edges = TriggerEdge.entries
-            MaterialAlertDialogBuilder(requireContext()).setTitle("New trigger on which edge?")
+            MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.set_new_trigger_edge)
                 .setItems(edges.map { it.label }.toTypedArray()) { _, w -> Triggers.add(edges[w]); refreshTriggerList() }.show()
             true
         }

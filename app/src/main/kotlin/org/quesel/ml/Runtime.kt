@@ -5,6 +5,7 @@ import ai.onnxruntime.OrtSession
 import org.quesel.App
 import org.quesel.BuildConfig
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.ocr.Ncnn
 import org.quesel.core.ocr.NcnnNet
 import java.io.File
@@ -37,8 +38,7 @@ object Runtime {
         val t = if (recognizer) DebugOptions.recThreads ?: threads else threads
         return NcnnNet(param, bin, t).also { nets[param.path] = it }
     }
-    // Closing the networks (a translation model is ~250 MB) is slow: never on the UI thread;
-    // UI code calls unloadAsync(), which hops to the background pool.
+    // Closing the networks (a translation model is ~250 MB) is slow and never on the UI thread: UI code calls unloadAsync().
     private val unload = Runnable { App.bg.execute { unloadAll() } }
     fun unloadAsync() { App.main.removeCallbacks(unload); App.bg.execute { unloadAll() } }
     val available get() = loaded || Models.runtimeInstalled
@@ -48,7 +48,7 @@ object Runtime {
         if (!loaded) {
             val lib = Models.runtimeFile()
             // Native code: only the file whose hash was checked against the pinned one.
-            if (!lib.exists() || !Models.runtimeInstalled) throw NeedsModelException(listOf(Models.RUNTIME), "The local AI engine is not downloaded")
+            if (!lib.exists() || !Models.runtimeInstalled) throw NeedsModelException(listOf(Models.RUNTIME), App.instance.getString(R.string.ml_runtime_not_downloaded))
             // The APK's JNI bridge links against the soname: loading this copy first makes the linker reuse it.
             System.load(lib.absolutePath)
             loaded = true

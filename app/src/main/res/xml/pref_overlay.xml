@@ -2,62 +2,62 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <PreferenceCategory app:title="Overlay" app:iconSpaceReserved="false">
+    <PreferenceCategory app:title="@string/set_overlay" app:iconSpaceReserved="false">
         <ListPreference app:key="on_activate" app:defaultValue="select" app:entries="@array/activate_names" app:entryValues="@array/activate_values"
-            app:iconSpaceReserved="false" app:title="When activated" app:useSimpleSummaryProvider="true" />
+            app:iconSpaceReserved="false" app:title="@string/set_when_activated" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="show_modes" app:defaultValue="false" app:iconSpaceReserved="false"
-            app:title="Text / Translate switch" app:summary="Shows the mode switch at the top of the overlay" />
+            app:title="@string/set_text_translate_switch" app:summary="@string/set_text_translate_switch_summary" />
         <SwitchPreferenceCompat app:key="show_source" app:defaultValue="false" app:iconSpaceReserved="false"
-            app:title="On device / Online switch"
-            app:summary="Chooses per use whether text recognition and translation run on this device or with the online services you set up. Off: on device, translators as configured below" />
+            app:title="@string/set_on_device_online_switch"
+            app:summary="@string/set_on_device_online_switch_summary" />
         <ListPreference app:key="after_select" app:defaultValue="text" app:entries="@array/after_select_names" app:entryValues="@array/after_select_values"
-            app:iconSpaceReserved="false" app:title="After selecting a region" app:useSimpleSummaryProvider="true" />
+            app:iconSpaceReserved="false" app:title="@string/set_after_selecting" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="screen_button" app:defaultValue="image" app:entries="@array/screen_button_names" app:entryValues="@array/screen_button_values"
-            app:iconSpaceReserved="false" app:title="Screen button in the search bar" app:useSimpleSummaryProvider="true" />
+            app:iconSpaceReserved="false" app:title="@string/set_screen_button" app:useSimpleSummaryProvider="true" />
         <org.quesel.ui.ActionOrderPreference app:key="action_order" app:fragment="org.quesel.ui.ActionOrderFragment"
-            app:iconSpaceReserved="false" app:title="Action order" />
+            app:iconSpaceReserved="false" app:title="@string/set_action_order" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="Layout" app:iconSpaceReserved="false">
+    <PreferenceCategory app:title="@string/set_layout" app:iconSpaceReserved="false">
         <ListPreference app:key="panel_style" app:defaultValue="bar" app:entries="@array/panel_style_names" app:entryValues="@array/panel_style_values"
-            app:iconSpaceReserved="false" app:title="Panel style" app:useSimpleSummaryProvider="true" />
+            app:iconSpaceReserved="false" app:title="@string/set_panel_style" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="panel_at_start" app:defaultValue="true" app:iconSpaceReserved="false"
-            app:title="Show the panel when opened"
-            app:summary="Off: nothing covers the bottom of the screen until you select something or pick a mode" />
+            app:title="@string/set_show_panel"
+            app:summary="@string/set_show_panel_summary" />
         <SwitchPreferenceCompat app:key="show_close" app:defaultValue="true" app:iconSpaceReserved="false"
-            app:title="Close button" app:summary="The × in the top corner. Without it, close with the back gesture" />
+            app:title="@string/set_close_button" app:summary="@string/set_close_button_summary" />
         <SwitchPreferenceCompat app:key="show_settings" app:defaultValue="false" app:iconSpaceReserved="false"
-            app:title="Settings button in the overlay"
-            app:summary="A small gear in the top corner opens Quesel's settings; the overlay closes" />
+            app:title="@string/set_settings_button_overlay"
+            app:summary="@string/set_settings_button_overlay_summary" />
         <SwitchPreferenceCompat app:key="haptics" app:defaultValue="true" app:iconSpaceReserved="false"
-            app:title="Haptic feedback"
-            app:summary="Short ticks when the overlay opens, the lasso starts and finishes, a selection snaps or a handle crosses a word. Follows the system's touch feedback setting" />
+            app:title="@string/set_haptic_feedback"
+            app:summary="@string/set_haptic_summary" />
         <ListPreference app:key="results_height" app:defaultValue="half" app:entries="@array/results_height_names" app:entryValues="@array/results_height_values"
-            app:iconSpaceReserved="false" app:title="Search results open at" app:useSimpleSummaryProvider="true" />
+            app:iconSpaceReserved="false" app:title="@string/set_results_open_at" app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="On-device analysis" app:iconSpaceReserved="false">
+    <PreferenceCategory app:title="@string/set_on_device_analysis" app:iconSpaceReserved="false">
         <SwitchPreferenceCompat app:key="app_text" app:defaultValue="true" app:iconSpaceReserved="false"
-            app:title="Use the apps' own text"
-            app:summary="Takes the text the app on screen already provides to accessibility services, at the moment you open the overlay: exact and instant. Text in pictures is still recognised. Stays on the device" />
+            app:title="@string/set_use_app_text"
+            app:summary="@string/set_use_app_text_summary" />
         <SwitchPreferenceCompat app:key="pre_read" app:defaultValue="true" app:iconSpaceReserved="false"
-            app:title="Read the screen in advance"
-            app:summary="Recognises the text on device as soon as the overlay opens, so text, translation and selections answer at once. Uses a little battery each time" />
+            app:title="@string/set_pre_read"
+            app:summary="@string/set_pre_read_summary" />
         <SwitchPreferenceCompat app:key="smart_select" app:defaultValue="true" app:iconSpaceReserved="false"
-            app:title="Smart selection on tap"
-            app:summary="Taps select the object under your finger (a product, plant, face or picture) instead of a fixed square. Falls back to the square when nothing is found; the object model is a one-time download" />
+            app:title="@string/set_smart_select"
+            app:summary="@string/set_smart_select_summary" />
         <SwitchPreferenceCompat app:key="auto_qr" app:defaultValue="true" app:iconSpaceReserved="false"
-            app:title="Find QR codes and barcodes" app:summary="Scans the frozen screen on device as soon as it opens" />
+            app:title="@string/set_find_codes" app:summary="@string/set_find_codes_summary" />
         <SwitchPreferenceCompat app:key="text_classifier" app:defaultValue="true" app:iconSpaceReserved="false"
-            app:title="Use Android's text classifier"
-            app:summary="Gives selected text to Android's text classifier to find more dates and addresses, and text to translate to tell its language. That is another app on the phone: Android System Intelligence on phones with Google services, otherwise the maker's. Off: only Quesel's own patterns, and on-device translation guesses the language from the script" />
+            app:title="@string/set_text_classifier"
+            app:summary="@string/set_text_classifier_summary" />
     </PreferenceCategory>
-    <PreferenceCategory app:title="Long screenshot" app:iconSpaceReserved="false">
+    <PreferenceCategory app:title="@string/set_long_screenshot" app:iconSpaceReserved="false">
         <ListPreference app:key="capture_long_direction" app:defaultValue="ask" app:entries="@array/long_direction_names"
-            app:entryValues="@array/long_direction_values" app:iconSpaceReserved="false" app:title="Scroll direction"
+            app:entryValues="@array/long_direction_values" app:iconSpaceReserved="false" app:title="@string/set_scroll_direction"
             app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="capture_long_pace" app:defaultValue="normal" app:entries="@array/long_pace_names"
-            app:entryValues="@array/long_pace_values" app:iconSpaceReserved="false" app:title="Scrolling pace"
+            app:entryValues="@array/long_pace_values" app:iconSpaceReserved="false" app:title="@string/set_scroll_pace"
             app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 

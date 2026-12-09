@@ -2,30 +2,30 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <PreferenceCategory app:title="Network" app:iconSpaceReserved="false">
+    <PreferenceCategory app:title="@string/set_network" app:iconSpaceReserved="false">
         <SwitchPreferenceCompat app:key="offline" app:defaultValue="false" app:iconSpaceReserved="false"
-            app:title="Offline mode" app:summary="Blocks every request the app could make" />
+            app:title="@string/set_offline_mode" app:summary="@string/set_offline_summary" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="Allowed per feature" app:iconSpaceReserved="false">
+    <PreferenceCategory app:title="@string/set_allowed_per_feature" app:iconSpaceReserved="false">
         <ListPreference app:key="net_search" app:defaultValue="any" app:entries="@array/policy_names" app:entryValues="@array/policy_values"
-            app:iconSpaceReserved="false" app:title="Web search" app:useSimpleSummaryProvider="true" />
+            app:iconSpaceReserved="false" app:title="@string/set_web_search" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="net_image" app:defaultValue="any" app:entries="@array/policy_names" app:entryValues="@array/policy_values"
-            app:iconSpaceReserved="false" app:title="Image search uploads" app:useSimpleSummaryProvider="true" />
+            app:iconSpaceReserved="false" app:title="@string/set_image_search_uploads" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="net_ocr" app:defaultValue="any" app:entries="@array/policy_names" app:entryValues="@array/policy_values"
-            app:iconSpaceReserved="false" app:title="Online text recognition" app:useSimpleSummaryProvider="true" />
+            app:iconSpaceReserved="false" app:title="@string/set_online_ocr" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="net_translate" app:defaultValue="any" app:entries="@array/policy_names" app:entryValues="@array/policy_values"
-            app:iconSpaceReserved="false" app:title="Online translation" app:useSimpleSummaryProvider="true" />
+            app:iconSpaceReserved="false" app:title="@string/set_online_translation" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="net_ai" app:defaultValue="any" app:entries="@array/policy_names" app:entryValues="@array/policy_values"
-            app:iconSpaceReserved="false" app:title="AI assistant and chats" app:useSimpleSummaryProvider="true" />
+            app:iconSpaceReserved="false" app:title="@string/set_ai_and_chats" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="net_models" app:defaultValue="wifi" app:entries="@array/policy_names" app:entryValues="@array/policy_values"
-            app:iconSpaceReserved="false" app:title="Model downloads" app:useSimpleSummaryProvider="true" />
+            app:iconSpaceReserved="false" app:title="@string/set_model_downloads" app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="Cache and usage" app:iconSpaceReserved="false">
-        <org.quesel.ui.SliderPreference app:sliderMin="0" app:sliderMax="240" app:sliderStep="5" app:unit="min"
-            app:key="cache_minutes" app:defaultValue="30" app:iconSpaceReserved="false" app:title="Keep results in memory"
-            app:summary="Repeated searches of the same image or text reuse the in-memory answer; 0 disables" />
-        <Preference app:key="traffic" app:iconSpaceReserved="false" app:title="Data used" />
+    <PreferenceCategory app:title="@string/set_cache_usage" app:iconSpaceReserved="false">
+        <org.quesel.ui.SliderPreference app:sliderMin="0" app:sliderMax="240" app:sliderStep="5" app:unit="@string/set_unit_min"
+            app:key="cache_minutes" app:defaultValue="30" app:iconSpaceReserved="false" app:title="@string/set_keep_results"
+            app:summary="@string/set_keep_results_summary" />
+        <Preference app:key="traffic" app:iconSpaceReserved="false" app:title="@string/set_data_used" />
     </PreferenceCategory>
 </PreferenceScreen>

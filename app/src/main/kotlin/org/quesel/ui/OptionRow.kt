@@ -125,7 +125,7 @@ private fun TextView.applyCompact(o: Opt) {
 private fun Context.compactClose(onClose: () -> Unit): TextView {
     return textView("×", com.google.android.material.R.attr.textAppearanceLabelLarge,
         com.google.android.material.R.attr.colorOnSurfaceVariant).apply {
-        contentDescription = "Remove"
+        contentDescription = getString(R.string.set_remove)
         gravity = Gravity.CENTER
         minWidth = dp(48); minHeight = dp(48)
         isClickable = true; setOnClickListener { onClose() }

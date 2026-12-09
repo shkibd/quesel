@@ -32,12 +32,12 @@ class MenuController(private val activity: LensActivity, private val lens: LensV
         val label = languageLabel()
         val chip = activity.findViewById<com.google.android.material.button.MaterialButton>(R.id.lang_chip)
         chip.text = label
-        chip.contentDescription = "Translation language, $label"
+        chip.contentDescription = activity.getString(R.string.ov_translation_language_desc, label)
         // The floating bar carries the control itself while it is on screen; the sheet uses the chip.
         chip.visibility = if (active && !activity.panel.floatBarShowing()) View.VISIBLE else View.GONE
         val button = activity.findViewById<com.google.android.material.button.MaterialButton>(R.id.float_lang)
         button.text = barLanguageLabel()
-        button.contentDescription = "Translation language, $label"
+        button.contentDescription = activity.getString(R.string.ov_translation_language_desc, label)
     }
 
     /** The bar's width changes with its label, animated when it is there to animate. */
@@ -93,9 +93,9 @@ class MenuController(private val activity: LensActivity, private val lens: LensV
                 fun add(id: Int, title: CharSequence) = menu.add(Menu.NONE, id, id, title).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 org.quesel.ui.EntityFinder.find(current).firstOrNull()?.let { add(0, it.label) }
                 add(1, activity.getString(android.R.string.copy))
-                add(2, "Search")
-                add(3, "Translate")
-                add(4, "Share")
+                add(2, activity.getString(R.string.ov_search))
+                add(3, activity.getString(R.string.ov_translate))
+                add(4, activity.getString(R.string.ov_share))
                 add(5, activity.getString(android.R.string.selectAll))
                 return true
             }

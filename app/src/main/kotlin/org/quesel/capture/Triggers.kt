@@ -50,15 +50,6 @@ class Trigger(val id: String) {
     }
     /** Whether a hold opens the overlay at the threshold rather than when the finger lifts. */
     val opensAtThreshold get() = openMode == TriggerOpen.HOLD
-
-    fun describe(): String {
-        val g = when (gestureKind) {
-            TriggerGesture.DOUBLE -> "Double tap"; TriggerGesture.SWIPE -> "Swipe in"; TriggerGesture.HOLD -> "Long press"
-        }
-        val m = captureMode.takeIf { it != CaptureMode.DEFAULT }?.pref // select | text | translate
-        return "$g · ${edgeSide.label} edge · $lengthPct%" + (m?.let { " · opens in $it" } ?: "") +
-            if (!enabled) " · off" else ""
-    }
 }
 
 object Triggers {

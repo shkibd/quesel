@@ -1,6 +1,6 @@
 package org.quesel.capture
-
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
 import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
 import android.graphics.Path
@@ -8,11 +8,11 @@ import android.graphics.Rect
 import android.widget.Toast
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.ocr.LongShot
 import org.quesel.ml.argb
 import org.quesel.ui.LensActivity
 import java.util.concurrent.CompletableFuture
-
 /**
  * Scrolling capture: takes screenshots while it swipes the app by about 70% of the screen,
  * stitches them in RAM with [LongShot.Stitcher] and hands the result to the normal overlay.
@@ -31,9 +31,11 @@ import java.util.concurrent.CompletableFuture
  */
 class LongCapture(private val svc: EdgeService) {
     /** Which way the page is captured; [BOTH] goes to the top first, then captures downward. */
-    enum class Direction(val pref: String, val label: String) {
-        DOWN("down", "Down"), UP("up", "Up"), BOTH("both", "Whole page");
-
+    enum class Direction(val pref: String) {
+        DOWN("down"), UP("up"), BOTH("both");
+        fun label(context: Context): String = context.getString(when (this) {
+            DOWN -> R.string.ov_down; UP -> R.string.ov_up; BOTH -> R.string.ov_whole_page
+        })
         companion object {
             /** The direction a setting names; null asks with the menu. */
             fun of(pref: String): Direction? = entries.firstOrNull { it.pref == pref }
@@ -65,11 +67,11 @@ class LongCapture(private val svc: EdgeService) {
         if (run) return
         run = true
         val ui = LongControl(svc, onChoose = ::begin, onStop = { stop() }, onCancel = { cancel() },
-            onBroken = { abort("Could not show the long screenshot controls") })
+            onBroken = { abort(svc.getString(R.string.ov_could_not_show_controls)) })
         control = ui
         val preset = Direction.of(Prefs.longDirection)
         if (preset != null) { begin(preset); return }
-        if (!ui.showChooser()) { abort("Could not show the long screenshot controls"); return }
+        if (!ui.showChooser()) { abort(svc.getString(R.string.ov_could_not_show_controls)); return }
         // A menu nobody answers does not stay over the apps for good.
         handler.postDelayed({ if (run && !begun) cancel() }, CHOOSER_TIMEOUT_MS)
     }
@@ -83,19 +85,17 @@ class LongCapture(private val svc: EdgeService) {
         val (top, bottom) = systemBars(svc)
         stitcher = LongShot.stitch(upward = dir == Direction.UP, jumps = dir != Direction.UP, top = top, bottom = bottom)
         // Without its pill a capture could not be stopped.
-        if (control?.showRunning(if (dir == Direction.BOTH) "To the top" else dir.label) != true) {
-            abort("Could not show the long screenshot controls"); return
+        if (control?.showRunning(if (dir == Direction.BOTH) svc.getString(R.string.ov_to_the_top) else dir.label(svc)) != true) {
+            abort(svc.getString(R.string.ov_could_not_show_controls)); return
         }
         wait.start { if (dir == Direction.BOTH) preflight() else shoot() }
     }
-
     /** Stop: opens what was captured, or says that nothing was. */
     private fun stop() {
         // A shot still in flight is dropped: run is false when it arrives.
-        if (run && frames == 0) { abort("Nothing captured yet"); return }
+        if (run && frames == 0) { abort(svc.getString(R.string.ov_nothing_captured)); return }
         finish()
     }
-
     /**
      * [Direction.BOTH] acts in the app before its first frame, so one screenshot is taken first
      * (and dropped): an app that blocks screenshots or is excluded is never scrolled.
@@ -103,18 +103,18 @@ class LongCapture(private val svc: EdgeService) {
     private fun preflight() {
         if (!run) return
         val service = live() ?: return
-        if (LensActivity.current != null) { abort("The overlay opened"); return }
-        if (service.excludedOnScreen()) { abort("Not captured: this app is excluded"); return }
+        if (LensActivity.current != null) { abort(svc.getString(R.string.ov_overlay_opened)); return }
+        if (service.excludedOnScreen()) { abort(svc.getString(R.string.ov_not_captured_excluded)); return }
         busy = true
         service.takeShot { bmp, code ->
             bmp?.recycle()
             busy = false
             when {
                 !run -> Unit
-                code == Shots.LOCKED -> abort("Stopped: the phone locked")
-                code == Shots.EXCLUDED -> abort("Not captured: this app is excluded")
-                code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> abort("This app blocks screenshots")
-                bmp == null -> abort("Screenshot failed ($code)")
+                code == Shots.LOCKED -> abort(svc.getString(R.string.ov_stopped_locked))
+                code == Shots.EXCLUDED -> abort(svc.getString(R.string.ov_not_captured_excluded))
+                code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> abort(svc.getString(R.string.ov_app_blocks_screenshots))
+                bmp == null -> abort(svc.getString(R.string.ov_screenshot_failed, code))
                 else -> seekTop(0)
             }
         }
@@ -128,21 +128,21 @@ class LongCapture(private val svc: EdgeService) {
     private fun seekTop(steps: Int) {
         if (!run) return
         val service = live() ?: return
-        if (LensActivity.current != null) { abort("The overlay opened"); return }
-        if (service.excludedOnScreen()) { abort("Not captured: this app is excluded"); return }
+        if (LensActivity.current != null) { abort(svc.getString(R.string.ov_overlay_opened)); return }
+        if (service.excludedOnScreen()) { abort(svc.getString(R.string.ov_not_captured_excluded)); return }
         if (steps == 0) {
             startPackage = service.appOnScreen()
             // The probe walks the accessibility tree: off the main thread.
             ScrollProbe.probe(service, up = true) { probe ->
-                if (targetChanged(service, "The app changed")) return@probe
+                if (targetChanged(service, service.getString(R.string.ov_app_changed))) return@probe
                 // Said when the capture ends: a toast now would be in the first frame.
-                if (probe.canScroll == null) notice = "This app does not report its scroll position, so it was captured down from where it was"
+                if (probe.canScroll == null) notice = svc.getString(R.string.ov_no_scroll_report)
                 topStep(service, steps)
             }
             return
         }
         if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) {
-            abort("The app changed"); return
+            abort(svc.getString(R.string.ov_app_changed)); return
         }
         topStep(service, steps)
     }
@@ -158,7 +158,7 @@ class LongCapture(private val svc: EdgeService) {
 
     private fun startShooting(steps: Int) {
         if (!run) return
-        control?.setStatus(direction.label)
+        control?.setStatus(direction.label(svc))
         if (steps == 0) shoot() else handler.postDelayed({ shoot() }, settleMs)
     }
 
@@ -166,8 +166,8 @@ class LongCapture(private val svc: EdgeService) {
         if (!run || busy) return
         if (frames >= MAX_FRAMES) { finish(); return }
         val service = live() ?: return
-        if (LensActivity.current != null) { abort("The overlay opened"); return }
-        if (service.excludedOnScreen()) { abort("Not captured: this app is excluded"); return }
+        if (LensActivity.current != null) { abort(svc.getString(R.string.ov_overlay_opened)); return }
+        if (service.excludedOnScreen()) { abort(svc.getString(R.string.ov_not_captured_excluded)); return }
         // Learned from the first frame that names it; an app change is only seen against it.
         if (startPackage.isEmpty()) startPackage = service.appOnScreen()
         if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) { finish(); return }
@@ -180,20 +180,20 @@ class LongCapture(private val svc: EdgeService) {
         if (bmp == null) {
             busy = false
             when {
-                code == Shots.LOCKED -> abort("Stopped: the phone locked")
-                code == Shots.EXCLUDED -> abort("Not captured: this app is excluded")
-                code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> finish("This app blocks screenshots")
+                code == Shots.LOCKED -> abort(svc.getString(R.string.ov_stopped_locked))
+                code == Shots.EXCLUDED -> abort(svc.getString(R.string.ov_not_captured_excluded))
+                code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> finish(svc.getString(R.string.ov_app_blocks_screenshots))
                 retries < 8 -> {
                     retries++
                     handler.postDelayed({ shoot() }, 400)
                 }
-                else -> abort("Screenshot failed ($code)")
+                else -> abort(svc.getString(R.string.ov_screenshot_failed, code))
             }
             return
         }
         // The screen may have changed while it was hidden for the shot.
-        if (service.excludedOnScreen()) { bmp.recycle(); busy = false; abort("Not captured: this app is excluded"); return }
-        if (LensActivity.current != null) { bmp.recycle(); busy = false; abort("The overlay opened"); return }
+        if (service.excludedOnScreen()) { bmp.recycle(); busy = false; abort(svc.getString(R.string.ov_not_captured_excluded)); return }
+        if (LensActivity.current != null) { bmp.recycle(); busy = false; abort(svc.getString(R.string.ov_overlay_opened)); return }
         if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) {
             bmp.recycle(); busy = false; finish(); return
         }
@@ -211,17 +211,17 @@ class LongCapture(private val svc: EdgeService) {
     /** A frame was matched and appended off the main thread; decide whether to scroll on. */
     private fun onStep(step: LongShot.Stitcher.Step?) {
         busy = false
-        if (step == null) { abort("Could not read the screenshot"); return }
+        if (step == null) { abort(svc.getString(R.string.ov_could_not_read_screenshot)); return }
         retries = 0
         if (step.first) {
             frames = 1
-            control?.setStatus("${direction.label} · 1")
+            control?.setStatus(svc.getString(R.string.ov_long_status_frames, direction.label(svc), 1))
             if (startPackage.isEmpty()) startPackage = EdgeService.instance?.appOnScreen().orEmpty()
             gesture()
             return
         }
         frames = stitcher.frameCount
-        control?.setStatus("${direction.label} · $frames")
+        control?.setStatus(svc.getString(R.string.ov_long_status_frames, direction.label(svc), frames))
         if (step.offset == 0) { finish(); return } // the app stopped scrolling: two identical frames
         if (step.offset < 0 && direction == Direction.UP) { finish(); return } // left out: not more page
         if (step.done || frames >= MAX_FRAMES) { finish(); return }
@@ -236,8 +236,8 @@ class LongCapture(private val svc: EdgeService) {
     private fun gesture() {
         val service = live() ?: return
         // The screen may have changed while the frame was matched: never swipe another app.
-        if (LensActivity.current != null) { abort("The overlay opened"); return }
-        if (service.excludedOnScreen()) { abort("Not captured: this app is excluded"); return }
+        if (LensActivity.current != null) { abort(svc.getString(R.string.ov_overlay_opened)); return }
+        if (service.excludedOnScreen()) { abort(svc.getString(R.string.ov_not_captured_excluded)); return }
         if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) { finish(); return }
         val up = direction == Direction.UP
         ScrollProbe.probe(service, up) { probe ->
@@ -246,8 +246,8 @@ class LongCapture(private val svc: EdgeService) {
             if (more == false || (up && more == null)) {
                 val reason = when {
                     frames > 1 -> null
-                    more == false -> if (up) "Already at the top" else "Already at the end"
-                    else -> "Not scrolled up: this app does not report its scroll position"
+                    more == false -> svc.getString(if (up) R.string.ov_already_top else R.string.ov_already_end)
+                    else -> svc.getString(R.string.ov_not_scrolled_up)
                 }
                 finish(reason)
                 return@probe
@@ -264,7 +264,7 @@ class LongCapture(private val svc: EdgeService) {
         // Upward the swipe starts below a tall or collapsing toolbar, which would not scroll the list.
         val (from, to) = if (up) area.top + h * 0.25f to area.top + h * 0.92f
         else minOf(area.top + h * 0.82f, pillTop - 8f) to area.top + h * 0.12f
-        if (kotlin.math.abs(from - to) < h * 0.3f) { finish(if (frames > 1) null else "The window is too small to scroll"); return }
+        if (kotlin.math.abs(from - to) < h * 0.3f) { finish(if (frames > 1) null else svc.getString(R.string.ov_window_too_small)); return }
         val path = Path().apply { moveTo(x, from); lineTo(x, to) }
         val g = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 1500)).build()
@@ -275,11 +275,11 @@ class LongCapture(private val svc: EdgeService) {
                 }
 
                 override fun onCancelled(d: GestureDescription?) {
-                    if (run) abort("Scrolling was cancelled")
+                    if (run) abort(svc.getString(R.string.ov_scrolling_cancelled))
                 }
             }, null)
         }.getOrDefault(false)
-        if (!ok) abort("Could not scroll the screen")
+        if (!ok) abort(svc.getString(R.string.ov_could_not_scroll))
     }
 
     /** Ends with whatever was captured so far and opens it in the overlay. */
@@ -300,13 +300,13 @@ class LongCapture(private val svc: EdgeService) {
                     EdgeModes.longFinished(this)
                     (reason ?: notice)?.let { Toast.makeText(svc, it, Toast.LENGTH_LONG).show() }
                     if (bmp != null) { ScreenText.clear(); Shot.open(svc, bmp, null, startPackage) } // no older read joins it
-                    else if (failed) Toast.makeText(svc, "The long screenshot is too large to open on this phone", Toast.LENGTH_LONG).show()
+                    else if (failed) Toast.makeText(svc, svc.getString(R.string.ov_long_too_large), Toast.LENGTH_LONG).show()
                 } else bmp?.recycle() // a newer capture took over while this one was composed
             }
         }
     }
 
-    fun rotated() = abort("Long screenshot stopped: the screen turned")
+    fun rotated() = abort(svc.getString(R.string.ov_long_stopped_rotated))
     /** Ends without opening anything. */
     private fun abort(reason: String) {
         if (!run) return
@@ -340,7 +340,7 @@ class LongCapture(private val svc: EdgeService) {
     /** The live service instance; a rebind would leave the pill and this session on a dead one. */
     private fun live(): EdgeService? {
         val now = EdgeService.instance
-        if (now == null || now !== svc) { abort("Accessibility service restarted"); return null }
+        if (now == null || now !== svc) { abort(svc.getString(R.string.ov_a11y_restarted)); return null }
         return now
     }
 
@@ -350,8 +350,8 @@ class LongCapture(private val svc: EdgeService) {
      */
     private fun targetChanged(service: EdgeService, appChanged: String? = null): Boolean {
         if (!run || live() == null) return true
-        if (LensActivity.current != null) { abort("The overlay opened"); return true }
-        if (service.excludedOnScreen()) { abort("Not captured: this app is excluded"); return true }
+        if (LensActivity.current != null) { abort(svc.getString(R.string.ov_overlay_opened)); return true }
+        if (service.excludedOnScreen()) { abort(svc.getString(R.string.ov_not_captured_excluded)); return true }
         if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) {
             if (appChanged != null) abort(appChanged) else finish(); return true
         }

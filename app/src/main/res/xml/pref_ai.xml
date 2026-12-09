@@ -2,13 +2,13 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <PreferenceCategory app:title="AI assistant" app:iconSpaceReserved="false">
-        <Preference app:key="ai_endpoints" app:iconSpaceReserved="false" app:title="Endpoints"
-            app:summary="OpenAI-compatible services, each with a name, a base URL ending in /v1, a model and an optional API key"
+    <PreferenceCategory app:title="@string/set_ai_assistant" app:iconSpaceReserved="false">
+        <Preference app:key="ai_endpoints" app:iconSpaceReserved="false" app:title="@string/set_endpoints"
+            app:summary="@string/set_endpoints_summary"
             app:fragment="org.quesel.ui.AiEndpointsFragment" />
         <org.quesel.ui.ChatOrderPreference app:key="chat_order" app:fragment="org.quesel.ui.ChatOrderFragment"
-            app:iconSpaceReserved="false" app:title="AI chat order" />
-        <EditTextPreference app:key="chat_prompt" app:iconSpaceReserved="false" app:title="Default question"
-            app:summary="Sent with the selection when the search bar is empty" />
+            app:iconSpaceReserved="false" app:title="@string/set_ai_chat_order" />
+        <EditTextPreference app:key="chat_prompt" app:iconSpaceReserved="false" app:title="@string/set_default_question"
+            app:summary="@string/set_default_question_summary" />
     </PreferenceCategory>
 </PreferenceScreen>

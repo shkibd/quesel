@@ -161,8 +161,8 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
         val close = MaterialButton(context, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
             setIconResource(R.drawable.ic_close)
             if (interactive) {
-                contentDescription = "Stop live translation"
-                tooltipText = "Stop live translation"
+                contentDescription = context.getString(R.string.ov_stop_live_translation)
+                tooltipText = context.getString(R.string.ov_stop_live_translation)
                 setOnClickListener { onClose() }
             } else importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
@@ -217,7 +217,7 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
     )
 
     fun setLabel(label: String) {
-        language?.apply { text = label; contentDescription = "Translation language, $label" }
+        language?.apply { text = label; contentDescription = context.getString(R.string.ov_translation_language_desc, label) }
         ghostLanguage?.text = label
     }
 

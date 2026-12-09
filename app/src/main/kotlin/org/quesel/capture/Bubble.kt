@@ -140,7 +140,7 @@ class Bubble(private val svc: EdgeService) {
     private fun dismissed() {
         window?.detach(); window = null
         Prefs.put("bubble_on", false)
-        Toast.makeText(svc, SystemBubble.OFF_MESSAGE, Toast.LENGTH_LONG).show()
+        Toast.makeText(svc, SystemBubble.offMessage(svc), Toast.LENGTH_LONG).show()
     }
 
     /** A tap: capture in the configured start mode, with the bubble out of the frame. */

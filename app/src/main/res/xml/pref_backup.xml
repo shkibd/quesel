@@ -2,9 +2,9 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <PreferenceCategory app:title="Settings file" app:iconSpaceReserved="false">
-        <Preference app:key="export" app:iconSpaceReserved="false" app:title="Export settings" app:summary="API keys are never exported" />
-        <Preference app:key="import" app:iconSpaceReserved="false" app:title="Import settings" />
-        <Preference app:key="reset" app:iconSpaceReserved="false" app:title="Reset to defaults" />
+    <PreferenceCategory app:title="@string/set_settings_file" app:iconSpaceReserved="false">
+        <Preference app:key="export" app:iconSpaceReserved="false" app:title="@string/set_export_settings" app:summary="@string/set_export_summary" />
+        <Preference app:key="import" app:iconSpaceReserved="false" app:title="@string/set_import_settings" />
+        <Preference app:key="reset" app:iconSpaceReserved="false" app:title="@string/set_reset_defaults" />
     </PreferenceCategory>
 </PreferenceScreen>

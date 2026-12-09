@@ -216,7 +216,7 @@ class PanelController(
             (lang.visibility == View.VISIBLE) != wantTranslate || (live.visibility == View.VISIBLE) != wantLive
         val labelChanged = activity.findViewById<MaterialButton>(R.id.float_lang).text?.toString() != activity.barLanguageLabel()
         animateBar(changed || labelChanged)
-        transcribe.text = if (narrow) null else TRANSCRIBE
+        transcribe.text = if (narrow) null else activity.getString(R.string.transcribe)
         transcribe.iconPadding = if (narrow) 0 else activity.dp(4)
         transcribe.visibility = if (wantText) View.VISIBLE else View.GONE
         lang.visibility = if (wantTranslate) View.VISIBLE else View.GONE
@@ -301,7 +301,7 @@ class PanelController(
         if (webKind == null) return
         // Search URLs can come from settings (SearXNG, custom templates): never javascript: or
         // plain HTTP to the Internet.
-        if (!Net.isAllowedPageUrl(url)) { webError(java.io.IOException("Only HTTPS addresses can be opened: $url")) {}; return }
+        if (!Net.isAllowedPageUrl(url)) { webError(java.io.IOException(activity.getString(R.string.ov_https_only, url))) {}; return }
         web?.loadUrl(url)
     }
 
@@ -315,7 +315,8 @@ class PanelController(
         val fgCss = String.format(Locale.US, "#%06X", fg and 0xFFFFFF)
         web?.setBackgroundColor(bg)
         web?.loadDataWithBaseURL(null, "<html><body style='font:1em sans-serif;padding:16px;background:$bgCss;color:$fgCss'>" +
-            android.text.Html.escapeHtml(e.message ?: e.javaClass.simpleName) + "<br><br>Pick another provider above, or go back.</body></html>",
+            android.text.Html.escapeHtml(e.message ?: e.javaClass.simpleName) + "<br><br>" +
+            activity.getString(R.string.ov_pick_another_provider) + "</body></html>",
             "text/html", "utf-8", null)
     }
 
@@ -394,7 +395,4 @@ class PanelController(
         if (!Prefs.webKeepCookies) runCatching { org.quesel.ui.Web.clearData() }
     }
 
-    private companion object {
-        const val TRANSCRIBE = "Transcribe"
-    }
 }

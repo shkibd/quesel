@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.Paragraphs
 import org.quesel.core.ocr.ScreenSignature
@@ -70,7 +71,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     @Volatile private var gen = 0
 
     private val timeout = Runnable {
-        if (run) stop("Live translation stopped after 10 minutes")
+        if (run) stop(svc.getString(R.string.ov_live_stopped_timeout))
     }
 
     private val screenOff = object : BroadcastReceiver() {
@@ -92,7 +93,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             return false
         }
         overlay = view
-        val c = LiveControl(svc, onLanguage = { pickLanguage() }, onClose = { stop("Live translation stopped") })
+        val c = LiveControl(svc, onLanguage = { pickLanguage() }, onClose = { stop(svc.getString(R.string.ov_live_stopped)) })
         control = c
         val from = origin
         origin = null
@@ -145,8 +146,8 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     private fun tick() {
         if (!run || processing || paused) return
         if (!windowShots && !dirty) return
-        if (EdgeService.instance !== svc) { stop("Live translation stopped: accessibility service restarted") ; return }
-        if (svc.excludedOnScreen()) { stop("Live translation stopped: excluded app") ; return }
+        if (EdgeService.instance !== svc) { stop(svc.getString(R.string.ov_live_stopped_restarted)) ; return }
+        if (svc.excludedOnScreen()) { stop(svc.getString(R.string.ov_live_stopped_excluded)) ; return }
         val since = SystemClock.elapsedRealtime() - lastShotAt
         if (lastShotAt != 0L && since < INTERVAL_MS) { schedule(INTERVAL_MS - since) ; return }
         processing = true
@@ -165,14 +166,14 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             if (!run) { bmp?.recycle(); processing = false; return }
             if (bmp == null) {
                 processing = false
-                if (code == Shots.LOCKED) stop("Live translation stopped: the phone locked")
-                else if (code == Shots.EXCLUDED) stop("Live translation stopped: excluded app")
-                else if (code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) stop("Live translation stopped: this app blocks screenshots")
+                if (code == Shots.LOCKED) stop(svc.getString(R.string.ov_live_stopped_locked))
+                else if (code == Shots.EXCLUDED) stop(svc.getString(R.string.ov_live_stopped_excluded))
+                else if (code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) stop(svc.getString(R.string.ov_live_stopped_secure))
                 else { dirty = true; schedule(500) }
                 return
             }
             // Check before the pixel copy: the screen can change while the shot is taken.
-            if (svc.excludedOnScreen()) { bmp.recycle(); processing = false; stop("Live translation stopped: excluded app"); return }
+            if (svc.excludedOnScreen()) { bmp.recycle(); processing = false; stop(svc.getString(R.string.ov_live_stopped_excluded)); return }
             lastShotAt = SystemClock.elapsedRealtime()
             val screen = bounds ?: wm.maximumWindowMetrics.bounds
             val map = Mapping(screen.left - loc[0].toFloat(), screen.top - loc[1].toFloat(),
@@ -217,7 +218,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
                                 lastProcessed = sig
                                 lastBlocks = emptyList()
                                 overlay?.blocks = emptyList()
-                                if (!warnedMissing) { warnedMissing = true; Toast.makeText(svc, e.message ?: "No offline translation model for this language", Toast.LENGTH_LONG).show() }
+                                if (!warnedMissing) { warnedMissing = true; Toast.makeText(svc, e.message ?: svc.getString(R.string.ov_no_offline_mt), Toast.LENGTH_LONG).show() }
                             } else warn("live translation", e)
                         }
                     }
@@ -323,7 +324,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
 
     /** An excluded app became visible (called from the accessibility service on a window change). */
     fun checkExcluded() {
-        if (run && svc.excludedOnScreen()) stop("Live translation stopped: excluded app")
+        if (run && svc.excludedOnScreen()) stop(svc.getString(R.string.ov_live_stopped_excluded))
         else onChanged(settled = true)
     }
 

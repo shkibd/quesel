@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- User-visible text of the overlay, its menus and the accessibility-service overlays. -->
+<resources>
+    <!-- Shared labels and actions. -->
+    <string name="ov_settings">Settings</string>
+    <string name="ov_settings_desc">Quesel settings</string>
+    <string name="ov_models">Models</string>
+    <string name="ov_close">Close</string>
+    <string name="ov_more_actions">More actions</string>
+    <string name="ov_text">Text</string>
+    <string name="ov_translate">Translate</string>
+    <string name="ov_translation">Translation</string>
+    <string name="ov_translation_from">Translation from %1$s</string>
+    <string name="ov_search">Search</string>
+    <string name="ov_share">Share</string>
+    <string name="ov_copy">Copy</string>
+    <string name="ov_copy_text">Copy text</string>
+    <string name="ov_retry">Retry</string>
+    <string name="ov_run_again">Run again</string>
+    <string name="ov_save">Save</string>
+    <string name="ov_pin">Pin</string>
+    <string name="ov_select_more">Select more</string>
+    <string name="ov_select_all">Select all</string>
+    <string name="ov_read_text">Read text</string>
+    <string name="ov_search_text">Search text</string>
+    <string name="ov_search_image">Search image</string>
+    <string name="ov_search_all_areas">Search all areas</string>
+    <string name="ov_ai_chat">AI chat</string>
+    <string name="ov_chat_all_areas">Chat about all areas</string>
+    <string name="ov_choose_selection">Choose what to do with the selection.</string>
+    <string name="ov_choose_area">Choose what to do with area %1$d.</string>
+    <string name="ov_no_text_found">No text found on screen.</string>
+    <string name="ov_no_text_or_codes">No text or codes in the selection. Search the image instead?</string>
+    <string name="ov_tap_drag_words">Tap or drag over words to select text.</string>
+    <string name="ov_transcription">Transcription</string>
+    <string name="ov_add_area_hint">Circle, scribble or tap the next area</string>
+    <string name="ov_interrupted_image_search">The image search was interrupted when you switched areas.</string>
+    <string name="ov_interrupted_translation">The translation was interrupted when you switched areas.</string>
+    <string name="ov_interrupted_text_read">The text read was interrupted when you switched areas.</string>
+    <string name="ov_all_areas_interrupted">The action on all areas was interrupted when an area was removed.</string>
+
+    <!-- Panel chrome and the floating bar. -->
+    <string name="ov_on_device">On device</string>
+    <string name="ov_online">Online</string>
+    <string name="ov_on_device_result">On-device</string>
+    <string name="ov_auto_to_en">Auto → EN</string>
+    <string name="ov_translation_language">Translation language</string>
+    <string name="ov_translation_language_desc">Translation language, %1$s</string>
+    <string name="ov_live_translate">Live translate</string>
+    <string name="ov_stop_live_translation">Stop live translation</string>
+    <string name="ov_open_in_browser">Open in browser</string>
+    <string name="ov_close_results">Close results</string>
+    <string name="ov_select_hint">Circle, scribble or tap anything to select it.</string>
+    <string name="ov_search_screen_action">Search screen</string>
+
+    <!-- Image and web search. -->
+    <string name="ov_image_search_disabled">Image search is disabled in settings</string>
+    <string name="ov_web_search_disabled">Web search is disabled in settings</string>
+    <string name="ov_online_translation_disabled">Online translation is disabled in settings</string>
+    <string name="ov_ai_disabled">AI is disabled in settings</string>
+    <string name="ov_ai_provider_gone">This AI provider is no longer set up</string>
+    <string name="ov_no_online_translator">No online translator is set up: add a DeepL, Google Cloud or Microsoft key in Settings → Translation, or use Google Translate / Google Lens below.</string>
+    <string name="ov_custom_endpoint_not_set">The custom image search endpoint is not set</string>
+    <string name="ov_provider_unavailable">%1$s is not an available image search provider</string>
+    <string name="ov_no_image_engine">No image search engine enabled</string>
+    <string name="ov_the_selection">the selection</string>
+    <plurals name="ov_areas">
+        <item quantity="one">%1$d area</item>
+        <item quantity="other">%1$d areas</item>
+    </plurals>
+    <string name="ov_uploading_to">Uploading %1$s to %2$s…</string>
+    <string name="ov_searching_provider">Searching %1$s for %2$s + “%3$s”…</string>
+    <string name="ov_sent_notice">%1$s · %2$s sent</string>
+    <string name="ov_sent_notice_no_words">%1$s · %2$s sent · %3$s cannot add words</string>
+    <string name="ov_searching">Searching…</string>
+    <string name="ov_results_for">Results for “%1$s”</string>
+    <string name="ov_no_results">No results.</string>
+    <string name="ov_no_browser">No browser found</string>
+    <string name="ov_no_browser_page">No browser to open the page</string>
+    <string name="ov_not_web_address">Not a web address</string>
+    <string name="ov_duckduckgo">DuckDuckGo</string>
+    <string name="ov_google">Google</string>
+    <string name="ov_bing">Bing</string>
+    <string name="ov_startpage">Startpage</string>
+    <string name="ov_brave">Brave</string>
+    <string name="ov_searxng">SearXNG</string>
+    <string name="ov_custom">Custom</string>
+    <string name="ov_google_lens">Google Lens</string>
+    <string name="ov_google_translate">Google Translate</string>
+    <string name="ov_google_translate_web">Google Translate (web)</string>
+    <string name="ov_opening_site">Opening %1$s…</string>
+    <string name="ov_pick_another_provider">Pick another provider above, or go back.</string>
+    <string name="ov_https_only">Only HTTPS addresses can be opened: %1$s</string>
+
+    <!-- Translation and screen reading. -->
+    <string name="ov_translating">Translating…</string>
+    <string name="ov_detected_language">detected language</string>
+    <string name="ov_already_in_language">The text is already in %1$s.</string>
+    <string name="ov_translation_status">%1$s → %2$s · %3$s · %4$d ms · %5$s sent</string>
+    <string name="ov_tap_compare">Tap the screen to compare with the original.</string>
+    <string name="ov_translate_with">Translate with</string>
+    <string name="ov_set_up_translators">Set up DeepL, Google or Microsoft…</string>
+    <string name="ov_live_translation_needs_ocr">Live translation needs on-device text recognition</string>
+    <string name="ov_translate_live_on_device">Translate live on device</string>
+    <string name="ov_long_screenshot_running">A long screenshot is still running</string>
+    <string name="ov_live_translation_could_not_start">Live translation could not start</string>
+    <string name="ov_online_ocr_hint">Online text recognition needs a Google Cloud API key with the Vision API enabled.</string>
+    <string name="ov_online_ocr_hint_using_device">Online text recognition needs a Google Cloud API key with the Vision API enabled. Using on-device recognition.</string>
+    <string name="ov_recognize_text_on_device">Recognize text on device</string>
+    <string name="ov_smart_select_model">Select objects on tap · PP-PicoDet (Apache-2.0)</string>
+    <string name="ov_google_cloud_vision">Google Cloud Vision</string>
+    <string name="ov_on_device_ocr">On-device OCR</string>
+    <string name="ov_read_in_advance">read in advance</string>
+    <string name="ov_apps_own_text">the apps\' own text</string>
+    <string name="ov_ms_sent">%1$d ms · %2$s sent</string>
+    <string name="ov_selection_status">%1$s · %2$d ms · %3$s sent</string>
+    <string name="ov_selection_status_app_text">%1$s · %2$d ms · the apps\' own text · %3$s sent</string>
+    <string name="ov_selection_status_screen">%1$s · %2$d ms · from the screen read · %3$s sent</string>
+    <plurals name="ov_ocr_status">
+        <item quantity="one">%1$s · %2$d line · %3$s</item>
+        <item quantity="other">%1$s · %2$d lines · %3$s</item>
+    </plurals>
+    <plurals name="ov_ocr_status_long">
+        <item quantity="one">%1$s · %2$d line · %3$s · long image read on device</item>
+        <item quantity="other">%1$s · %2$d lines · %3$s · long image read on device</item>
+    </plurals>
+    <plurals name="ov_app_text_reading">
+        <item quantity="one">The apps\' own text · %1$d line · reading pictures…</item>
+        <item quantity="other">The apps\' own text · %1$d lines · reading pictures…</item>
+    </plurals>
+    <string name="ov_reading_text_online">Reading text online…</string>
+    <string name="ov_reading_long_device">Reading the long screenshot on device…</string>
+    <string name="ov_reading_text_pictures">Reading text in pictures…</string>
+    <string name="ov_reading_text_device">Reading text on device…</string>
+    <string name="ov_reading_selection_online">Reading the selection online…</string>
+    <string name="ov_looking_selection_device">Looking at the selection on device…</string>
+    <string name="ov_script_hint">Some text here is in a script that is not enabled (on: %1$s). Add Cyrillic, CJK, Arabic, … under On-device models.</string>
+
+    <!-- Pinning, saving and sharing. -->
+    <plurals name="ov_pin_limit">
+        <item quantity="one">You can pin up to %1$d image</item>
+        <item quantity="other">You can pin up to %1$d images</item>
+    </plurals>
+    <string name="ov_pin_needs_a11y">Turn on the Quesel accessibility service to pin</string>
+    <string name="ov_pinned">Pinned</string>
+    <string name="ov_copied">Copied</string>
+    <string name="ov_could_not_share">Could not share the image</string>
+    <string name="ov_saved_to_pictures">Saved to Pictures/Quesel</string>
+    <string name="ov_save_failed">Save failed: %1$s</string>
+    <string name="ov_error_create_file">Could not create the file</string>
+    <string name="ov_error_open_file">Could not open the file</string>
+    <string name="ov_error_encode_image">Could not encode the image</string>
+    <string name="ov_error_publish_file">Could not publish the file</string>
+    <string name="ov_error_no_frame">no frame</string>
+    <string name="ov_download_needed">Download needed</string>
+    <string name="ov_blocked">Blocked</string>
+
+    <!-- Capture: long screenshot controls and status. -->
+    <string name="ov_long_screenshot">Long screenshot</string>
+    <string name="ov_long_screenshot_hint">Scroll to where it should start, then choose</string>
+    <string name="ov_scroll_down">Scroll down</string>
+    <string name="ov_scroll_up">Scroll up</string>
+    <string name="ov_both_ways">Both ways</string>
+    <string name="ov_both_ways_detail">The whole page, from the top</string>
+    <string name="ov_cancel">Cancel</string>
+    <string name="ov_stop">Stop</string>
+    <string name="ov_stop_open_long">Stop and open the long screenshot</string>
+    <string name="ov_cancel_long">Cancel the long screenshot</string>
+    <string name="ov_long_status_desc">Long screenshot, %1$s</string>
+    <string name="ov_down">Down</string>
+    <string name="ov_up">Up</string>
+    <string name="ov_whole_page">Whole page</string>
+    <string name="ov_to_the_top">To the top</string>
+    <string name="ov_long_status_frames">%1$s · %2$d</string>
+    <string name="ov_could_not_show_controls">Could not show the long screenshot controls</string>
+    <string name="ov_nothing_captured">Nothing captured yet</string>
+    <string name="ov_could_not_read_screenshot">Could not read the screenshot</string>
+    <string name="ov_overlay_opened">The overlay opened</string>
+    <string name="ov_not_captured_excluded">Not captured: this app is excluded</string>
+    <string name="ov_stopped_locked">Stopped: the phone locked</string>
+    <string name="ov_app_blocks_screenshots">This app blocks screenshots</string>
+    <string name="ov_screenshot_failed">Screenshot failed (%1$d)</string>
+    <string name="ov_app_changed">The app changed</string>
+    <string name="ov_no_scroll_report">This app does not report its scroll position, so it was captured down from where it was</string>
+    <string name="ov_already_top">Already at the top</string>
+    <string name="ov_already_end">Already at the end</string>
+    <string name="ov_not_scrolled_up">Not scrolled up: this app does not report its scroll position</string>
+    <string name="ov_window_too_small">The window is too small to scroll</string>
+    <string name="ov_scrolling_cancelled">Scrolling was cancelled</string>
+    <string name="ov_could_not_scroll">Could not scroll the screen</string>
+    <string name="ov_long_too_large">The long screenshot is too large to open on this phone</string>
+    <string name="ov_long_stopped_rotated">Long screenshot stopped: the screen turned</string>
+    <string name="ov_a11y_restarted">Accessibility service restarted</string>
+
+    <!-- Live translation. -->
+    <string name="ov_live_stopped_timeout">Live translation stopped after 10 minutes</string>
+    <string name="ov_live_stopped">Live translation stopped</string>
+    <string name="ov_live_stopped_restarted">Live translation stopped: accessibility service restarted</string>
+    <string name="ov_live_stopped_excluded">Live translation stopped: excluded app</string>
+    <string name="ov_live_stopped_locked">Live translation stopped: the phone locked</string>
+    <string name="ov_live_stopped_secure">Live translation stopped: this app blocks screenshots</string>
+    <string name="ov_no_offline_mt">No offline translation model for this language</string>
+
+    <!-- Bubble, tiles and triggers. -->
+    <string name="ov_bubble">Quesel bubble</string>
+    <string name="ov_pinned_image">Pinned image</string>
+    <string name="ov_no_screenshot_assistant">Turn on “Use screenshot” in your device\'s default digital assistant settings, or enable the Quesel accessibility service.</string>
+    <string name="ov_bubble_off_message">Bubble off. Turn it back on in Quesel settings, under Activation and Floating bubble.</string>
+    <string name="ov_bubble_capture_hint">Tap the bubble to capture the screen</string>
+    <string name="ov_bubble_channel">Capture bubble</string>
+    <string name="ov_bubble_channel_desc">A floating bubble that opens the Quesel capture</string>
+    <string name="ov_shortcut_capture">Capture</string>
+    <string name="ov_shortcut_long">Capture the screen with Quesel</string>
+    <string name="ov_bubble_notifications_off">Notifications are off for Quesel, so the bubble cannot appear.</string>
+    <string name="ov_bubble_notifications_unavailable">Notifications are unavailable.</string>
+    <string name="ov_bubble_bubbles_off">Bubbles are off for Quesel. Tap to allow them in the system settings.</string>
+    <string name="ov_bubble_channel_off">The Quesel bubble channel does not allow bubbles. Tap to change it in the system settings.</string>
+    <string name="ov_bubble_allowed">Android bubbles are allowed. If no bubble appears, check the system bubble settings.</string>
+    <string name="ov_tile_a11y_off">Turn on the Quesel accessibility service to use Quick Settings tiles.</string>
+    <string name="ov_tile_bubble_a11y_off">Turn on the Quesel accessibility service to capture from the bubble.</string>
+    <string name="ov_tile_unavailable">This tile\'s action is not available in this Quesel build. Pick another action in Settings, Activation.</string>
+    <string name="ov_tile_label">Quesel %1$d</string>
+    <string name="ov_gesture_double">Double tap</string>
+    <string name="ov_gesture_swipe">Swipe in</string>
+    <string name="ov_gesture_hold">Long press</string>
+    <string name="ov_edge_bottom">Bottom</string>
+    <string name="ov_edge_top">Top</string>
+    <string name="ov_edge_left">Left</string>
+    <string name="ov_edge_right">Right</string>
+    <!-- The start mode in a trigger summary ("… · opens in select"). -->
+    <string name="ov_mode_select">select</string>
+    <string name="ov_mode_text">text</string>
+    <string name="ov_mode_translate">translate</string>
+    <string name="ov_trigger_summary">%1$s · %2$s edge · %3$d%%</string>
+    <string name="ov_trigger_summary_mode">%1$s · %2$s edge · %3$d%% · opens in %4$s</string>
+    <string name="ov_trigger_summary_off">%1$s · %2$s edge · %3$d%% · off</string>
+    <string name="ov_trigger_summary_mode_off">%1$s · %2$s edge · %3$d%% · opens in %4$s · off</string>
+</resources>

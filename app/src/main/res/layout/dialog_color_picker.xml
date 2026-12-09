@@ -16,14 +16,14 @@
             android:id="@+id/sv"
             android:layout_width="match_parent"
             android:layout_height="180dp"
-            android:contentDescription="Saturation and brightness; swipe to choose a colour" />
+            android:contentDescription="@string/set_sv_desc" />
 
         <org.quesel.ui.HueBar
             android:id="@+id/hue"
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:layout_marginTop="16dp"
-            android:contentDescription="Hue; swipe to choose the colour family" />
+            android:contentDescription="@string/set_hue_desc" />
 
         <LinearLayout
             android:id="@+id/swatch_row_1"
@@ -59,7 +59,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
                 android:layout_weight="1"
-                android:hint="Hex"
+                android:hint="@string/set_hex"
                 app:prefixText="#">
 
                 <com.google.android.material.textfield.TextInputEditText

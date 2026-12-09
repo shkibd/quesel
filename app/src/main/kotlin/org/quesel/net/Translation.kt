@@ -1,6 +1,8 @@
 package org.quesel.net
 
+import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.net.Translator
 import org.quesel.ml.LangId
 import org.quesel.ml.LocalMt
@@ -35,7 +37,7 @@ object Translation {
                   source: String? = null, each: ((Int, String) -> Unit)? = null): Out {
         val (langs, main) = if (source == null) languages(texts, target) else texts.map { source } to source
         if (langs.all { it == target }) return Out(texts, "none", main)
-        val chain = if (engine != null) listOf(Translator.of(engine) ?: throw IOException("Unknown translation engine $engine"))
+        val chain = if (engine != null) listOf(Translator.of(engine) ?: throw IOException(App.instance.getString(R.string.net_unknown_translation_engine, engine)))
         else listOfNotNull(Prefs.translatorKind, Prefs.translatorFallbackKind).distinct()
         var err: Exception? = null
         for (translator in chain) {
@@ -44,7 +46,7 @@ object Translation {
                 else Out(Engines.translateCloud(translator, texts, target, main).also { r -> if (each != null) r.forEachIndexed(each) }, translator.id, main)
             } catch (e: Exception) { err = e } // try the next configured engine; the last error is rethrown
         }
-        throw err ?: IOException("No translation engine enabled")
+        throw err ?: IOException(App.instance.getString(R.string.net_no_translation_engine))
     }
 
     /** Each language group through its own route; text already in [target] stays as it is. */
@@ -64,7 +66,10 @@ object Translation {
         }
         if (routes[main] == null && routes.values.all { it == null }) throw NeedsModelException(
             LocalMt.suggest(main, target).let { s -> if (LocalMt.needsRuntime(s) && !Models.runtimeInstalled) listOf(Models.RUNTIME) + s else s },
-            "No offline model for ${main?.let { java.util.Locale(it).displayLanguage } ?: "this language"} → ${java.util.Locale(target).displayLanguage}")
+            main?.let {
+                App.instance.getString(R.string.net_no_offline_model,
+                    java.util.Locale(it).displayLanguage, java.util.Locale(target).displayLanguage)
+            } ?: App.instance.getString(R.string.net_no_offline_model_unknown, java.util.Locale(target).displayLanguage))
         for (lang in order) {
             // Short or similar-language text is often identified wrongly (Polish as Slovak or
             // Czech): without a model for its language, it goes the screen's main language's way.

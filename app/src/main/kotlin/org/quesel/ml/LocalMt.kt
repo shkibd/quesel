@@ -1,7 +1,9 @@
 package org.quesel.ml
 
 import org.quesel.core.ml.PackKind
+import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.mt.Casing
 import org.quesel.core.mt.MarianConfig
 import org.quesel.core.mt.MarianTranslator
@@ -94,13 +96,13 @@ object LocalMt {
      * the first lines show early and the batch still amortises the call.
      */
     fun translate(texts: List<String>, route: List<String>, each: ((Int, String) -> Unit)? = null): List<String> {
-        if (needsRuntime(route) && !Models.runtimeInstalled) throw NeedsModelException(listOf(Models.RUNTIME), "The local AI engine is not downloaded")
+        if (needsRuntime(route) && !Models.runtimeInstalled) throw NeedsModelException(listOf(Models.RUNTIME), App.instance.getString(R.string.ml_runtime_not_downloaded))
         val key = route.joinToString(">") + "\u0000"
         val out = arrayOfNulls<String>(texts.size)
         val todo = ArrayList<Int>()
         texts.forEachIndexed { i, t -> (if (asIs(t)) t else cached(key + t))?.let { out[i] = it } ?: todo.add(i) }
         out.forEachIndexed { i, r -> if (r != null) each?.invoke(i, r) }
-        if (todo.isEmpty()) return out.map { requireNotNull(it) { "untranslated text" } }
+        if (todo.isEmpty()) return out.map { requireNotNull(it) { App.instance.getString(R.string.ml_untranslated_text) } }
         return Runtime.use {
             val ts = route.map { translator(it) }
             val targetLocale = Models.pack(route.last())?.tgt?.let { java.util.Locale.forLanguageTag(it) } ?: java.util.Locale.ROOT
@@ -117,7 +119,7 @@ object LocalMt {
                 part.forEachIndexed { j, i -> out[i] = cur[j]; each?.invoke(i, cur[j]) }
                 k += part.size; n = 16 // first lines early, then bigger batches
             }
-            out.map { requireNotNull(it) { "untranslated text" } }
+            out.map { requireNotNull(it) { App.instance.getString(R.string.ml_untranslated_text) } }
         }
     }
 }

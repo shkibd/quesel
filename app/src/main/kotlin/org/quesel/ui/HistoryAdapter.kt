@@ -10,17 +10,17 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
-import org.quesel.App
-import org.quesel.R
-import org.quesel.core.history.HistoryEntry
-import org.quesel.core.history.HistoryKind
-import org.quesel.history.HistoryStore
-import org.quesel.core.net.TextEngine
-import org.quesel.net.Engines
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import org.quesel.App
+import org.quesel.R
+import org.quesel.core.history.HistoryEntry
+import org.quesel.core.history.HistoryKind
+import org.quesel.core.net.TextEngine
+import org.quesel.history.HistoryStore
+import org.quesel.net.Engines
 
 /** A date heading or one recorded search; rows are compared by identity for [DiffUtil]. */
 sealed class HistoryRow {
@@ -98,9 +98,9 @@ class HistoryAdapter(
     private fun bind(holder: ItemHolder, entry: HistoryEntry) {
         holder.icon.setImageResource(iconFor(entry.kind))
         holder.icon.imageTintList = ColorStateList.valueOf(holder.itemView.themeColor(androidx.appcompat.R.attr.colorPrimary))
-        holder.title.text = entry.text.ifBlank { titleFor(entry.kind) }
+        holder.title.text = entry.text.ifBlank { titleFor(holder.itemView.context, entry.kind) }
         holder.meta.text = buildString {
-            append(providerLabel(entry))
+            append(providerLabel(holder.itemView.context, entry))
             if (entry.from.isNotEmpty() && entry.to.isNotEmpty()) append(" · ").append(entry.from).append(" → ").append(entry.to)
             append(" · ").append(timeLabel(entry.time))
         }
@@ -134,23 +134,23 @@ class HistoryAdapter(
         HistoryKind.CODE -> R.drawable.ic_qr
     }
 
-    private fun titleFor(kind: HistoryKind) = when (kind) {
-        HistoryKind.TEXT -> "Search"
-        HistoryKind.IMAGE -> "Image search"
-        HistoryKind.IMAGE_TEXT -> "Image search with words"
-        HistoryKind.AI -> "AI question"
-        HistoryKind.TRANSLATE -> "Translation"
-        HistoryKind.TRANSLATE_SCREEN -> "Screen translation"
-        HistoryKind.CODE -> "Code"
+    private fun titleFor(ctx: android.content.Context, kind: HistoryKind) = when (kind) {
+        HistoryKind.TEXT -> ctx.getString(R.string.set_search)
+        HistoryKind.IMAGE -> ctx.getString(R.string.set_image_search)
+        HistoryKind.IMAGE_TEXT -> ctx.getString(R.string.set_image_search_words)
+        HistoryKind.AI -> ctx.getString(R.string.set_ai_question)
+        HistoryKind.TRANSLATE -> ctx.getString(R.string.set_translation)
+        HistoryKind.TRANSLATE_SCREEN -> ctx.getString(R.string.set_screen_translation)
+        HistoryKind.CODE -> ctx.getString(R.string.set_code)
     }
 
-    private fun providerLabel(entry: HistoryEntry): String = when (entry.kind) {
+    private fun providerLabel(ctx: android.content.Context, entry: HistoryEntry): String = when (entry.kind) {
         HistoryKind.TEXT -> TextEngine.of(entry.provider)?.label ?: entry.provider.replaceFirstChar { it.uppercase() }
         HistoryKind.IMAGE, HistoryKind.IMAGE_TEXT -> Engines.IMAGE_NAMES[entry.provider] ?: entry.provider
         HistoryKind.TRANSLATE, HistoryKind.TRANSLATE_SCREEN -> Engines.TRANSLATOR_NAMES[entry.provider]
-            ?: if (entry.provider == "gt") "Google Translate" else entry.provider.replaceFirstChar { it.uppercase() }
-        HistoryKind.AI -> entry.provider.ifBlank { "AI" }
-        HistoryKind.CODE -> "Code" + if (entry.provider.isNotBlank()) " · " + entry.provider.replace('_', ' ') else ""
+            ?: if (entry.provider == "gt") ctx.getString(R.string.set_google_translate) else entry.provider.replaceFirstChar { it.uppercase() }
+        HistoryKind.AI -> entry.provider.ifBlank { ctx.getString(R.string.set_ai) }
+        HistoryKind.CODE -> ctx.getString(R.string.set_code) + if (entry.provider.isNotBlank()) " · " + entry.provider.replace('_', ' ') else ""
     }
 
     private fun timeLabel(time: Long) =

@@ -107,7 +107,7 @@
                 style="?attr/materialIconButtonStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:contentDescription="Open in browser"
+                android:contentDescription="@string/ov_open_in_browser"
                 app:icon="@drawable/ic_open" />
 
             <com.google.android.material.button.MaterialButton
@@ -115,7 +115,7 @@
                 style="?attr/materialIconButtonStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:contentDescription="Close results"
+                android:contentDescription="@string/ov_close_results"
                 app:icon="@drawable/ic_close" />
         </LinearLayout>
 

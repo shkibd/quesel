@@ -6,6 +6,7 @@ import org.quesel.AiEndpoint
 import org.quesel.AiEndpoints
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.Vault
 import org.quesel.core.net.ImageProvider
@@ -59,7 +60,7 @@ object Engines {
     /** Structured results fetched in-app (SearXNG JSON API only: small, documented, self-hostable). */
     fun searxResults(q: String): List<WebResult> {
         val base = Prefs.searxUrl
-        if (base.isEmpty()) throw IOException("No SearXNG instance configured")
+        if (base.isEmpty()) throw IOException(App.instance.getString(R.string.net_no_searxng))
         val url = "$base/search?q=${enc(q)}&format=json&safesearch=1"
         return Net.cached("searx:$url") {
             val r = Net.request(Feature.SEARCH, url, headers = mapOf("Accept" to "application/json"), maxBytes = 1 shl 20)
@@ -101,7 +102,7 @@ object Engines {
     fun reverseImage(engine: String, jpeg: ByteArray, cookies: (String) -> String? = { null },
                      setCookies: (String, List<String>?) -> Unit = { _, _ -> }): String =
         Net.cached("img:$engine:" + (if (ImageProvider.of(engine) == ImageProvider.CUSTOM) "${Prefs.imageCustomUrl}|${Prefs.imageCustomField}:" else "") + Net.sha256(jpeg)) {
-            ImageProviders.upload(ImageProvider.of(engine) ?: throw IOException("Unknown image engine $engine"), jpeg, cookies, setCookies)
+            ImageProviders.upload(ImageProvider.of(engine) ?: throw IOException(App.instance.getString(R.string.net_unknown_image_engine, engine)), jpeg, cookies, setCookies)
         }
 
     // ---------------------------------------------------------------- cloud translation

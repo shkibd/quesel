@@ -4,8 +4,9 @@ import android.os.Bundle
 import androidx.preference.Preference
 import org.quesel.App
 import org.quesel.Prefs
-import org.quesel.core.net.Feature
+import org.quesel.R
 import org.quesel.core.net.BlocklistPresets
+import org.quesel.core.net.Feature
 import org.quesel.net.Net
 
 /**
@@ -14,7 +15,7 @@ import org.quesel.net.Net
  * user's request, nothing is fetched in the background.
  */
 class BlocklistPresetsFragment : M3PreferenceFragment() {
-    override val pageTitle get() = "Add a preset list"
+    override val pageTitle get() = getString(R.string.set_add_preset_list)
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         val ctx = preferenceManager.context
@@ -35,20 +36,20 @@ class BlocklistPresetsFragment : M3PreferenceFragment() {
         Prefs.put("web_block_urls", BlocklistPresets.add(Prefs.blocklistUrls, preset.url).joinToString("\n"))
         val prefix = "${preset.description}\n${preset.url}\n"
         if (!Net.allowed(Feature.MODELS)) {
-            p.summary = prefix + "Added; downloads are blocked by the network settings"
-            snack("Added ${preset.name}; downloads are blocked")
+            p.summary = prefix + getString(R.string.set_preset_added_blocked)
+            snack(getString(R.string.set_preset_blocked_snack, preset.name))
             return
         }
-        p.summary = prefix + (if (existed) "Already in the list; refreshing…" else "Added; downloading…")
+        p.summary = prefix + (if (existed) getString(R.string.set_preset_refresh) else getString(R.string.set_preset_downloading))
         App.bg.execute {
             val r = runCatching { Blocklist.update(listOf(preset.url)) }
             App.ui {
                 if (!isAdded) return@ui
                 p.summary = prefix + r.fold(
-                    { info -> "Downloaded · ${info.firstOrNull()?.hosts ?: 0} hosts" },
-                    { "Added; download failed: ${it.message}" },
+                    { info -> getString(R.string.set_preset_downloaded, info.firstOrNull()?.hosts ?: 0) },
+                    { getString(R.string.set_preset_failed, it.message) },
                 )
-                snack(r.fold({ "List added and downloaded" }, { "List added, download failed: ${it.message}" }))
+                snack(r.fold({ getString(R.string.set_list_added) }, { getString(R.string.set_list_added_failed, it.message) }))
             }
         }
     }

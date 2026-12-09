@@ -20,20 +20,20 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
-import org.quesel.App
-import org.quesel.Prefs
-import org.quesel.core.net.Feature
-import org.quesel.R
-import org.quesel.core.history.HistoryEntry
-import org.quesel.core.history.HistoryKind
-import org.quesel.core.history.HistoryLog
-import org.quesel.history.HistoryStore
-import org.quesel.net.Net
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import org.quesel.App
+import org.quesel.Prefs
+import org.quesel.R
+import org.quesel.core.history.HistoryEntry
+import org.quesel.core.history.HistoryKind
+import org.quesel.core.history.HistoryLog
+import org.quesel.core.net.Feature
+import org.quesel.history.HistoryStore
+import org.quesel.net.Net
 
 /**
  * The local search history: entries grouped by day, with the same actions the overlay offers.
@@ -98,7 +98,7 @@ class HistoryActivity : AppCompatActivity() {
                 if (entry == null) { if (position >= 0) adapter.notifyItemChanged(position); return }
                 HistoryStore.delete(entry.id) { ok ->
                     if (isDestroyed) return@delete
-                    reload(); snack(if (ok) "Deleted" else "Could not delete")
+                    reload(); snack(if (ok) getString(R.string.set_deleted) else getString(R.string.set_could_not_delete))
                 }
             }
         }).attachToRecyclerView(list)
@@ -135,7 +135,7 @@ class HistoryActivity : AppCompatActivity() {
         val item = menu.findItem(R.id.search)
         searchItem = item
         (item.actionView as SearchView).apply {
-            queryHint = "Search history"
+            queryHint = getString(R.string.set_search_history)
             maxWidth = Int.MAX_VALUE
             setOnQueryTextListener(object : SearchView.OnQueryTextListener {
                 override fun onQueryTextSubmit(q: String) = true.also { clearFocus() }
@@ -188,13 +188,13 @@ class HistoryActivity : AppCompatActivity() {
         }
         adapter.submit(rows)
         empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
-        empty.text = if (all.isEmpty()) "No searches yet. Searches, translations and opened codes appear here, on this device only."
-            else "Nothing matches “$query”."
+        empty.text = if (all.isEmpty()) getString(R.string.set_history_empty)
+            else getString(R.string.set_history_no_match, query)
     }
 
     private fun dayLabel(date: LocalDate, today: LocalDate): String = when (date) {
-        today -> "Today"
-        today.minusDays(1) -> "Yesterday"
+        today -> getString(R.string.set_today)
+        today.minusDays(1) -> getString(R.string.set_yesterday)
         else -> date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
     }
 
@@ -208,14 +208,14 @@ class HistoryActivity : AppCompatActivity() {
             // Opening a saved result asks the provider again: the same network rules apply as
             // when it was first searched.
             val feature = featureOf(entry.kind)
-            if (!Net.allowed(feature)) { snack(if (Prefs.offline) "Offline mode is on" else "Network for “${feature.key}” is turned off in settings"); return }
+            if (!Net.allowed(feature)) { snack(if (Prefs.offline) getString(R.string.set_offline_on) else getString(R.string.set_network_feature_off, feature.key)); return }
             webFeature = feature
             if (!Prefs.resultsInBrowser) showWeb(url)
-            else if (!Web.customTab(this, url, (resources.displayMetrics.heightPixels * 0.6f).toInt())) snack("No browser to open the page")
+            else if (!Web.customTab(this, url, (resources.displayMetrics.heightPixels * 0.6f).toInt())) snack(getString(R.string.set_no_browser_page))
         } else {
-            if (entry.text.isEmpty()) { snack("Nothing to open"); return }
+            if (entry.text.isEmpty()) { snack(getString(R.string.set_nothing_to_open)); return }
             copySensitive(entry.text)
-            if (android.os.Build.VERSION.SDK_INT < 33) snack("Copied")
+            if (android.os.Build.VERSION.SDK_INT < 33) snack(getString(R.string.set_copied))
         }
     }
 
@@ -232,13 +232,13 @@ class HistoryActivity : AppCompatActivity() {
 
     private fun showWeb(url: String) {
         // Only pages the network rules allow: an old entry can point anywhere.
-        if (!Net.isAllowedPageUrl(url)) { snack("This result cannot be opened in the app"); return }
+        if (!Net.isAllowedPageUrl(url)) { snack(getString(R.string.set_result_not_allowed)); return }
         if (web == null) {
             web = Web.create(this, feature = { webFeature }, onExternal = { openBrowser(it.toString()) }, onPage = { _ -> }).also {
                 webHost.addView(it, ViewGroup.LayoutParams(-1, -1))
             }
         }
-        webTitle.text = Uri.parse(url).host ?: "Results"
+        webTitle.text = Uri.parse(url).host ?: getString(R.string.set_results)
         webPanel.visibility = View.VISIBLE
         backCallback.isEnabled = true
         web?.loadUrl(url)
@@ -252,25 +252,25 @@ class HistoryActivity : AppCompatActivity() {
 
     private fun openBrowser(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { snack("No browser found") }
+            .onFailure { snack(getString(R.string.set_no_browser)) }
     }
 
     private fun confirmDelete(entry: HistoryEntry) {
-        MaterialAlertDialogBuilder(this).setTitle("Delete this entry?")
-            .setPositiveButton("Delete") { _, _ -> HistoryStore.delete(entry.id) { ok ->
-                if (!isDestroyed) { reload(); if (!ok) snack("Could not delete") }
+        MaterialAlertDialogBuilder(this).setTitle(R.string.set_delete_entry)
+            .setPositiveButton(R.string.set_delete) { _, _ -> HistoryStore.delete(entry.id) { ok ->
+                if (!isDestroyed) { reload(); if (!ok) snack(getString(R.string.set_could_not_delete)) }
             } }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton(R.string.set_cancel, null).show()
     }
 
     private fun confirmClear() {
-        if (all.isEmpty()) { snack("History is empty"); return }
-        MaterialAlertDialogBuilder(this).setTitle("Clear search history?")
-            .setMessage("All entries and thumbnails are deleted. This cannot be undone.")
-            .setPositiveButton("Clear") { _, _ -> HistoryStore.clear { ok ->
-                if (!isDestroyed) { reload(); snack(if (ok) "History cleared" else "Could not clear the history") }
+        if (all.isEmpty()) { snack(getString(R.string.set_history_empty_short)); return }
+        MaterialAlertDialogBuilder(this).setTitle(R.string.set_clear_history_question)
+            .setMessage(R.string.set_clear_history_message)
+            .setPositiveButton(R.string.set_clear) { _, _ -> HistoryStore.clear { ok ->
+                if (!isDestroyed) { reload(); snack(if (ok) getString(R.string.set_history_cleared) else getString(R.string.set_could_not_clear)) }
             } }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton(R.string.set_cancel, null).show()
     }
 
     private fun snack(s: String) {

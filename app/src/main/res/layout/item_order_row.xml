@@ -20,7 +20,7 @@
         android:id="@+id/order_handle"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:contentDescription="Reorder"
+        android:contentDescription="@string/set_reorder"
         android:focusable="true"
         android:scaleType="center"
         app:tint="?attr/colorOnSurfaceVariant" />

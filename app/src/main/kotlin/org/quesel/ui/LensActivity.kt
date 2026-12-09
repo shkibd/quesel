@@ -135,8 +135,7 @@ class LensActivity : AppCompatActivity() {
         val f = taken?.bitmap
         if (f == null || f.isRecycled) {
             if (intent.getBooleanExtra("no_screenshot", false)) Toast.makeText(this,
-                "Turn on “Use screenshot” in your device's default digital assistant settings, or enable the Quesel accessibility service.",
-                Toast.LENGTH_LONG).show()
+                getString(R.string.ov_no_screenshot_assistant), Toast.LENGTH_LONG).show()
             finish(); return
         }
         frames = FrameStore(f) { e -> App.ui { if (!isDestroyed) fail(e) {} } }
@@ -283,11 +282,13 @@ class LensActivity : AppCompatActivity() {
     internal fun toast(s: String) = notify(s)
     internal fun snack(s: String) = notify(s)
 
-    internal fun onlineSetupHint(text: String) = renderer.card(text, "Settings") { openSettings() }
+    internal fun onlineSetupHint(text: String) = renderer.card(text, getString(R.string.ov_settings)) { openSettings() }
 
     /** Many boxes looked like text but no enabled script model could read them. */
-    internal fun scriptHint() = renderer.card("Some text here is in a script that is not enabled (on: ${Prefs.ocrScriptSet.joinToString { it.id }}). " +
-        "Add Cyrillic, CJK, Arabic, … under On-device models.", "Models") { openSettings("models") }
+    internal fun scriptHint() = renderer.card(
+        getString(R.string.ov_script_hint, Prefs.ocrScriptSet.joinToString { it.id }),
+        getString(R.string.ov_models),
+    ) { openSettings("models") }
 
     internal fun afterWebClosed(settled: Int?) = selection.afterWebClosed(settled)
     internal fun selectionThumbRect(): Rect? = selection.selectionThumbRect()

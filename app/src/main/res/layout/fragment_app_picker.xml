@@ -12,7 +12,7 @@
         android:id="@+id/search_layout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="Search apps">
+        android:hint="@string/set_search_apps">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/search"

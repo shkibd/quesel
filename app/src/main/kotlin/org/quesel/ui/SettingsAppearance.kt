@@ -9,6 +9,7 @@ import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import com.google.android.material.R as MaterialR
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.settings.ThemeBackground
 import org.quesel.core.settings.ThemeColor
 
@@ -46,7 +47,7 @@ internal fun SectionFragment.setupAppearance() {
         true
     }
     findPreference<ListPreference>("theme_mode")?.summaryProvider = androidx.preference.Preference.SummaryProvider<ListPreference> {
-        if (Prefs.themeBackground == ThemeBackground.CUSTOM) "Follows the background colour" else it.entry
+        if (Prefs.themeBackground == ThemeBackground.CUSTOM) getString(R.string.set_follows_background) else it.entry
     }
     findPreference<ListPreference>("theme_background")?.setOnPreferenceChangeListener { _, v ->
         if (v == "custom") {

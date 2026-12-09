@@ -10,8 +10,8 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceViewHolder
 import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputLayout
-import org.quesel.R
 import kotlin.math.roundToInt
+import org.quesel.R
 
 /**
  * An integer setting shown as a Material slider with the exact value in a text field next to it.
@@ -79,7 +79,7 @@ class SliderPreference(ctx: Context, attrs: AttributeSet?) : Preference(ctx, att
         // Slider needs (max - min) to be a multiple of the step; fall back to 1 otherwise.
         slider.stepSize = if ((max - min) % step == 0) step.toFloat() else 1f
         slider.value = if (slider.stepSize == 1f) value.toFloat() else snap(value)
-        slider.setLabelFormatter { "${it.roundToInt()}${unit?.let { u -> " $u" } ?: ""}" }
+        slider.setLabelFormatter { v -> unit?.let { u -> context.getString(R.string.set_slider_value, v.roundToInt(), u) } ?: v.roundToInt().toString() }
         slider.isEnabled = isEnabled; field.isEnabled = isEnabled
         field.setText(value.toString())
         slider.addOnChangeListener { _, v, fromUser -> if (fromUser) field.setText(v.roundToInt().toString()) }

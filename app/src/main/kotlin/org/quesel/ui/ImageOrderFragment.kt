@@ -1,5 +1,6 @@
 package org.quesel.ui
 
+import org.quesel.R
 import org.quesel.net.Engines
 
 /**
@@ -9,8 +10,7 @@ import org.quesel.net.Engines
  */
 class ImageOrderFragment : OrderFragment() {
     override val prefKey get() = "image_order"
-    override val intro get() = "Drag the handles to change the order. The providers are offered in this order; " +
-        "with “If the upload fails…” on, the one after the chosen provider is tried once."
+    override val intro get() = getString(R.string.set_image_order_intro)
     override fun current() = Engines.imageOrder
     override fun label(id: String) = Engines.IMAGE_NAMES[id] ?: id
 }

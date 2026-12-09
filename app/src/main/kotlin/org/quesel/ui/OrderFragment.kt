@@ -61,7 +61,7 @@ abstract class OrderFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        activity?.title = arguments?.getString("title") ?: "Order"
+        activity?.title = arguments?.getString("title") ?: getString(R.string.set_order)
     }
 
     /** Moves one row; the order is saved after every move. */
@@ -83,19 +83,19 @@ abstract class OrderFragment : Fragment() {
             val id = order[position]
             val text = label(id)
             holder.name.text = text
-            holder.handle.contentDescription = "Reorder $text"
+            holder.handle.contentDescription = getString(R.string.set_reorder_named, text)
             holder.handle.setImageResource(R.drawable.ic_drag_handle)
             holder.handle.setOnTouchListener { _, event: MotionEvent ->
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) touchHelper.startDrag(holder)
                 false
             }
             ViewCompat.replaceAccessibilityAction(holder.handle,
-                AccessibilityNodeInfoCompat.AccessibilityActionCompat(R.id.action_move_up, "Move up"), "Move up") { _, _ ->
+                AccessibilityNodeInfoCompat.AccessibilityActionCompat(R.id.action_move_up, getString(R.string.set_move_up)), getString(R.string.set_move_up)) { _, _ ->
                 move(holder.bindingAdapterPosition, holder.bindingAdapterPosition - 1)
                 true
             }
             ViewCompat.replaceAccessibilityAction(holder.handle,
-                AccessibilityNodeInfoCompat.AccessibilityActionCompat(R.id.action_move_down, "Move down"), "Move down") { _, _ ->
+                AccessibilityNodeInfoCompat.AccessibilityActionCompat(R.id.action_move_down, getString(R.string.set_move_down)), getString(R.string.set_move_down)) { _, _ ->
                 move(holder.bindingAdapterPosition, holder.bindingAdapterPosition + 1)
                 true
             }
@@ -110,7 +110,7 @@ abstract class OrderFragment : Fragment() {
 /** Settings → Overlay → Action order: the chips under a selection. */
 class ActionOrderFragment : OrderFragment() {
     override val prefKey get() = "action_order"
-    override val intro get() = "Drag the handles to change the order. Only the actions that apply to the selection are shown, in this order."
+    override val intro get() = getString(R.string.set_action_order_intro)
     override fun current() = SelectionActions.order()
     override fun label(id: String) = SelectionActions.label(id)
 }
@@ -118,7 +118,7 @@ class ActionOrderFragment : OrderFragment() {
 /** Settings → AI assistant → AI chat order: Duck.ai, Ask Brave and the custom endpoints. */
 class ChatOrderFragment : OrderFragment() {
     override val prefKey get() = "chat_order"
-    override val intro get() = "Drag the handles to change the order. The first provider answers when you tap AI chat; the others can be picked in the panel."
+    override val intro get() = getString(R.string.set_chat_order_intro)
     override fun current() = ChatProviders.order()
     override fun label(id: String) = ChatProviders.label(id)
 }

@@ -6,6 +6,7 @@ import androidx.preference.Preference
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.SettingsFile
 
 /** Settings exports are a few kilobytes: anything this large is not one. */
@@ -32,10 +33,10 @@ internal class SettingsBackup(private val f: SectionFragment) {
         App.io.execute {
             val r = runCatching {
                 val json = SettingsFile.exportJson()
-                val out = resolver.openOutputStream(uri) ?: error("the file could not be opened")
+                val out = resolver.openOutputStream(uri) ?: error(App.instance.getString(R.string.set_file_cannot_open))
                 out.use { it.write(json.toByteArray()) }
             }
-            App.ui { if (f.isAdded) f.snack(r.fold({ "Settings exported" }, { "Export failed: ${it.message}" })) }
+            App.ui { if (f.isAdded) f.snack(r.fold({ f.getString(R.string.set_settings_exported) }, { f.getString(R.string.set_export_failed, it.message) })) }
         }
     }
 
@@ -50,13 +51,13 @@ internal class SettingsBackup(private val f: SectionFragment) {
                     var n: Int
                     while (s.read(buf).also { n = it } >= 0) {
                         out.write(buf, 0, n)
-                        require(out.size() <= MAX_IMPORT) { "the file is too large" }
+                        require(out.size() <= MAX_IMPORT) { App.instance.getString(R.string.set_file_too_large) }
                     }
                     out.toString(Charsets.UTF_8.name())
-                } ?: error("the file could not be opened")
+                } ?: error(App.instance.getString(R.string.set_file_cannot_open))
                 raw to SettingsFile.importChanges(raw)
             }
-            App.ui { if (f.isAdded) read.fold({ (raw, changes) -> confirmImport(raw, changes) }, { f.snack("Import failed: ${it.message}") }) }
+            App.ui { if (f.isAdded) read.fold({ (raw, changes) -> confirmImport(raw, changes) }, { f.snack(f.getString(R.string.set_import_failed, it.message)) }) }
         }
     }
 
@@ -65,12 +66,12 @@ internal class SettingsBackup(private val f: SectionFragment) {
         // a shared file could otherwise send selections, or the stored API keys, to its author.
         if (changes.isEmpty()) { apply(raw, false); return }
         MaterialAlertDialogBuilder(f.requireContext())
-            .setTitle("Network settings in this file")
-            .setMessage("These settings decide where your selections, text and API keys are sent. Apply them only if " +
-                "you made this file yourself:\n\n" + changes.entries.joinToString("\n") { "• ${it.key}: ${it.value.ifEmpty { "(empty)" }}" })
-            .setPositiveButton("Apply all") { _, _ -> apply(raw, true) }
-            .setNegativeButton("Skip these") { _, _ -> apply(raw, false) }
-            .setNeutralButton("Cancel", null)
+            .setTitle(R.string.set_network_settings_in_file)
+            .setMessage(f.getString(R.string.set_network_settings_message,
+                changes.entries.joinToString("\n") { "• ${it.key}: ${it.value.ifEmpty { f.getString(R.string.set_empty) }}" }))
+            .setPositiveButton(R.string.set_apply_all) { _, _ -> apply(raw, true) }
+            .setNegativeButton(R.string.set_skip_these) { _, _ -> apply(raw, false) }
+            .setNeutralButton(R.string.set_cancel, null)
             .show()
     }
 
@@ -80,23 +81,23 @@ internal class SettingsBackup(private val f: SectionFragment) {
             val r = runCatching { SettingsFile.importJson(raw, withSensitive) }
             App.ui {
                 if (!f.isAdded) return@ui
-                r.onSuccess { n -> f.snack("Imported $n settings"); relaunch() }
-                    .onFailure { f.snack("Import failed: ${it.message}") }
+                r.onSuccess { n -> f.snack(f.getString(R.string.set_imported_settings, n)); relaunch() }
+                    .onFailure { f.snack(f.getString(R.string.set_import_failed, it.message)) }
                 if (r.isSuccess) Blocklist.drop()
             }
         }
     }
 
     private fun confirmReset() {
-        MaterialAlertDialogBuilder(f.requireContext()).setTitle("Reset all settings?")
-            .setMessage("API keys and downloaded models are kept.")
-            .setPositiveButton("Reset") { _, _ ->
+        MaterialAlertDialogBuilder(f.requireContext()).setTitle(R.string.set_reset_question)
+            .setMessage(R.string.set_reset_message)
+            .setPositiveButton(R.string.set_reset) { _, _ ->
                 Prefs.sp.edit().clear().apply()
                 Blocklist.drop()
                 AppCompatDelegate.setDefaultNightMode(Theming.nightMode())
                 relaunch()
             }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton(R.string.set_cancel, null).show()
     }
 
     private fun relaunch() {

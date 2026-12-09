@@ -1,6 +1,7 @@
 package org.quesel.ml
 
 import org.quesel.App
+import org.quesel.R
 import java.io.File
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -113,7 +114,7 @@ object Models {
                 val dir = dir(id)
                 clearReadOnly(dir)
                 val removed = dir.deleteRecursively()
-                notifyChanged(id, err = if (removed || !dir.exists()) null else "Could not remove all files")
+                notifyChanged(id, err = if (removed || !dir.exists()) null else App.instance.getString(R.string.ml_delete_failed))
             }
         }
     }

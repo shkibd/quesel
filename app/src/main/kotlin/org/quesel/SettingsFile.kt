@@ -51,7 +51,7 @@ object SettingsFile {
     /** The settings file's values, checked: only known keys with the type the app stores for them. */
     private fun importValues(raw: String): Map<String, Any> {
         val root = JSONObject(raw)
-        require(root.optInt("quesel_settings") == 1) { "Not a Quesel settings file" }
+        require(root.optInt("quesel_settings") == 1) { App.instance.getString(R.string.set_not_settings_file) }
         val o = root.getJSONObject("values")
         val types = knownTypes // reading the XML also fills [allowed] and [ranges]
         val values = LinkedHashMap<String, Any>()

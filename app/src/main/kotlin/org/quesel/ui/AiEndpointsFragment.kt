@@ -33,13 +33,13 @@ class AiEndpointsFragment : M3PreferenceFragment() {
         for (endpoint in AiEndpoints.all) screen.addPreference(Preference(ctx).apply {
             isIconSpaceReserved = false
             title = endpoint.name
-            summary = endpoint.model.ifBlank { "No model" } + " · " + endpoint.url
+            summary = endpoint.model.ifBlank { getString(R.string.set_no_model) } + " · " + endpoint.url
             setOnPreferenceClickListener { edit(endpoint); true }
         })
         screen.addPreference(Preference(ctx).apply {
             isIconSpaceReserved = false
-            title = "Add endpoint"
-            summary = "A base URL ending in /v1, a model and an optional API key"
+            title = getString(R.string.set_add_endpoint)
+            summary = getString(R.string.set_add_endpoint_summary)
             setOnPreferenceClickListener { edit(null); true }
         })
     }
@@ -60,34 +60,34 @@ class AiEndpointsFragment : M3PreferenceFragment() {
         name.setText(endpoint?.name.orEmpty())
         url.setText(endpoint?.url.orEmpty())
         model.setText(endpoint?.model.orEmpty())
-        keyLayout.hint = if (hasKey) "New API key (empty keeps the stored one for this server)" else "API key (optional)"
+        keyLayout.hint = if (hasKey) getString(R.string.set_new_key_hint) else getString(R.string.set_api_key_optional)
         remove.isChecked = false
         remove.visibility = if (hasKey) View.VISIBLE else View.GONE
 
         val dialog = MaterialAlertDialogBuilder(ctx)
-            .setTitle(if (endpoint == null) "New endpoint" else "Edit endpoint")
+            .setTitle(if (endpoint == null) R.string.set_new_endpoint else R.string.set_edit_endpoint)
             .setView(box)
-            .setPositiveButton("Save", null)
-            .setNegativeButton("Cancel", null)
-            .apply { if (endpoint != null) setNeutralButton("Delete", null) }
+            .setPositiveButton(R.string.set_save, null)
+            .setNegativeButton(R.string.set_cancel, null)
+            .apply { if (endpoint != null) setNeutralButton(R.string.set_delete, null) }
             .create()
         dialog.setOnShowListener {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val address = url.text?.toString()?.trim().orEmpty()
                 if (!Net.isAllowedUrl(address)) {
-                    urlLayout.error = "Use an HTTPS address; plain HTTP only on your local network"
+                    urlLayout.error = getString(R.string.set_https_error)
                     return@setOnClickListener
                 }
                 val typedKey = !key.text.isNullOrBlank()
                 val keepsKey = hasKey && !remove.isChecked && endpoint != null && AiEndpoints.sameServer(endpoint.url, address)
                 if (!address.startsWith("https://", ignoreCase = true) && (typedKey || keepsKey)) {
-                    urlLayout.error = "Plain HTTP would send the API key unencrypted: use HTTPS, or remove the key"
+                    urlLayout.error = getString(R.string.set_http_key_error)
                     return@setOnClickListener
                 }
                 val dropsKey = hasKey && !typedKey && !remove.isChecked && !keepsKey
                 val modelName = model.text?.toString()?.trim().orEmpty()
                 if (modelName.isEmpty()) {
-                    modelLayout.error = "Add the model name"
+                    modelLayout.error = getString(R.string.set_model_name_error)
                     return@setOnClickListener
                 }
                 val values = Triple(name.text?.toString().orEmpty(), address, modelName)
@@ -112,26 +112,26 @@ class AiEndpointsFragment : M3PreferenceFragment() {
                 if (!isAdded) return@ui
                 r.onSuccess {
                     render()
-                    if (dropsKey) snack("The stored key was removed: the address points at another server")
-                }.onFailure { snack("Could not save the endpoint: ${it.message}") }
+                    if (dropsKey) snack(getString(R.string.set_stored_key_removed))
+                }.onFailure { snack(getString(R.string.set_endpoint_save_failed, it.message)) }
             }
         }
     }
 
     private fun confirmDelete(endpoint: AiEndpoint) {
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Delete ${endpoint.name}?")
-            .setMessage("Its stored API key is deleted too.")
-            .setPositiveButton("Delete") { _, _ ->
+            .setTitle(getString(R.string.set_delete_endpoint, endpoint.name))
+            .setMessage(R.string.set_delete_endpoint_message)
+            .setPositiveButton(R.string.set_delete) { _, _ ->
                 SettingsVault.submit {
                     val r = runCatching { AiEndpoints.delete(endpoint.id) }
                     App.ui {
                         if (!isAdded) return@ui
-                        r.onSuccess { render() }.onFailure { snack("Could not delete the endpoint: ${it.message}") }
+                        r.onSuccess { render() }.onFailure { snack(getString(R.string.set_endpoint_delete_failed, it.message)) }
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.set_cancel, null)
             .show()
     }
 }

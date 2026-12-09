@@ -75,8 +75,9 @@ class SelectionController(private val activity: LensActivity) {
         lens.setSelection(null); unreveal(); activity.selectionMenu.hide()
         reader.withScreenText(partial = true) { lines ->
             lens.words = textWordsOf(lines)
-            renderer.setActions(Triple("Select all", R.drawable.ic_select_all) { lens.selectAllText() })
-            if (lines.isEmpty()) { activity.reject(); renderer.note("No text found on screen."); panel.raise() } else renderer.note("Tap or drag over words to select text.")
+            renderer.setActions(Triple(activity.getString(R.string.ov_select_all), R.drawable.ic_select_all) { lens.selectAllText() })
+            if (lines.isEmpty()) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_found)); panel.raise() }
+            else renderer.note(activity.getString(R.string.ov_tap_drag_words))
         }
     }
 
@@ -86,8 +87,8 @@ class SelectionController(private val activity: LensActivity) {
         reader.withScreenText { lines ->
             // The captured status bar (clock, carrier) is not part of the app's text.
             val text = ScreenTranscription.text(lines.filter { it.quad.bounds()[1] >= activity.statusBarH })
-            if (text.isBlank()) { activity.reject(); renderer.note("No text found on screen."); panel.raise(); return@withScreenText }
-            activity.results.removeAllViews(); renderer.section("Transcription")
+            if (text.isBlank()) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_found)); panel.raise(); return@withScreenText }
+            activity.results.removeAllViews(); renderer.section(activity.getString(R.string.ov_transcription))
             renderer.textCard(text, share = true)
             panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
         }
@@ -128,7 +129,7 @@ class SelectionController(private val activity: LensActivity) {
     /** "Add another area": the next circle, scribble or tap makes a new area, up to the cap. */
     private fun startAdd() {
         if (!areas.canAdd) return; adding = true; lens.addMode = true
-        activity.notify("Circle, scribble or tap the next area")
+        activity.notify(activity.getString(R.string.ov_add_area_hint))
         unreveal(); panel.idle()
     }
 
@@ -200,7 +201,7 @@ class SelectionController(private val activity: LensActivity) {
                 // panel, so just drop the page and say why nothing arrives.
                 if (panel.webKind != null) panel.closeWeb()
                 activity.results.removeAllViews()
-                renderer.note("The action on all areas was interrupted when an area was removed.")
+                renderer.note(activity.getString(R.string.ov_all_areas_interrupted))
             }
             setSelectionActions(); return
         }
@@ -212,11 +213,15 @@ class SelectionController(private val activity: LensActivity) {
     /** Restores the area's panel views, its result page and any interrupted-action notice. */
     private fun showResults(a: SelectionAreas.Area) {
         activity.selText = a.text; activity.quietAdds = true; val empty = a.panel.restore(activity.results); activity.quietAdds = false
-        if (empty) renderer.note("Choose what to do with area ${areas.active + 1}.")
+        if (empty) renderer.note(activity.getString(R.string.ov_choose_area, areas.active + 1))
         if (a.state == SelectionAreas.AreaState.INTERRUPTED) {
             a.state = SelectionAreas.AreaState.FRESH
-            val what = when (a.action) { SelectionAction.IMAGE -> "image search"; SelectionAction.TRANSLATE -> "translation"; else -> "text read" }
-            renderer.card("The $what was interrupted when you switched areas.", "Run again") {
+            val text = when (a.action) {
+                SelectionAction.IMAGE -> R.string.ov_interrupted_image_search
+                SelectionAction.TRANSLATE -> R.string.ov_interrupted_translation
+                else -> R.string.ov_interrupted_text_read
+            }
+            renderer.card(activity.getString(text), activity.getString(R.string.ov_run_again)) {
                 if (areas.current === a) onSelection(a.rectF, a.action)
             }
         }
@@ -281,26 +286,26 @@ class SelectionController(private val activity: LensActivity) {
         val t = activity.selText
         val list = ArrayList<Triple<String, Int, () -> Unit>>()
         for (action in SelectionActions.actions()) when (action) {
-            SelectionActions.Action.IMAGE -> list += Triple(if (many) "Search all areas" else "Search image", R.drawable.ic_image_search) {
+            SelectionActions.Action.IMAGE -> list += Triple(activity.getString(if (many) R.string.ov_search_all_areas else R.string.ov_search_image), R.drawable.ic_image_search) {
                 if (many) activity.actions.searchImage(null, all = true) else activity.actions.searchImage(activity.selRect)
             }
-            SelectionActions.Action.CHAT -> list += Triple(if (many) "Chat about all areas" else "AI chat", R.drawable.ic_chat) { activity.chatActions.chat() }
-            SelectionActions.Action.COPY -> if (t != null) list += Triple("Copy text", R.drawable.ic_copy) { activity.copy(t) }
-            SelectionActions.Action.READ -> if (t == null) list += Triple("Read text", R.drawable.ic_ocr) { activity.selRectF?.let { onSelection(it, SelectionAction.TEXT) } }
-            SelectionActions.Action.TRANSLATE -> list += Triple("Translate", R.drawable.ic_translate) {
+            SelectionActions.Action.CHAT -> list += Triple(activity.getString(if (many) R.string.ov_chat_all_areas else R.string.ov_ai_chat), R.drawable.ic_chat) { activity.chatActions.chat() }
+            SelectionActions.Action.COPY -> if (t != null) list += Triple(activity.getString(R.string.ov_copy_text), R.drawable.ic_copy) { activity.copy(t) }
+            SelectionActions.Action.READ -> if (t == null) list += Triple(activity.getString(R.string.ov_read_text), R.drawable.ic_ocr) { activity.selRectF?.let { onSelection(it, SelectionAction.TEXT) } }
+            SelectionActions.Action.TRANSLATE -> list += Triple(activity.getString(R.string.ov_translate), R.drawable.ic_translate) {
                 if (t != null) activity.actions.translateText(t) else activity.selRectF?.let { onSelection(it, SelectionAction.TRANSLATE) }
             }
-            SelectionActions.Action.SEARCH_TEXT -> if (t != null) list += Triple("Search text", R.drawable.ic_search) { activity.actions.textSearch(t) }
-            SelectionActions.Action.SAVE -> list += Triple("Save", R.drawable.ic_save) { activity.saveImage(activity.selRect) }
-            SelectionActions.Action.SHARE -> list += Triple("Share", R.drawable.ic_share) { activity.shareImage(activity.selRect) }
+            SelectionActions.Action.SEARCH_TEXT -> if (t != null) list += Triple(activity.getString(R.string.ov_search_text), R.drawable.ic_search) { activity.actions.textSearch(t) }
+            SelectionActions.Action.SAVE -> list += Triple(activity.getString(R.string.ov_save), R.drawable.ic_save) { activity.saveImage(activity.selRect) }
+            SelectionActions.Action.SHARE -> list += Triple(activity.getString(R.string.ov_share), R.drawable.ic_share) { activity.shareImage(activity.selRect) }
         }
         renderer.setActions(*list.toTypedArray())
         val region = activity.selRectF ?: return
         activity.selectionMenu.show(
             lens.mapToView(region),
             listOf(
-                SelectionMenu.Item("Pin", R.drawable.ic_pin) { pinSelection(region) },
-                SelectionMenu.Item("Select more", R.drawable.ic_layers, enabled = areas.canAdd) { startAdd() },
+                SelectionMenu.Item(activity.getString(R.string.ov_pin), R.drawable.ic_pin) { pinSelection(region) },
+                SelectionMenu.Item(activity.getString(R.string.ov_select_more), R.drawable.ic_layers, enabled = areas.canAdd) { startAdd() },
             ),
         )
     }
@@ -346,7 +351,8 @@ class SelectionController(private val activity: LensActivity) {
     /** Restores what the selection showed once a result page closes. */
     fun afterWebClosed(settled: Int?) {
         activity.results.removeAllViews()
-        activity.selText?.let { renderer.section("Text"); renderer.textCard(it); entityChips(it) } ?: renderer.note("Choose what to do with the selection.")
+        activity.selText?.let { renderer.section(activity.getString(R.string.ov_text)); renderer.textCard(it); entityChips(it) }
+            ?: renderer.note(activity.getString(R.string.ov_choose_selection))
         if (settled == null) panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
     }
 

@@ -59,7 +59,7 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
         // A search template holds the query as %s; the address around it is what gets loaded.
         val address = if (key == "text_custom_url") value.replace("%s", "q") else value
         return if (Net.isAllowedUrl(address)) null
-        else "Use an HTTPS address; plain HTTP only on your local network"
+        else getString(R.string.set_https_error)
     }
 
     override fun onDisplayPreferenceDialog(p: Preference) {
@@ -110,11 +110,11 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
                 }
                 field.isSingleLine = !multiline
                 if (multiline) { field.minLines = 6; field.gravity = android.view.Gravity.TOP or android.view.Gravity.START }
-                if (secret) field.hint = if (stored) "Leave empty to keep the stored key" else "Paste the key"
+                if (secret) field.hint = if (stored) getString(R.string.set_keep_stored_key_hint) else getString(R.string.set_paste_key_hint)
                 val dialog = MaterialAlertDialogBuilder(ctx).setTitle(p.title).setMessage(p.dialogMessage).setView(box)
                     .setPositiveButton(android.R.string.ok, null)
                     .setNegativeButton(android.R.string.cancel, null)
-                    .apply { if (stored) setNeutralButton("Remove key", null) }
+                    .apply { if (stored) setNeutralButton(R.string.set_remove_key, null) }
                     .create()
                 dialog.setOnShowListener {
                     dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {

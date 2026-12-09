@@ -13,11 +13,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Future
 import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicLong
+import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.core.net.Policy
 
 class BlockedException(msg: String) : IOException(msg)
-class HttpException(val code: Int, val body: ByteArray) : IOException("HTTP $code")
+class HttpException(val code: Int, val body: ByteArray) : IOException(App.instance.getString(R.string.ml_http_status, code))
 
 class Response(val code: Int, val headers: Map<String, List<String>>, val body: ByteArray, val url: String) {
     fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, true) }?.value?.firstOrNull()
@@ -51,7 +52,8 @@ object Net {
 
     fun check(feature: Feature) {
         if (!allowed(feature)) throw BlockedException(
-            if (Prefs.offline) "Offline mode is on" else "Network for “${feature.key}” is ${if (Prefs.policy(feature) == Policy.OFF) "disabled" else "limited to unmetered networks"} in settings"
+            if (Prefs.offline) App.instance.getString(R.string.net_offline_on)
+            else App.instance.getString(if (Prefs.policy(feature) == Policy.OFF) R.string.net_feature_disabled else R.string.net_feature_unmetered_only, feature.key)
         )
     }
 
@@ -93,13 +95,13 @@ object Net {
         .mapNotNullTo(HashSet()) { s -> runCatching { URL(s).takeIf { it.protocol == "http" }?.let(::origin) }.getOrNull() }
 
     /** A redirect target for downloads: HTTPS only (the pinned sources never need anything else). */
-    fun requireHttpsRedirect(url: String) = url.takeIf { it.startsWith("https://", ignoreCase = true) } ?: throw IOException("Refused a redirect to a non-HTTPS address")
+    fun requireHttpsRedirect(url: String) = url.takeIf { it.startsWith("https://", ignoreCase = true) } ?: throw IOException(App.instance.getString(R.string.net_redirect_not_https))
 
     fun open(feature: Feature, url: String, method: String = "GET", headers: Map<String, String> = emptyMap()): HttpURLConnection {
         check(feature)
         val u = URL(url)
         require(u.protocol == "https" || (u.protocol == "http" && isLocalHost(u.host))) {
-            "Only HTTPS (or plain HTTP to a local-network host) is allowed: ${u.host}"
+            App.instance.getString(R.string.net_only_https, u.host)
         }
         return (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
@@ -143,7 +145,7 @@ object Net {
         val buf = ByteArray(16 shl 10)
         while (true) {
             val n = input.read(buf); if (n < 0) break
-            if (out.size() + n > max) throw IOException("Response larger than ${max shr 10} KB")
+            if (out.size() + n > max) throw IOException(App.instance.getString(R.string.net_response_too_large, max shr 10))
             out.write(buf, 0, n)
         }
         return out.toByteArray()

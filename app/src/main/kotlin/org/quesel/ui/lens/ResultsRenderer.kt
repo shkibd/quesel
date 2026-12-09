@@ -63,8 +63,8 @@ class ResultsRenderer(
             setTextIsSelectable(true); keepText()
         })
         val row = buttonRow()
-        row.addView(button("Copy", R.drawable.ic_copy) { copy(shown.toString()) })
-        if (share) row.addView(button("Share", R.drawable.ic_share) { this.share(text) })
+        row.addView(button(context.getString(R.string.ov_copy), R.drawable.ic_copy) { copy(shown.toString()) })
+        if (share) row.addView(button(context.getString(R.string.ov_share), R.drawable.ic_share) { this.share(text) })
         inner.addView(row)
     }
 
@@ -89,7 +89,7 @@ class ResultsRenderer(
             EntityFinder.forCode(c.text).take(2).forEach { a ->
                 row.addView(button(a.label, R.drawable.ic_open) { openCode(c, a.intent) })
             }
-            row.addView(button("Copy", R.drawable.ic_copy) { copy(c.text) })
+            row.addView(button(context.getString(R.string.ov_copy), R.drawable.ic_copy) { copy(c.text) })
             inner.addView(row)
         }
         if (open) raise()

@@ -2,6 +2,7 @@ package org.quesel.ml
 
 import org.quesel.core.net.Feature
 import org.quesel.App
+import org.quesel.R
 import org.quesel.Sha256
 import org.quesel.net.Net
 import java.io.File
@@ -43,7 +44,7 @@ object ModelInstaller {
             job.future.cancel(true)
             if (!job.started) { jobs.remove(id); removed = true }
         }
-        if (removed) Models.notifyChanged(id, err = "Cancelled")
+        if (removed) Models.notifyChanged(id, err = App.instance.getString(R.string.ml_download_cancelled))
     }
 
     /** Starts (or resumes) an explicit, user-initiated download. */
@@ -57,9 +58,9 @@ object ModelInstaller {
                 job.started = true
                 var failure: String? = null
                 try {
-                    if (id == Models.RUNTIME) downloadRuntime() else downloadPack(Models.pack(id) ?: error("unknown pack $id"))
+                    if (id == Models.RUNTIME) downloadRuntime() else downloadPack(Models.pack(id) ?: error(App.instance.getString(R.string.ml_unknown_pack, id)))
                 } catch (e: Throwable) {
-                    failure = if (id in cancelled) "Cancelled" else (e.message ?: e.javaClass.simpleName)
+                    failure = if (id in cancelled) App.instance.getString(R.string.ml_download_cancelled) else (e.message ?: e.javaClass.simpleName)
                 } finally {
                     // Remove the job before the final event: the listener reads running(id), and
                     // otherwise a fast main thread sees "Starting download…" with no event after.
@@ -90,7 +91,7 @@ object ModelInstaller {
     }
 
     private fun fetchFile(id: String, f: ModelFile, dest: File, progress: (Long) -> Unit) {
-        val parent = dest.parentFile ?: throw IOException("No parent directory for ${dest.path}")
+        val parent = dest.parentFile ?: throw IOException(App.instance.getString(R.string.ml_no_parent_dir, dest.path))
         parent.mkdirs()
         val part = File(dest.path + ".part")
         val md = MessageDigest.getInstance("SHA-256")
@@ -119,7 +120,7 @@ object ModelInstaller {
                     part.delete(); have = 0; md.reset(); continue
                 }
                 if (code == 200 && have > 0) { have = 0; md.reset(); part.delete() } // server ignored Range
-                if (code != 200 && code != 206) throw IOException("HTTP $code for ${f.name}")
+                if (code != 200 && code != 206) throw IOException(App.instance.getString(R.string.ml_http_for_file, code, f.name))
                 c.inputStream.use { input ->
                     java.io.FileOutputStream(part, have > 0).use { out ->
                         have = try {
@@ -133,7 +134,7 @@ object ModelInstaller {
                 break
             } finally { c.disconnect() }
         }
-        if (!stored) throw IOException("No usable response for ${f.name}")
+        if (!stored) throw IOException(App.instance.getString(R.string.ml_no_usable_response, f.name))
         store(part, dest, f.sha256, Sha256.hex(md.digest()))
         progress(have)
     }
@@ -143,25 +144,25 @@ object ModelInstaller {
      * on the zip (central directory -> local header -> deflated entry): ~13-16 MB on the wire.
      */
     private fun downloadRuntime() {
-        val abi = Models.abi ?: throw IOException("Unsupported CPU ABI ${android.os.Build.SUPPORTED_ABIS.joinToString()}")
+        val abi = Models.abi ?: throw IOException(App.instance.getString(R.string.ml_unsupported_abi, android.os.Build.SUPPORTED_ABIS.joinToString()))
         val url = ModelCatalog.runtimeUrl
-        val entryName = ModelCatalog.runtimeEntry ?: throw IOException("No ONNX Runtime entry for $abi")
-        val sha = ModelCatalog.runtimeSha ?: throw IOException("No ONNX Runtime hash for $abi")
+        val entryName = ModelCatalog.runtimeEntry ?: throw IOException(App.instance.getString(R.string.ml_no_runtime_entry, abi))
+        val sha = ModelCatalog.runtimeSha ?: throw IOException(App.instance.getString(R.string.ml_no_runtime_hash, abi))
         val size = ModelCatalog.runtimeSize
         val pinnedCsize = ModelCatalog.runtimeCsize
 
         fun range(from: Long, to: Long): ByteArray {
             val r = Net.request(Feature.MODELS, url, headers = mapOf("Range" to "bytes=$from-$to"), maxBytes = (to - from + 1).toInt())
-            if (r.code != 206) throw IOException("Server does not support range requests (HTTP ${r.code})")
+            if (r.code != 206) throw IOException(App.instance.getString(R.string.ml_no_range_requests, r.code))
             return r.body
         }
         val head = Net.open(Feature.MODELS, url, "HEAD")
         val total = try { head.responseCode; head.contentLengthLong } finally { head.disconnect() }
         val tail = range(maxOf(0, total - 65_557), total - 1)
-        val eocd = (tail.size - 22 downTo 0).firstOrNull { le32(tail, it) == 0x06054b50L } ?: throw IOException("Bad AAR")
+        val eocd = (tail.size - 22 downTo 0).firstOrNull { le32(tail, it) == 0x06054b50L } ?: throw IOException(App.instance.getString(R.string.ml_bad_aar))
         val cdSize = le32(tail, eocd + 12); val cdOff = le32(tail, eocd + 16)
         // Offsets and sizes come from the server: bound them before using them for requests.
-        if (cdSize !in 46..(4L shl 20) || cdOff < 0 || cdOff + cdSize > total) throw IOException("Bad AAR directory")
+        if (cdSize !in 46..(4L shl 20) || cdOff < 0 || cdOff + cdSize > total) throw IOException(App.instance.getString(R.string.ml_bad_aar_directory))
         val cd = range(cdOff, cdOff + cdSize - 1)
         var p = 0; var locOff = -1L; var csize = 0L; var method = 0
         while (p + 46 <= cd.size && le32(cd, p) == 0x02014b50L) {
@@ -171,21 +172,21 @@ object ModelInstaller {
             }
             p += 46 + nameLen + extra + comment
         }
-        if (locOff < 0) throw IOException("$entryName not found in AAR")
+        if (locOff < 0) throw IOException(App.instance.getString(R.string.ml_aar_entry_missing, entryName))
         // The catalogue pins the compressed size too: anything else is not the pinned library.
-        if (csize != pinnedCsize || locOff + 30 + csize > total) throw IOException("$entryName has an unexpected size")
+        if (csize != pinnedCsize || locOff + 30 + csize > total) throw IOException(App.instance.getString(R.string.ml_aar_entry_size, entryName))
         val lh = range(locOff, locOff + 29)
         val dataOff = locOff + 30 + le16(lh, 26) + le16(lh, 28)
 
         val dest = Models.runtimeFile()
-        val parent = dest.parentFile ?: throw IOException("No parent directory for ${dest.path}")
+        val parent = dest.parentFile ?: throw IOException(App.instance.getString(R.string.ml_no_parent_dir, dest.path))
         parent.mkdirs()
         val tmp = File(dest.path + ".part"); tmp.delete()
         val md = MessageDigest.getInstance("SHA-256")
         val c = Net.open(Feature.MODELS, url, headers = mapOf("Range" to "bytes=$dataOff-${dataOff + csize - 1}"))
         c.readTimeout = 60_000
         try {
-            if (c.responseCode != 206) throw IOException("HTTP ${c.responseCode}")
+            if (c.responseCode != 206) throw IOException(App.instance.getString(R.string.ml_http_status, c.responseCode))
             val raw = c.inputStream
             val input = if (method == 8) InflaterInputStream(raw, Inflater(true), 1 shl 16) else raw
             input.use { inp -> tmp.outputStream().use { out ->
@@ -210,7 +211,7 @@ object ModelInstaller {
         while (true) {
             val n = input.read(buf)
             if (n < 0) return have
-            if (Thread.interrupted() || id in cancelled) throw IOException("Cancelled")
+            if (Thread.interrupted() || id in cancelled) throw IOException(App.instance.getString(R.string.ml_download_cancelled))
             out.write(buf, 0, n); md.update(buf, 0, n); have += n
             if (have > limit) throw PinnedSizeException(label)
             if (countReceived) Net.received.addAndGet(n.toLong())
@@ -221,16 +222,16 @@ object ModelInstaller {
     private fun store(part: File, dest: File, expected: String, got: String) {
         if (!got.equals(expected, true)) {
             part.delete()
-            throw SecurityException("Checksum mismatch for ${dest.name}: download discarded")
+            throw SecurityException(App.instance.getString(R.string.ml_checksum_mismatch, dest.name))
         }
         if (dest.exists()) { dest.setWritable(true); dest.delete() }
-        if (!part.renameTo(dest)) throw IOException("Could not store ${dest.name}")
+        if (!part.renameTo(dest)) throw IOException(App.instance.getString(R.string.ml_could_not_store, dest.name))
         dest.setReadOnly()
         ModelStamps.stamp(dest, expected)
     }
 
     /** The host sent more than the catalogue's pinned size. */
-    private class PinnedSizeException(label: String) : IOException("$label is larger than its pinned size")
+    private class PinnedSizeException(label: String) : IOException(App.instance.getString(R.string.ml_file_too_large, label))
 
     private fun le16(b: ByteArray, o: Int) = (b[o].toInt() and 0xff) or ((b[o + 1].toInt() and 0xff) shl 8)
     private fun le32(b: ByteArray, o: Int) = (le16(b, o) or (le16(b, o + 2) shl 16)).toLong() and 0xffff_ffffL

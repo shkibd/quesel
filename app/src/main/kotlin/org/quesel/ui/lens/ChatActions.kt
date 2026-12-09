@@ -3,6 +3,7 @@ package org.quesel.ui.lens
 import android.graphics.Rect
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.ml.LocalOcr
 import org.quesel.net.BlockedException
@@ -33,7 +34,7 @@ class ChatActions(private val activity: LensActivity) {
             else if (areas.size > 1) areas.areas.map { Rect(it.rect) } else listOfNotNull(activity.selRect)
         if (rects.isEmpty()) return
         val watch = if (rects.size > 1) areas.areas.toList() else listOfNotNull(areas.current)
-        if (!Net.allowed(Feature.AI)) { activity.fail(BlockedException("AI is disabled in settings")) {}; return }
+        if (!Net.allowed(Feature.AI)) { activity.fail(BlockedException(activity.getString(R.string.ov_ai_disabled))) {}; return }
         val target = id ?: ChatProviders.first()
         val endpoint = ChatProviders.endpoint(target)
         val q = activity.queryField.text?.toString()?.trim().orEmpty().ifBlank { Prefs.chatPrompt }
@@ -47,7 +48,7 @@ class ChatActions(private val activity: LensActivity) {
         if (ChatSites.ALL.none { it.id == target }) {
             panel.closeWeb(quiet = true)
             activity.results.removeAllViews()
-            renderer.card("This AI provider is no longer set up", "Settings") { activity.openSettings() }
+            renderer.card(activity.getString(R.string.ov_ai_provider_gone), activity.getString(R.string.ov_settings)) { activity.openSettings() }
             panel.raise()
             return
         }
@@ -70,7 +71,7 @@ class ChatActions(private val activity: LensActivity) {
         // The chat belongs to this area: switching away and back reopens its page and provider row.
         panel.setPage(ResultKind.CHAT, ChatProviders.pairs(), site.id, site.url, pick = pagePick)
         panel.show(BottomSheetBehavior.STATE_EXPANDED)
-        activity.workGuarded("Opening ${site.name}…", { isCurrent ->
+        activity.workGuarded(activity.getString(R.string.ov_opening_site, site.name), { isCurrent ->
             val jpegs = if (separate) rects.map { frames.selectionJpeg(it) } else listOf(frames.selectionJpeg(null, rects))
             if (!isCurrent()) throw CancellationException("chat superseded")
             // Base64 of every selected image is part of the worker result, never UI-thread work.

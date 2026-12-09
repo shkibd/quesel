@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.quesel.core.net.Feature
 import org.quesel.App
+import org.quesel.R
 import org.quesel.Vault
 import org.quesel.core.ocr.Quad
 import org.quesel.core.ocr.TextLine
@@ -23,7 +24,7 @@ object CloudOcr {
 
     /** [scale] maps image pixels back to frame pixels; [dx]/[dy] offset a cropped region. */
     fun run(jpeg: ByteArray, scale: Float, dx: Float = 0f, dy: Float = 0f): List<TextLine> {
-        val key = Vault.get(App.instance, "google_key") ?: throw IOException("Online text recognition needs a Google Cloud API key")
+        val key = Vault.get(App.instance, "google_key") ?: throw IOException(App.instance.getString(R.string.net_cloud_ocr_key))
         val body = JSONObject().put("requests", JSONArray().put(JSONObject()
             .put("image", JSONObject().put("content", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
             .put("features", JSONArray().put(JSONObject().put("type", "TEXT_DETECTION")))))
@@ -34,7 +35,7 @@ object CloudOcr {
             r.text
         }
         val resp = JSONObject(json).getJSONArray("responses").getJSONObject(0)
-        resp.optJSONObject("error")?.let { throw IOException("Cloud Vision: " + it.optString("message")) }
+        resp.optJSONObject("error")?.let { throw IOException(App.instance.getString(R.string.net_cloud_vision_error, it.optString("message"))) }
         val pages = resp.optJSONObject("fullTextAnnotation")?.optJSONArray("pages") ?: return emptyList()
         val out = ArrayList<TextLine>()
         for (p in pages.objects()) for (b in p.optJSONArray("blocks").objects()) for (para in b.optJSONArray("paragraphs").objects()) {

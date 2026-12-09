@@ -49,7 +49,7 @@ object AiEndpoints {
         val existing = id?.let { old -> list.indexOfFirst { it.id == old }.takeIf { it >= 0 } }
         val endpoint = AiEndpoint(
             id = existing?.let { list[it].id } ?: newId(),
-            name = name.trim().ifBlank { model.trim() }.ifBlank { "AI endpoint" },
+            name = name.trim().ifBlank { model.trim() }.ifBlank { App.instance.getString(R.string.set_ai_endpoint) },
             url = url.trim().trimEnd('/'),
             model = model.trim(),
         )
@@ -108,7 +108,7 @@ object AiEndpoints {
                 val url = o.optString("url").trim().trimEnd('/')
                 val model = o.optString("model").trim()
                 if (url.isEmpty()) return@mapNotNull null
-                AiEndpoint(id, o.optString("name").trim().ifBlank { model.ifBlank { "AI endpoint" } }, url, model)
+                AiEndpoint(id, o.optString("name").trim().ifBlank { model.ifBlank { App.instance.getString(R.string.set_ai_endpoint) } }, url, model)
             }.distinctBy { it.id }
         }.getOrDefault(emptyList())
     }

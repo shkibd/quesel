@@ -109,6 +109,8 @@ android {
         // Lint errors fail the build (warnings do not): it catches what the Kotlin compile cannot,
         // such as attributes that do not exist on a view.
         abortOnError = true
+        // User-visible text lives in res/values/strings*.xml so it can be translated.
+        error += "HardcodedText"
     }
 }
 

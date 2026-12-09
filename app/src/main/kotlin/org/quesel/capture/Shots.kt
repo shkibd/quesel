@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.view.Display
 import android.widget.Toast
 import org.quesel.App
+import org.quesel.R
 import org.quesel.core.capture.CaptureMode
 
 /** Result codes of [takeShot] that are not platform screenshot errors. */
@@ -162,7 +163,7 @@ private fun EdgeService.capture(mode: CaptureMode?, done: (() -> Unit)?, id: Int
     takeShot { bmp, code ->
         if (bmp == null) {
             if (code != Shots.EXCLUDED && code != Shots.LOCKED) Toast.makeText(this,
-                if (code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) "This app blocks screenshots" else "Screenshot failed ($code)",
+                if (code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) getString(R.string.ov_app_blocks_screenshots) else getString(R.string.ov_screenshot_failed, code),
                 Toast.LENGTH_SHORT).show()
             // The screen's text (maybe of a window that blocks screenshots) is not kept.
             ScreenText.clear()

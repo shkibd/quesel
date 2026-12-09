@@ -1,11 +1,13 @@
 package org.quesel.ui
 
 import android.graphics.Bitmap
+import java.io.ByteArrayOutputStream
+import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.Region
 import org.quesel.core.ocr.composeRegions
-import java.io.ByteArrayOutputStream
 
 /**
  * The picture uploaded when several areas are searched together: their crops laid out in one
@@ -24,7 +26,7 @@ object MultiSearch {
         val out = ByteArrayOutputStream()
         try {
             bitmap.setPixels(combined.pixels, 0, combined.width, 0, 0, combined.width, combined.height)
-            check(bitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(40, 95), out)) { "could not encode the combined image" }
+            check(bitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(40, 95), out)) { App.instance.getString(R.string.set_encode_failed) }
             return out.toByteArray()
         } finally {
             bitmap.recycle()

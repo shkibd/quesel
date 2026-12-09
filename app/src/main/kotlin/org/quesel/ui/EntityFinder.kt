@@ -12,6 +12,7 @@ import java.util.Currency
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import org.quesel.App
+import org.quesel.R
 import org.quesel.core.text.Dates
 import org.quesel.core.text.EntityText
 import org.quesel.core.text.FoundDate
@@ -104,10 +105,10 @@ object EntityFinder {
     fun forCode(payload: String): List<Action> {
         val t = payload.trim()
         return when {
-            t.startsWith("http://", true) || t.startsWith("https://", true) -> listOf(Action("Open link", Intent(Intent.ACTION_VIEW, Uri.parse(t))))
+            t.startsWith("http://", true) || t.startsWith("https://", true) -> listOf(Action(App.instance.getString(R.string.set_open_link), Intent(Intent.ACTION_VIEW, Uri.parse(t))))
             t.startsWith("mailto:", true) || t.startsWith("tel:", true) || t.startsWith("sms:", true) || t.startsWith("geo:", true) ->
-                listOf(Action("Open", Intent(Intent.ACTION_VIEW, Uri.parse(t))))
-            t.startsWith("WIFI:", true) -> listOf(Action("Wi-Fi settings", Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)))
+                listOf(Action(App.instance.getString(R.string.set_open), Intent(Intent.ACTION_VIEW, Uri.parse(t))))
+            t.startsWith("WIFI:", true) -> listOf(Action(App.instance.getString(R.string.set_wifi_settings), Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)))
             t.startsWith("BEGIN:VCARD", true) || t.startsWith("BEGIN:VEVENT", true) -> emptyList()
             else -> quick(t)
         }
@@ -219,7 +220,7 @@ object EntityFinder {
         out
     }.getOrDefault(emptyList()) // no classifier model on the device: the regex fallbacks answer
 
-    private fun maps(address: String) = Action("Open in maps", Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(address))))
+    private fun maps(address: String) = Action(App.instance.getString(R.string.set_open_in_maps), Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(address))))
 
     private fun calendar(lines: List<TextLineSpan>, at: FoundDate): Action {
         val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
@@ -228,7 +229,7 @@ object EntityFinder {
         intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, at.startMillis)
         intent.putExtra(CalendarContract.Events.DTSTART, at.startMillis)
         intent.putExtra(CalendarContract.Events.ALL_DAY, at.allDay)
-        return Action("Add to calendar", intent)
+        return Action(App.instance.getString(R.string.set_add_to_calendar), intent)
     }
 
     private fun convert(m: FoundMoney): Action? {
@@ -236,7 +237,7 @@ object EntityFinder {
         val local = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrNull() ?: return null
         if (m.currency == local) return null
         val query = "${Money.decimal(m.amount, m.currency)} ${m.currency} to $local"
-        return Action("Convert ${m.text.trim().take(24)} (web)", Intent(), query)
+        return Action(App.instance.getString(R.string.set_convert_web, m.text.trim().take(24)), Intent(), query)
     }
 
     /** The device's date order, so "12/08/2026" means what the user's locale says it means. */
