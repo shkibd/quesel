@@ -71,7 +71,19 @@ class HistorySeal(key: ByteArray) {
         /** A fresh random data key. */
         fun newKey(): ByteArray = ByteArray(KEY_BYTES).also(random::nextBytes)
 
-        fun isSealedLine(line: String) = line.startsWith(LINE_PREFIX)
+        /**
+         * A sealed line of any version (`q1:`, or a later build's `q2:`...): never mistaken for a
+         * plain line from before encryption. Only [LINE_PREFIX] lines open here.
+         */
+        fun isSealedLine(line: String): Boolean {
+            if (line.length < 3 || line[0] != 'q') return false
+            var i = 1
+            while (i < line.length && line[i] in '0'..'9') i++
+            return i > 1 && i < line.length && line[i] == ':'
+        }
+
+        /** A sealed line this build cannot open (a later format): kept as it is on rewrites. */
+        fun isForeignLine(line: String) = isSealedLine(line) && !line.startsWith(LINE_PREFIX)
 
         fun isSealedFile(bytes: ByteArray) =
             bytes.size >= FILE_MAGIC.size && (FILE_MAGIC.indices).all { bytes[it] == FILE_MAGIC[it] }

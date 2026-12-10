@@ -22,6 +22,16 @@ object AiEndpoints {
     /** The endpoints a request can use: a model is needed to ask anything. */
     val usable: List<AiEndpoint> get() = all.filter { it.model.isNotEmpty() }
 
+    /**
+     * The stored JSON form of an endpoint list that
+     * [org.quesel.core.settings.SettingsImport.endpoints] has already filtered.
+     */
+    fun toJson(list: List<*>): String {
+        val arr = JSONArray()
+        for (entry in list) if (entry is Map<*, *>) arr.put(JSONObject(entry))
+        return arr.toString()
+    }
+
     fun get(id: String): AiEndpoint? = all.firstOrNull { it.id == id }
 
     fun newId(): String = "e" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)

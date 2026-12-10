@@ -7,6 +7,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.runSafely
 import org.quesel.core.net.Feature
 import org.quesel.core.ocr.TextLine
 import org.quesel.net.CloudOcr
@@ -33,9 +34,6 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
     private val frames get() = activity.frames
     private val renderer get() = activity.renderer
     private val reader get() = activity.reader
-
-    /** The pending smart-selection timeout, so teardown can remove it. */
-    private val smartTimeouts = ArrayList<Runnable>()
 
     /**
      * A region was selected (or re-selected). [action] is what to do with it right away:
@@ -73,11 +71,10 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
         val t0 = SystemClock.elapsedRealtime(); val sent0 = Net.sent.get()
         val quick = ocr && (known != null || preDone || appHit != null)
         var fromScreen = false
-        val g = activity.gen.current + 1 // the generation work() is about to start
-        activity.work(if (ocr && !quick) activity.getString(if (cloud) R.string.ov_reading_selection_online else R.string.ov_looking_selection_device) else null, {
+        activity.work(if (ocr && !quick) activity.getString(if (cloud) R.string.ov_reading_selection_online else R.string.ov_looking_selection_device) else null, { w ->
             // A tap during the pre-read answers a square, is then refined to the object box and
             // answers again: stop the superseded run instead of letting two OCRs compete for cores.
-            if (!activity.gen.isCurrent(g)) throw CancellationException("selection superseded")
+            if (w.isCancelled) throw CancellationException("selection superseded")
             val tA = SystemClock.elapsedRealtime()
             val img = frames.pixelsFast(rect)
             val tB = SystemClock.elapsedRealtime()
@@ -86,7 +83,8 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             val codesF = CompletableFuture.supplyAsync({
                 Qr.scan(img, 1f, rect.left.toFloat(), rect.top.toFloat(), thorough = img.width * img.height < 600_000)
             }, App.io)
-            val whole = appHit ?: (if (ocr) known ?: (if (!cloud) reader.advanceLines { activity.gen.isCurrent(g) } else null) else null)
+            w.own(codesF)
+            val whole = appHit ?: (if (ocr) known ?: (if (!cloud) reader.advanceLines { !w.isCancelled } else null) else null)
                 ?.let { reader.inside(it, full, rect) }?.takeIf { it.isNotEmpty() }
             fromScreen = whole != null
             // Not found there (small text the whole-screen pass missed): read the selection itself,
@@ -95,13 +93,13 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             val padded = Rect(maxOf(0, rect.left - m), maxOf(0, rect.top - m), minOf(f.width, rect.right + m), minOf(f.height, rect.bottom + m))
             val lines = if (!ocr) null else whole ?: if (!cloud && !LocalOcr.ready) emptyList() else reader.inside(
                 if (cloud) CloudOcr.run(frames.jpegOf(f, padded, 1600, 90), 1f / minOf(1f, 1600f / maxOf(padded.width(), padded.height())))
-                else LocalOcr.run(if (padded == rect) img else frames.pixelsFast(padded), 1280, cancelled = { !activity.gen.isCurrent(g) }), padded, rect)
+                else LocalOcr.run(if (padded == rect) img else frames.pixelsFast(padded), 1280, cancelled = { w.isCancelled }), padded, rect)
             if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "selection: pixels ${tB - tA} ms, text ${SystemClock.elapsedRealtime() - tB} ms")
-            if (!activity.gen.isCurrent(g)) throw CancellationException("selection superseded")
+            if (w.isCancelled) throw CancellationException("selection superseded")
             // Text found: show it now and add any codes when their scan ends. Otherwise the codes
             // are the answer (or decide the "nothing found" note): wait for them.
             if (!lines.isNullOrEmpty()) {
-                codesF.thenAccept { cs -> if (cs.isNotEmpty()) App.ui { if (activity.gen.isCurrent(g) && !activity.isDestroyed) { renderer.showCodes(cs, false); activity.codeChips.add(cs, a) } } }
+                codesF.thenAccept { cs -> if (cs.isNotEmpty()) App.ui { if (!w.isCancelled && !activity.isDestroyed) { renderer.showCodes(cs, false); activity.codeChips.add(cs, a) } } }
                 emptyList<Code>() to lines
             } else codesF.get() to lines
         }, watch = listOf(a)) { res ->
@@ -131,9 +129,15 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             else if (codes.isEmpty() && lines.isNullOrEmpty() && lines != null) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_or_codes)) }
             if (action == SelectionAction.TRANSLATE) activity.selText?.let { activity.actions.translateText(it) }
             // Answered from the apps' own text: when the screen read ends and finds more in the
-            // selection (text in a picture), answer again with it.
-            if (appHit != null) reader.thenPreRead { all ->
-                if (reader.inside(all, full, rect).size > appHit.size) App.ui { if (activity.gen.isCurrent(g) && !activity.isDestroyed && activity.selRect == rect) onSelection(r, action) }
+            // selection (text in a picture), answer again with it. Registered after this answer
+            // (as before the scope change), so a re-answer cannot cancel the first done and drop
+            // its continuation.
+            if (appHit != null) {
+                // done runs only while this work is the current generation.
+                val work = activity.gen.current()
+                reader.thenPreRead { all ->
+                    if (reader.inside(all, full, rect).size > appHit.size) App.ui { if (!work.isCancelled && !activity.isDestroyed && activity.selRect == rect) onSelection(r, action) }
+                }
             }
             after?.invoke()
         }
@@ -173,7 +177,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             show(base)
             if (region != null) { deliver(base) { prompt() }; return }
             frames.onWorker {
-                val box = runCatching {
+                val box = runSafely {
                     val side = minOf(800, f.width, f.height)
                     val left = (tapX - side / 2f).toInt().coerceIn(0, f.width - side)
                     val top = (tapY - side / 2f).toInt().coerceIn(0, f.height - side)
@@ -182,7 +186,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
                         ?.let { RectF(it.left + left, it.top + top, it.right + left, it.bottom + top) }
                 }.getOrNull()
                 App.ui {
-                    if (!activity.smartGen.isCurrent(my) || activity.isDestroyed || lens.selection != square) return@ui
+                    if (my.isCancelled || activity.isDestroyed || lens.selection != square) return@ui
                     val r = box ?: square
                     show(r)
                     deliver(r) { prompt() }
@@ -199,13 +203,13 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
         val uploads = Prefs.afterSelection == SelectionAction.IMAGE || (activity.online && CloudOcr.ready && Net.allowed(Feature.OCR)) ||
             (Prefs.afterSelection == SelectionAction.TRANSLATE && activity.actions.translationMayUpload())
         var started = false
-        val timeout = Runnable {
-            if (activity.smartGen.isCurrent(my) && !activity.isDestroyed && lens.selection == square) { started = true; deliver(square) }
+        // The timeout belongs to the tap's generation: the next tap or the overlay closing
+        // removes it, and the worker removes it when the box arrives first.
+        val timeout = my.postDelayed(if (uploads) 1500 else 140) {
+            if (!my.isCancelled && !activity.isDestroyed && lens.selection == square) { started = true; deliver(square) }
         }
-        synchronized(smartTimeouts) { smartTimeouts += timeout }
-        App.main.postDelayed(timeout, if (uploads) 1500 else 140)
         frames.onWorker {
-            val result = runCatching {
+            val result = runSafely {
                 val side = minOf(800, f.width, f.height)
                 val left = (tapX - side / 2f).toInt().coerceIn(0, f.width - side)
                 val top = (tapY - side / 2f).toInt().coerceIn(0, f.height - side)
@@ -221,9 +225,8 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
                 }
             }.getOrNull()
             App.ui {
-                if (!activity.smartGen.isCurrent(my) || activity.isDestroyed) return@ui
-                App.main.removeCallbacks(timeout)
-                synchronized(smartTimeouts) { smartTimeouts -= timeout }
+                if (my.isCancelled || activity.isDestroyed) return@ui
+                my.remove(timeout)
                 if (result != null && lens.selection == square && !(started && uploads)) {
                     lens.refineSelection(result)
                     deliver(result)
@@ -233,8 +236,6 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
     }
 
 
-    /** Removes every pending smart-selection timeout at teardown. */
-    fun release() {
-        synchronized(smartTimeouts) { smartTimeouts.forEach { App.main.removeCallbacks(it) }; smartTimeouts.clear() }
-    }
+    /** Removes the pending smart-selection timeout at teardown. */
+    fun release() { activity.smartGen.next() }
 }

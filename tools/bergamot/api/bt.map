@@ -5,6 +5,7 @@
     bt_free_strings;
     bt_destroy;
     bt_version;
+    Java_org_quesel_ml_BergamotJni_*;
   local:
     *;
 };

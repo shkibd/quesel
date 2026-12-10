@@ -50,7 +50,12 @@ class PaddleDetector(private val det: OcrNet, private val post: DetPost = DetPos
         val probH = shape[shape.size - 2]
         val probW = shape[shape.size - 1]
         detProbabilities = out
-        return postProcess(probW, probH, srcW, srcH)
+        try {
+            return postProcess(probW, probH, srcW, srcH)
+        } finally {
+            // Several MB: do not keep the last map alive for the whole recognition phase.
+            detProbabilities = NO_PROBABILITIES
+        }
     }
 
     private fun postProcess(probW: Int, probH: Int, srcW: Int, srcH: Int): List<Quad> {
@@ -65,57 +70,66 @@ class PaddleDetector(private val det: OcrNet, private val post: DetPost = DetPos
         val boxes = ArrayList<Quad>()
         val scaleX = srcW.toFloat() / probW
         val scaleY = srcH.toFloat() / probH
-        for (start in 0 until total) {
-            if (detVisited[start] || detProbabilities[start] <= post.threshold) continue
-            var head = 0
-            var tail = 0
-            detQueue[tail++] = start
-            detVisited[start] = true
-            var componentSize = 0
-            var probabilitySum = 0.0
-            while (head < tail) {
-                val pixel = detQueue[head++]
-                if (componentSize == componentXs.size) growComponentBuffers()
-                val x = pixel % probW
-                val y = pixel / probW
-                componentXs[componentSize] = x
-                componentYs[componentSize] = y
-                componentSize++
-                probabilitySum += detProbabilities[pixel]
+        // BFS coordinates are packed into one Int: x in the low bits, y above them. The x field
+        // is as wide as probW needs, so every map a FloatArray can hold is representable.
+        val shift = Integer.SIZE - Integer.numberOfLeadingZeros(probW - 1)
+        val mask = (1 shl shift) - 1
+        for (y0 in 0 until probH) {
+            val row0 = y0 * probW
+            for (x0 in 0 until probW) {
+                val start = row0 + x0
+                if (detVisited[start] || detProbabilities[start] <= post.threshold) continue
+                var head = 0
+                var tail = 0
+                detQueue[tail++] = (y0 shl shift) or x0
+                detVisited[start] = true
+                var componentSize = 0
+                var probabilitySum = 0.0
+                while (head < tail) {
+                    val pixel = detQueue[head++]
+                    val x = pixel and mask
+                    val y = pixel ushr shift
+                    if (componentSize == componentXs.size) growComponentBuffers()
+                    componentXs[componentSize] = x
+                    componentYs[componentSize] = y
+                    componentSize++
+                    probabilitySum += detProbabilities[y * probW + x]
 
-                val xFrom = max(0, x - 1)
-                val xTo = min(probW - 1, x + 1)
-                val yFrom = max(0, y - 1)
-                val yTo = min(probH - 1, y + 1)
-                for (ny in yFrom..yTo) {
-                    val row = ny * probW
-                    for (nx in xFrom..xTo) {
-                        val next = row + nx
-                        if (!detVisited[next] && detProbabilities[next] > post.threshold) {
-                            detVisited[next] = true
-                            detQueue[tail++] = next
+                    val xFrom = max(0, x - 1)
+                    val xTo = min(probW - 1, x + 1)
+                    val yFrom = max(0, y - 1)
+                    val yTo = min(probH - 1, y + 1)
+                    for (ny in yFrom..yTo) {
+                        val row = ny * probW
+                        val packedRow = ny shl shift
+                        for (nx in xFrom..xTo) {
+                            val next = row + nx
+                            if (!detVisited[next] && detProbabilities[next] > post.threshold) {
+                                detVisited[next] = true
+                                detQueue[tail++] = packedRow or nx
+                            }
                         }
                     }
                 }
-            }
 
-            // The cheap mean-confidence reject comes before the geometry: a rejected component
-            // does not need its minimum-area rectangle fitted.
-            if (probabilitySum / componentSize < post.boxThreshold) continue
-            val rect = Geometry.minAreaRect(componentXs, componentYs, componentSize)
-            if (rect.minSide < MIN_COMPONENT_SIDE) continue
-            val unclipped = Geometry.unclip(rect, post.unclipRatio)
-            if (unclipped.minSide < MIN_UNCLIPPED_SIDE) continue
+                // The cheap mean-confidence reject comes before the geometry: a rejected
+                // component does not need its minimum-area rectangle fitted.
+                if (probabilitySum / componentSize < post.boxThreshold) continue
+                val rect = Geometry.minAreaRect(componentXs, componentYs, componentSize)
+                if (rect.minSide < MIN_COMPONENT_SIDE) continue
+                val unclipped = Geometry.unclip(rect, post.unclipRatio)
+                if (unclipped.minSide < MIN_UNCLIPPED_SIDE) continue
 
-            val corners = unclipped.corners()
-            val xs = FloatArray(4)
-            val ys = FloatArray(4)
-            for (i in 0 until 4) {
-                xs[i] = (corners[2 * i] * scaleX).coerceIn(0.0, srcW.toDouble()).toFloat()
-                ys[i] = (corners[2 * i + 1] * scaleY).coerceIn(0.0, srcH.toDouble()).toFloat()
+                val corners = unclipped.corners()
+                val xs = FloatArray(4)
+                val ys = FloatArray(4)
+                for (i in 0 until 4) {
+                    xs[i] = (corners[2 * i] * scaleX).coerceIn(0.0, srcW.toDouble()).toFloat()
+                    ys[i] = (corners[2 * i + 1] * scaleY).coerceIn(0.0, srcH.toDouble()).toFloat()
+                }
+                Geometry.startAtTopLeft(xs, ys)
+                boxes.add(Quad(xs, ys))
             }
-            Geometry.startAtTopLeft(xs, ys)
-            boxes.add(Quad(xs, ys))
         }
         // Bounds once per box: the comparator used to allocate a FloatArray on every comparison.
         if (boxes.size < 2) return boxes
@@ -136,5 +150,6 @@ class PaddleDetector(private val det: OcrNet, private val post: DetPost = DetPos
     private companion object {
         const val MIN_COMPONENT_SIDE = 3.0
         const val MIN_UNCLIPPED_SIDE = 5.0
+        val NO_PROBABILITIES = FloatArray(0)
     }
 }

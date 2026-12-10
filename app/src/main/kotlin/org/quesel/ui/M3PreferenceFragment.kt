@@ -15,6 +15,7 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import org.quesel.R
 import org.quesel.Vault
+import org.quesel.core.settings.SettingsSchema
 import org.quesel.net.Net
 
 /**
@@ -53,8 +54,11 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
         Snackbar.make(root, text, Snackbar.LENGTH_SHORT).show()
     }
 
-    /** A URL a setting accepts, or the error to show on its field. */
-    private fun urlError(key: String, value: String): String? {
+    /** A value a setting accepts, or the error to show on its field. */
+    private fun inputError(key: String, value: String): String? {
+        // The field name goes into a multipart header: quotes, spaces or line breaks are not allowed.
+        if (key == "image_custom_field") return if (SettingsSchema.isSafeFormField(value)) null
+            else getString(R.string.set_custom_image_field_error)
         if (key !in URL_KEYS || value.isBlank()) return null
         // A search template holds the query as %s; the address around it is what gets loaded.
         val address = if (key == "text_custom_url") value.replace("%s", "q") else value
@@ -119,7 +123,7 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
                 dialog.setOnShowListener {
                     dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val v = field.text.toString().trim()
-                        val error = urlError(p.key, v)
+                        val error = inputError(p.key, v)
                         if (error != null) { layout.error = error; return@setOnClickListener }
                         if (secret && v.isEmpty() && stored) { // OK on an empty secret keeps the stored key
                             dialog.dismiss(); return@setOnClickListener

@@ -166,6 +166,7 @@
     <string name="set_custom_image_url">Custom image search endpoint</string>
     <string name="set_custom_image_url_summary">Multipart POST URL that answers with a redirect to the result page</string>
     <string name="set_custom_image_field">Custom endpoint file field</string>
+    <string name="set_custom_image_field_error">Use 1–64 letters, digits, dot, dash, underscore or brackets</string>
     <string name="set_upload_size">Uploaded image size (longest side)</string>
     <string name="set_upload_quality">Uploaded JPEG quality</string>
     <string name="set_result_pages">Result pages</string>
@@ -405,6 +406,7 @@
     <string name="set_apply_all">Apply all</string>
     <string name="set_skip_these">Skip these</string>
     <string name="set_imported_settings">Imported %1$d settings</string>
+    <string name="set_imported_settings_skipped">Imported %1$d settings; skipped invalid values for: %2$s</string>
     <string name="set_reset_question">Reset all settings?</string>
     <string name="set_reset_message">API keys and downloaded models are kept.</string>
     <string name="set_reset">Reset</string>
@@ -451,6 +453,7 @@
     <string name="set_no_browser_page">No browser to open the page</string>
     <string name="set_nothing_to_open">Nothing to open</string>
     <string name="set_copied">Copied</string>
+    <string name="set_code_copied">No app can open this code; its text was copied</string>
     <string name="set_result_not_allowed">This result cannot be opened in the app</string>
     <string name="set_results">Results</string>
     <string name="set_no_browser">No browser found</string>

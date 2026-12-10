@@ -12,6 +12,10 @@
 # build/out/<abi>/bt-cli (a command-line tool for measuring on a phone over adb).
 # ruy picks its dot-product kernels at run time, so the generic ARMv8.0 build is also the
 # fastest one on newer phones.
+#
+# The build is reproducible (SOURCE_DATE_EPOCH, path prefix maps and SHA-1 build IDs keep
+# timestamps, absolute paths and random IDs out of the library) and linked for 16 KB pages
+# (Android 15+ devices, NDK r28+ flexible page sizes).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -23,7 +27,15 @@ COMMIT="9271618ebbdc5d21ac4dc4df9e72beb7ce644774"
 NDK="${ANDROID_NDK_ROOT:-$HOME/Android/Sdk/ndk/android-ndk-r30}"
 TOOLCHAIN="$NDK/build/cmake/android.toolchain.cmake"
 STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
 PLATFORM="${ANDROID_PLATFORM:-android-30}"
+
+# Same epoch as the ncnn build: no wall-clock time may reach the library.
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1792454400}"
+export ZERO_AR_DATE=1
+common_flags="-ffile-prefix-map=$WORK=/quesel-bergamot -fdebug-prefix-map=$WORK=/quesel-bergamot -fmacro-prefix-map=$WORK=/quesel-bergamot"
+common_flags="$common_flags -ffile-prefix-map=$ROOT=/quesel-bergamot-tools -fdebug-prefix-map=$ROOT=/quesel-bergamot-tools -fmacro-prefix-map=$ROOT=/quesel-bergamot-tools"
+ld_flags="-Wl,--build-id=sha1"
 
 if [ ! -f "$TOOLCHAIN" ]; then
   echo "Android NDK not found at $NDK (set ANDROID_NDK_ROOT)" >&2
@@ -36,27 +48,42 @@ fi
 git -C "$SRC" fetch --depth 1 origin "$COMMIT" 2>/dev/null || true
 git -C "$SRC" checkout -q "$COMMIT"
 git -C "$SRC" submodule update --init --recursive --depth 1
+# Submodules are pinned by COMMIT: refuse a moved HEAD, a missing submodule or another commit.
+[ "$(git -C "$SRC" rev-parse HEAD)" = "$COMMIT" ] || { echo "bergamot source is not at $COMMIT" >&2; exit 1; }
+! git -C "$SRC" submodule status --recursive | grep '^[^ ]' >&2 || { echo "bergamot submodules differ from $COMMIT" >&2; exit 1; }
 BERGAMOT_SRC="$SRC" python3 "$ROOT/scripts/patch-bergamot.py"
 
 build_tree() {
   local abi="$1" arch="$2" tag="$3"
   local bdir="$WORK/android-$tag"
   echo "=== $abi (BUILD_ARCH=$arch) -> $bdir"
-  cmake -S "$SRC" -B "$bdir" -G Ninja \
-    -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
-    -DANDROID_ABI="$abi" \
-    -DANDROID_PLATFORM="$PLATFORM" \
-    -DANDROID_STL=c++_static \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DCOMPILE_TESTS=OFF \
-    -DCOMPILE_PYTHON=OFF \
-    -DGIT_SUBMODULE=OFF \
-    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-    -DBUILD_ARCH="$arch" \
-    -DUSE_RUY=ON \
-    -DUSE_RUY_SGEMM=ON \
-    -DSSPLIT_USE_INTERNAL_PCRE2=ON \
-    -DBT_API_DIR="$ROOT/api"
+  local args=(
+    -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN"
+    -DANDROID_ABI="$abi"
+    -DANDROID_PLATFORM="$PLATFORM"
+    -DANDROID_STL=c++_static
+    -DANDROID_USE_LEGACY_TOOLCHAIN_FILE=False
+    -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON
+    -DCMAKE_BUILD_TYPE=Release
+    -DCMAKE_C_FLAGS="$common_flags"
+    -DCMAKE_CXX_FLAGS="$common_flags"
+    -DCMAKE_SHARED_LINKER_FLAGS="$ld_flags"
+    -DCMAKE_EXE_LINKER_FLAGS="$ld_flags"
+    -DCOMPILE_TESTS=OFF
+    -DCOMPILE_PYTHON=OFF
+    -DGIT_SUBMODULE=OFF
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    -DBUILD_ARCH="$arch"
+    -DUSE_RUY=ON
+    -DUSE_RUY_SGEMM=ON
+    -DSSPLIT_USE_INTERNAL_PCRE2=ON
+    -DBT_API_DIR="$ROOT/api")
+  # A tree configured with other options keeps stale toolchain settings in its cache (a changed
+  # toolchain mode compiled arm64 code for x86): such a tree starts fresh.
+  local stamp; stamp=$(printf '%s\n' "${args[@]}" | sha256sum)
+  [ "$(cat "$bdir/.quesel-config" 2>/dev/null)" = "$stamp" ] || rm -rf "$bdir"
+  cmake -S "$SRC" -B "$bdir" -G Ninja "${args[@]}"
+  echo "$stamp" > "$bdir/.quesel-config"
   if [ "$CLI" = 1 ]; then ninja -C "$bdir" -j"$(nproc)" btapi bt-cli; else ninja -C "$bdir" -j"$(nproc)" btapi; fi
 }
 
@@ -66,6 +93,7 @@ install_lib() {
   mkdir -p "$lib"
   cp "$bdir/bt-api/libbergamot.so" "$lib/libbergamot.so"
   "$STRIP" --strip-unneeded "$lib/libbergamot.so"
+  "$ROOT/../../tools/check_android_so.sh" "$READELF" "$lib/libbergamot.so"
   if [ "$CLI" = 1 ]; then
     mkdir -p "$cli"
     cp "$bdir/bt-api/bt-cli" "$cli/bt-cli"

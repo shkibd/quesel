@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # Builds Quesel's patched libncnn.so from the official ncnn 20261020 source release.
 #
-# Inputs are the release's full-source zip and the patch series in this directory. The output
-# is one stripped shared library per ABI at <out>/<abi>/libncnn.so, which the Android build
-# packs into the APK. The build is reproducible: the same zip, patches and toolchain produce
-# the same bytes in a different working directory (SOURCE_DATE_EPOCH, path prefix maps and
-# SHA-1 build IDs keep timestamps, absolute paths and random IDs out of the library).
+# Inputs are the release's full-source zip and the patch series in this directory. Outputs are
+# libncnn.so (the verified upstream build) and Quesel's JNI shim libquesel_ncnn.so per ABI.
+# The build is reproducible: the same zip, patches and toolchain produce the same bytes in a
+# different working directory (SOURCE_DATE_EPOCH, prefix maps and SHA-1 build IDs).
 #
 # Only the CPU build is made (NCNN_VULKAN=OFF): Quesel's OCR models run on the CPU. The
 # compiler flags and CMake options are ported unchanged from the build that measured these patches, so the
@@ -135,10 +134,8 @@ for p in "${patch_files[@]}"; do
 done
 
 # ---- layers --------------------------------------------------------------------------------
-# Only the layers Quesel's OCR networks use (every .param in models.json and assets/ncnn-lat),
-# plus those ncnn creates internally for them (packing, casts, padding, fused activations, the
-# Gemm/Softmax inside attention and deconvolution). The rest is left out (1.7 MB less for arm64).
-# A network with another layer fails to load: add its layer here together with it.
+# Only the layers Quesel's OCR networks use (models.json and assets/ncnn-lat) plus those ncnn
+# creates internally; a network with another layer fails to load, add it here with the model.
 KEEP_LAYERS="BinaryOp Convolution ConvolutionDepthWise HardSwish Split Swish Reshape Gemm LayerNorm
   Pooling HardSigmoid Permute GELU MultiHeadAttention Input Concat Squeeze Softmax Interp Reduction
   Deconvolution Sigmoid Padding ExpandDims BatchNorm Packing Cast Crop Flatten InnerProduct Clip ReLU
@@ -157,7 +154,6 @@ jobs="$(nproc)"
 common_flags="-ffile-prefix-map=${WORK}=/quesel-work -fdebug-prefix-map=${WORK}=/quesel-work -fmacro-prefix-map=${WORK}=/quesel-work"
 ld_flags="-Wl,--build-id=sha1"
 started=$SECONDS
-
 IFS=',' read -ra ABIS <<< "$ABIS_CSV"
 for abi in "${ABIS[@]}"; do
   bdir="$WORK/build_$abi"
@@ -198,7 +194,11 @@ for abi in "${ABIS[@]}"; do
   so="$idir/lib/libncnn.so"
   [[ -f "$so" ]] || fail "install/strip did not produce $so"
   mv "$so" "$idir/libncnn.so"
-  find "$idir" -mindepth 1 -maxdepth 1 ! -name libncnn.so -exec rm -rf {} +
+
+  # Quesel's JNI shim (a separate library; see build-jni.sh).
+  "$SCRIPT_DIR/build-jni.sh" "$abi" "$NDK_DIR" "$idir" "$SCRIPT_DIR"
+
+  find "$idir" -mindepth 1 -maxdepth 1 ! -name libncnn.so ! -name libquesel_ncnn.so -exec rm -rf {} +
   echo "built $abi in $((SECONDS - started)) s"
 done
 

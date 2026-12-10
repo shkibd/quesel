@@ -13,6 +13,7 @@ import org.quesel.core.net.ImageProvider
 import org.quesel.core.net.ProviderOrder
 import org.quesel.core.net.TextEngine
 import org.quesel.core.net.Translator
+import org.quesel.core.settings.SettingsSchema
 import java.io.IOException
 import java.net.URLEncoder
 
@@ -101,7 +102,8 @@ object Engines {
      */
     fun reverseImage(engine: String, jpeg: ByteArray, cookies: (String) -> String? = { null },
                      setCookies: (String, List<String>?) -> Unit = { _, _ -> }): String =
-        Net.cached("img:$engine:" + (if (ImageProvider.of(engine) == ImageProvider.CUSTOM) "${Prefs.imageCustomUrl}|${Prefs.imageCustomField}:" else "") + Net.sha256(jpeg)) {
+        Net.cached("img:$engine:" + (if (ImageProvider.of(engine) == ImageProvider.CUSTOM)
+            "${Prefs.imageCustomUrl}|${SettingsSchema.formFieldName(Prefs.imageCustomField)}:" else "") + Net.sha256(jpeg)) {
             ImageProviders.upload(ImageProvider.of(engine) ?: throw IOException(App.instance.getString(R.string.net_unknown_image_engine, engine)), jpeg, cookies, setCookies)
         }
 
@@ -124,8 +126,8 @@ object Engines {
     fun translateWebUrl(text: String, target: String) =
         "https://translate.google.com/?sl=auto&tl=${enc(target)}&op=translate&text=${enc(text.take(4000))}"
 
-    /** Translates a batch of texts. [source] may be null (auto). */
-    fun translateCloud(engine: Translator, texts: List<String>, target: String, source: String?): List<String> {
+    /** Translates a batch of texts. [source] may be null (auto); [cancelled] stops a per-text fallback. */
+    fun translateCloud(engine: Translator, texts: List<String>, target: String, source: String?, cancelled: () -> Boolean = { false }): List<String> {
         // Everything that changes the answer is in the key: engine, its server, both languages.
         val server = when (engine) {
             Translator.LIBRETRANSLATE -> Prefs.libreUrl
@@ -134,7 +136,7 @@ object Engines {
             else -> ""
         }
         val key = "tr:${engine.id}:$server:${source ?: "auto"}:$target:" + Net.sha256(texts.joinToString("\u0000").toByteArray())
-        return Net.cached(key) { Translators.translate(engine, texts, target, source) }
+        return Net.cached(key) { Translators.translate(engine, texts, target, source, cancelled) }
     }
 
     // ---------------------------------------------------------------- AI (OpenAI-compatible)

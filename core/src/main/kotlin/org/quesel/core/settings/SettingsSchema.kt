@@ -51,6 +51,15 @@ object SettingsSchema {
         else -> null
     }
 
+    /** A too-long or quoted name would change the header the multipart body is built from. */
+    private val FORM_FIELD = Regex("[A-Za-z0-9_.\\-\\[\\]]{1,64}")
+
+    /** Whether [value] is safe as a multipart form field name: no CR/LF, quotes, spaces or backslashes. */
+    fun isSafeFormField(value: String): Boolean = FORM_FIELD.matches(value)
+
+    /** The field name a custom upload uses: [value] when it is safe, otherwise the app's default. */
+    fun formFieldName(value: String): String = value.takeIf { isSafeFormField(it) } ?: "image"
+
     /**
      * [values] limited to what the app can store: a known key ([types] or a trigger key), the
      * type the app uses for it, an offered choice for a list, a value inside the slider range.

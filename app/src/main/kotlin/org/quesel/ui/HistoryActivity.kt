@@ -34,6 +34,8 @@ import org.quesel.core.history.HistoryLog
 import org.quesel.core.net.Feature
 import org.quesel.history.HistoryStore
 import org.quesel.net.Net
+import org.quesel.runSafely
+import org.quesel.ui.lens.webBrowserIntent
 
 /**
  * The local search history: entries grouped by day, with the same actions the overlay offers.
@@ -202,16 +204,27 @@ class HistoryActivity : AppCompatActivity() {
         val url = entry.url
         val uri = Uri.parse(url)
         val isWeb = uri.scheme == "https" || (uri.scheme == "http" && Net.isLocalHost(uri.host.orEmpty()))
-        if (url.isNotEmpty() && entry.kind == HistoryKind.CODE) {
-            openBrowser(url) // a scanned code was opened outside the app, as it is again now
-        } else if (url.isNotEmpty() && isWeb) {
+        if (entry.kind == HistoryKind.CODE) {
+            if (url.isNotEmpty() && isWeb) { openBrowser(url); return } // a scanned web link, as before
+            // The same action the overlay's QR card offers (dial, mail, maps, messaging); a code
+            // with any other scheme has none, so it is copied and the user is told.
+            val action = EntityFinder.forCode(entry.text.ifBlank { url }).firstOrNull()
+            if (action != null && runSafely {
+                    startActivity(action.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.isSuccess) return
+            if (entry.text.isEmpty()) { snack(getString(R.string.set_nothing_to_open)); return }
+            copySensitive(entry.text)
+            snack(getString(R.string.set_code_copied))
+            return
+        }
+        if (url.isNotEmpty() && isWeb) {
             // Opening a saved result asks the provider again: the same network rules apply as
             // when it was first searched.
             val feature = featureOf(entry.kind)
             if (!Net.allowed(feature)) { snack(if (Prefs.offline) getString(R.string.set_offline_on) else getString(R.string.set_network_feature_off, feature.key)); return }
             webFeature = feature
             if (!Prefs.resultsInBrowser) showWeb(url)
-            else if (!Web.customTab(this, url, (resources.displayMetrics.heightPixels * 0.6f).toInt())) snack(getString(R.string.set_no_browser_page))
+            else if (!Web.customTab(this, url, if (Prefs.resultsFull) 0 else (resources.displayMetrics.heightPixels * 0.6f).toInt())) snack(getString(R.string.set_no_browser_page))
         } else {
             if (entry.text.isEmpty()) { snack(getString(R.string.set_nothing_to_open)); return }
             copySensitive(entry.text)
@@ -234,7 +247,8 @@ class HistoryActivity : AppCompatActivity() {
         // Only pages the network rules allow: an old entry can point anywhere.
         if (!Net.isAllowedPageUrl(url)) { snack(getString(R.string.set_result_not_allowed)); return }
         if (web == null) {
-            web = Web.create(this, feature = { webFeature }, onExternal = { openBrowser(it.toString()) }, onPage = { _ -> }).also {
+            web = Web.create(this, feature = { webFeature }, onExternal = { openBrowser(it.toString()) }, onPage = { _ -> },
+                pageColor = { if (Prefs.pageTheme) webHost.themeColor(com.google.android.material.R.attr.colorSurfaceContainerLow) else null }).also {
                 webHost.addView(it, ViewGroup.LayoutParams(-1, -1))
             }
         }
@@ -251,8 +265,10 @@ class HistoryActivity : AppCompatActivity() {
     }
 
     private fun openBrowser(url: String) {
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { snack(getString(R.string.set_no_browser)) }
+        // Only web addresses: a saved or scanned value may carry any scheme, and those must not
+        // fire another app's intent from the history.
+        val i = webBrowserIntent(url) ?: return
+        runSafely { startActivity(i) }.onFailure { snack(getString(R.string.set_no_browser)) }
     }
 
     private fun confirmDelete(entry: HistoryEntry) {

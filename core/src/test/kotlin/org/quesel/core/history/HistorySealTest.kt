@@ -41,6 +41,16 @@ class HistorySealTest {
     }
 
     @Test
+    fun laterFormatsCountAsSealedButForeign() {
+        assertTrue(HistorySeal.isSealedLine("q2:abc"))
+        assertTrue(HistorySeal.isForeignLine("q2:abc"))
+        assertTrue(HistorySeal.isForeignLine("q10:abc"))
+        assertFalse(HistorySeal.isForeignLine(seal.sealLine(line)))
+        assertNull(seal.openLine("q2:" + seal.sealLine(line).removePrefix(HistorySeal.LINE_PREFIX)))
+        for (notSealed in listOf("q:", "qx:1", "q2", "{\"q1:\":1}", "", "Q1:abc")) assertFalse(notSealed, HistorySeal.isSealedLine(notSealed))
+    }
+
+    @Test
     fun fileRoundTripsAndIsBoundToItsName() {
         val jpeg = ByteArray(1000) { (it * 31).toByte() }
         val sealed = seal.sealFile("5.jpg", jpeg)

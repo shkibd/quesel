@@ -121,6 +121,4 @@ dependencies {
     implementation("androidx.preference:preference:1.2.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation("com.google.zxing:core:3.5.4")
-    // Calls ncnn's C API (text recognition) without writing JNI code.
-    implementation("net.java.dev.jna:jna:5.17.0@aar")
 }

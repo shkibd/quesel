@@ -31,10 +31,13 @@ object AiChat {
         if (bearer != null && !endpoint.url.startsWith("https://", ignoreCase = true))
             throw IOException(App.instance.getString(R.string.net_ai_plain_http))
         val headers = bearer?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
-        val cacheKey = "ai:${endpoint.url}:${endpoint.model}:$feature:" + Net.sha256(body.toString().toByteArray())
+        // The body carries the base64 images: serialise it once and reuse the bytes for the
+        // cache hash and the request instead of building two multi-MB copies.
+        val bodyBytes = body.toString().toByteArray()
+        val cacheKey = "ai:${endpoint.url}:${endpoint.model}:$feature:" + Net.sha256(bodyBytes)
         return Net.cached(cacheKey) {
             val r = Net.request(feature, "${endpoint.url}/chat/completions", "POST", headers,
-                body.toString().toByteArray(), "application/json", 2 shl 20)
+                bodyBytes, "application/json", 2 shl 20)
             if (r.code != 200) throw IOException(App.instance.getString(R.string.net_ai_http_error, r.code, r.text.take(200)))
             // Reasoning models spend part of the token budget thinking; say so when the answer was cut.
             val choice = JSONObject(r.text).getJSONArray("choices").getJSONObject(0)

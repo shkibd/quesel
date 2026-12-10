@@ -330,9 +330,9 @@ class SelectionController(private val activity: LensActivity) {
         (group.parent as? android.view.ViewGroup)?.removeView(group)
         renderEntityChips(group, org.quesel.ui.EntityFinder.find(src))
         if (group.childCount > 0) activity.results.addView(group)
-        val g = activity.gen.current
+        val g = activity.gen.current()
         org.quesel.ui.EntityFinder.findAsync(src) { list ->
-            if (activity.isDestroyed || !activity.gen.isCurrent(g) || lens.mode != LensMode.SELECT || activity.selText != src ||
+            if (activity.isDestroyed || g.isCancelled || lens.mode != LensMode.SELECT || activity.selText != src ||
                 areas.current !== a) return@findAsync
             renderEntityChips(group, list)
             if (group.parent == null && group.childCount > 0) activity.results.addView(group)

@@ -5,7 +5,6 @@ import org.quesel.core.ocr.NcnnNet
 import org.quesel.core.ocr.PaddleRecognizer
 import org.quesel.core.ocr.Quad
 import org.quesel.core.ocr.TextLine
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -20,9 +19,8 @@ object ReadPool {
     /** Debug traces: wall time of [read] calls, the workers' busy time inside them, and the calls. */
     val wallNanos = AtomicLong(); val busyNanos = AtomicLong(); val reads = AtomicInteger()
 
-    private val pool by lazy {
-        Executors.newFixedThreadPool(4) { r -> Thread(r, "ocr-rec").apply { isDaemon = true } }
-    }
+    /** Four recognition threads, gone after 30 s without a read. */
+    private val pool by lazy { org.quesel.idlePool("ocr-rec", 4) }
 
     /** Reads [quads] with [r]'s networks on [workers] threads; lines come back in [quads] order. */
     fun read(r: PaddleRecognizer, img: ArgbImage, quads: List<Quad>, workers: Int, powersave: Int,
@@ -34,9 +32,9 @@ object ReadPool {
     private fun readTimed(r: PaddleRecognizer, img: ArgbImage, quads: List<Quad>, workers: Int, powersave: Int,
                           cancelled: () -> Boolean): List<TextLine> {
         val n = minOf(workers, 4, quads.size)
-        if (n <= 1) {
+        if (n <= 1) { // one reader: cancellation is checked between lines, like the pooled path
             if (powersave != 0) NcnnNet.powersave(powersave)
-            return if (cancelled()) emptyList() else r.recognize(img, quads)
+            return quads.flatMap { if (cancelled()) return emptyList() else r.recognize(img, listOf(it)) }
         }
         // Reader time grows with the crop width, so the widest lines go first.
         val order = quads.indices.sortedByDescending { PaddleRecognizer.recWidth(quads[it]) }

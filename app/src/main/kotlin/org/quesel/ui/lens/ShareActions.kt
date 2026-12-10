@@ -20,7 +20,16 @@ import org.quesel.ui.Haptics
 import org.quesel.ui.LensActivity
 import org.quesel.ui.copySensitive
 import org.quesel.ui.downloadPrompt
+import org.quesel.runSafely
 import java.util.Locale
+
+/** The browser intent for a web address; null for any other scheme. Links, code results and
+ *  history share this rule. */
+internal fun webBrowserIntent(url: String): Intent? {
+    val scheme = Uri.parse(url).scheme?.lowercase()
+    if (scheme != "https" && scheme != "http") return null
+    return Intent(Intent.ACTION_VIEW, Uri.parse(url))
+}
 
 /**
  * The small top-level actions (open, copy, share, save, codes), the feedback helper and the
@@ -32,9 +41,9 @@ class ShareActions(private val activity: LensActivity) {
 
     fun open(url: String) {
         // Links can come from result pages and SearXNG answers: web addresses only.
-        val scheme = Uri.parse(url).scheme?.lowercase()
-        if (scheme != "https" && scheme != "http") { activity.notify(activity.getString(R.string.ov_not_web_address)); return }
-        runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        val i = webBrowserIntent(url)
+        if (i == null) { activity.notify(activity.getString(R.string.ov_not_web_address)); return }
+        runSafely { activity.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { activity.notify(activity.getString(R.string.ov_no_browser)) }
     }
 

@@ -12,7 +12,7 @@ jobs:
         with: { packages: "platforms;android-37.0 build-tools;36.0.0 ndk;30.0.16248370" }
       - name: Native build tools (the ncnn build pins CMake 4.5.1)
         run: |
-          pip install --user cmake==4.5.1 ninja
+          pip install --user --require-hashes --only-binary :all: -r .github/native-tools.txt
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Cache the native builds (ncnn, bergamot-translator)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -22,10 +22,13 @@ jobs:
             app/build/bergamot
           key: native-${{ hashFiles('third_party/ncnn/**', 'tools/bergamot/**', 'app/native.gradle.kts') }}
       - name: Test core (with pinned model fixtures)
-        run: ./tools/fetch_test_models.sh && ./tools/fetch_vision_fixtures.sh && ./gradlew --no-daemon :core:test
+        run: ./tools/fetch_test_models.sh && ./tools/fetch_vision_fixtures.sh && ./tools/ncnn_jni_host.sh && ./gradlew --no-daemon :core:test
         env: { ANDROID_NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/30.0.16248370" }
       - name: Build release APKs (unsigned)
         run: ./gradlew --no-daemon :app:assembleRelease
+        env: { ANDROID_NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/30.0.16248370" }
+      - name: Android lint (errors fail the build)
+        run: ./gradlew --no-daemon :app:lintRelease
         env: { ANDROID_NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/30.0.16248370" }
       - name: Dependency audit (no Play Services / Firebase / telemetry SDKs)
         run: |

@@ -23,7 +23,8 @@ class HttpException(val code: Int, val body: ByteArray) : IOException(App.instan
 class Response(val code: Int, val headers: Map<String, List<String>>, val body: ByteArray, val url: String) {
     fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, true) }?.value?.firstOrNull()
     val text get() = String(body)
-    val location get() = header("Location")?.let { URL(URL(url), it).toString() }
+    /** The redirect target, resolved against the request; null when missing or not a URL. */
+    val location get() = header("Location")?.let { runCatching { URL(URL(url), it).toString() }.getOrNull() }
 }
 
 /**
@@ -57,16 +58,13 @@ object Net {
         )
     }
 
-    /** Self-hosted services (SearXNG, LibreTranslate, Ollama...) on the LAN may use plain HTTP. */
-    fun isLocalHost(host: String): Boolean {
-        val h = host.lowercase()
-        if (h == "localhost" || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home.arpa")) return true
-        // An IPv4 literal only: "10.0.0.1.example.com" is a public name, not a LAN address.
-        val parts = h.split('.')
-        if (parts.size != 4) return false
-        val p = parts.map { it.toIntOrNull()?.takeIf { n -> n in 0..255 && it == n.toString() } ?: return false }
-        return p[0] == 10 || p[0] == 127 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31) || (p[0] == 100 && p[1] in 64..127)
-    }
+    /**
+     * Self-hosted services (SearXNG, LibreTranslate, Ollama...) on the LAN may use plain HTTP:
+     * private IPv4 ranges, loopback, IPv6 loopback and unique local addresses (fc00::/7), and
+     * local names. Not 100.64.0.0/10: that is the carrier's shared address space (CGNAT), where
+     * plain HTTP crosses the provider's network.
+     */
+    fun isLocalHost(host: String): Boolean = org.quesel.core.net.LocalHosts.isLocal(host)
 
     fun isUnmetered(): Boolean {
         val cm = App.instance.getSystemService(ConnectivityManager::class.java) ?: return false
@@ -158,9 +156,14 @@ object Net {
     private val cache = object : LinkedHashMap<String, Entry>(32, 0.75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Entry>) = false
     }
+    /** Rough heap size of a cached answer; every type cached here is counted by its text. */
     private fun estimate(v: Any?): Long = when (v) {
-        is String -> 2L * v.length; is ByteArray -> v.size.toLong(); is Collection<*> -> 16L + v.sumOf { estimate(it) }
-        is Pair<*, *> -> estimate(v.first) + estimate(v.second); else -> 64L
+        null -> 0L
+        is String -> 40L + 2L * v.length; is ByteArray -> 16L + v.size; is Collection<*> -> 16L + v.sumOf { estimate(it) }
+        is Pair<*, *> -> estimate(v.first) + estimate(v.second)
+        is WebResult -> 32L + estimate(v.title) + estimate(v.url) + estimate(v.snippet)
+        is org.quesel.core.ocr.TextLine -> 96L + estimate(v.text)
+        else -> 64L + 2L * v.toString().length // an unknown type: at least its printed size
     }
     private fun put(key: String, e: Entry) {
         cache.remove(key)?.let { cachedBytes -= it.bytes }
@@ -183,8 +186,9 @@ object Net {
         }
         val task = FutureTask(Callable<Any> { compute() })
         val existing = inflight.putIfAbsent(key, task as Future<Any>)
-        val f = existing ?: task.also { it.run() }
         try {
+            // Run inside the try: the in-flight entry is removed whatever happens.
+            val f = existing ?: task.also { it.run() }
             val v = f.get() as T
             if (ttl > 0) { val e = Entry(System.currentTimeMillis(), v, estimate(v)); synchronized(cache) { put(key, e) } }
             return v
@@ -197,7 +201,8 @@ object Net {
 
     fun clearCache() = synchronized(cache) { cache.clear(); cachedBytes = 0 }
 
-    fun persistCounters() {
+    /** One lock for the read-add-write of the stored totals: two callers must not lose a sum. */
+    @Synchronized fun persistCounters() {
         val s = sent.getAndSet(0); val r = received.getAndSet(0)
         if (s == 0L && r == 0L) return
         Prefs.sp.edit()
@@ -221,11 +226,12 @@ class Multipart {
     private val out = ByteArrayOutputStream()
     val contentType get() = "multipart/form-data; boundary=$boundary"
     fun field(name: String, value: String) = apply {
-        out.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n".toByteArray())
+        out.write("--$boundary\r\nContent-Disposition: form-data; name=\"${org.quesel.core.net.FormFields.param(name)}\"\r\n\r\n".toByteArray())
         out.write(value.toByteArray()); out.write("\r\n".toByteArray())
     }
     fun file(name: String, filename: String, mime: String, data: ByteArray) = apply {
-        out.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"; filename=\"$filename\"\r\nContent-Type: $mime\r\n\r\n".toByteArray())
+        val f = org.quesel.core.net.FormFields
+        out.write("--$boundary\r\nContent-Disposition: form-data; name=\"${f.param(name)}\"; filename=\"${f.param(filename)}\"\r\nContent-Type: ${f.mime(mime)}\r\n\r\n".toByteArray())
         out.write(data); out.write("\r\n".toByteArray())
     }
     fun build(): ByteArray { out.write("--$boundary--\r\n".toByteArray()); return out.toByteArray() }

@@ -19,6 +19,7 @@ import java.io.File
  */
 object HistoryStore {
     private const val MAX_TEXT = 2000
+    private const val MAX_URL = 8192
     private const val THUMB_SIDE = 320
     private const val THUMB_QUALITY = 70
 
@@ -45,21 +46,23 @@ object HistoryStore {
         // createBitmap of a region is cheap, encoding and the file write are not.
         val crop = if (Prefs.historyThumbs) frame?.let { thumbnail(it, rect) } else null
         queue.submit {
-            val entries = loadOrNull()
-            val now = System.currentTimeMillis()
-            val id = maxOf(now, lastId + 1).also { lastId = it }
-            val name = crop?.let { b ->
-                // A thumbnail that cannot be encoded or sealed is lost; the entry stays.
-                val out = ByteArrayOutputStream()
-                val ok = b.compress(Bitmap.CompressFormat.JPEG, THUMB_QUALITY, out) && files.writeThumb("$id.jpg", out.toByteArray())
-                b.recycle()
-                if (ok) "$id.jpg" else null
-            }.orEmpty()
-            val entry = HistoryEntry(id, now, kind, provider, text.take(MAX_TEXT), source, url, from, to, name)
-            // Full volume, or the device locked (the key works only unlocked): the entry is not
-            // saved, never written in plain.
-            if (entries != null && files.append(entry)) cache = entries + entry
-            pruneNow(now)
+            try {
+                // Locked (the key works only unlocked): nothing is encoded or saved, never in plain.
+                val entries = loadOrNull() ?: return@submit
+                val now = System.currentTimeMillis()
+                val id = maxOf(now, lastId + 1).also { lastId = it }
+                val name = crop?.let { b ->
+                    // A thumbnail that cannot be encoded or sealed is lost; the entry stays.
+                    val out = ByteArrayOutputStream()
+                    if (b.compress(Bitmap.CompressFormat.JPEG, THUMB_QUALITY, out) && files.writeThumb("$id.jpg", out.toByteArray())) "$id.jpg" else null
+                }.orEmpty()
+                val entry = HistoryEntry(id, now, kind, provider, text.take(MAX_TEXT), source, url.take(MAX_URL), from, to, name)
+                // Full volume: the entry is not saved, and its thumbnail goes at the next sweep.
+                if (files.append(entry)) cache = entries + entry
+                pruneNow(now, sweep = false)
+            } finally {
+                crop?.recycle()
+            }
         }
     }
 
@@ -91,7 +94,7 @@ object HistoryStore {
     }
 
     /** Applies the age and entry limits now (also done after every recorded entry). */
-    fun prune() = queue.submit { pruneNow(System.currentTimeMillis()) }
+    fun prune() = queue.submit { pruneNow(System.currentTimeMillis(), sweep = true) }
 
     /** Drops the parsed entries; the next use reads them from disk again (called when History closes). */
     fun release() = queue.submit { cache = null }
@@ -108,11 +111,15 @@ object HistoryStore {
         entries.also { cache = it }
     }
 
-    private fun pruneNow(now: Long) {
+    /**
+     * Applies the limits. [sweep] also deletes thumbnails no entry refers to (a failed delete, an
+     * entry that was never written): a directory walk, so not after every recorded search.
+     */
+    private fun pruneNow(now: Long, sweep: Boolean) {
         // Locked: the entries and their thumbnails are unknown, so nothing is deleted.
         val result = HistoryLog.prune(loadOrNull() ?: return, now, Prefs.historyKeepDays, HistoryLog.CAP)
         if (result.removed.isNotEmpty() && publish(result.kept)) result.removed.forEach(::deleteThumbnail)
-        // Thumbnails whose deletion failed earlier, or whose entry never got written.
+        if (!sweep) return
         val referenced = load().mapTo(HashSet()) { it.thumbnail }
         files.thumbs.listFiles()?.filter { it.name !in referenced }?.forEach { it.delete() }
     }

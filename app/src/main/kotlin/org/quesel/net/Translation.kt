@@ -9,6 +9,7 @@ import org.quesel.ml.LocalMt
 import org.quesel.ml.Models
 import org.quesel.ml.NeedsModelException
 import java.io.IOException
+import java.util.concurrent.CancellationException
 
 /** Chooses local or cloud translation according to settings and fallbacks. */
 object Translation {
@@ -31,10 +32,12 @@ object Translation {
     /**
      * Translates [texts] into [target]. [engine] overrides the configured translator (chosen in
      * the overlay); no fallback then. [source] is a fixed source language (chosen in the
-     * overlay); null identifies each text.
+     * overlay); null identifies each text. [cancelled] is checked before each request of a
+     * per-text fallback, so a superseded job stops instead of finishing the screen.
      */
     fun translate(texts: List<String>, target: String = Prefs.targetLang, engine: String? = null,
-                  source: String? = null, each: ((Int, String) -> Unit)? = null): Out {
+                  source: String? = null, cancelled: () -> Boolean = { false },
+                  each: ((Int, String) -> Unit)? = null): Out {
         val (langs, main) = if (source == null) languages(texts, target) else texts.map { source } to source
         if (langs.all { it == target }) return Out(texts, "none", main)
         val chain = if (engine != null) listOf(Translator.of(engine) ?: throw IOException(App.instance.getString(R.string.net_unknown_translation_engine, engine)))
@@ -43,7 +46,9 @@ object Translation {
         for (translator in chain) {
             try {
                 return if (translator == Translator.LOCAL) Out(translateLocal(texts, langs, main, target, each), translator.id, main)
-                else Out(Engines.translateCloud(translator, texts, target, main).also { r -> if (each != null) r.forEachIndexed(each) }, translator.id, main)
+                else Out(Engines.translateCloud(translator, texts, target, main, cancelled).also { r -> if (each != null) r.forEachIndexed(each) }, translator.id, main)
+            } catch (e: CancellationException) {
+                throw e // the user's newer selection: a fallback engine must not run for it
             } catch (e: Exception) { err = e } // try the next configured engine; the last error is rethrown
         }
         throw err ?: IOException(App.instance.getString(R.string.net_no_translation_engine))

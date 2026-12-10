@@ -1,7 +1,5 @@
 package org.quesel.ui.lens
 
-import java.util.concurrent.atomic.AtomicInteger
-
 /** The overlay's three modes: a selection, text selection over the screen, or whole-screen translation. */
 enum class LensMode { SELECT, TEXT, TRANSLATE }
 
@@ -26,15 +24,4 @@ sealed interface PanelState {
     data object Bar : PanelState
     data class Sheet(val behaviorState: Int) : PanelState
     data class Results(val kind: ResultKind) : PanelState
-}
-
-/**
- * A generation token written on the UI thread and read from workers: the worker gets the value
- * [next] returned and checks it with [isCurrent]; a newer interaction makes the old one stale.
- */
-class Token {
-    private val value = AtomicInteger()
-    val current: Int get() = value.get()
-    fun next(): Int = value.incrementAndGet()
-    fun isCurrent(token: Int): Boolean = value.get() == token
 }

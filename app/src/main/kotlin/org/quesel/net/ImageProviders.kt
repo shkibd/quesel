@@ -7,6 +7,9 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.core.net.ImageProvider
+import org.quesel.core.net.ProviderUrls
+import org.quesel.core.settings.SettingsSchema
+import org.quesel.runSafely
 import java.io.IOException
 
 /** One reverse-image upload: the provider's request and the result-page URL it answers. */
@@ -41,7 +44,7 @@ private object Yandex : ImageUpload {
         val req = Engines.enc("""{"blocks":[{"block":"b-page_type_search-by-image__link"}]}""")
         val r = Net.request(Feature.IMAGE, "https://yandex.com/images/search?rpt=imageview&format=json&request=$req",
             "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
-        val id = runCatching {
+        val id = runSafely {
             JSONObject(r.text).getJSONArray("blocks").getJSONObject(0).getJSONObject("params").getString("cbirId")
         }.getOrNull() ?: throw IOException(App.instance.getString(R.string.net_yandex_rejected, r.code))
         return "https://yandex.com/images/search?rpt=imageview&cbir_id=${Engines.enc(id)}"
@@ -54,9 +57,10 @@ private object TinEye : ImageUpload {
         val r = Net.request(Feature.IMAGE, "https://tineye.com/api/v1/result_json/?sort=score&order=desc",
             "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 1 shl 20)
         // TinEye answers 4xx with a JSON body when nothing matched; the hash still opens a result page.
-        val hash = runCatching { JSONObject(r.text).getString("query_hash") }.getOrNull()
+        val hash = runSafely { JSONObject(r.text).getString("query_hash") }.getOrNull()
+        val safe = hash?.let(ProviderUrls::tinEyeHash)
             ?: throw IOException(App.instance.getString(R.string.net_tineye_rejected, r.code))
-        return "https://tineye.com/search/$hash"
+        return "https://tineye.com/search/$safe"
     }
 }
 
@@ -70,7 +74,12 @@ private object GoogleLens : ImageUpload {
         val loc = r.location ?: throw IOException(App.instance.getString(R.string.net_lens_rejected, r.code))
         // Without a stored consent choice (EU) Google answers with its consent page. The user
         // answers it in the WebView once; the caller then uploads again with that choice.
-        if (android.net.Uri.parse(loc).host?.startsWith("consent.") == true) throw ConsentNeeded(loc)
+        val uri = android.net.Uri.parse(loc)
+        if (ProviderUrls.isGoogleConsent(uri.host.orEmpty())) {
+            if (uri.scheme.equals("https", true)) throw ConsentNeeded(loc)
+            throw IOException(App.instance.getString(R.string.net_lens_rejected, r.code))
+        }
+        if (!Net.isAllowedUrl(loc)) throw IOException(App.instance.getString(R.string.net_lens_rejected, r.code))
         return loc
     }
 }
@@ -78,8 +87,12 @@ private object GoogleLens : ImageUpload {
 private object Custom : ImageUpload {
     override fun upload(jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String {
         val url = Prefs.imageCustomUrl.takeIf { it.isNotBlank() } ?: throw IOException(App.instance.getString(R.string.net_no_custom_endpoint))
-        val mp = Multipart().file(Prefs.imageCustomField, "image.jpg", "image/jpeg", jpeg)
+        // An old value outside the safe token set falls back to the default field name.
+        val field = SettingsSchema.formFieldName(Prefs.imageCustomField)
+        val mp = Multipart().file(field, "image.jpg", "image/jpeg", jpeg)
         val r = Net.request(Feature.IMAGE, url, "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
-        return r.location ?: throw IOException(App.instance.getString(R.string.net_custom_no_redirect, r.code))
+        val loc = r.location ?: throw IOException(App.instance.getString(R.string.net_custom_no_redirect, r.code))
+        if (!Net.isAllowedPageUrl(loc)) throw IOException(App.instance.getString(R.string.net_custom_bad_redirect))
+        return loc
     }
 }

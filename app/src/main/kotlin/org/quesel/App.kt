@@ -4,8 +4,6 @@ import android.app.Application
 import android.os.Handler
 import android.os.Looper
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import java.util.concurrent.ThreadFactory
 
 /**
  * Process-wide state. Nothing here polls, prefetches or downloads on its own; the only work at
@@ -47,16 +45,15 @@ class App : Application() {
 
         val main = Handler(Looper.getMainLooper())
 
-        /** Background pool for ML / IO. Small and bounded: low-priority daemon threads. */
-        val bg: ExecutorService = Executors.newFixedThreadPool(2, ThreadFactory { r ->
-            Thread({
-                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-                r.run()
-            }, "quesel-bg").apply { isDaemon = true }
-        })
+        /** CPU work (ML, parsing): two low-priority threads, gone after 30 s without work. */
+        val bg: ExecutorService = idlePool("quesel-bg", 2, background = true)
 
-        /** Separate pool for network so a slow request never blocks local ML. */
-        val io: ExecutorService = Executors.newCachedThreadPool { r -> Thread(r, "quesel-io").apply { isDaemon = true } }
+        /**
+         * Disk and network, so a slow request never blocks local ML. Bounded at 16 threads (a fast
+         * scroll through History queued one per thumbnail); tasks beyond that wait. Nothing on it
+         * may wait for another task of this pool.
+         */
+        val io: ExecutorService = idlePool("quesel-io", 16, idleSeconds = 60)
 
         fun ui(block: () -> Unit) { if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block) }
     }

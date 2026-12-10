@@ -101,15 +101,28 @@ object EntityFinder {
         }
     }
 
-    /** Actions for a decoded QR/barcode payload: open a URL, mail, phone or map, else a plain text search. */
+    /** Schemes a scanned code may hand to another app; file:, content:, intent:, javascript: are not among them. */
+    private val CODE_SCHEMES = setOf("http", "https", "mailto", "tel", "sms", "smsto", "geo", "wifi")
+
+    /**
+     * Actions for a decoded QR/barcode payload: open a URL, mail, phone, map or messaging app.
+     * A payload naming any other scheme is not an action at all.
+     */
     fun forCode(payload: String): List<Action> {
         val t = payload.trim()
+        // vCard/vEvent payloads are records, not actions ("BEGIN:" is not a scheme to hand over).
+        if (t.startsWith("BEGIN:VCARD", true) || t.startsWith("BEGIN:VEVENT", true)) return emptyList()
+        val scheme = Uri.parse(t).scheme?.lowercase()
+        if (scheme != null && scheme !in CODE_SCHEMES) return emptyList()
         return when {
             t.startsWith("http://", true) || t.startsWith("https://", true) -> listOf(Action(App.instance.getString(R.string.set_open_link), Intent(Intent.ACTION_VIEW, Uri.parse(t))))
-            t.startsWith("mailto:", true) || t.startsWith("tel:", true) || t.startsWith("sms:", true) || t.startsWith("geo:", true) ->
-                listOf(Action(App.instance.getString(R.string.set_open), Intent(Intent.ACTION_VIEW, Uri.parse(t))))
+            t.startsWith("mailto:", true) -> listOf(Action(App.instance.getString(R.string.set_open), Intent(Intent.ACTION_SENDTO, Uri.parse(t))))
+            t.startsWith("tel:", true) -> listOf(Action(App.instance.getString(R.string.set_open), Intent(Intent.ACTION_DIAL, Uri.parse(t))))
+            // ACTION_SENDTO wants the smsto: form; never a call, only the message composer.
+            t.startsWith("sms:", true) -> listOf(Action(App.instance.getString(R.string.set_open), Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + t.substring(4)))))
+            t.startsWith("smsto:", true) -> listOf(Action(App.instance.getString(R.string.set_open), Intent(Intent.ACTION_SENDTO, Uri.parse(t))))
+            t.startsWith("geo:", true) -> listOf(Action(App.instance.getString(R.string.set_open), Intent(Intent.ACTION_VIEW, Uri.parse(t))))
             t.startsWith("WIFI:", true) -> listOf(Action(App.instance.getString(R.string.set_wifi_settings), Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)))
-            t.startsWith("BEGIN:VCARD", true) || t.startsWith("BEGIN:VEVENT", true) -> emptyList()
             else -> quick(t)
         }
     }

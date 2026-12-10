@@ -19,6 +19,7 @@
     <string name="net_lens_rejected">Google Lens did not accept the image (HTTP %1$d)</string>
     <string name="net_no_custom_endpoint">No custom endpoint configured</string>
     <string name="net_custom_no_redirect">Custom endpoint returned no redirect (HTTP %1$d)</string>
+    <string name="net_custom_bad_redirect">Custom endpoint redirected to an address that cannot be shown</string>
     <string name="net_no_translation_engine">No translation engine enabled</string>
     <string name="net_no_offline_model">No offline model for %1$s → %2$s</string>
     <string name="net_no_offline_model_unknown">No offline model for this language → %1$s</string>
@@ -28,6 +29,7 @@
     <string name="net_no_libre_url">No LibreTranslate URL configured</string>
     <string name="net_libre_plain_http">LibreTranslate uses plain HTTP: use HTTPS or remove its API key</string>
     <string name="net_libre_no_text">LibreTranslate returned no text</string>
+    <string name="net_translation_incomplete">The translator returned a different number of texts than were sent</string>
 
     <!-- ml/: on-device models, OCR and translation -->
     <string name="ml_could_not_load_model">Could not load the translation model</string>
@@ -35,8 +37,11 @@
     <string name="ml_translation_failed">Translation failed</string>
     <string name="ml_untranslated_text">untranslated text</string>
     <string name="ml_runtime_not_downloaded">The local AI engine is not downloaded</string>
+    <string name="ml_runtime_corrupt">The local AI engine failed its integrity check and must be downloaded again</string>
+    <string name="ml_runtime_writable">The local AI engine file is writable; download it again</string>
     <string name="ml_ocr_needs_download">Local text recognition needs a download</string>
     <string name="ml_download_cancelled">Cancelled</string>
+    <string name="ml_delete_in_progress">The model is being removed; download it again when it is gone</string>
     <string name="ml_unknown_pack">unknown pack %1$s</string>
     <string name="ml_no_parent_dir">No parent directory for %1$s</string>
     <string name="ml_http_for_file">HTTP %1$d for %2$s</string>
@@ -45,6 +50,8 @@
     <string name="ml_no_runtime_entry">No ONNX Runtime entry for %1$s</string>
     <string name="ml_no_runtime_hash">No ONNX Runtime hash for %1$s</string>
     <string name="ml_no_range_requests">Server does not support range requests (HTTP %1$d)</string>
+    <string name="ml_no_aar_size">The server did not report the AAR size</string>
+    <string name="ml_redirect_missing">Redirect without a target</string>
     <string name="ml_bad_aar">Bad AAR</string>
     <string name="ml_bad_aar_directory">Bad AAR directory</string>
     <string name="ml_aar_entry_missing">%1$s not found in AAR</string>

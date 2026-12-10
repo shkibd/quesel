@@ -81,7 +81,12 @@ internal class SettingsBackup(private val f: SectionFragment) {
             val r = runCatching { SettingsFile.importJson(raw, withSensitive) }
             App.ui {
                 if (!f.isAdded) return@ui
-                r.onSuccess { n -> f.snack(f.getString(R.string.set_imported_settings, n)); relaunch() }
+                r.onSuccess { result ->
+                    val message = if (result.skipped.isEmpty()) f.getString(R.string.set_imported_settings, result.applied)
+                    else f.getString(R.string.set_imported_settings_skipped, result.applied, result.skipped.joinToString(", "))
+                    f.snack(message)
+                    relaunch()
+                }
                     .onFailure { f.snack(f.getString(R.string.set_import_failed, it.message)) }
                 if (r.isSuccess) Blocklist.drop()
             }

@@ -1,24 +1,31 @@
 package org.quesel.ui.lens
 
 import org.quesel.App
+import org.quesel.Work
+import org.quesel.runSafely
 import org.quesel.ui.LensActivity
 import org.quesel.ui.SelectionAreas
 
 /**
- * The overlay's one background-work helper: a task runs on the frame-pinned worker pool, its
- * result is delivered only when it still belongs to the current generation, and a replacement
- * or teardown cannot let a stale answer change the screen. [busy] owns the progress indicator
- * and the reading light in the same place.
+ * The overlay's one background-work helper: a task runs on the frame-pinned worker pool inside
+ * the current [Generation], its result is delivered only while that generation is alive, and a
+ * replacement or teardown cannot let a stale answer change the screen. [busy] owns the progress
+ * indicator and the reading light in the same place.
  */
 class WorkController(private val activity: LensActivity) {
-    fun <T> work(label: String?, task: () -> T, watch: List<SelectionAreas.Area> = emptyList(),
+    /**
+     * Runs [task] with the generation's own [Work]: it can watch cancellation, own futures it
+     * starts and post callbacks that are removed when the selection is replaced or the overlay
+     * closes. No caller predicts a generation number.
+     */
+    fun <T> work(label: String?, task: (Work) -> T, watch: List<SelectionAreas.Area> = emptyList(),
                  done: (Result<T>) -> Unit) {
-        val my = activity.gen.next()
+        val work = activity.gen.next()
         activity.busyAreas = watch
         busy(true, label)
         activity.frames.onWorker {
-            val r = runCatching(task)
-            App.ui { if (activity.gen.isCurrent(my) && !activity.isDestroyed) { busy(false, null); done(r) } }
+            val r = runSafely { task(work) }
+            App.ui { if (!work.isCancelled && !activity.isDestroyed) { busy(false, null); done(r) } }
         }
     }
 
@@ -29,12 +36,12 @@ class WorkController(private val activity: LensActivity) {
      */
     fun <T> guarded(label: String?, task: (isCurrent: () -> Boolean) -> T,
                     watch: List<SelectionAreas.Area> = emptyList(), done: (Result<T>) -> Unit) {
-        val my = activity.gen.next()
+        val work = activity.gen.next()
         activity.busyAreas = watch
         busy(true, label)
         activity.frames.onWorker {
-            val r = runCatching { task { activity.gen.isCurrent(my) && !activity.frames.released } }
-            App.ui { if (activity.gen.isCurrent(my) && !activity.isDestroyed) { busy(false, null); done(r) } }
+            val r = runSafely { task { !work.isCancelled && !activity.frames.released } }
+            App.ui { if (!work.isCancelled && !activity.isDestroyed) { busy(false, null); done(r) } }
         }
     }
 

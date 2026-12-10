@@ -9,6 +9,8 @@ import android.widget.Toast
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.Work
+import org.quesel.runSafely
 import org.quesel.core.ocr.LongShot
 import org.quesel.ml.argb
 import org.quesel.ui.LensActivity
@@ -42,8 +44,8 @@ class LongCapture(private val svc: EdgeService) {
         }
     }
 
-    private val handler = App.main
-    private val wait = OverlayWait(handler)
+    private val wait = OverlayWait()
+    private val work = Work() // delayed steps: finishing, aborting or stopping removes them all
     /** Stitcher work in submission order: adds and the final compose never run concurrently. */
     private var chain: CompletableFuture<Void?> = CompletableFuture.completedFuture(null)
     /** The streaming form of [LongShot.stitch]; the app has no stitching code of its own. */
@@ -73,7 +75,7 @@ class LongCapture(private val svc: EdgeService) {
         if (preset != null) { begin(preset); return }
         if (!ui.showChooser()) { abort(svc.getString(R.string.ov_could_not_show_controls)); return }
         // A menu nobody answers does not stay over the apps for good.
-        handler.postDelayed({ if (run && !begun) cancel() }, CHOOSER_TIMEOUT_MS)
+        work.postDelayed(CHOOSER_TIMEOUT_MS) { if (run && !begun) cancel() }
     }
 
     private fun begin(dir: Direction) {
@@ -152,14 +154,14 @@ class LongCapture(private val svc: EdgeService) {
         if (!run || steps >= MAX_TOP_STEPS) { startShooting(steps); return }
         ScrollProbe.scrollTowardsTop(service) { moved ->
             if (!run) return@scrollTowardsTop
-            if (moved) handler.postDelayed({ seekTop(steps + 1) }, TOP_STEP_MS) else startShooting(steps)
+            if (moved) work.postDelayed(TOP_STEP_MS) { seekTop(steps + 1) } else startShooting(steps)
         }
     }
 
     private fun startShooting(steps: Int) {
         if (!run) return
         control?.setStatus(direction.label(svc))
-        if (steps == 0) shoot() else handler.postDelayed({ shoot() }, settleMs)
+        if (steps == 0) shoot() else work.postDelayed(settleMs) { shoot() }
     }
 
     private fun shoot() {
@@ -185,7 +187,7 @@ class LongCapture(private val svc: EdgeService) {
                 code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> finish(svc.getString(R.string.ov_app_blocks_screenshots))
                 retries < 8 -> {
                     retries++
-                    handler.postDelayed({ shoot() }, 400)
+                    work.postDelayed(400) { shoot() }
                 }
                 else -> abort(svc.getString(R.string.ov_screenshot_failed, code))
             }
@@ -201,9 +203,8 @@ class LongCapture(private val svc: EdgeService) {
         val st = stitcher
         worker {
             // An unreadable or unmatched frame ends the capture with a message (onStep null).
-            val img = runCatching { bmp.argb() }.getOrNull()
-            bmp.recycle()
-            val step = if (img == null) null else runCatching { st.add(img) }.getOrNull()
+            val img = runSafely { bmp.argb() }.getOrNull(); bmp.recycle()
+            val step = if (img == null) null else runSafely { st.add(img) }.getOrNull()
             App.ui { if (run) onStep(step) else busy = false }
         }
     }
@@ -271,7 +272,7 @@ class LongCapture(private val svc: EdgeService) {
         val ok = logged("long screenshot scroll") {
             service.dispatchGesture(g, object : AccessibilityService.GestureResultCallback() {
                 override fun onCompleted(d: GestureDescription?) {
-                    if (run) handler.postDelayed({ shoot() }, settleMs)
+                    if (run) work.postDelayed(settleMs) { shoot() }
                 }
 
                 override fun onCancelled(d: GestureDescription?) {
@@ -286,13 +287,13 @@ class LongCapture(private val svc: EdgeService) {
     private fun finish(reason: String? = null) {
         if (!run) return
         run = false
-        wait.cancel()
+        wait.cancel(); work.cancel()
         control?.destroy(); control = null
         val st = stitcher
         stitcher = LongShot.stitch()
         worker {
             // One copy of the stitched rows (into the Bitmap); the frames are let go before it.
-            val composed = runCatching { st.finishBands()?.toBitmap() }
+            val composed = runSafely { st.finishBands()?.toBitmap() }
             val bmp = composed.getOrNull()
             val failed = bmp == null && st.frameCount > 0
             App.ui {
@@ -312,7 +313,7 @@ class LongCapture(private val svc: EdgeService) {
         if (!run) return
         run = false
         cancelled = true
-        wait.cancel()
+        wait.cancel(); work.cancel()
         control?.destroy(); control = null
         stitcher = LongShot.stitch()
         Toast.makeText(svc, reason, Toast.LENGTH_SHORT).show()
@@ -320,9 +321,8 @@ class LongCapture(private val svc: EdgeService) {
     }
 
     fun cancel() {
-        cancelled = true
-        run = false
-        wait.cancel()
+        cancelled = true; run = false
+        wait.cancel(); work.cancel()
         control?.destroy(); control = null
         stitcher = LongShot.stitch()
         EdgeModes.longFinished(this)

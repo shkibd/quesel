@@ -69,6 +69,8 @@ internal class TextSelection(
     private var dragHandle = 0
     private var downX = 0f; private var downY = 0f
     private val tmp = RectF()
+    private val handleFirst = RectF()
+    private val handleLast = RectF()
     private val pts = FloatArray(2)
     /** A finger resting on text without moving: the system's long-press tick. */
     private val longPressTick = Runnable {
@@ -79,12 +81,12 @@ internal class TextSelection(
     private fun layoutHandles(m: Matrix) {
         val range = textSel ?: return
         if (range.last >= words.size) return
-        val first = RectF(); m.mapRect(first, words[range.first].rect)
-        val last = RectF(); m.mapRect(last, words[range.last].rect)
-        handles[0]?.let { h -> val w = h.intrinsicWidth; val x = (first.left - w * 3 / 4).toInt()
-            h.setBounds(x, first.bottom.toInt(), x + w, first.bottom.toInt() + h.intrinsicHeight) }
-        handles[1]?.let { h -> val w = h.intrinsicWidth; val x = (last.right - w / 4).toInt()
-            h.setBounds(x, last.bottom.toInt(), x + w, last.bottom.toInt() + h.intrinsicHeight) }
+        m.mapRect(handleFirst, words[range.first].rect)
+        m.mapRect(handleLast, words[range.last].rect)
+        handles[0]?.let { h -> val w = h.intrinsicWidth; val x = (handleFirst.left - w * 3 / 4).toInt()
+            h.setBounds(x, handleFirst.bottom.toInt(), x + w, handleFirst.bottom.toInt() + h.intrinsicHeight) }
+        handles[1]?.let { h -> val w = h.intrinsicWidth; val x = (handleLast.right - w / 4).toInt()
+            h.setBounds(x, handleLast.bottom.toInt(), x + w, handleLast.bottom.toInt() + h.intrinsicHeight) }
     }
 
     private fun buildWordClip(m: Matrix) {

@@ -9,6 +9,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.chip.ChipGroup
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.runSafely
 import org.quesel.capture.EdgeModes
 import org.quesel.capture.EdgeService
 import org.quesel.capture.Shot
@@ -69,12 +70,10 @@ class LensActions(private val activity: LensActivity) {
             return
         }
         if (from == null) activity.dismiss() else {
-            // Post through the activity's main handler so teardown can remove the same message;
-            // a View's attach handler is a different Handler and removeCallbacks would miss it.
-            activity.liveHandOver?.let { org.quesel.App.main.removeCallbacks(it) }
-            val run = Runnable { handOver() }
-            activity.liveHandOver = run
-            org.quesel.App.main.postDelayed(run, 800)
+            // One pending hand-over: a second start replaces the first (as before), and the
+            // overlay's root removes it at teardown.
+            activity.liveHandOver?.let { activity.workRoot.remove(it) }
+            activity.liveHandOver = activity.workRoot.postDelayed(800) { handOver() }
         }
     }
 
@@ -89,7 +88,7 @@ class LensActions(private val activity: LensActivity) {
 
     /** Whether translating a selection could reach an online translator (the same route [translateText] takes). */
     fun translationMayUpload(): Boolean {
-        val chosen = runCatching { sourceTranslator() }.getOrElse { return false } // no translator set up: nothing is sent
+        val chosen = runSafely { sourceTranslator() }.getOrElse { return false } // no translator set up: nothing is sent
         return if (chosen != null) chosen != "local"
         else listOf(Prefs.translateEngine, Prefs.translateFallback).any { it != "local" && it != "none" }
     }
@@ -97,7 +96,7 @@ class LensActions(private val activity: LensActivity) {
     fun enterTranslate(engine: String? = null) {
         panel.endResults(clearPage = true)
         activity.engineOverride = engine
-        activity.translateEngine = engine ?: runCatching { sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
+        activity.translateEngine = engine ?: runSafely { sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
         activity.gen.next(); activity.busy(false, null); lens.addMode = false
         activity.codeChips.clearAreas(); areas.clear(); activity.selection.syncAreas()
         activity.menu.dismissTextBar(); lens.mode = LensMode.TRANSLATE; panel.syncBar(); activity.syncReading()
@@ -112,15 +111,15 @@ class LensActions(private val activity: LensActivity) {
             val sent0 = Net.sent.get()
             // One overlay per block: a fallback engine after a partial failure reports blocks again.
             val shown = arrayOfNulls<LensView.Overlay>(blocks.size)
-            val g = activity.gen.current + 1 // the generation work() is about to start
-            activity.work(activity.getString(R.string.ov_translating), {
+            activity.work(activity.getString(R.string.ov_translating), { w ->
                 val ov = frames.withPixels { img -> blocks.map { b -> OverlayStyle.overlayFor(img, b, "") } }
                 val texts = blocks.map { Paragraphs.paragraph(it.lines) }
-                Translation.translate(texts, engine = engine ?: sourceTranslator(), source = activity.translateSource) { i, text ->
+                Translation.translate(texts, engine = engine ?: sourceTranslator(), source = activity.translateSource,
+                    cancelled = { w.isCancelled }) { i, text ->
                     if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "block $i translated: ${texts[i].length} to ${text.length} chars")
                     val o = ov[i].let { LensView.Overlay(it.rect, text, it.bg, it.fg, it.lineH, it.angle) }
                     org.quesel.App.ui {
-                        if (!activity.gen.isCurrent(g) || activity.isDestroyed) return@ui
+                        if (w.isCancelled || activity.isDestroyed) return@ui
                         shown[i] = o; lens.overlays = shown.filterNotNull(); lens.showOverlays = true
                         Shot.mark("block ${i + 1}/${blocks.size}")
                     }
@@ -277,9 +276,11 @@ class LensActions(private val activity: LensActivity) {
 
     fun translateText(t: String, engine: String? = null) {
         activity.engineOverride = engine
-        activity.translateEngine = engine ?: runCatching { sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
+        activity.translateEngine = engine ?: runSafely { sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
         val sent0 = Net.sent.get()
-        activity.work(activity.getString(R.string.ov_translating), { Translation.translate(listOf(t), engine = engine ?: sourceTranslator(), source = activity.translateSource) },
+        activity.work(activity.getString(R.string.ov_translating), { w ->
+            Translation.translate(listOf(t), engine = engine ?: sourceTranslator(), source = activity.translateSource, cancelled = { w.isCancelled })
+        },
             watch = listOfNotNull(areas.current)) { r ->
             r.onSuccess { out ->
                 if (out.engine != "none") {

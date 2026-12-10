@@ -1,6 +1,7 @@
 package org.quesel.core.settings
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -78,5 +79,18 @@ class SettingsSchemaTest {
         assertEquals("en", SettingsSchema.repairTargetLanguage("pt", offered, "fr"))
         assertEquals("fr", SettingsSchema.repairTargetLanguage("pt", offered + "fr", "fr"))
         assertEquals("en", SettingsSchema.repairTargetLanguage(null, offered, ""))
+    }
+
+    @Test
+    fun formFieldNamesCannotBreakTheMultipartHeader() {
+        assertTrue(SettingsSchema.isSafeFormField("image"))
+        assertTrue(SettingsSchema.isSafeFormField("file[]"))
+        assertTrue(SettingsSchema.isSafeFormField("a-b_c.d"))
+        for (bad in listOf("", "a b", "a\r\nX-Evil: 1", "a\"b", "a\\b", "x".repeat(65))) {
+            assertFalse("accepted '$bad'", SettingsSchema.isSafeFormField(bad))
+        }
+        assertEquals("image", SettingsSchema.formFieldName("a b"))
+        assertEquals("image", SettingsSchema.formFieldName(""))
+        assertEquals("file[]", SettingsSchema.formFieldName("file[]"))
     }
 }

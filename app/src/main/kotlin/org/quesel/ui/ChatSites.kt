@@ -7,6 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.quesel.App
 import org.quesel.R
+import org.quesel.Work
 
 /**
  * AI chats on the web that take pictures without an account: Duck.ai and Ask Brave. Neither has
@@ -146,6 +147,8 @@ object ChatSites {
         private var over = false
         private var polling = false
         private val start = System.currentTimeMillis()
+        /** The polling loop's cancellation: cancelling removes the queued poll and stops the next. */
+        private val work = Work()
 
         fun onLoaded(url: String?) {
             if (over || url == null || Uri.parse(url).host != site.host) return
@@ -153,11 +156,13 @@ object ChatSites {
             if (!polling) { polling = true; poll() }
         }
 
-        fun cancel() { over = true }
+        fun cancel() {
+            over = true
+            work.cancel()
+        }
 
         private fun poll() {
-            web.postDelayed({
-                if (over) return@postDelayed
+            work.postDelayed(1000) {
                 web.evaluateJavascript(STATE) { v ->
                     if (over) return@evaluateJavascript
                     val s = v?.removeSurrounding("\"").orEmpty()
@@ -167,7 +172,7 @@ object ChatSites {
                         else -> poll()
                     }
                 }
-            }, 1000)
+            }
         }
     }
 }

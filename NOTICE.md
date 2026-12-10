@@ -13,7 +13,6 @@ below keeps its own license.
 | — Marian (in bergamot-translator) | MIT | |
 | — ruy, SentencePiece (in bergamot-translator) | Apache-2.0 | |
 | — PCRE2 (in bergamot-translator's sentence splitter) | BSD-3-Clause | |
-| JNA | Apache-2.0 (or LGPL-2.1) | Maven Central `net.java.dev.jna:jna` |
 | ZXing core | Apache-2.0 | Maven Central `com.google.zxing:core` |
 | Material Components, AndroidX Preference | Apache-2.0 | Google Maven |
 | ONNX Runtime Java bindings | MIT | Maven Central `com.microsoft.onnxruntime:onnxruntime-android` (the native library is downloaded on demand, see below) |

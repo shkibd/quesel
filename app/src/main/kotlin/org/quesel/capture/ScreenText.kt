@@ -7,6 +7,7 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.core.ocr.AppText
 import org.quesel.core.ocr.Quad
+import org.quesel.core.ocr.SecurePane
 import org.quesel.core.ocr.TextLine
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
@@ -34,10 +35,37 @@ object ScreenText {
     @Volatile private var pending: Pending? = null
     @Volatile private var startedAt = 0L
 
-    /** What one capture's read found: the apps' text lines and picture nodes, in screen pixels. */
-    class Read(val lines: List<TextLine>, val images: List<RectF>) {
+    /**
+     * What one capture's read found: the apps' text lines and picture nodes, in screen pixels.
+     * It keeps which window each came from, so the text of a window the screenshot shows blacked
+     * out can be dropped ([without]).
+     */
+    class Read private constructor(private val walk: Walk) {
+        /** The raw walk: [lineWindow] and [imageWindow] index [windows], which is top window first. */
+        internal class Walk(val lines: List<TextLine>, val lineWindow: IntArray, val images: List<RectF>,
+                            val imageWindow: IntArray, val windows: List<SecurePane.Bounds>)
+
+        val lines: List<TextLine> = AppText.dedupe(walk.lines)
+        val images: List<RectF> get() = walk.images
+        /** Every window the walk saw, top first, including those it read nothing from. */
+        val windows: List<SecurePane.Bounds> get() = walk.windows
+
         /** Smallest picture containing the point, or null. */
         fun imageAt(x: Float, y: Float): RectF? = images.filter { it.contains(x, y) }.minByOrNull { it.width() * it.height() }
+
+        /** This read without what came from the windows at [drop]. */
+        fun without(drop: Set<Int>): Read {
+            if (drop.isEmpty()) return this
+            val keepLines = walk.lines.indices.filter { walk.lineWindow[it] !in drop }
+            val keepImages = walk.images.indices.filter { walk.imageWindow[it] !in drop }
+            return Read(Walk(keepLines.map { walk.lines[it] }, IntArray(keepLines.size) { walk.lineWindow[keepLines[it]] },
+                keepImages.map { walk.images[it] }, IntArray(keepImages.size) { walk.imageWindow[keepImages[it]] }, walk.windows))
+        }
+
+        companion object {
+            internal fun of(walk: Walk) = Read(walk)
+            val EMPTY = Read(Walk(emptyList(), IntArray(0), emptyList(), IntArray(0), emptyList()))
+        }
     }
 
     /** Starts reading what is on screen now; called together with the screenshot. */
@@ -57,7 +85,7 @@ object ScreenText {
         App.io.execute {
             val t0 = SystemClock.elapsedRealtime()
             val r = runCatching { ScreenTextReader.read(svc, width, height, topBar, bottomBar) { !p.cancelled } }
-                .getOrElse { Read(emptyList(), emptyList()) } // a failed read only means OCR runs
+                .getOrElse { Read.EMPTY } // a failed read only means OCR runs
             Shot.mark("app text ${r.lines.size} lines, ${r.images.size} images in ${SystemClock.elapsedRealtime() - t0} ms")
             if (p.cancelled) p.future.completeExceptionally(CancellationException("screen text read superseded"))
             else p.future.complete(r)

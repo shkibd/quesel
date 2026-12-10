@@ -1,4 +1,5 @@
-// Small C ABI around bergamot-translator, usable from JNA.
+// Small C ABI around bergamot-translator. The Android app reaches it through bergamot_jni.cpp;
+// bt_cli.cpp uses the same ABI on a desktop.
 //
 //   void* bt_create(const char* model_dir_or_config_yaml, int threads, char** error);
 //   int   bt_translate(void* h, const char** texts, int n, char*** out);
@@ -170,11 +171,26 @@ extern "C" BT_EXPORT int bt_translate(void *voidHandle, const char **texts, int 
       handle->service->translate(
           handle->model, std::move(source),
           [&state, i](Response &&response) {
-            std::string translated = response.target.text;
-            std::lock_guard<std::mutex> lock(state.mutex);
-            state.outputs[static_cast<size_t>(i)] = std::move(translated);
-            if (--state.remaining == 0) {
-              state.done.notify_one();
+            // The guard runs even if reading or storing the response throws, so the waiting
+            // bt_translate always wakes; a failed callback is recorded instead of deadlocking.
+            struct Finish {
+              State &state;
+              ~Finish() {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                if (--state.remaining == 0) state.done.notify_one();
+              }
+            } finish{state};
+            try {
+              std::string translated = response.target.text;
+              std::lock_guard<std::mutex> lock(state.mutex);
+              state.outputs[static_cast<size_t>(i)] = std::move(translated);
+            } catch (const std::exception &e) {
+              std::lock_guard<std::mutex> lock(state.mutex);
+              state.failed = true;
+              try { state.error = e.what(); } catch (...) {}
+            } catch (...) {
+              std::lock_guard<std::mutex> lock(state.mutex);
+              state.failed = true;
             }
           },
           options);

@@ -1,6 +1,5 @@
 package org.quesel.core.ocr
 
-import java.nio.FloatBuffer
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
@@ -14,6 +13,8 @@ import kotlin.math.roundToInt
  */
 class PaddleRecognizer(private val rec: OcrNet, private val dict: List<String>) {
     private var recTensor = FloatArray(0)
+    /** Argmax of the last line, grown as needed instead of allocated per line. */
+    private val ctc = CtcScratch()
     /** Homography and the 8x9 linear system are reused for every line, not allocated per box. */
     private val transform = DoubleArray(8)
     private val system = DoubleArray(72)
@@ -50,19 +51,16 @@ class PaddleRecognizer(private val rec: OcrNet, private val dict: List<String>) 
             )
             prepNanos.addAndGet(System.nanoTime() - tPrep)
 
-            val (out, outShape) = rec.run(recTensor, intArrayOf(1, 3, REC_HEIGHT, targetWidth))
-            require(outShape.size >= 2) { "unexpected recognition output rank" }
-            val steps = outShape[outShape.size - 2]
-            val classes = outShape[outShape.size - 1]
             val tDecode = System.nanoTime()
-            val line = decodeCtc(FloatBuffer.wrap(out), steps, classes, quad)
+            val steps = rec.classify(recTensor, intArrayOf(1, 3, REC_HEIGHT, targetWidth), ctc)
+            val line = decodeCtc(ctc.ids, ctc.scores, steps, quad)
             decodeNanos.addAndGet(System.nanoTime() - tDecode)
             if (line != null) lines.add(line)
         }
         return lines
     }
 
-    private fun decodeCtc(buffer: FloatBuffer, steps: Int, classes: Int, quad: Quad): TextLine? {
+    private fun decodeCtc(ids: IntArray, scores: FloatArray, steps: Int, quad: Quad): TextLine? {
         val text = StringBuilder()
         var positions = FloatArray(max(1, steps))
         var characterCount = 0
@@ -89,16 +87,8 @@ class PaddleRecognizer(private val rec: OcrNet, private val dict: List<String>) 
         }
 
         for (time in 0 until steps) {
-            val offset = time * classes
-            var bestClass = 0
-            var bestProbability = buffer.get(offset)
-            for (classIndex in 1 until classes) {
-                val probability = buffer.get(offset + classIndex)
-                if (probability > bestProbability) {
-                    bestProbability = probability
-                    bestClass = classIndex
-                }
-            }
+            val bestClass = ids[time]
+            val bestProbability = scores[time]
             if (bestClass != previousClass) {
                 if (previousClass != 0 && runStart >= 0) emitRun(time)
                 if (bestClass != 0) {
@@ -132,8 +122,9 @@ class PaddleRecognizer(private val rec: OcrNet, private val dict: List<String>) 
     }
 
     companion object {
-        /** Time spent cropping lines into tensors and decoding reader output (debug traces). */
+        /** Time spent cropping lines into tensors (debug traces). */
         val prepNanos = java.util.concurrent.atomic.AtomicLong()
+        /** Time spent in the reader call, including the forward pass and the argmax (debug traces). */
         val decodeNanos = java.util.concurrent.atomic.AtomicLong()
 
         private const val REC_HEIGHT = 48

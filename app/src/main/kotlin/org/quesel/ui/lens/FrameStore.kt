@@ -6,6 +6,7 @@ import org.quesel.App
 import org.quesel.BuildConfig
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.geom.Box
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.ml.argb
 import org.quesel.ui.MultiSearch
@@ -36,9 +37,11 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
     val frame: Bitmap? get() = bitmap
 
     /**
-     * Runs [task] on a background thread with the frame kept alive. An unexpected throwable is
+     * Runs [task] on a background thread with the frame kept alive. An unexpected exception is
      * logged and reported once instead of escaping to the pool's uncaught handler, which would
-     * kill the process and lose the overlay.
+     * kill the process and lose the overlay. An Error is not caught: it crashes, as AGENTS.md
+     * requires. Work started through [WorkController] catches its Exception in `runSafely` and
+     * delivers it to its own `done`, so the busy indicator is reset and the task's retry is shown.
      */
     fun onWorker(task: () -> Unit) = onWorker(task) {}
 
@@ -48,7 +51,7 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
         App.bg.execute {
             try {
                 if (!finished) task()
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 if (BuildConfig.DEBUG) android.util.Log.w("Quesel", "background task failed", t)
                 onError(t)
             } finally {
@@ -104,10 +107,13 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
     fun jpegOf(f: Bitmap, r: Rect?, maxSide: Int, quality: Int): ByteArray {
         val rect = r ?: Rect(0, 0, f.width, f.height)
         val scaled = scaledCrop(f, rect, maxSide)
-        val out = ByteArrayOutputStream()
-        scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
-        scaled.recycle()
-        return out.toByteArray()
+        try {
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            return out.toByteArray()
+        } finally {
+            scaled.recycle()
+        }
     }
 
     /** The picture uploaded for a selection, or for several areas combined into one. */
@@ -133,25 +139,33 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
             }
         }
         try {
-            val img = if (r == null || (r.left == 0 && r.top == 0 && r.width() == full.width && r.height() == full.height)) full
+            val cut = r?.let { clamp(it, full.width, full.height) }
+            val img = if (cut == null || (cut.left == 0 && cut.top == 0 && cut.width() == full.width && cut.height() == full.height)) full
             else {
-                val out = IntArray(r.width() * r.height())
-                for (y in 0 until r.height()) System.arraycopy(full.pixels, (r.top + y) * full.width + r.left, out, y * r.width(), r.width())
-                ArgbImage(r.width(), r.height(), out)
+                val out = IntArray(cut.width() * cut.height())
+                for (y in 0 until cut.height()) System.arraycopy(full.pixels, (cut.top + y) * full.width + cut.left, out, y * cut.width(), cut.width())
+                ArgbImage(cut.width(), cut.height(), out)
             }
             return block(img)
         } finally { synchronized(pixelLock) { pixelUsers--; dropPixelsIfIdle() } }
     }
 
-    /** Like [withPixels], but crops straight from the frame when the full-screen cache does not exist yet. */
+    /**
+     * Like [withPixels], but crops straight from the frame when the full-screen cache does not
+     * exist yet. The frame is read under a lease: a release during this call must not recycle it.
+     */
     fun pixelsFast(r: Rect): ArgbImage {
         val cached = synchronized(pixelLock) { pixelCache?.also { pixelUsers++ } }
-        if (cached == null) return (bitmap ?: throw IllegalStateException(App.instance.getString(R.string.ov_error_no_frame))).argb(r)
-        try {
-            val out = IntArray(r.width() * r.height())
-            for (y in 0 until r.height()) System.arraycopy(cached.pixels, (r.top + y) * cached.width + r.left, out, y * r.width(), r.width())
-            return ArgbImage(r.width(), r.height(), out)
-        } finally { synchronized(pixelLock) { pixelUsers--; dropPixelsIfIdle() } }
+        if (cached != null) {
+            try {
+                val cut = clamp(r, cached.width, cached.height)
+                val out = IntArray(cut.width() * cut.height())
+                for (y in 0 until cut.height()) System.arraycopy(cached.pixels, (cut.top + y) * cached.width + cut.left, out, y * cut.width(), cut.width())
+                return ArgbImage(cut.width(), cut.height(), out)
+            } finally { synchronized(pixelLock) { pixelUsers--; dropPixelsIfIdle() } }
+        }
+        return useFrame { f -> f.argb(clamp(r, f.width, f.height)) }
+            ?: throw IllegalStateException(App.instance.getString(R.string.ov_error_no_frame))
     }
 
     /** Runs an open-path task on a worker; the pixel copy is kept while it may still need it. */
@@ -170,6 +184,12 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
     }
 
     private fun dropPixelsIfIdle() { if (pixelUsers == 0 && eagerPixels == 0) pixelCache = null }
+
+    /** [r] cut to a [w]×[h] image: a region past an edge is trimmed, never read out of bounds. */
+    private fun clamp(r: Rect, w: Int, h: Int): Rect {
+        val b = Box(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(), r.bottom.toFloat()).clamp(w, h)
+        return Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+    }
 
     private fun recycleIfIdle() {
         if (!finished) return

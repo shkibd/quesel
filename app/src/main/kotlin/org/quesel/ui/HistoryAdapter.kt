@@ -14,6 +14,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 import org.quesel.App
 import org.quesel.R
 import org.quesel.core.history.HistoryEntry
@@ -49,6 +50,10 @@ class HistoryAdapter(
     }
 
     private val rows = ArrayList<HistoryRow>()
+
+    /** One time formatter, rebuilt only when the user changes the locale; binds run on the UI thread. */
+    private var timeLocale: Locale? = null
+    private var timeFormat: DateTimeFormatter? = null
 
     /** Decoded thumbnails: ~100 KB each at most, so scrolls do not decode the files again. */
     private val thumbs = object : android.util.LruCache<Long, Bitmap>(4 shl 20) {
@@ -153,10 +158,13 @@ class HistoryAdapter(
         HistoryKind.CODE -> ctx.getString(R.string.set_code) + if (entry.provider.isNotBlank()) " · " + entry.provider.replace('_', ' ') else ""
     }
 
-    private fun timeLabel(time: Long) =
-        TIME_FORMAT.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
-
-    companion object {
-        private val TIME_FORMAT = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+    private fun timeLabel(time: Long): String {
+        val locale = Locale.getDefault()
+        val format = timeFormat?.takeIf { locale == timeLocale }
+            ?: DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).also {
+                timeFormat = it
+                timeLocale = locale
+            }
+        return format.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
     }
 }

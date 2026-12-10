@@ -33,10 +33,12 @@ import org.quesel.net.Net
  */
 object Web {
     // Country domains are matched as google.<cc>, google.com.<cc> or google.co.<cc> only, so a name
-    // such as google.example.com or google.com.example.net does not count as Google.
-    private val PROVIDER = Regex("""(^|\.)(google\.(com|[a-z]{2}|com\.[a-z]{2}|co\.[a-z]{2})|gstatic\.com|googleusercontent\.com|""" +
+    // such as google.example.com or google.com.example.net does not count as Google. Not
+    // googleusercontent.com (anyone's hosted content) nor translate.goog (Google's proxy for any
+    // site): pages there are other sites and open in the browser, without the page theme script.
+    private val PROVIDER = Regex("""(^|\.)(google\.(com|[a-z]{2}|com\.[a-z]{2}|co\.[a-z]{2})|gstatic\.com|""" +
         """bing\.com|microsoft\.com|msn\.com|yandex\.(com|[a-z]{2}|com\.[a-z]{2})|yastatic\.net|ya\.ru|tineye\.com|""" +
-        """duckduckgo\.com|duck\.ai|startpage\.com|search\.brave\.com|ecosia\.org|qwant\.com|translate\.goog)$""")
+        """duckduckgo\.com|duck\.ai|startpage\.com|search\.brave\.com|ecosia\.org|qwant\.com)$""", RegexOption.IGNORE_CASE)
 
     fun isProvider(host: String?): Boolean {
         if (host == null) return false
@@ -83,7 +85,9 @@ object Web {
                     !Net.isAllowedPageUrl(u.toString()) -> true // plain HTTP only to the configured self-hosted page
                     isProvider(u.host) -> false
                     req.isForMainFrame -> { onExternal(u); true }
-                    else -> false
+                    // A frame inside the page navigating to another site: not followed. (A frame's
+                    // first load does not pass here; Android cannot tell it from other resources.)
+                    else -> true
                 }
             }
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = onPage(url)
@@ -155,10 +159,14 @@ object Web {
     /** Cookies for [url] as kept by the WebView, to send with a native upload to the same site. */
     fun cookies(url: String): String? = // no WebView installed or updating: the upload goes without cookies
         runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+    /** Keeps an upload's cookies for the result page; with no WebView installed they are dropped. */
     fun storeCookies(url: String, setCookie: List<String>?) {
         if (setCookie.isNullOrEmpty()) return
-        val cm = CookieManager.getInstance()
-        setCookie.forEach { cm.setCookie(url, it) }
+        org.quesel.runSafely {
+            val cm = CookieManager.getInstance()
+            setCookie.forEach { cm.setCookie(url, it) }
+            cm.flush()
+        }.onFailure { if (org.quesel.BuildConfig.DEBUG) android.util.Log.w("Quesel", "cookies not stored: ${it.javaClass.simpleName}") }
     }
 
     /** Cookies and site storage; with [view] also the HTTP cache (pages with the search in them). */

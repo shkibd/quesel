@@ -18,6 +18,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import com.google.android.material.button.MaterialButton
 import org.quesel.R
+import org.quesel.runSafely
 import org.quesel.ui.serviceTheme
 import org.quesel.ui.dp
 import org.quesel.ui.dpF
@@ -86,7 +87,7 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
     }
 
     fun refreshBounds() {
-        screen = runCatching { wm.currentWindowMetrics.bounds }.getOrDefault(screen) // keep the old bounds
+        screen = runSafely { wm.currentWindowMetrics.bounds }.getOrDefault(screen) // keep the old bounds
         if (closed) return
         val maxW = (screen.width() * 0.96f).toInt()
         val maxH = (screen.height() * 0.96f).toInt()
@@ -104,13 +105,15 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
         if (closed) return
         closed = true
         view.stopTouches()
-        runCatching { wm.removeViewImmediate(view) } // already detached: harmless
-        bitmap.recycle()
+        runSafely { wm.removeViewImmediate(view) } // already detached: harmless
+        // Do not recycle the bitmap here: an accelerated frame can still read it on the render
+        // thread after removeViewImmediate. Bitmap memory is GC-managed on API 30+, so the pin's
+        // last reference going away frees it once the renderer is done.
     }
 
     private fun update() {
         if (closed || !added) return
-        runCatching { wm.updateViewLayout(view, lp) } // closed while moving: harmless
+        runSafely { wm.updateViewLayout(view, lp) } // closed while moving: harmless
     }
 
     private fun resizeTo(width: Int, cx: Int, cy: Int, center: Boolean = true) {

@@ -15,6 +15,13 @@ internal object ImageOps {
     private const val G_OFFSET = -0.456f / 0.224f
     private const val R_OFFSET = -0.406f / 0.225f
     private const val REC_SCALE = 1.0f / 127.5f
+    /**
+     * The fast path is taken only when the projective terms are exactly zero: the denominator is
+     * then exactly 1.0, so dividing or not is the same double and the tensor is byte-identical
+     * for every accepted input. A near-zero term is real (if tiny) projectivity and keeps the
+     * projective path.
+     */
+    internal const val AFFINE_EPS = 0.0
 
     /** Resizes to BGR CHW and applies the detector normalisation. */
     fun resizeToBgrTensor(src: ArgbImage, dstW: Int, dstH: Int, out: FloatArray) {
@@ -132,6 +139,11 @@ internal object ImageOps {
         val srcPixels = src.pixels
         val maxX = srcW - 1
         val maxY = srcH - 1
+        // Only an exactly affine transform maps crop coordinates without a division: its
+        // denominator is exactly 1.0, so the fast path is byte-identical to the projective one.
+        // Most axis-aligned screenshot text boxes solve this way; a quad whose float corners
+        // leave tiny projective noise takes the projective path.
+        val affine = transform[6] == 0.0 && transform[7] == 0.0
 
         var index = 0
         for (ty in 0 until targetH) {
@@ -148,9 +160,16 @@ internal object ImageOps {
                     ox = cx
                     oy = cy
                 }
-                val denominator = transform[6] * ox + transform[7] * oy + 1.0
-                var sx = (transform[0] * ox + transform[1] * oy + transform[2]) / denominator
-                var sy = (transform[3] * ox + transform[4] * oy + transform[5]) / denominator
+                var sx: Double
+                var sy: Double
+                if (affine) {
+                    sx = transform[0] * ox + transform[1] * oy + transform[2]
+                    sy = transform[3] * ox + transform[4] * oy + transform[5]
+                } else {
+                    val denominator = transform[6] * ox + transform[7] * oy + 1.0
+                    sx = (transform[0] * ox + transform[1] * oy + transform[2]) / denominator
+                    sy = (transform[3] * ox + transform[4] * oy + transform[5]) / denominator
+                }
                 if (sx < 0.0) sx = 0.0 else if (sx > maxX) sx = maxX.toDouble()
                 if (sy < 0.0) sy = 0.0 else if (sy > maxY) sy = maxY.toDouble()
 

@@ -4,14 +4,20 @@ import android.net.Uri
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.net.BlocklistParser
 import org.quesel.core.net.Feature
+import org.quesel.core.net.HostSet
 import org.quesel.net.Net
+import org.quesel.runSafely
 
 /**
  * Ad and tracker hosts not loaded by the in-app result pages: a short built-in list (the ad,
  * analytics and logging endpoints the search providers' pages call), the user's downloaded
  * blocklists (one app-private file per URL, fetched only on request) and free-text extra hosts.
- * All are merged into one lookup set; a host also blocks its subdomains, as before.
+ * All are merged into compact host sets; a host also blocks its subdomains, as before.
+ *
+ * A 200k-host list used to become a HashSet of Strings; now it is one sorted byte array loaded
+ * from a cache file written on update, so a cold page request does not parse the text lists.
  */
 object Blocklist {
     private val HOSTS = setOf(
@@ -22,15 +28,22 @@ object Blocklist {
         "amazon-adsystem.com", "adnxs.com", "rubiconproject.com", "pubmatic.com", "openx.net", "casalemedia.com", "moatads.com",
         "quantserve.com", "hotjar.com", "mouseflow.com", "segment.io", "mixpanel.com", "nr-data.net", "adsrvr.org", "sentry.io",
     )
+    private val BUILT_IN = HostSet.of(HOSTS)
     /** Logging endpoints on the providers' own hosts: host suffix to path prefixes. */
     private val PATHS = mapOf(
         "google.com" to listOf("/gen_204", "/client_204", "/log"),
         "play.google.com" to listOf("/log"), "bing.com" to listOf("/fd/ls/"),
         "yandex.com" to listOf("/clck/"), "yandex.ru" to listOf("/clck/"),
     )
-    /** Hosts from the user's downloaded lists and the free-text list, merged; null until first loaded. */
-    @Volatile private var own: Set<String>? = null
+    /** The downloaded lists and the free-text hosts, as compact immutable sets. */
+    private class Hosts(val lists: HostSet, val extra: HostSet) {
+        fun blocks(host: String): Boolean = lists.matches(host) || extra.matches(host)
+    }
+    /** Loaded host sets; null until first loaded. */
+    @Volatile private var own: Hosts? = null
     private val dir get() = java.io.File(App.instance.filesDir, "blocklists")
+    /** The compiled lists, rebuilt from the text files whenever [stamp] changes. */
+    private val compiledFile get() = java.io.File(dir, "hosts.bin")
     /** One downloaded user list and its host count. */
     data class ListInfo(val url: String, val hosts: Int)
     /**
@@ -38,22 +51,76 @@ object Blocklist {
      * user's lists, so no page loads before they apply.
      */
     fun blocks(u: Uri): Boolean {
-        val own = own ?: synchronized(loading) { own ?: load() }
-        var h = u.host?.lowercase() ?: return false
+        val own = own ?: synchronized(loading) { own ?: loadHosts() }
+        val h = u.host?.lowercase() ?: return false
+        if (BUILT_IN.matches(h) || own.blocks(h)) return true
         val path = u.path.orEmpty()
+        var level = h
         while (true) {
-            if (h in HOSTS || h in own) return true
             // "/x/" is a prefix, "/x" the exact path ("/log" must not catch "/logos/…").
-            PATHS[h]?.let { ps -> if (ps.any { if (it.endsWith("/")) path.startsWith(it) else path == it }) return true }
-            val dot = h.indexOf('.'); if (dot < 0 || h.indexOf('.', dot + 1) < 0) return false
-            h = h.substring(dot + 1)
+            PATHS[level]?.let { ps -> if (ps.any { if (it.endsWith("/")) path.startsWith(it) else path == it }) return true }
+            val dot = level.indexOf('.'); if (dot < 0 || level.indexOf('.', dot + 1) < 0) return false
+            level = level.substring(dot + 1)
         }
     }
-    /** Loads the cached lists from disk into the lookup set. */
-    fun load(): Set<String> {
+    /** Loads the compiled list cache, or rebuilds it from the text files when it is stale. */
+    private fun loadHosts(): Hosts {
         val gen = generation
-        val set = cachedHosts() + org.quesel.core.net.BlocklistParser.parse(Prefs.blocklistExtra)
-        synchronized(state) { if (gen == generation) own = set }; return set
+        val lists = HostSet.read(compiledFile, stamp()) ?: buildCompiled()
+        val extra = HostSet.of(BlocklistParser.parse(Prefs.blocklistExtra))
+        val hosts = Hosts(lists, extra)
+        synchronized(state) { if (gen == generation) own = hosts }
+        return hosts
+    }
+    /** Compiled text lists and whether every existing list file was read completely. */
+    private class Lists(val hosts: HostSet, val complete: Boolean)
+    /** Compiles the cached text lists once and stores the result for the next cold start. */
+    private fun buildCompiled(): HostSet {
+        val stamp = stamp()
+        val lists = readLists()
+        // A partially read list must not be persisted: its stamp would match the unchanged files
+        // and hide the failure on every later load. This load still uses what it read.
+        if (lists.complete) runSafely { storeCompiled(lists.hosts, stamp) }
+        return lists.hosts
+    }
+    private fun readLists(): Lists {
+        val hosts = LinkedHashSet<String>()
+        var complete = true
+        for (url in Prefs.blocklistUrls) {
+            val f = fileFor(url)
+            // A missing list counts as empty (the settings screen offers to download it again);
+            // a read that starts and fails makes this result non-cacheable.
+            if (f.exists()) {
+                val read = runSafely { f.forEachLine { if (it.isNotBlank()) hosts.add(it) } }
+                if (read.isFailure) complete = false
+            }
+        }
+        return Lists(HostSet.of(hosts), complete)
+    }
+    /** Identifies the list files the compiled cache was built from; a change makes it stale. */
+    private fun stamp(): String {
+        val builder = StringBuilder()
+        for (url in Prefs.blocklistUrls) {
+            val f = fileFor(url)
+            builder.append(f.name).append(':')
+            if (f.isFile) builder.append(f.length()).append(':').append(f.lastModified()) else builder.append('-')
+            builder.append(';')
+        }
+        return builder.toString()
+    }
+    private fun storeCompiled(set: HostSet, stamp: String) {
+        dir.mkdirs()
+        // A unique temp file: a cache rebuild on a request thread and an update on App.bg may
+        // store at the same time without truncating each other's file.
+        val tmp = java.io.File.createTempFile("hosts", ".tmp", dir)
+        try {
+            set.write(tmp, stamp)
+            if (!tmp.renameTo(compiledFile)) {
+                throw java.io.IOException(App.instance.getString(R.string.net_blocklist_store_failed, compiledFile.name))
+            }
+        } finally {
+            tmp.delete() // after a successful rename the temp path no longer exists
+        }
     }
 
     /** Held through a parse, so concurrent first requests parse once; [drop] never takes it. */
@@ -63,14 +130,6 @@ object Blocklist {
     @Volatile private var generation = 0 // a load running across [drop] must not restore the set
     /** Forgets the parsed lists (the next [blocks] reads them again); never waits for a running parse. */
     fun drop() = synchronized(state) { generation++; own = null }
-
-    private fun cachedHosts(): Set<String> = HashSet<String>().apply {
-        for (url in Prefs.blocklistUrls) {
-            val f = fileFor(url)
-            // An unreadable cached list counts as empty; the settings screen offers to download it again.
-            if (f.exists()) runCatching { f.forEachLine { if (it.isNotBlank()) add(it) } }
-        }
-    }
 
     /** Per-list host counts for the settings summary (no network). */
     fun cached(): List<ListInfo> = Prefs.blocklistUrls.mapNotNull { url ->
@@ -82,7 +141,7 @@ object Blocklist {
     private fun hostCount(url: String, f: java.io.File): Int {
         val key = countKey(url)
         Prefs.sp.getInt(key, -1).takeIf { it >= 0 }?.let { return it }
-        val n = runCatching { f.useLines { lines -> lines.count { it.isNotBlank() } } }.getOrDefault(0)
+        val n = runSafely { f.useLines { lines -> lines.count { it.isNotBlank() } } }.getOrDefault(0)
         Prefs.put(key, n)
         return n
     }
@@ -109,9 +168,18 @@ object Blocklist {
         } finally {
             staged.forEach { it.first.delete() }
         }
-        // Drop caches of lists the user removed.
+        // Drop cached text files of lists the user removed. Only .txt files are ours to delete,
+        // so a concurrent cache writer's unique temp file is left alone.
         val keep = Prefs.blocklistUrls.map { fileFor(it).name }.toSet()
-        dir.listFiles()?.filter { it.isFile && it.name !in keep }?.forEach { it.delete() }
+        dir.listFiles()?.filter { it.isFile && it.name.endsWith(".txt") && it.name !in keep }?.forEach { it.delete() }
+        // A cache write cut off by a crash leaves its temp file; one older than any write could take is gone.
+        val stale = System.currentTimeMillis() - 10 * 60_000L
+        dir.listFiles()?.filter { it.isFile && it.name.startsWith("hosts") && it.name.endsWith(".tmp") && it.lastModified() < stale }?.forEach { it.delete() }
+        // Refresh the compiled cache from the lists just stored; a failed or partial read is
+        // harmless because the next load retries it from the text files.
+        val cacheStamp = stamp()
+        val lists = readLists()
+        if (lists.complete) runSafely { storeCompiled(lists.hosts, cacheStamp) }
         drop() // the next page request reads the new files
         out
     }
@@ -127,7 +195,7 @@ object Blocklist {
                 continue
             }
             if (r.code != 200) throw java.io.IOException(App.instance.getString(R.string.net_http_status_for, r.code, current))
-            return org.quesel.core.net.BlocklistParser.parse(r.text)
+            return BlocklistParser.parse(r.text)
         }
         throw java.io.IOException(App.instance.getString(R.string.net_too_many_redirects, url))
     }

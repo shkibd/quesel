@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import android.util.TypedValue
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -215,7 +216,7 @@ class LensView(c: Context) : View(c) {
             if (selT < 1f) r.inset(-(1 - selT) * 14 * d, -(1 - selT) * 14 * d) // brackets settle onto the region
             drawCorners(c, r)
             if (areas.size > 1) {
-                badgeText.textSize = 13f * resources.displayMetrics.scaledDensity
+                badgeText.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 13f, resources.displayMetrics)
                 LensBadges.draw(c, areas, active, selection, m, d, primary, badgeText, badgeFm)
             }
             if (busy) effects.drawBusyBand(c, r)

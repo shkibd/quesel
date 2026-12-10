@@ -53,7 +53,7 @@
         <activity
             android:name=".ui.HistoryActivity"
             android:exported="false"
-            android:label="History"
+            android:label="@string/set_history"
             android:launchMode="singleTop"
             android:theme="@style/Theme.Quesel" />
 
@@ -89,7 +89,8 @@
         <!-- Delete intent of the optional Android bubble: a user dismissal turns the setting off. -->
         <receiver android:name=".capture.BubbleDismissReceiver" android:exported="false" />
 
-        <!-- Bottom-edge trigger. Screenshots only on long-press; no window content access. -->
+        <!-- Edge strips, bubble and tiles. Screenshots only when the user asks for a capture; window
+             content is read only then too, for the apps' own text (Settings, Overlay). -->
         <service
             android:name=".capture.EdgeService"
             android:exported="false"
@@ -104,7 +105,7 @@
             android:name=".capture.Tile1"
             android:exported="true"
             android:icon="@drawable/ic_tile"
-            android:label="Quesel 1"
+            android:label="@string/set_tile_1"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>
@@ -112,7 +113,7 @@
             android:name=".capture.Tile2"
             android:exported="true"
             android:icon="@drawable/ic_tile"
-            android:label="Quesel 2"
+            android:label="@string/set_tile_2"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>
@@ -120,7 +121,7 @@
             android:name=".capture.Tile3"
             android:exported="true"
             android:icon="@drawable/ic_tile"
-            android:label="Quesel 3"
+            android:label="@string/set_tile_3"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>

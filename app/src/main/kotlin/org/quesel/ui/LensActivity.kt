@@ -22,8 +22,10 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import org.quesel.App
+import org.quesel.Generation
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.Work
 import org.quesel.capture.EdgeModes
 import org.quesel.capture.EdgeService
 import org.quesel.capture.Shot
@@ -42,7 +44,6 @@ import org.quesel.ui.lens.PanelController
 import org.quesel.ui.lens.ResultKind
 import org.quesel.ui.lens.ResultsRenderer
 import org.quesel.ui.lens.SelectionAnswer
-import org.quesel.ui.lens.Token
 import org.quesel.ui.lens.SelectionController
 import org.quesel.ui.lens.ShareActions
 import org.quesel.ui.lens.WorkController
@@ -82,11 +83,13 @@ class LensActivity : AppCompatActivity() {
     internal var busyNow = false
 
     internal lateinit var codeChips: CodeChips
-    internal val gen = Token()
+    /** The overlay's cancellation tree: everything started for this overlay hangs off it. */
+    internal val workRoot = Work()
+    internal val gen = Generation(workRoot)
     /** The areas the running [work] belongs to; removing one of them cancels that work. */
     internal var busyAreas: List<SelectionAreas.Area> = emptyList()
     /** Invalidates object-selection inference when the tap, mode or overlay changes. */
-    internal val smartGen = Token()
+    internal val smartGen = Generation(workRoot)
     /** The app this overlay's screenshot shows (empty when unknown); kept for the history. */
     internal var source = ""
     internal val sourceName get() = source
@@ -114,7 +117,7 @@ class LensActivity : AppCompatActivity() {
     internal lateinit var share: ShareActions
     internal lateinit var chrome: ChromeController
     internal lateinit var workCtl: WorkController
-    /** The live-translation hand-over runnable, removed at teardown. */
+    /** The pending live-translation hand-over runnable; a second start replaces it. */
     internal var liveHandOver: Runnable? = null
 
     override fun attachBaseContext(newBase: android.content.Context) {
@@ -185,12 +188,13 @@ class LensActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        gen.next()
+        // Every task, future and main-thread callback this overlay started stops here.
+        workRoot.cancel()
         if (currentRef?.get() === this) { currentRef = null; EdgeService.instance?.suspend(false); Shot.graceUntil = 0 }
         if (isFinishing) Net.persistCounters()
         if (::lens.isInitialized) lens.frame = null
         if (::reader.isInitialized) reader.release()
-        liveHandOver?.let { App.main.removeCallbacks(it) }; liveHandOver = null
+        liveHandOver = null // the root cancel above removed it from the handler
         if (::selection.isInitialized) selection.release()
         if (::frames.isInitialized) frames.release()
         if (::panel.isInitialized) panel.release()
@@ -218,7 +222,7 @@ class LensActivity : AppCompatActivity() {
     internal fun cancelWork() { gen.next(); busy(false, null) }
 
     // ------------------------------------------------------------------ background work
-    internal fun <T> work(label: String?, task: () -> T, watch: List<SelectionAreas.Area> = emptyList(),
+    internal fun <T> work(label: String?, task: (Work) -> T, watch: List<SelectionAreas.Area> = emptyList(),
                           done: (Result<T>) -> Unit) = workCtl.work(label, task, watch, done)
 
     internal fun <T> workGuarded(label: String?, task: (isCurrent: () -> Boolean) -> T,

@@ -102,19 +102,38 @@ object Models {
     }
 
     /**
-     * Removes a pack's files and the model memory with it. Unloading a translation model frees
-     * ~250 MB and the delete walks hundreds of MB: both run off the UI thread, and the row is
-     * refreshed by the listener when they are done. A failed delete is reported as an error
+     * Removes a pack's files and the model memory with it. A running download of the same pack is
+     * stopped first and no new one may start until the files are gone. Unloading a translation
+     * model frees ~250 MB and the delete walks hundreds of MB: both run off the UI thread, and the
+     * row is refreshed by the listener when they are done. A failed delete is reported as an error
      * instead of leaving the row looking removed.
      */
     fun delete(id: String) {
         App.bg.execute {
-            Runtime.unloadAll()
-            App.io.execute {
-                val dir = dir(id)
-                clearReadOnly(dir)
-                val removed = dir.deleteRecursively()
-                notifyChanged(id, err = if (removed || !dir.exists()) null else App.instance.getString(R.string.ml_delete_failed))
+            // Wait for the download worker to leave the files before anything touches them;
+            // a second delete of the same pack has nothing left to do.
+            ModelInstaller.beginDelete(id)?.whenComplete { _, _ ->
+                App.bg.execute {
+                    Runtime.unloadAll()
+                    App.io.execute {
+                        var err: String? = null
+                        try {
+                            val dir = dir(id)
+                            // Rename out of the catalogue path first: a reader or a new download
+                            // can then not see a half-deleted tree. A leftover from an interrupted
+                            // delete is cleared before the rename can reuse the name.
+                            val trash = File(root, "$id.deleting")
+                            clearReadOnly(trash)
+                            trash.deleteRecursively()
+                            val target = if (dir.exists() && dir.renameTo(trash)) trash else dir
+                            clearReadOnly(target)
+                            if (!target.deleteRecursively()) err = App.instance.getString(R.string.ml_delete_failed)
+                        } finally {
+                            ModelInstaller.finishDelete(id)
+                            notifyChanged(id, err = err)
+                        }
+                    }
+                }
             }
         }
     }

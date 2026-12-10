@@ -13,21 +13,14 @@ class SentencePiece private constructor(
     private val unkId: Int,
 ) {
 
-    private class Piece(val text: String, val score: Float, val type: Int)
-
     private class NormalizerSpec(
         val addDummyPrefix: Boolean,
         val removeExtraWhitespaces: Boolean,
         val escapeWhitespaces: Boolean,
     )
 
-    private class TrieNode {
-        var children: HashMap<Char, TrieNode>? = null
-        var pieceIndex: Int = -1
-    }
-
-    private val normalRoot = TrieNode()
-    private val userDefinedRoot = TrieNode()
+    private val normalTrie: PieceTrie
+    private val userDefinedTrie: PieceTrie
     private val minScore: Float
     private val unkScore: Float
     private val unkText: String
@@ -38,10 +31,6 @@ class SentencePiece private constructor(
         for (index in pieces.indices) {
             val piece = pieces[index]
             if (piece.score < minimum) minimum = piece.score
-            when (piece.type) {
-                TYPE_NORMAL -> insert(normalRoot, piece.text, index)
-                TYPE_USER_DEFINED -> insert(userDefinedRoot, piece.text, index)
-            }
         }
         minScore = if (minimum.isFinite()) minimum else 0f
         unkScore = minScore - UNK_PENALTY
@@ -49,6 +38,8 @@ class SentencePiece private constructor(
             pieces.indexOfFirst { it.type == TYPE_UNKNOWN }.takeIf { it >= 0 } ?: 0
         }
         unkText = pieces[resolvedUnk].text
+        normalTrie = PieceTrie.build(pieces, TYPE_NORMAL)
+        userDefinedTrie = PieceTrie.build(pieces, TYPE_USER_DEFINED)
     }
 
     /** Unigram segmentation; returns model piece strings (unknown runs collapse to `<unk>`). */
@@ -60,7 +51,7 @@ class SentencePiece private constructor(
         var segmentStart = 0
         var index = 0
         while (index < normalized.length) {
-            val userPiece = longestPrefix(userDefinedRoot, normalized, index)
+            val userPiece = longestPrefix(userDefinedTrie, normalized, index)
             if (userPiece >= 0) {
                 if (index > segmentStart) {
                     encodeSegment(normalized, segmentStart, index, result)
@@ -90,13 +81,14 @@ class SentencePiece private constructor(
             val base = best[offset]
             if (base == Float.NEGATIVE_INFINITY) continue
             val position = from + offset
-            var node: TrieNode? = normalRoot
+            var node = 0
             var cursor = position
             var matched = false
             while (cursor < to) {
-                node = node?.children?.get(text[cursor]) ?: break
+                node = normalTrie.child(node, text[cursor])
+                if (node < 0) break
                 cursor++
-                val pieceIndex = node.pieceIndex
+                val pieceIndex = normalTrie.pieceAt(node)
                 if (pieceIndex >= 0) {
                     matched = true
                     val target = cursor - from
@@ -140,14 +132,16 @@ class SentencePiece private constructor(
         }
     }
 
-    private fun longestPrefix(root: TrieNode, text: String, start: Int): Int {
-        var node: TrieNode? = root
+    private fun longestPrefix(trie: PieceTrie, text: String, start: Int): Int {
+        var node = 0
         var cursor = start
         var found = -1
         while (cursor < text.length) {
-            node = node?.children?.get(text[cursor]) ?: break
+            node = trie.child(node, text[cursor])
+            if (node < 0) break
             cursor++
-            if (node.pieceIndex >= 0) found = node.pieceIndex
+            val pieceIndex = trie.pieceAt(node)
+            if (pieceIndex >= 0) found = pieceIndex
         }
         return found
     }
@@ -212,24 +206,13 @@ class SentencePiece private constructor(
         return sb.toString()
     }
 
-    private fun insert(root: TrieNode, text: String, pieceIndex: Int) {
-        var node = root
-        for (c in text) {
-            var children = node.children
-            if (children == null) {
-                children = HashMap()
-                node.children = children
-            }
-            node = children.getOrPut(c) { TrieNode() }
-        }
-        node.pieceIndex = pieceIndex
-    }
-
     companion object {
         private const val TYPE_NORMAL = 1
         private const val TYPE_UNKNOWN = 2
         private const val TYPE_USER_DEFINED = 4
         private const val UNK_PENALTY = 10f
+        /** Protobuf messages in the wild nest a few levels; groups are not used by SentencePiece at all. */
+        private const val MAX_GROUP_DEPTH = 64
 
         fun load(bytes: ByteArray): SentencePiece {
             val pieces = ArrayList<Piece>()
@@ -329,31 +312,45 @@ class SentencePiece private constructor(
         }
 
         fun readMessage(): ProtoReader {
-            val size = readVarint().toInt()
-            if (size < 0 || pos + size > end) throw IllegalArgumentException("truncated protobuf message")
+            val size = readLength()
             val start = pos
             pos += size
             return ProtoReader(data, start, start + size)
         }
 
         fun readString(): String {
-            val size = readVarint().toInt()
-            if (size < 0 || pos + size > end) throw IllegalArgumentException("truncated protobuf string")
+            val size = readLength()
             val value = String(data, pos, size, Charsets.UTF_8)
             pos += size
             return value
         }
 
+        /**
+         * A length prefix is an unsigned 64-bit varint, but it must name a range inside this
+         * message: narrowing it to Int first would turn a huge length into a small positive one
+         * and let the reader walk into another field's bytes.
+         */
+        private fun readLength(): Int {
+            val value = readVarint()
+            if (value < 0 || value > Int.MAX_VALUE) throw IllegalArgumentException("truncated protobuf field")
+            val length = value.toInt()
+            if (length > end - pos) throw IllegalArgumentException("truncated protobuf field")
+            return length
+        }
+
         fun skip(wireType: Int, fieldNumber: Int) {
+            skip(wireType, fieldNumber, 0)
+        }
+
+        private fun skip(wireType: Int, fieldNumber: Int, depth: Int) {
             when (wireType) {
                 0 -> readVarint()
                 1 -> advance(8)
-                2 -> {
-                    val size = readVarint().toInt()
-                    if (size < 0) throw IllegalArgumentException("negative protobuf length")
-                    advance(size)
-                }
+                2 -> advance(readLength())
                 3 -> {
+                    // Groups nest without a size prefix; a malicious or corrupt file must not
+                    // recurse until the stack overflows.
+                    if (depth >= MAX_GROUP_DEPTH) throw IllegalArgumentException("protobuf groups nested too deeply")
                     while (true) {
                         val tag = readVarint().toInt()
                         if (tag and 7 == 4) {
@@ -362,7 +359,7 @@ class SentencePiece private constructor(
                             }
                             return
                         }
-                        skip(tag and 7, tag ushr 3)
+                        skip(tag and 7, tag ushr 3, depth + 1)
                     }
                 }
                 4 -> throw IllegalArgumentException("unexpected protobuf end group")
@@ -372,7 +369,7 @@ class SentencePiece private constructor(
         }
 
         private fun advance(count: Int) {
-            if (count < 0 || pos + count > end) throw IllegalArgumentException("truncated protobuf field")
+            if (count < 0 || count > end - pos) throw IllegalArgumentException("truncated protobuf field")
             pos += count
         }
     }

@@ -26,9 +26,18 @@ class SerialQueue {
             val task = synchronized(lock) {
                 tasks.pollFirst() ?: run { draining = false; null }
             } ?: return
-            // A task owns its failure handling (the callers report it); one bad task must not
-            // leave the queue marked as draining with work that never runs.
-            runCatching { task() }
+            try {
+                task()
+            } catch (e: Exception) {
+                // A task owns its failure handling (the callers report it); one bad task must not
+                // stop the tasks after it. Unexpected here, so debug builds say so.
+                if (BuildConfig.DEBUG) android.util.Log.w("Quesel", "queued task failed", e)
+            } catch (t: Throwable) {
+                // An Error ends this drain: hand the rest to a new one, then let it crash.
+                val more = synchronized(lock) { tasks.isNotEmpty().also { draining = it } }
+                if (more) App.io.execute { drain() }
+                throw t
+            }
         }
     }
 }

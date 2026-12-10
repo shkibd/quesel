@@ -6,8 +6,8 @@ import java.util.Properties
 // The patches add a fused-activation epilogue used by the bundled .param rewrites and fix an
 // ARM big.LITTLE option bug; stock ncnn rejects the rewrites' marker layer on purpose. This
 // script downloads the source zip, verifies its pinned SHA-256, and runs third_party/ncnn/
-// build.sh with the NDK for each ABI. The app calls ncnn's C API through JNA, so there is no
-// native code of our own.
+// build.sh with the NDK for each ABI. The app calls ncnn through Quesel's JNI shim
+// (third_party/ncnn/jni/quesel_ncnn_jni.cpp), built into libquesel_ncnn.so by that script.
 val ncnnVersion = "20261020"
 val ncnnSourceZipSha256 = "699d9acc67489eee0993a551ca1ebc247bbf0f4e33babe1dec810e6a9a52b988"
 val ncnnNdkRevision = "30.0.16248370"
@@ -62,7 +62,9 @@ val buildNcnn = tasks.register("buildNcnn") {
     val out = ncnnJniDir
     dependsOn(fetchNcnnSource)
     inputs.file(ncnnBuildScript)
+    inputs.file(rootProject.file("third_party/ncnn/build-jni.sh"))
     inputs.dir(ncnnPatches)
+    inputs.dir(rootProject.file("third_party/ncnn/jni"))
     inputs.file(ncnnSourceZip)
     inputs.property("abis", ncnnAbis)
     inputs.property("ndkRevision", ncnnNdkRevision)

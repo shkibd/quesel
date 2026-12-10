@@ -1,4 +1,4 @@
-// Minimal CLI over the same C ABI used by the Android JNA binding.
+// Minimal CLI over the same C ABI the Android JNI shim uses.
 // Reads one UTF-8 sentence per line, writes one translation per line and a
 // machine-readable stats line to stderr.
 

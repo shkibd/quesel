@@ -6,7 +6,7 @@ import org.junit.Assume
 import org.junit.Test
 import org.quesel.core.geom.Box
 import org.quesel.core.ocr.ArgbImage
-import org.quesel.core.ocr.Ncnn
+import org.quesel.core.ocr.NcnnJni
 import org.quesel.core.ocr.NcnnNet
 import java.io.File
 import javax.imageio.ImageIO
@@ -24,8 +24,14 @@ class ObjectDetectorModelTest {
         Assume.assumeTrue("vision fixtures not fetched", manifest.exists() &&
             File(dir, "picodet.param").exists() && File(dir, "picodet.bin").exists())
         val native = File(dir, "libncnn.so")
-        if (native.exists()) System.setProperty("jna.library.path", dir.absolutePath)
-        Assume.assumeTrue("ncnn desktop library not available", runCatching { Ncnn.lib }.isSuccess)
+        val shim = File(dir, "libquesel_ncnn.so")
+        Assume.assumeTrue("ncnn desktop library not available", native.isFile && shim.isFile)
+        try {
+            if (!NcnnJni.isLoaded) NcnnJni.ensureLoaded(shim, native)
+        } catch (e: UnsatisfiedLinkError) {
+            Assume.assumeNoException("ncnn JNI shim could not load", e)
+            return
+        }
         NcnnNet.fp16Arith = false
         NcnnNet.fp16Storage = false
         val net = runCatching {

@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import org.quesel.App
 
@@ -39,6 +40,8 @@ class ShareProvider : ContentProvider() {
     override fun getType(uri: Uri) = "image/jpeg"
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        // A shared image is read-only: a caller asking for write access gets an error, not a pipe.
+        if (mode != "r") throw SecurityException("Read-only provider")
         val data = current(uri) ?: throw java.io.FileNotFoundException("expired")
         val (r, w) = ParcelFileDescriptor.createPipe()
         // The pipe is disk I/O: write it on the shared IO pool, not a thread of its own. A broken
@@ -50,8 +53,18 @@ class ShareProvider : ContentProvider() {
     }
 
     override fun query(uri: Uri, projection: Array<out String>?, sel: String?, args: Array<out String>?, sort: String?): Cursor {
-        val c = MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE))
-        c.addRow(arrayOf<Any>(uri.lastPathSegment ?: "selection.jpg", current(uri)?.size ?: 0))
+        val data = current(uri)
+        // A receiving app asks for the columns it needs; answer in its order, null for unknown ones.
+        val columns = projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        val values = arrayOfNulls<Any>(columns.size)
+        for (i in columns.indices) values[i] = when (val column = columns[i]) {
+            OpenableColumns.DISPLAY_NAME -> uri.lastPathSegment ?: "selection.jpg"
+            OpenableColumns.SIZE -> data?.size?.toLong() ?: 0L
+            MediaStore.MediaColumns.MIME_TYPE -> "image/jpeg"
+            else -> null
+        }
+        val c = MatrixCursor(columns)
+        c.addRow(values)
         return c
     }
 

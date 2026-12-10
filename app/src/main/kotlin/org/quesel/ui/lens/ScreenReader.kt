@@ -6,12 +6,16 @@ import android.text.format.Formatter
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.Work
+import org.quesel.runSafely
 import org.quesel.capture.ScreenText
 import org.quesel.capture.Shot
 import org.quesel.core.ocr.Quad
+import org.quesel.core.ocr.SecurePane
 import org.quesel.core.ocr.TextGeometry
 import org.quesel.core.ocr.TextLine
 import org.quesel.ml.LocalOcr
+import org.quesel.ml.argb
 import org.quesel.ml.TallOcr
 import org.quesel.net.CloudOcr
 import org.quesel.net.Net
@@ -34,6 +38,8 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         private set
 
     private var screenRead: CompletableFuture<List<TextLine>>? = null
+    /** Owns the pre-read task: cancelling it stops the native OCR loop, not only its result. */
+    private var preReadWork: Work? = null
     /** The text the apps on screen provided at capture time ("Use the apps' own text"). */
     private var appRead: CompletableFuture<ScreenText.Read>? = null
 
@@ -43,19 +49,48 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
 
     /** Starts reading the whole screen on device in the background as soon as the overlay opens. */
     fun preRead() {
-        appRead = ScreenText.take()
+        preReadWork?.cancel()
+        appRead = ScreenText.take()?.thenApplyAsync({ r -> shownText(r) }, App.io)
         if (frames.frame == null || !Prefs.preRead || !LocalOcr.ready || (activity.online && CloudOcr.ready)) return
+        val work = activity.workRoot.child()
+        preReadWork = work
         val future = CompletableFuture<List<TextLine>>()
+        work.own(future)
         screenRead = future
         activity.syncReading()
         future.whenComplete { _, _ -> App.ui { if (!activity.isDestroyed) activity.syncReading() } }
         frames.runEager {
             val t0 = SystemClock.elapsedRealtime()
             try {
-                future.complete(withAppText(frames.withPixels { TallOcr.run(it, 1600, appSkip) }))
+                // A dismissed overlay must stop the OCR itself, not only drop the result: the
+                // native loop would otherwise keep reading the whole screen in the background.
+                if (!work.isCancelled) future.complete(
+                    withAppText(frames.withPixels { TallOcr.run(it, 1600, appSkip) { work.isCancelled } }))
                 Shot.mark("pre-read ${SystemClock.elapsedRealtime() - t0} ms")
-            } catch (e: Throwable) { future.completeExceptionally(e) }
+            } catch (e: Exception) { future.completeExceptionally(e) }
         }
+    }
+
+    /**
+     * [r] without the windows the screenshot shows blacked out: in split screen or picture-in-
+     * picture a FLAG_SECURE app is captured black, yet its accessibility text would still be read.
+     * When the check cannot run, no app text is used; OCR still reads what the screenshot shows.
+     */
+    private fun shownText(r: ScreenText.Read): ScreenText.Read {
+        if (r.lines.isEmpty() && r.images.isEmpty()) return r
+        val drop = runSafely {
+            frames.useFrame { f ->
+                // A small software copy is enough to tell a black pane, and cheap from a hardware frame.
+                val small = frames.scaledCrop(f, Rect(0, 0, f.width, f.height), 480)
+                try {
+                    SecurePane.blackedOut(small.argb(), small.width.toFloat() / f.width, r.windows)
+                } finally {
+                    small.recycle()
+                }
+            }
+        }.getOrNull() ?: return ScreenText.Read.EMPTY
+        if (org.quesel.BuildConfig.DEBUG && drop.isNotEmpty()) android.util.Log.d("Quesel", "app text dropped from ${drop.size} blacked-out windows")
+        return r.without(drop)
     }
 
     /** Whether the pre-read future finished successfully. */
@@ -75,7 +110,7 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
 
     /** [ocr] lines with the apps' own text in front of them (waits briefly for it; background only). */
     fun withAppText(ocr: List<TextLine>): List<TextLine> {
-        val app = appRead?.let { runCatching { it.get(1, TimeUnit.SECONDS) }.getOrNull() }?.lines.orEmpty()
+        val app = appRead?.let { runSafely { it.get(1, TimeUnit.SECONDS) }.getOrNull() }?.lines.orEmpty()
         return ScreenText.merge(app, ocr)
     }
 
@@ -86,7 +121,7 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
      */
     fun advanceLines(isCurrent: () -> Boolean = { true }): List<TextLine>? {
         val future = screenRead ?: return null
-        if (future.isDone) return runCatching { future.get() }.getOrNull()
+        if (future.isDone) return runSafely { future.get() }.getOrNull()
         val end = SystemClock.elapsedRealtime() + 5_000
         while (SystemClock.elapsedRealtime() < end) {
             if (!isCurrent()) return null
@@ -142,11 +177,11 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
             app != null -> R.string.ov_reading_text_pictures
             else -> R.string.ov_reading_text_device
         }
-        activity.work(activity.getString(label), {
+        activity.work(activity.getString(label), { w ->
             if (cloud) {
                 val side = 1600; val s = minOf(1f, side / maxOf(f.width, f.height).toFloat())
                 withAppText(CloudOcr.run(frames.jpegOf(f, null, side, 90), 1f / s))
-            } else advanceLines() ?: withAppText(frames.withPixels { TallOcr.run(it, 1600, appSkip) })
+            } else advanceLines { !w.isCancelled } ?: withAppText(frames.withPixels { TallOcr.run(it, 1600, appSkip) { w.isCancelled } })
         }) { r ->
             r.onSuccess { read ->
                 got(read, activity.getString(R.string.ov_ms_sent, SystemClock.elapsedRealtime() - t0,
@@ -165,6 +200,11 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
     fun inside(lines: List<TextLine>, area: Rect, sel: Rect): List<TextLine> =
         TextGeometry.inside(lines, area.toPixelRect(), sel.toPixelRect())
 
-    fun release() { screenRead?.cancel(true); screenRead = null }
+    fun release() {
+        preReadWork?.cancel()
+        preReadWork = null
+        screenRead?.cancel(true)
+        screenRead = null
+    }
 
 }
