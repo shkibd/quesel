@@ -56,7 +56,11 @@ class SelectionController(private val activity: LensActivity) {
         showIdle(); panel.syncBar()
     }
 
-    fun showIdle() {
+    /**
+     * Nothing selected: the screen's actions. [keepPanel]: the panel stays open on them (collapsed)
+     * instead of going to its resting state, which may hide it behind the floating bar.
+     */
+    fun showIdle(keepPanel: Boolean = false) {
         activity.gen.next(); activity.busy(false, null); activity.smartGen.next(); adding = false; lens.addMode = false
         activity.codeChips.clearAreas(); areas.clear(); syncAreas(); activity.selText = null
         lens.setSelection(null); unreveal()
@@ -64,7 +68,7 @@ class SelectionController(private val activity: LensActivity) {
         // A hidden panel is not inflated: its content is shown when ensureSheet() first runs.
         if (!activity.sheetReady && activity.sheet.state != BottomSheetBehavior.STATE_HIDDEN) activity.ensureSheet()
         if (activity.sheetReady) activity.idleContent() else activity.idlePending = true
-        panel.idle()
+        if (keepPanel) panel.show(BottomSheetBehavior.STATE_COLLAPSED) else panel.idle()
     }
 
     fun enterText() {

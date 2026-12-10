@@ -155,7 +155,7 @@ class LensActivity : AppCompatActivity() {
         sheet = BottomSheetBehavior.from(sheetView)
         floatBar = findViewById(R.id.float_bar)
         panel = PanelController(this, sheetView, sheet, lens, floatBar,
-            { ensureSheet() }, { results }, { selection.showIdle() }, { closing })
+            { ensureSheet() }, { results }, { selection.showIdle(keepPanel = it) }, { closing })
         menu = MenuController(this, lens, floatBar)
         reader = ScreenReader(this, frames)
         selection = SelectionController(this)

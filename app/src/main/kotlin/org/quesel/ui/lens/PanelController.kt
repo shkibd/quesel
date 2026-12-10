@@ -42,7 +42,7 @@ class PanelController(
     private val floatBar: ViewGroup,
     private val ensureSheet: () -> Unit,
     private val results: () -> LinearLayout,
-    private val showIdle: () -> Unit,
+    private val showIdle: (keepPanel: Boolean) -> Unit,
     private val isClosing: () -> Boolean,
 ) {
     var web: android.webkit.WebView? = null
@@ -343,8 +343,9 @@ class PanelController(
         sheet.isDraggable = true
         fitWeb()
         if (quiet) return
-        // A whole-screen search goes back to selecting; a selection's search back to its actions.
-        if (activity.selRect == null && lens.mode == LensMode.SELECT) { if (settled != BottomSheetBehavior.STATE_HIDDEN) showIdle(); return }
+        // A whole-screen search goes back to the screen's actions, in the panel, so another can be
+        // picked; a selection's search back to its actions. Only a panel dragged away stays hidden.
+        if (activity.selRect == null && lens.mode == LensMode.SELECT) { if (settled != BottomSheetBehavior.STATE_HIDDEN) showIdle(true); return }
         // The upload note replaced what was shown: bring back the selection's text, if any.
         activity.afterWebClosed(settled)
     }
