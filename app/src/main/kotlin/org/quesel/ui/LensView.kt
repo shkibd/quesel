@@ -39,9 +39,11 @@ class LensView(c: Context) : View(c) {
      * A translated block drawn over the original; [lineH] is the original line height in frame
      * pixels and [rect] is upright in image pixels, drawn turned by [angle] degrees about its centre.
      */
-    class Overlay(val rect: RectF, val text: String, val bg: Int, val fg: Int, val lineH: Float, val angle: Float = 0f) {
+    /** A translated block: [lineH] is the original's line height, [pitch] its row spacing (0: one row). */
+    class Overlay(val rect: RectF, val text: String, val bg: Int, val fg: Int, val lineH: Float, val angle: Float = 0f, val pitch: Float = 0f) {
         internal var layout: android.text.StaticLayout? = null
         internal var layoutW = -1
+        fun withText(t: String) = Overlay(rect, t, bg, fg, lineH, angle, pitch)
     }
     var frame: Bitmap? = null; set(v) { field = v; requestLayout(); invalidate() }
     var mode = LensMode.SELECT

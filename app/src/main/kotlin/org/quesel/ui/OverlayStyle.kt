@@ -6,6 +6,7 @@ import org.quesel.core.ocr.TextBlock
 import org.quesel.core.ocr.TextLayout
 import org.quesel.core.ocr.TextLine
 import org.quesel.core.ui.TextColors
+import org.quesel.core.ui.TextMetrics
 
 /** Placement of translated blocks shared by the overlay's Translate mode and live screen translation. */
 object OverlayStyle {
@@ -38,6 +39,6 @@ object OverlayStyle {
         val ink = TextColors.of(img, longest).ink.takeIf { TextColors.contrast(it, colors.background) >= MIN_CONTRAST }
             ?: TextColors.readableOn(colors.background)
         val rect = RectF(box.cx - box.width / 2, box.cy - box.height / 2, box.cx + box.width / 2, box.cy + box.height / 2)
-        return LensView.Overlay(rect, text, colors.background, ink, lineH, Math.toDegrees(box.angle.toDouble()).toFloat())
+        return LensView.Overlay(rect, text, colors.background, ink, lineH, Math.toDegrees(box.angle.toDouble()).toFloat(), TextMetrics.pitch(block))
     }
 }

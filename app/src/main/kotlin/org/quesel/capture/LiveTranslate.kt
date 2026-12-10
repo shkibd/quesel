@@ -245,7 +245,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         val templates = blocks.map { screenOverlay(OverlayStyle.overlayFor(img, it, ""), "", m) }
         val shown = arrayOfNulls<LensView.Overlay>(blocks.size)
         fun publish(i: Int, text: String) {
-            val o = templates[i].with(text)
+            val o = templates[i].withText(text)
             App.ui {
                 if (run && my == gen) {
                     shown[i] = o
@@ -255,16 +255,14 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         }
         val out = Translation.translate(texts, engine = "local", source = src, each = { i, text -> publish(i, text) })
         if (out.engine == "none") return emptyList() // already in the target language
-        return blocks.indices.map { templates[it].with(out.texts[it]) }
+        return blocks.indices.map { templates[it].withText(out.texts[it]) }
     }
 
     private fun screenOverlay(o: LensView.Overlay, text: String, m: Mapping): LensView.Overlay {
         val r = o.rect
         return LensView.Overlay(RectF(r.left * m.sx + m.dx, r.top * m.sy + m.dy, r.right * m.sx + m.dx, r.bottom * m.sy + m.dy),
-            text, o.bg, o.fg, o.lineH * m.sy, o.angle)
+            text, o.bg, o.fg, o.lineH * m.sy, o.angle, o.pitch * m.sy)
     }
-
-    private fun LensView.Overlay.with(text: String) = LensView.Overlay(rect, text, bg, fg, lineH, angle)
 
     /**
      * The next shot: on Android 14+ every [INTERVAL_MS], slowing down to [IDLE_MS] while the

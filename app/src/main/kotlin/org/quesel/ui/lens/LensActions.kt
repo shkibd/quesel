@@ -119,7 +119,7 @@ class LensActions(private val activity: LensActivity) {
                 Translation.translate(texts, engine = engine ?: sourceTranslator(), source = activity.translateSource,
                     cancelled = { w.isCancelled }) { i, text ->
                     if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "block $i translated: ${texts[i].length} to ${text.length} chars")
-                    val o = ov[i].let { LensView.Overlay(it.rect, text, it.bg, it.fg, it.lineH, it.angle) }
+                    val o = ov[i].withText(text)
                     org.quesel.App.ui {
                         if (w.isCancelled || activity.isDestroyed) return@ui
                         shown[i] = o; lens.overlays = shown.filterNotNull(); lens.showOverlays = true

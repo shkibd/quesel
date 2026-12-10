@@ -8,6 +8,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import kotlin.math.max
 import kotlin.math.min
+import org.quesel.core.ui.TextMetrics
 
 /** Draws one translated block, shared by the frozen overlay and the live translation layer. */
 object OverlayDraw {
@@ -23,18 +24,22 @@ object OverlayDraw {
         var layout = o.layout
         if (layout == null || o.layoutW != rect.width().toInt()) {
             val scale = rect.height() / max(1f, o.rect.height() + 4 * d)
-            var size = (o.lineH * scale * 0.72f).coerceIn(7 * d, 40 * d)
+            var size = (o.lineH * scale * TextMetrics.FONT_PER_LINE_HEIGHT).coerceIn(7 * d, 40 * d)
             val paint = TextPaint(textPaint)
             var built: StaticLayout? = null
             do {
                 paint.textSize = size
+                // The original's line spacing, so a paragraph does not pack tighter than the text it covers.
+                val spacing = TextMetrics.spacing(o.pitch * scale, paint.fontSpacing)
                 val candidate = StaticLayout.Builder.obtain(o.text, 0, o.text.length, paint, max(1, rect.width().toInt()))
-                    .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).setLineSpacing(0f, 1f).build()
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).setLineSpacing(0f, spacing).build()
                 built = candidate
                 size *= 0.92f
             } while (candidate.height > rect.height() && size > 7 * d)
             layout = built
             o.layout = layout; o.layoutW = rect.width().toInt()
+            if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "overlay size: lineH ${o.lineH * scale} pitch ${o.pitch * scale} " +
+                "text ${paint.textSize} lines ${layout?.lineCount} box ${rect.height()} used ${layout?.height}")
         }
         val text = layout ?: return
         canvas.save()
