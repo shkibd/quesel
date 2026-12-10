@@ -27,6 +27,10 @@ jobs:
       - name: Build release APKs (unsigned)
         run: ./gradlew --no-daemon :app:assembleRelease
         env: { ANDROID_NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/30.0.16248370" }
+      - name: Native libraries stored uncompressed on 16 KB boundaries
+        run: |
+          za=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/*/ | sort -V | tail -1)zipalign
+          for apk in app/build/outputs/apk/release/*.apk; do "$za" -c -P 16 4 "$apk"; done
       - name: Android lint (errors fail the build)
         run: ./gradlew --no-daemon :app:lintRelease
         env: { ANDROID_NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/30.0.16248370" }
