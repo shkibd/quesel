@@ -5,6 +5,8 @@
     <PreferenceCategory app:title="@string/set_network" app:iconSpaceReserved="false">
         <SwitchPreferenceCompat app:key="offline" app:defaultValue="false" app:iconSpaceReserved="false"
             app:title="@string/set_offline_mode" app:summary="@string/set_offline_summary" />
+        <SwitchPreferenceCompat app:key="copy_sensitive" app:defaultValue="false" app:iconSpaceReserved="false"
+            app:title="@string/set_copy_sensitive" app:summary="@string/set_copy_sensitive_summary" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/set_allowed_per_feature" app:iconSpaceReserved="false">

@@ -172,6 +172,7 @@ object Prefs {
 
     // History
     val historyOn get() = b("history_on", true)
+    val copySensitive get() = b("copy_sensitive", false) // copies hidden in previews and keyboard histories (13+)
     /** Also keep a small JPEG of the selected area with each entry. */
     val historyThumbs get() = b("history_thumbs", false)
     /** Days entries are kept; 0 = never delete by age. */

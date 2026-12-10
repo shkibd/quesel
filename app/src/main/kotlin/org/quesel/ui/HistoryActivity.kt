@@ -213,7 +213,7 @@ class HistoryActivity : AppCompatActivity() {
                     startActivity(action.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.isSuccess) return
             if (entry.text.isEmpty()) { snack(getString(R.string.set_nothing_to_open)); return }
-            copySensitive(entry.text)
+            copyText(entry.text)
             snack(getString(R.string.set_code_copied))
             return
         }
@@ -227,7 +227,7 @@ class HistoryActivity : AppCompatActivity() {
             else if (!Web.customTab(this, url, if (Prefs.resultsFull) 0 else (resources.displayMetrics.heightPixels * 0.6f).toInt())) snack(getString(R.string.set_no_browser_page))
         } else {
             if (entry.text.isEmpty()) { snack(getString(R.string.set_nothing_to_open)); return }
-            copySensitive(entry.text)
+            copyText(entry.text)
             if (android.os.Build.VERSION.SDK_INT < 33) snack(getString(R.string.set_copied))
         }
     }

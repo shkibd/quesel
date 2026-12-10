@@ -18,7 +18,7 @@ import org.quesel.net.BlockedException
 import org.quesel.ui.EntityFinder
 import org.quesel.ui.Haptics
 import org.quesel.ui.LensActivity
-import org.quesel.ui.copySensitive
+import org.quesel.ui.copyText
 import org.quesel.ui.downloadPrompt
 import org.quesel.runSafely
 import java.util.Locale
@@ -53,7 +53,7 @@ class ShareActions(private val activity: LensActivity) {
         // for it the tap must still answer: the text is copied and the user told, as History does.
         if (runSafely { activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) {
             reject()
-            activity.copySensitive(c.text)
+            activity.copyText(c.text)
             activity.notify(activity.getString(R.string.ov_code_copied))
             return
         }
@@ -62,7 +62,7 @@ class ShareActions(private val activity: LensActivity) {
     }
 
     fun copy(t: String) {
-        activity.copySensitive(t)
+        activity.copyText(t)
         Haptics.tick(activity.findViewById(R.id.root), HapticFeedbackConstants.CONFIRM)
         if (Build.VERSION.SDK_INT < 33) activity.notify(activity.getString(R.string.ov_copied))
     }

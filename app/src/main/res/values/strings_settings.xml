@@ -275,6 +275,8 @@
     <string name="set_network">Network</string>
     <string name="set_offline_mode">Offline mode</string>
     <string name="set_offline_summary">Blocks every request the app could make</string>
+    <string name="set_copy_sensitive">Hide copied text</string>
+    <string name="set_copy_sensitive_summary">Marks copied text as private: Android shows dots instead of it in the copy preview, and keyboards should not keep it in their clipboard history</string>
     <string name="set_allowed_per_feature">Allowed per feature</string>
     <string name="set_image_search_uploads">Image search uploads</string>
     <string name="set_online_ocr">Online text recognition</string>
