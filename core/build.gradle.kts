@@ -16,6 +16,9 @@ dependencies {
 tasks.test {
     // Model-backed tests are skipped unless fixtures were fetched with tools/fetch_test_models.sh
     systemProperty("quesel.fixtures", rootProject.file("core/fixtures").absolutePath)
+    // Some tests check the app's resources (preference defaults, list values): without them as
+    // inputs, a changed default would reuse a cached passing result.
+    inputs.dir(rootProject.file("app/src/main/res")).withPropertyName("appRes").withPathSensitivity(PathSensitivity.RELATIVE)
     // The ground-truth evaluation is opt-in: -Dquesel.ocrEval=true. Otherwise its tests are
     // excluded, so the normal :core:test run does not run the eval harness.
     val ocrEval = providers.systemProperty("quesel.ocrEval")
