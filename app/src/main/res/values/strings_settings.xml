@@ -387,7 +387,6 @@
     <string name="set_version">Version %1$s</string>
     <string name="set_traffic_summary">Sent %1$s, received %2$s (incl. model downloads). Tap to reset.</string>
     <string name="set_ready">Ready</string>
-    <string name="set_turn_on">Turn on Quesel</string>
     <string name="set_a11y_on">Accessibility service on: long-press the bottom edge.</string>
     <string name="set_a11y_off_hint">Tap to enable the Quesel accessibility service (bottom-edge trigger).</string>
     <string name="set_a11y_stopped">Quesel stopped</string>
@@ -556,4 +555,29 @@
         <item quantity="one">%1$d list, %2$d hosts cached</item>
         <item quantity="other">%1$d lists, %2$d hosts cached</item>
     </plurals>
+    <!-- Quick setup (first run) -->
+    <string name="set_quick_setup">Quick setup</string>
+    <string name="set_setup_needed">Set up Quesel</string>
+    <string name="set_setup_needed_hint">Turn on the accessibility service and download text recognition.</string>
+    <string name="set_setup_models_hint">Download text recognition so Quesel can read the screen.</string>
+    <string name="set_setup_intro">Everything Quesel reads and translates is done on your phone. Turn on its service, then download the models for the text and languages you read. You can change these later under On-device models.</string>
+    <string name="set_setup_service">Accessibility service</string>
+    <string name="set_setup_service_off">Quesel needs it to capture the screen when you ask. Open the settings, pick Quesel and turn it on.</string>
+    <string name="set_setup_open_a11y">Open settings</string>
+    <string name="set_setup_text_detail">Reads the text on screen. Pick the scripts you read; text detection (%1$s) comes with them.</string>
+    <string name="set_setup_more_scripts">More scripts</string>
+    <string name="set_setup_translation">Translation</string>
+    <string name="set_setup_translation_detail">Translates into %1$s. Other languages go through English, so the English pack is the one to start with.</string>
+    <string name="set_setup_translation_others">Translates into English from the other languages on your phone.</string>
+    <string name="set_setup_translation_none">Your phone uses English only. Pick the languages you want to translate from under More languages.</string>
+    <string name="set_setup_more_languages">More languages</string>
+    <string name="set_setup_selection">Selection</string>
+    <string name="set_setup_selection_detail">Tapping a picture selects the object under your finger instead of a square.</string>
+    <string name="set_setup_object_model">Object selection</string>
+    <string name="set_setup_done">Done</string>
+    <string name="set_setup_download">Download %1$s</string>
+    <string name="set_setup_nothing">Nothing selected to download.</string>
+    <string name="set_setup_all_installed">Everything selected is installed.</string>
+    <string name="set_setup_downloading">Downloading %1$s of %2$s…</string>
+    <string name="set_setup_failed">%1$s failed: %2$s</string>
 </resources>

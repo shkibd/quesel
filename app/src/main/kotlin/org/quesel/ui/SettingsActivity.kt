@@ -66,6 +66,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     private fun openRequestedPage() {
         when (intent.getStringExtra("open")) {
             "models" -> open(ModelsFragment())
+            "setup" -> open(QuickSetupFragment())
             "activation" -> if (!showingSection(SettingsPage.ACTIVATION)) open(SettingsPage.ACTIVATION.fragment(getString(R.string.set_activation)))
             "history" -> open(SettingsPage.HISTORY.fragment(getString(R.string.set_history)))
         }
@@ -137,7 +138,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         open(f)
     }
 
-    private fun open(f: Fragment) {
+    internal fun open(f: Fragment) {
         supportFragmentManager.beginTransaction().replace(R.id.container, f).addToBackStack(null).commit()
     }
 

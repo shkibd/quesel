@@ -28,6 +28,8 @@ object LocalOcr {
         OcrSpeed.BALANCED -> null
     }
 
+    /** The text detector the current speed mode uses. */
+    val detector get() = detPack(Prefs.ocrSpeed)
     private fun detPack(speed: OcrSpeed) = if (speed == OcrSpeed.FAST) "ocr-det-v6-tiny" else "ocr-det"
 
     /**
@@ -55,17 +57,22 @@ object LocalOcr {
      * script pack. The settings header and the download prompt use this list as a hint; the
      * OCR gate is [required], so a selected-but-missing script never blocks the installed ones.
      */
-    fun missing(): List<String> = missing(Prefs.ocrSpeed, Prefs.ocrScriptSet)
-    private fun missing(speed: OcrSpeed, enabled: Set<Script>): List<String> = buildList {
-        val det = detPack(speed)
-        if (!Models.installed(det)) add(det)
+    fun missing(): List<String> = packs(Prefs.ocrScriptSet).filter { !Models.installed(it) }
+
+    /**
+     * Every pack OCR uses with [enabled] at the current speed, installed or not: the detector,
+     * the speed mode's recognizer and the script packs. Reads only the catalogue.
+     */
+    fun packs(enabled: Set<Script>, speed: OcrSpeed = Prefs.ocrSpeed): List<String> = buildList {
+        add(detPack(speed))
         val v6 = v6RecPack(speed)
-        if (v6 != null && !Models.installed(v6)) add(v6)
+        if (v6 != null) add(v6)
         val scripts = scriptPacks(speed, enabled)
-        for (p in scripts) if (!Models.installed(p.id)) add(p.id)
+        for (p in scripts) add(p.id)
         // No script selected: OCR falls back to Latin, so that pack must be there too.
-        if (v6 == null && scripts.isEmpty() && !Models.installed("ocr-latin")) add("ocr-latin")
+        if (v6 == null && scripts.isEmpty()) add("ocr-latin")
     }
+    private fun missing(speed: OcrSpeed, enabled: Set<Script>) = packs(enabled, speed).filter { !Models.installed(it) }
 
     /**
      * The minimal set OCR needs to run at all: the detector and one usable recognizer. A

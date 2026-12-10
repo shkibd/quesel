@@ -4,21 +4,14 @@ import android.view.textclassifier.TextClassificationManager
 import android.view.textclassifier.TextLanguage
 import org.quesel.App
 import org.quesel.runSafely
+import org.quesel.core.mt.MtLanguages
 import org.quesel.core.ocr.Script
 import org.quesel.core.ocr.ScriptMerge
 
 /** On-device language identification by the platform TextClassifier (no model shipped). */
 object LangId {
-    /**
-     * The catalogue's language id for [locale]. Chinese needs its script: `zh` is the Simplified
-     * pack, Traditional text has its own model and must not be routed to Simplified.
-     */
-    private fun code(locale: java.util.Locale): String {
-        val language = when (locale.language) { "iw" -> "he"; "in" -> "id"; else -> locale.language }
-        if (language != "zh") return language
-        val hant = locale.script == "Hant" || (locale.script.isEmpty() && locale.country in setOf("TW", "HK", "MO"))
-        return if (hant) "zh-Hant" else "zh"
-    }
+    /** The catalogue's language id for [locale] (see [MtLanguages.code]). */
+    private fun code(locale: java.util.Locale) = MtLanguages.code(locale.language, locale.script, locale.country)
 
     /** A classifier that is absent or fails answers nothing, which is the same as "not sure". */
     private fun hypotheses(text: String): TextLanguage? = if (!org.quesel.Prefs.textClassifier) null else runSafely {
@@ -68,18 +61,6 @@ object LangId {
                 ?.let { return code(it.toLocale()) }
         }
         val script = ScriptMerge.dominant(text) ?: return null
-        return candidates.filter { scriptOf(it) == script }.singleOrNull()
-    }
-
-    /** The script a language is written in, for the languages the translation packs cover. */
-    private fun scriptOf(lang: String): Script = when (lang) {
-        "ru", "uk", "be", "bg", "mk", "sr", "kk", "ky", "mn", "tg" -> Script.CYRILLIC
-        "el" -> Script.GREEK
-        "ar", "fa", "ur", "ug" -> Script.ARABIC
-        "hi", "mr", "ne" -> Script.DEVANAGARI
-        "ko" -> Script.KOREAN
-        "ja", "zh", "zh-Hant" -> Script.CJK
-        "th" -> Script.THAI
-        else -> Script.LATIN
+        return candidates.filter { Script.forLanguage(it) == script }.singleOrNull()
     }
 }

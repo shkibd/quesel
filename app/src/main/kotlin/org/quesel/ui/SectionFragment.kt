@@ -34,6 +34,8 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
     private var refreshGen = 0
     /** One later look at a stopped accessibility service per visit (see [refresh]). */
     private var rechecked = false
+    /** Whether text recognition is still missing, from the last background look (none yet: assume not). */
+    private var ocrMissing = false
     private val recheck = Runnable { if (isAdded) refresh() }
 
     /**
@@ -130,35 +132,48 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         }
     }
 
+    /**
+     * The top row: while Quesel cannot work yet (the service off, or no text recognition) it
+     * opens the quick setup; once it can, the accessibility settings. A service Android stopped
+     * always goes to those settings, where turning it off and on restarts it.
+     */
+    private fun showStatus(c: Context, ocrMissing: Boolean) {
+        val pref = findPreference<Preference>("status") ?: return
+        val assistant = c.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
+        val state = accessibilityState(c)
+        val setup = state != A11yState.STOPPED && (ocrMissing || (state == A11yState.OFF && !assistant))
+        pref.title = when {
+            state == A11yState.STOPPED -> getString(R.string.set_a11y_stopped)
+            setup -> getString(R.string.set_setup_needed)
+            else -> getString(R.string.set_ready)
+        }
+        pref.summary = buildString {
+            append(when {
+                state == A11yState.STOPPED -> getString(R.string.set_a11y_stopped_hint)
+                setup && state == A11yState.OFF -> getString(R.string.set_setup_needed_hint)
+                setup -> getString(R.string.set_setup_models_hint)
+                state == A11yState.RUNNING -> getString(R.string.set_a11y_on)
+                else -> getString(R.string.set_a11y_off_hint)
+            })
+            if (assistant) append("\n" + getString(R.string.set_assistant_hint))
+        }
+        // Opening the app is often what restarts a stopped service: look once more after the
+        // moment it needs to connect, so the row does not keep a stale warning.
+        if (state == A11yState.STOPPED && !rechecked) { rechecked = true; view?.postDelayed(recheck, STOPPED_RECHECK_MS) }
+        pref.setOnPreferenceClickListener {
+            if (setup) (activity as? SettingsActivity)?.open(QuickSetupFragment())
+            else startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        }
+    }
+
     internal fun refresh() {
         Net.persistCounters()
         val c = requireContext()
         findPreference<Preference>("traffic")?.summary = getString(R.string.set_traffic_summary,
             Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_sent", 0)),
             Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_received", 0)))
-        findPreference<Preference>("status")?.apply {
-            val assistant = c.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
-            val state = accessibilityState(c)
-            title = when {
-                state == A11yState.STOPPED -> getString(R.string.set_a11y_stopped)
-                state == A11yState.RUNNING || assistant -> getString(R.string.set_ready)
-                else -> getString(R.string.set_turn_on)
-            }
-            summary = buildString {
-                append(when (state) {
-                    A11yState.RUNNING -> getString(R.string.set_a11y_on)
-                    A11yState.STOPPED -> getString(R.string.set_a11y_stopped_hint)
-                    A11yState.OFF -> getString(R.string.set_a11y_off_hint)
-                })
-                if (assistant) append("\n" + getString(R.string.set_assistant_hint))
-            }
-            // Opening the app is often what restarts a stopped service: look once more after the
-            // moment it needs to connect, so the row does not keep a stale warning.
-            if (state == A11yState.STOPPED && !rechecked) { rechecked = true; view?.postDelayed(recheck, STOPPED_RECHECK_MS) }
-            setOnPreferenceClickListener {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
-            }
-        }
+        showStatus(c, ocrMissing)
         findPreference<Preference>("edge_excluded")?.summary =
             Prefs.excludedApps.size.let { if (it == 0) getString(R.string.set_none) else resources.getQuantityString(R.plurals.set_n_apps, it, it) }
         // Model stamps (a dozen file reads) and blocklist host counts are disk work: off the UI thread.
@@ -168,8 +183,11 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
             val packs = org.quesel.ml.Models.installedPacks().size
             val used = org.quesel.ml.Models.usedBytes()
             val lists = blocklistSummary(app)
+            val ocrReady = org.quesel.ml.LocalOcr.ready
             App.ui {
                 if (!isAdded || my != refreshGen) return@ui
+                ocrMissing = !ocrReady
+                showStatus(c, ocrMissing)
                 findPreference<Preference>("models")?.summary = getString(R.string.set_models_summary, packs,
                     Formatter.formatShortFileSize(c, used))
                 findPreference<Preference>("web_block_update")?.summary = lists

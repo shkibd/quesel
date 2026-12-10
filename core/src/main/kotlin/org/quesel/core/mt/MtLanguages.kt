@@ -24,6 +24,18 @@ object MtLanguages {
     fun sources(packs: Iterable<Pack>): List<String> =
         (packs.mapNotNull { it.src } + "en").filter { it.isNotBlank() && it != "*" }.distinct().sorted()
 
+    /**
+     * The catalogue's code for a locale's [language], [script] and [country]: old ISO codes take
+     * their current names, Bokmål and Nynorsk are the Norwegian packs' "no", and Chinese needs its
+     * script, because Traditional text has its own model and must not go to the Simplified one.
+     */
+    fun code(language: String, script: String = "", country: String = ""): String {
+        val l = when (language) { "iw" -> "he"; "in" -> "id"; "nb", "nn" -> "no"; else -> language }
+        if (l != "zh") return l
+        val hant = script == "Hant" || (script.isEmpty() && country in setOf("TW", "HK", "MO"))
+        return if (hant) "zh-Hant" else "zh"
+    }
+
     /** "Auto → EN" for automatic detection, "DE → EN" for a fixed source. */
     fun pairLabel(source: String?, target: String): String =
         "${source?.uppercase(Locale.ROOT) ?: "Auto"} → ${target.uppercase(Locale.ROOT)}"

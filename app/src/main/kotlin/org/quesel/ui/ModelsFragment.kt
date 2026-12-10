@@ -28,6 +28,7 @@ class ModelsFragment : M3PreferenceFragment() {
         val screen = preferenceManager.createPreferenceScreen(ctx)
         preferenceScreen = screen
         screen.addPreference(Preference(ctx).apply { key = "header"; isIconSpaceReserved = false; isSelectable = false })
+        screen.addPreference(entry("quick_setup", getString(R.string.set_quick_setup), QuickSetupFragment::class.java))
         screen.addPreference(entry("models_text", getString(R.string.set_text_recognition), ModelsTextFragment::class.java))
         screen.addPreference(entry("models_translation", getString(R.string.set_translation_languages), ModelsTranslationFragment::class.java))
         screen.addPreference(entry("models_engine", getString(R.string.set_opus), ModelsEngineFragment::class.java))

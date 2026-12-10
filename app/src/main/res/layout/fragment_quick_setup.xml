@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The first-run page: the accessibility service and the models a phone's languages need. -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:text="@string/set_setup_intro"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+        <com.google.android.material.card.MaterialCardView
+            style="?attr/materialCardViewFilledStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp">
+
+            <LinearLayout style="@style/Widget.Quesel.SetupCardBody">
+
+                <TextView
+                    style="@style/Widget.Quesel.SetupCardTitle"
+                    app:drawableStartCompat="@drawable/ic_touch"
+                    android:text="@string/set_setup_service" />
+
+                <TextView
+                    android:id="@+id/service_state"
+                    style="@style/Widget.Quesel.SetupCardDetail" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/service_button"
+                    style="?attr/materialButtonTonalStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="end"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/set_setup_open_a11y"
+                    app:icon="@drawable/ic_open" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            style="?attr/materialCardViewFilledStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp">
+
+            <LinearLayout style="@style/Widget.Quesel.SetupCardBody">
+
+                <TextView
+                    style="@style/Widget.Quesel.SetupCardTitle"
+                    app:drawableStartCompat="@drawable/ic_ocr"
+                    android:text="@string/set_text_recognition" />
+
+                <TextView
+                    android:id="@+id/ocr_detail"
+                    style="@style/Widget.Quesel.SetupCardDetail" />
+
+                <LinearLayout
+                    android:id="@+id/ocr_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/ocr_more"
+                    style="?attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="end"
+                    android:text="@string/set_setup_more_scripts" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            style="?attr/materialCardViewFilledStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp">
+
+            <LinearLayout style="@style/Widget.Quesel.SetupCardBody">
+
+                <TextView
+                    style="@style/Widget.Quesel.SetupCardTitle"
+                    app:drawableStartCompat="@drawable/ic_translate"
+                    android:text="@string/set_setup_translation" />
+
+                <TextView
+                    android:id="@+id/mt_detail"
+                    style="@style/Widget.Quesel.SetupCardDetail" />
+
+                <LinearLayout
+                    android:id="@+id/mt_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/mt_more"
+                    style="?attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="end"
+                    android:text="@string/set_setup_more_languages" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            style="?attr/materialCardViewFilledStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp">
+
+            <LinearLayout style="@style/Widget.Quesel.SetupCardBody">
+
+                <TextView
+                    style="@style/Widget.Quesel.SetupCardTitle"
+                    app:drawableStartCompat="@drawable/ic_select_all"
+                    android:text="@string/set_setup_selection" />
+
+                <TextView
+                    style="@style/Widget.Quesel.SetupCardDetail"
+                    android:text="@string/set_setup_selection_detail" />
+
+                <LinearLayout
+                    android:id="@+id/extra_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView
+            android:id="@+id/download_state"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/download_progress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:max="1000"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="end"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/setup_done"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:text="@string/set_setup_done" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/setup_download"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/set_download"
+                app:icon="@drawable/ic_download" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
