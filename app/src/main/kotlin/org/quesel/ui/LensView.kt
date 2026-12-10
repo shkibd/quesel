@@ -95,6 +95,7 @@ class LensView(c: Context) : View(c) {
     private val dimPaint = Paint().apply { color = 0x66000000 }
     /** Draws the frozen screen with the appearance filter (display only; analysis uses the raw frame). */
     private val framePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = Theming.captureFilter() }
+    private val overlayLayerPaint = Paint()
     private val rawPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var wordsT = 1f
     private var ovT = 1f
@@ -190,13 +191,17 @@ class LensView(c: Context) : View(c) {
             c.drawBitmap(f, m, rawPaint)
             framePaint.alpha = (255 * effects.introT).toInt(); c.drawBitmap(f, m, framePaint); framePaint.alpha = 255
         } else c.drawBitmap(f, m, framePaint)
-        effects.drawIntro(c)
-
-        if (mode == LensMode.TRANSLATE && showOverlays) {
-            // Cached layouts keep their own paint: fade the whole layer in instead.
-            if (ovT < 1f) { val n = c.saveLayerAlpha(null, (255 * ovT).toInt()); drawOverlays(c); c.restoreToCount(n) } else drawOverlays(c)
-            return
+        val translations = mode == LensMode.TRANSLATE && showOverlays
+        if (translations) {
+            // Under the screen's filter and effect, as part of the screen: their colours come from
+            // the unfiltered screenshot, so on top they stood out from the text they replace.
+            // Cached layouts keep their own paint: the layer also fades them in.
+            overlayLayerPaint.colorFilter = framePaint.colorFilter; overlayLayerPaint.alpha = (255 * ovT).toInt()
+            if (framePaint.colorFilter == null && ovT >= 1f) drawOverlays(c)
+            else { val n = c.saveLayer(null, overlayLayerPaint); drawOverlays(c); c.restoreToCount(n) }
         }
+        effects.drawIntro(c)
+        if (translations) return
 
         val sel = selection
         if (mode == LensMode.TEXT) {

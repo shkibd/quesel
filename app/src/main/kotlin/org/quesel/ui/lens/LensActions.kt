@@ -104,15 +104,17 @@ class LensActions(private val activity: LensActivity) {
         // Translations are drawn over the screen: the panel only opens by itself when it is always shown.
         if (!activity.sheet.isHideable) panel.show(BottomSheetBehavior.STATE_COLLAPSED)
         activity.reader.withScreenText { all ->
-            val blocks = org.quesel.core.ocr.TextLayout.groupBlocks(activity.reader.translatable(all))
-            if (blocks.isEmpty()) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_found)); panel.raise(); return@withScreenText }
+            val lines = activity.reader.translatable(all)
+            if (lines.isEmpty()) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_found)); panel.raise(); return@withScreenText }
             val f = frames.frame ?: return@withScreenText
             val t0 = android.os.SystemClock.elapsedRealtime()
             val sent0 = Net.sent.get()
-            // One overlay per block: a fallback engine after a partial failure reports blocks again.
-            val shown = arrayOfNulls<LensView.Overlay>(blocks.size)
             activity.work(activity.getString(R.string.ov_translating), { w ->
-                val ov = frames.withPixels { img -> blocks.map { b -> OverlayStyle.overlayFor(img, b, "") } }
+                val (blocks, ov) = frames.withPixels { img ->
+                    OverlayStyle.blocks(img, lines).let { bs -> bs to bs.map { b -> OverlayStyle.overlayFor(img, b, "") } }
+                }
+                // One overlay per block: a fallback engine after a partial failure reports blocks again.
+                val shown = arrayOfNulls<LensView.Overlay>(blocks.size)
                 val texts = blocks.map { Paragraphs.paragraph(it.lines) }
                 Translation.translate(texts, engine = engine ?: sourceTranslator(), source = activity.translateSource,
                     cancelled = { w.isCancelled }) { i, text ->

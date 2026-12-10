@@ -41,6 +41,26 @@ object TextLayout {
         return blocks.map { TextBlock(inRows(it.lines)) }
     }
 
+    /**
+     * [block] cut where its rows change colour: a heading, a link or a caption set under a
+     * paragraph close enough to join it by spacing alone. [ink] is each of the block's lines' ink
+     * colour, in order; [same] tells whether two inks are one colour. Pieces of one row stay
+     * together, so a row is never split.
+     */
+    fun splitByInk(block: TextBlock, ink: List<Int>, same: (Int, Int) -> Boolean): List<TextBlock> {
+        require(ink.size == block.lines.size) { "one ink per line" }
+        if (block.lines.size < 2) return listOf(block)
+        val out = ArrayList<TextBlock>()
+        var start = 0
+        for (i in 1 until block.lines.size) {
+            val prev = block.lines[i - 1].quad.bounds(); val next = block.lines[i].quad.bounds()
+            val newRow = (next[1] + next[3]) / 2 > prev[3]
+            if (newRow && !same(ink[i - 1], ink[i])) { out += TextBlock(block.lines.subList(start, i)); start = i }
+        }
+        out += TextBlock(block.lines.subList(start, block.lines.size))
+        return out
+    }
+
     private class MutableBlock {
         val lines = ArrayList<TextLine>()
         /** See [closedQuote]; recomputed only when a line is appended, not for every candidate. */

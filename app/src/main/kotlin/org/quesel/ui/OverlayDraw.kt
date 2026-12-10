@@ -41,7 +41,9 @@ object OverlayDraw {
         if (o.angle != 0f) canvas.rotate(o.angle, rect.centerX(), rect.centerY())
         bgPaint.color = o.bg
         canvas.drawRoundRect(rect, 4 * d, 4 * d, bgPaint)
-        textPaint.color = o.fg
+        // The layout keeps the copy of the paint it was built with: its colour is set here, on that
+        // copy, or the text would keep the colour of whichever block was drawn before it was built.
+        text.paint.color = o.fg
         canvas.save()
         // A one-line block is centred on its line. A paragraph starts where the original's first line
         // did: a shorter translation centred in the paragraph's box would float below it.

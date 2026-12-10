@@ -18,7 +18,6 @@ import org.quesel.R
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.Paragraphs
 import org.quesel.core.ocr.ScreenSignature
-import org.quesel.core.ocr.TextLayout
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.NeedsModelException
 import org.quesel.ml.argb
@@ -241,7 +240,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             l.confidence >= 0.5f && l.text.count { it.isLetter() } >= 2 && b[1] * m.sy + m.dy >= top
         }
         if (lines.isEmpty() || !run || my != gen) return emptyList()
-        val blocks = TextLayout.groupBlocks(lines)
+        val blocks = OverlayStyle.blocks(img, lines)
         val texts = blocks.map { Paragraphs.paragraph(it.lines) }
         val templates = blocks.map { screenOverlay(OverlayStyle.overlayFor(img, it, ""), "", m) }
         val shown = arrayOfNulls<LensView.Overlay>(blocks.size)
