@@ -59,6 +59,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     // The launcher also sees the hold (COMPROMISES.md 2): "open on hold" opens at the threshold and
     // re-fronts the overlay after release; "open on release" opens only once the finger is up.
     internal var holding = false
+    private var heldStrip: View? = null // the strip under a finger keeps its touch until the lift (applyHandles)
     private var suspended = false
     internal var held: Bitmap? = null
     internal var heldSource = ""
@@ -224,7 +225,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
             val excluded = foreground in Prefs.excludedApps
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = e.x; downY = e.y; downRawX = e.rawX; downRawY = e.rawY; fired = false; moved = false
+                    downX = e.x; downY = e.y; downRawX = e.rawX; downRawY = e.rawY; fired = false; moved = false; heldStrip = v
                     if (!excluded) {
                         if (gesture == TriggerGesture.HOLD) v.postDelayed(fire, t.holdMs.toLong())
                         // Load the text models while the finger is still down (no-op when loaded).
@@ -258,11 +259,13 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
                         val x = downRawX; val y = downRawY
                         if (t.passthrough) pendingTap = Runnable { pendingTap = null; passTap(v, x, y) }.also { v.postDelayed(it, doubleMs) }
                     } else if (!fired && !moved && t.passthrough) passTap(v, downRawX, downRawY)
+                    if (heldStrip === v) { heldStrip = null; applyHandles() }
                     if (fired && gesture == TriggerGesture.HOLD) release(open = true)
                 }
                 MotionEvent.ACTION_CANCEL -> { // a system gesture took over (the launcher may pilfer a hold)
                     v.removeCallbacks(fire)
                     if (!fired) v.removeCallbacks(warm)
+                    if (heldStrip === v) { heldStrip = null; applyHandles() }
                     if (fired && gesture == TriggerGesture.HOLD) release(open = opensAtThreshold)
                 }
             }
@@ -274,10 +277,10 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     private fun release(open: Boolean) {
         holding = false
         if (openOnHold) {
-            // Already open. Give the launcher's release animation time to finish, then make sure
-            // the overlay is in front; if it still is not, let it close normally.
-            Shot.graceUntil = android.os.SystemClock.elapsedRealtime() + 1200
-            App.main.postDelayed({ refront() }, REFRONT_DELAY_MS)
+            // Already open. The launcher may return to its app over it on release: until the grace
+            // ends, bring it back whenever it is covered (past it, LensActivity.onStop closes it).
+            val until = SystemClock.elapsedRealtime() + REFRONT_FOR_MS; Shot.graceUntil = until
+            App.main.postDelayed({ refront(until) }, REFRONT_DELAY_MS)
             return
         }
         // Screenshot not back yet: its callback opens it, unless this release cancelled the capture.
@@ -289,13 +292,12 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         else { b.recycle(); ScreenText.clear() } // its app text must not join a later capture
     }
 
-    private fun refront() {
-        val lens = org.quesel.ui.LensActivity.current ?: return
-        if (org.quesel.ui.LensActivity.resumedNow) return
-        startActivity(Intent(this, org.quesel.ui.LensActivity::class.java)
+    private fun refront(until: Long) {
+        if (instance !== this || org.quesel.ui.LensActivity.current == null || SystemClock.elapsedRealtime() > until) return
+        if (!org.quesel.ui.LensActivity.resumedNow) startActivity(Intent(this, org.quesel.ui.LensActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             .putExtra("refront", true))
-        App.main.postDelayed({ if (!org.quesel.ui.LensActivity.resumedNow && org.quesel.ui.LensActivity.current === lens) lens.finish() }, 1500)
+        App.main.postDelayed({ refront(until) }, REFRONT_DELAY_MS)
     }
 
     /** Hides the strips and the bubble while the overlay is showing, so touches reach the overlay. */
@@ -310,9 +312,11 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         val hidden = suspended || shotHidden
         for (v in handles) {
             val lp = v.layoutParams as WindowManager.LayoutParams
-            lp.flags = if (hidden) lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            // Under a finger the strip stays, transparent: hidden, it loses the hold before the lift.
+            val off = hidden && v !== heldStrip
+            lp.flags = if (off) lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             else lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            v.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+            v.visibility = if (off) View.INVISIBLE else View.VISIBLE; v.alpha = if (hidden) 0f else 1f
             runCatching { wm.updateViewLayout(v, lp) }
         }
     }
@@ -365,6 +369,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
     companion object {
         private const val RELEASE_DELAY_MS = 120L
         private const val REFRONT_DELAY_MS = 350L
+        private const val REFRONT_FOR_MS = 1500L // how long after the lift the overlay is brought back
         @Volatile var instance: EdgeService? = null
             private set
     }

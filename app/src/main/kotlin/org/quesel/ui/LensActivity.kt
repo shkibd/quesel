@@ -181,15 +181,26 @@ class LensActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Leaving = done; nothing lingers in memory. During the hold the launcher's own edge gesture
-        // may briefly cover the overlay: the edge service brings it back (see EdgeService.release).
-        if (!isChangingConfigurations && SystemClock.elapsedRealtime() > Shot.graceUntil) finish()
+        // Leaving = done; nothing lingers in memory. During the hold and just after it the launcher's
+        // own edge gesture may cover the overlay: the edge service brings it back (see
+        // EdgeService.release). One still covered when that grace is over closes, or, alive but
+        // unseen, it would keep the strips suspended and the shortcut dead (2026-12-10).
+        if (!isChangingConfigurations) closeIfCovered()
+    }
+
+    private val coveredCheck = Runnable { closeIfCovered() }
+    private fun closeIfCovered() {
+        if (isFinishing || lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
+        // The margin lets a re-front started at the end of the grace arrive.
+        if (SystemClock.elapsedRealtime() - Shot.graceUntil > COVERED_MARGIN_MS) finish() // a difference: graceUntil may be Long.MAX_VALUE
+        else window.decorView.postDelayed(coveredCheck, COVERED_MARGIN_MS)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         // Every task, future and main-thread callback this overlay started stops here.
         workRoot.cancel()
+        window.decorView.removeCallbacks(coveredCheck)
         if (currentRef?.get() === this) { currentRef = null; EdgeService.instance?.suspend(false); Shot.graceUntil = 0 }
         if (isFinishing) Net.persistCounters()
         if (::lens.isInitialized) lens.frame = null
@@ -304,5 +315,6 @@ class LensActivity : AppCompatActivity() {
         val current: LensActivity? get() = currentRef?.get()
         @Volatile var resumedNow = false
             private set
+        private const val COVERED_MARGIN_MS = 500L
     }
 }
