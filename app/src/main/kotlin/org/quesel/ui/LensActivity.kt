@@ -28,6 +28,7 @@ import org.quesel.R
 import org.quesel.Work
 import org.quesel.capture.EdgeModes
 import org.quesel.capture.EdgeService
+import org.quesel.capture.LauncherHold
 import org.quesel.capture.Shot
 import org.quesel.core.history.HistoryKind
 import org.quesel.ml.Code
@@ -104,6 +105,8 @@ class LensActivity : AppCompatActivity() {
     internal lateinit var reader: ScreenReader
     internal lateinit var floatBar: ViewGroup
     internal var closing = false
+    /** Listed in recents while an edge hold settles (LauncherHold.listTask). */
+    internal var listedInRecents = false
     /** Fixed source language for this overlay session; null detects each text (the default). */
     internal var translateSource: String? = null
     /** The engine the last translation ran with, for the language list and re-runs. */
@@ -143,6 +146,7 @@ class LensActivity : AppCompatActivity() {
         }
         frames = FrameStore(f) { e -> App.ui { if (!isDestroyed) fail(e) {} } }
         source = taken.source
+        if (Shot.graceUntil > SystemClock.elapsedRealtime()) LauncherHold.listTask(this, true) // opened on a hold
         setContentView(R.layout.lens)
         lens = LensView(this).also { findViewById<ViewGroup>(R.id.canvas_host).addView(it, ViewGroup.LayoutParams(-1, -1)) }
         lens.frame = f
@@ -175,6 +179,9 @@ class LensActivity : AppCompatActivity() {
         // A new capture while open (assistant gesture): start over with the new frame.
         setIntent(intent); recreate()
     }
+
+    // Listed in recents, the task would stay there as an empty card.
+    override fun finish() { if (listedInRecents) finishAndRemoveTask() else super.finish() }
 
     override fun onResume() { super.onResume(); resumedNow = true }
     override fun onPause() { super.onPause(); resumedNow = false }
