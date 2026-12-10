@@ -1,5 +1,7 @@
 package org.quesel.core.ocr
 
+import kotlin.math.max
+
 /**
  * Joins wrapped OCR lines into the sentence stream a translator sees. A wrapped line continues
  * its sentence after a space; a line that ended by choice keeps its line break, so a list, a menu
@@ -18,35 +20,42 @@ object Paragraphs {
         for (i in 1 until kept.size) {
             val t = kept[i].text.trim()
             if (sb.endsWith("-") && t.firstOrNull()?.isLowerCase() == true) sb.setLength(sb.length - 1)
-            else sb.append(if (list || endedByChoice(kept[i - 1], bounds[i - 1], kept[i], bounds[i], right)) '\n' else ' ')
+            else sb.append(if (list || endedByChoice(kept[i - 1], bounds[i - 1], kept[i], bounds[i], right - left)) '\n' else ' ')
             sb.append(t)
         }
         return sb.toString()
     }
 
     /**
-     * Short lines, one or two words each, most ending well before the block's right edge: items,
-     * not a wrapped paragraph, whose lines run to the edge.
+     * Short lines of one or two words each, sharing their left edge, most ending well before the
+     * block's right edge: items, not a wrapped paragraph, whose lines run to the edge. A centred
+     * caption (a meme's, a poster's) has short lines too, but they do not share a left edge, and
+     * a sentence wrapped in a narrow box has a line of three words or more ("miejsce 1 w").
      */
     private fun isList(lines: List<TextLine>, bounds: List<FloatArray>, left: Float, right: Float): Boolean {
         if (lines.size < 2) return false
         val words = lines.map { l -> l.text.trim().split(SPACE).count { it.isNotEmpty() } }.sorted()
+        val height = bounds.map { it[3] - it[1] }.sorted()[bounds.size / 2]
+        if (bounds.any { it[0] - left > max(8f, 0.5f * height) }) return false
         val short = bounds.count { it[2] < left + SHORT_LINE * (right - left) }
-        return words[words.size / 2] <= 2 && short * 2 >= lines.size
+        return words.last() <= 2 && short * 2 >= lines.size
     }
 
     /**
-     * Whether [prev] ended before the edge by choice: the next line's first word would have fit
-     * after it, and the next line starts a sentence or [prev] ended one. A typesetter only wraps
-     * a word that does not fit; the sentence check keeps a box measured short from cutting one.
+     * Whether [prev] ended short by choice: the next line's first word would have fit after it
+     * within the block's [width], and the next line starts a sentence or [prev] ended one. A
+     * typesetter only wraps a word that does not fit; comparing widths, not right edges, holds
+     * for centred and right-aligned text too. The sentence check keeps a box measured short from
+     * cutting a sentence.
      */
-    private fun endedByChoice(prev: TextLine, pb: FloatArray, next: TextLine, nb: FloatArray, right: Float): Boolean {
+    private fun endedByChoice(prev: TextLine, pb: FloatArray, next: TextLine, nb: FloatArray, width: Float): Boolean {
         val p = prev.text.trim(); val n = next.text.trim()
-        val starts = n.firstOrNull()?.let { it.isUpperCase() || it.isDigit() } == true
+        // In capitals (a meme, a heading) a capital letter does not mark a new sentence.
+        val starts = n.firstOrNull()?.let { it.isUpperCase() || it.isDigit() } == true && n.any { it.isLowerCase() }
         if (!starts && p.lastOrNull()?.let { it in SENTENCE_END } != true) return false
         val firstWord = n.substringBefore(' ')
         val wordWidth = (nb[2] - nb[0]) * (firstWord.length + 1) / n.length.coerceAtLeast(1)
-        return pb[2] + wordWidth + 0.5f * (pb[3] - pb[1]) < right
+        return pb[2] - pb[0] + wordWidth + 0.5f * (pb[3] - pb[1]) < width
     }
 
     private val SPACE = Regex("\\s+")

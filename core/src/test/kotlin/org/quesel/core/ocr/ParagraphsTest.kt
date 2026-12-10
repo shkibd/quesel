@@ -33,9 +33,9 @@ class ParagraphsTest {
 
     @Test
     fun aListOfShortItemsKeepsOneItemPerLine() {
-        val items = listOf("Silesian" to 80f, "Małopolska" to 100f, "Lublin" to 60f, "Opole region capital" to 200f)
+        val items = listOf("Silesian" to 80f, "Małopolska" to 100f, "Lublin" to 60f, "Opole region" to 200f)
         val lines = items.mapIndexed { i, (t, r) -> at(t, 30f * i, r) }
-        assertEquals("Silesian\nMałopolska\nLublin\nOpole region capital", Paragraphs.paragraph(lines))
+        assertEquals("Silesian\nMałopolska\nLublin\nOpole region", Paragraphs.paragraph(lines))
     }
 
     @Test
@@ -65,5 +65,43 @@ class ParagraphsTest {
             at("Constantinople ran late every day", 30f, 330f),
         )
         assertEquals("Last year the trains to the city of Constantinople ran late every day", Paragraphs.paragraph(lines))
+    }
+
+    /** A line [top] px down from x = [left] to [right], 40 px tall. */
+    private fun span(text: String, top: Float, left: Float, right: Float) =
+        TextLine(text, Quad(floatArrayOf(left, right, right, left), floatArrayOf(top, top, top + 40f, top + 40f)), 0.99f, FloatArray(0))
+
+    @Test
+    fun aCentredCaptionIsOneSentenceNotAList() {
+        // A meme's caption: short centred lines, each starting with a capital.
+        val lines = listOf(span("KOCHAM PICIE", 0f, 100f, 500f), span("WRZATKU", 50f, 180f, 420f))
+        assertEquals("KOCHAM PICIE WRZATKU", Paragraphs.paragraph(lines))
+        val four = listOf(
+            span("miejsce 1 w", 0f, 140f, 460f), span("powiatowym", 50f, 150f, 450f),
+            span("konkursie unikania", 100f, 40f, 560f), span("salmonelli", 150f, 160f, 440f),
+        )
+        assertEquals("miejsce 1 w powiatowym konkursie unikania salmonelli", Paragraphs.paragraph(four))
+    }
+
+    @Test
+    fun aCentredSentenceThatEndedEarlyKeepsItsBreak() {
+        val lines = listOf(span("Koniec.", 0f, 250f, 350f), span("Nowe zdanie tutaj zaczyna", 50f, 0f, 600f))
+        assertEquals("Koniec.\nNowe zdanie tutaj zaczyna", Paragraphs.paragraph(lines))
+    }
+
+    @Test
+    fun aSentenceWrappedInANarrowBoxIsNotAList() {
+        // A badge on a meme: left-aligned, short lines, but one has three words.
+        val lines = listOf(
+            span("miejsce 1 w", 0f, 0f, 220f), span("powiatowym", 50f, 0f, 200f),
+            span("konkursie unikania", 100f, 0f, 330f), span("salmonelli", 150f, 0f, 180f),
+        )
+        assertEquals("miejsce 1 w powiatowym konkursie unikania salmonelli", Paragraphs.paragraph(lines))
+    }
+
+    @Test
+    fun aCapitalInCapitalsStartsNoSentence() {
+        val lines = listOf(span("UPRAWNIENIA", 0f, 100f, 400f), span("NA WÓZEK WIDŁOWY", 50f, 0f, 500f))
+        assertEquals("UPRAWNIENIA NA WÓZEK WIDŁOWY", Paragraphs.paragraph(lines))
     }
 }
