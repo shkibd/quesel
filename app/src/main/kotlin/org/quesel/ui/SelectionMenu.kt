@@ -6,8 +6,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import org.quesel.R
@@ -18,8 +16,7 @@ import kotlin.math.roundToInt
  * The small floating toolbar just above the selected region, like the system's text-selection
  * bar: a compact rounded surface with an icon and a short label per action. It is a child of the
  * canvas host, so it follows the region when the screen slides up for the results panel; it
- * flips below the region when there is no room above and stays inside the band not covered by the
- * top controls and the panel.
+ * flips below the region when there is no room above and stays inside the [visibleBand].
  */
 class SelectionMenu(private val activity: Activity, private val host: ViewGroup) {
     class Item(val label: String, val icon: Int, val enabled: Boolean = true, val run: () -> Unit)
@@ -83,36 +80,12 @@ class SelectionMenu(private val activity: Activity, private val host: ViewGroup)
         val h = card.measuredHeight
         val gap = activity.dp(8)
         val x = (region.centerX() - w / 2f).roundToInt().coerceIn(margin, max(margin, host.width - w - margin))
-        val (visibleTop, visibleBottom) = visibleBand(margin)
+        val (visibleTop, visibleBottom) = visibleBand(host, margin)
         var y = (region.top - h - gap).roundToInt()
         if (y < visibleTop) y = (region.bottom + gap).roundToInt()
         y = y.coerceIn(visibleTop, max(visibleTop, visibleBottom - h))
         // Moving by translation only: a slide of the panel must not request another layout.
         card.translationX = x.toFloat()
         card.translationY = y.toFloat()
-    }
-
-    /**
-     * The host-local top and bottom a floating card may use: below the top controls, above the
-     * panel and the keyboard. Both siblings draw over the canvas host, so the helpers cannot
-     * place a card there from the region alone.
-     */
-    private fun visibleBand(margin: Int): Pair<Int, Int> {
-        val root = host.parent as? ViewGroup ?: return margin to host.height - margin
-        val hostLoc = IntArray(2).also { host.getLocationOnScreen(it) }
-        var top = -hostLoc[1] // the screen's top edge in host coordinates
-        root.findViewById<View>(R.id.top)?.takeIf { it.visibility == View.VISIBLE && it.alpha > 0f }?.let { bar ->
-            val loc = IntArray(2).also { bar.getLocationOnScreen(it) }
-            top = max(top, loc[1] - hostLoc[1] + bar.height)
-        }
-        var bottom = host.height
-        root.findViewById<View>(R.id.sheet)?.takeIf { it.visibility == View.VISIBLE && it.alpha > 0f }?.let { sheet ->
-            val loc = IntArray(2).also { sheet.getLocationOnScreen(it) }
-            if (loc[1] < hostLoc[1] + host.height) bottom = minOf(bottom, loc[1] - hostLoc[1])
-        }
-        ViewCompat.getRootWindowInsets(root)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom?.let { ime ->
-            if (ime > 0) bottom = minOf(bottom, root.height - ime - hostLoc[1])
-        }
-        return (top + margin) to (bottom - margin)
     }
 }

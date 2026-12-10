@@ -10,9 +10,10 @@ import android.widget.TextView
 import androidx.core.view.doOnLayout
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.motion.MotionUtils
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.geom.Box
+import org.quesel.core.ui.ChipPlacement
 import org.quesel.ml.Code
 import org.quesel.ui.lens.LensMode
 
@@ -33,9 +34,11 @@ class CodeChips(
     private val ctx: Context = context
     private val auto = ArrayList<Pair<Code, View>>()
     private val autoCodes = ArrayList<Code>()
+    /** Chips that have faded in once; the others still start their fade when first placed. */
+    private val shown = HashSet<View>()
 
     fun setAuto(codes: List<Code>) {
-        auto.forEach { (_, v) -> (v.parent as? ViewGroup)?.removeView(v) }
+        auto.forEach { (_, v) -> (v.parent as? ViewGroup)?.removeView(v); shown -= v }
         auto.clear(); autoCodes.clear(); autoCodes += codes
         add(codes, null)
     }
@@ -63,20 +66,52 @@ class CodeChips(
             v.isEnabled = on; v.visibility = if (on) View.VISIBLE else View.GONE
         }
         lens.codes = (autoCodes + (model.current?.codes ?: emptyList())).distinctBy { it.text }
+        placeAll() // another area's chips may now share the screen with the automatic ones
     }
 
     /** Removes the chips of an area that is being dropped. */
     fun drop(area: SelectionAreas.Area) {
-        area.panel.chipViews.forEach { (_, v) -> (v.parent as? ViewGroup)?.removeView(v) }
+        area.panel.chipViews.forEach { (_, v) -> (v.parent as? ViewGroup)?.removeView(v); shown -= v }
         area.panel.chipViews.clear()
         sync()
     }
 
     /** Removes every selection's chips, keeping the automatic whole-screen scan. */
     fun clearAreas() {
-        model.areas.forEach { a -> a.panel.chipViews.forEach { (_, v) -> (v.parent as? ViewGroup)?.removeView(v) } }
+        model.areas.forEach { a -> a.panel.chipViews.forEach { (_, v) -> (v.parent as? ViewGroup)?.removeView(v); shown -= v } }
         model.areas.forEach { it.panel.chipViews.clear() }
         sync()
+    }
+
+    /** Places every chip again after the panel, the floating bar or the canvas host moved. */
+    fun reposition() = placeAll()
+
+    /**
+     * Places the shown chips together inside the [visibleBand] ([ChipPlacement] picks the spots),
+     * so a code at the bottom does not get its chip under the search bar and two codes close
+     * together do not stack their chips. A chip shown for the first time fades in there.
+     */
+    private fun placeAll() {
+        if (host.width == 0) return
+        val m = ctx.dp(8)
+        val (top, bottom) = visibleBand(host, m)
+        // Size, not isLaidOut: a view is flagged laid out only after its own layout listeners ran.
+        val visible = (auto + (model.current?.panel?.chipViews ?: emptyList()))
+            .filter { (_, v) -> v.visibility == View.VISIBLE && v.width > 0 }
+            .mapNotNull { (c, v) -> c.bounds()?.let { lens.mapToView(it) to v } }
+        val spots = ChipPlacement.place(visible.map { (r, v) ->
+            ChipPlacement.Chip(Box(r.left, r.top, r.right, r.bottom), v.width.toFloat(), v.height.toFloat())
+        }, host.width.toFloat(), top.toFloat(), bottom.toFloat(), m.toFloat())
+        visible.forEachIndexed { i, (_, v) -> show(v, spots[i].first, spots[i].second) }
+    }
+
+    private fun show(chip: View, x: Float, y: Float) {
+        chip.x = x
+        if (!shown.add(chip)) { chip.animate().cancel(); chip.alpha = 1f; chip.y = y; return }
+        chip.y = if (Prefs.animations) y - ctx.dp(6) else y
+        val duration = if (Prefs.animations) ctx.motionDuration(com.google.android.material.R.attr.motionDurationMedium2, 300) else 0L
+        val easing = ctx.emphasizedEasing()
+        chip.animate().alpha(1f).y(y).setDuration(duration).setInterpolator(easing).start()
     }
 
     private fun chipFor(c: Code): MaterialCardView {
@@ -94,19 +129,7 @@ class CodeChips(
         }
         chip.alpha = 0f
         host.addView(chip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        chip.doOnLayout {
-            val r = lens.mapToView(c.bounds() ?: return@doOnLayout)
-            val m = ctx.dp(8)
-            chip.x = (r.centerX() - chip.width / 2f).coerceIn(m.toFloat(), kotlin.math.max(m.toFloat(), host.width - chip.width - m.toFloat()))
-            val y = if (r.bottom + m + chip.height < host.height - ctx.dp(24)) r.bottom + m else kotlin.math.max(m.toFloat(), r.top - m - chip.height)
-            chip.y = if (Prefs.animations) y - ctx.dp(6) else y
-            val duration = if (Prefs.animations)
-                MotionUtils.resolveThemeDuration(context, com.google.android.material.R.attr.motionDurationMedium2, 300).toLong()
-            else 0L
-            val easing = MotionUtils.resolveThemeInterpolator(context,
-                com.google.android.material.R.attr.motionEasingEmphasizedInterpolator, androidx.interpolator.view.animation.FastOutSlowInInterpolator())
-            chip.animate().alpha(1f).y(y).setDuration(duration).setInterpolator(easing).start()
-        }
+        chip.doOnLayout { placeAll() }
         return chip
     }
 }

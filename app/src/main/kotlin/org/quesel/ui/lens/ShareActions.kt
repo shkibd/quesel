@@ -49,9 +49,14 @@ class ShareActions(private val activity: LensActivity) {
 
     /** Opens a QR/barcode result and records it in the history. */
     fun openCode(c: Code, intent: Intent) {
-        // A code's action comes from the platform (maps, browser, dialer); the overlay cannot
-        // install one, so a missing handler is a no-op rather than an error.
-        if (runCatching { activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) return
+        // A code's action comes from the platform (maps, browser, dialer, mail). Without an app
+        // for it the tap must still answer: the text is copied and the user told, as History does.
+        if (runSafely { activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) {
+            reject()
+            activity.copySensitive(c.text)
+            activity.notify(activity.getString(R.string.ov_code_copied))
+            return
+        }
         activity.recordHistory(HistoryKind.CODE, c.format.lowercase(Locale.US), c.text, url = intent.data?.toString().orEmpty(),
             thumb = frames.frame?.let { Rect(0, 0, it.width, it.height) })
     }
@@ -125,9 +130,11 @@ class ShareActions(private val activity: LensActivity) {
     fun entityAction(a: EntityFinder.Action) {
         val query = a.query
         if (query != null) { activity.actions.textSearch(query); return }
-        // An entity with an intent the platform cannot handle is not an error worth a message:
-        // the tap simply does nothing (there is no browser/maps app to open it in).
-        runCatching { activity.startActivity(a.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        // No app for it (no maps or calendar app installed): say so, or the tap seems to do nothing.
+        if (runSafely { activity.startActivity(a.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) {
+            reject()
+            activity.notify(activity.getString(R.string.ov_no_app_for_action))
+        }
     }
 
     fun reject() = Haptics.tick(activity.findViewById(R.id.root), HapticFeedbackConstants.REJECT)

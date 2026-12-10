@@ -253,8 +253,8 @@ class SelectionController(private val activity: LensActivity) {
         val shift = if (r == null) 0f else (r.bottom - (top - activity.dp(16))).coerceIn(0f, maxOf(0f, minOf(r.top - activity.dp(72), h - top - activity.dp(28))))
         host.animate().cancel()
         if (animate) host.animate().translationY(-shift).setDuration(activity.motionDuration(MOTION_MEDIUM2, 300)).setInterpolator(activity.emphasizedEasing())
-            .withEndAction { activity.selectionMenu.reposition() }.start()
-        else { host.translationY = -shift; activity.selectionMenu.reposition() }
+            .withEndAction { activity.selectionMenu.reposition(); activity.codeChips.reposition() }.start()
+        else { host.translationY = -shift; activity.selectionMenu.reposition(); activity.codeChips.reposition() }
     }
 
     fun hasReveal(): Boolean = revealed != null

@@ -169,6 +169,7 @@ class ChromeController(private val activity: LensActivity) {
                 if (state != BottomSheetBehavior.STATE_SETTLING && state != BottomSheetBehavior.STATE_DRAGGING) {
                     activity.panel.onSheetSettled(state)
                     if (activity.selection.hasReveal()) activity.selection.follow()
+                    activity.codeChips.reposition()
                 }
             }
             override fun onSlide(v: View, offset: Float) {
@@ -177,6 +178,11 @@ class ChromeController(private val activity: LensActivity) {
                 else if (activity.selection.hasReveal()) activity.selection.follow()
             }
         })
+        // The floating bar covers the bottom of the screen: code chips placed before it appeared
+        // or grew would sit under it, out of reach.
+        activity.floatBar.addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB ->
+            if (t != oldT || b != oldB) activity.codeChips.reposition()
+        }
         val top = activity.findViewById<View>(R.id.top)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(activity.findViewById(R.id.root)) { _, insets ->
             val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())

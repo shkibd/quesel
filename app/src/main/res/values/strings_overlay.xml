@@ -146,6 +146,8 @@
     <string name="ov_pin_needs_a11y">Turn on the Quesel accessibility service to pin</string>
     <string name="ov_pinned">Pinned</string>
     <string name="ov_copied">Copied</string>
+    <string name="ov_code_copied">No app can open this code; its text was copied</string>
+    <string name="ov_no_app_for_action">No app on this phone can open this</string>
     <string name="ov_could_not_share">Could not share the image</string>
     <string name="ov_saved_to_pictures">Saved to Pictures/Quesel</string>
     <string name="ov_save_failed">Save failed: %1$s</string>
