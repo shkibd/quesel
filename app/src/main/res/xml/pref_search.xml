@@ -14,7 +14,7 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/set_image_search" app:iconSpaceReserved="false">
-        <ListPreference app:key="image_engine" app:defaultValue="bing" app:entries="@array/image_engine_names"
+        <ListPreference app:key="image_engine" app:defaultValue="google" app:entries="@array/image_engine_names"
             app:entryValues="@array/image_engine_values" app:iconSpaceReserved="false" app:title="@string/set_image_search" app:useSimpleSummaryProvider="true" />
         <org.quesel.ui.ImageOrderPreference app:key="image_order"
             app:fragment="org.quesel.ui.ImageOrderFragment" app:iconSpaceReserved="false" app:title="@string/set_provider_order" />

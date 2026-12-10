@@ -3,8 +3,8 @@
     <string-array name="activate_values"><item>select</item><item>text</item><item>translate</item></string-array>
     <string-array name="text_engine_names"><item>DuckDuckGo</item><item>Google</item><item>Bing</item><item>Startpage</item><item>Brave Search</item><item>Ecosia</item><item>Qwant</item><item>SearXNG</item><item>Custom</item></string-array>
     <string-array name="text_engine_values"><item>duckduckgo</item><item>google</item><item>bing</item><item>startpage</item><item>brave</item><item>ecosia</item><item>qwant</item><item>searxng</item><item>custom</item></string-array>
-    <string-array name="image_engine_names"><item>Bing Visual Search</item><item>Yandex Images</item><item>TinEye</item><item>Google Lens</item><item>Custom</item></string-array>
-    <string-array name="image_engine_values"><item>bing</item><item>yandex</item><item>tineye</item><item>google</item><item>custom</item></string-array>
+    <string-array name="image_engine_names"><item>Google Lens</item><item>Bing Visual Search</item><item>Yandex Images</item><item>TinEye</item><item>Custom</item></string-array>
+    <string-array name="image_engine_values"><item>google</item><item>bing</item><item>yandex</item><item>tineye</item><item>custom</item></string-array>
     <string-array name="tr_engine_names"><item>On device</item><item>DeepL</item><item>Google Cloud Translation</item><item>Microsoft Translator</item><item>LibreTranslate</item><item>AI assistant</item></string-array>
     <string-array name="tr_engine_values"><item>local</item><item>deepl</item><item>google</item><item>microsoft</item><item>libretranslate</item><item>ai</item></string-array>
     <string-array name="tr_fallback_names"><item>None</item><item>On device</item><item>DeepL</item><item>Google Cloud Translation</item><item>Microsoft Translator</item><item>LibreTranslate</item><item>AI assistant</item></string-array>
