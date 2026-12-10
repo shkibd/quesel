@@ -34,7 +34,7 @@ object TextLayout {
             // The next line's keys do not depend on the candidate block: compute them once.
             val nextAngle = line.quad.angle(); val nextBounds0 = line.quad.bounds()
             val target = blocks.lastOrNull {
-                !it.closedQuote() && canFollow(it.lastAngle, it.lastBounds, line.quad, nextAngle, nextBounds0)
+                !it.closedQuote() && canFollow(it.lastAngle, it.lastBounds, it.lastBulleted, line.quad, nextAngle, nextBounds0)
             } ?: MutableBlock().also { blocks.add(it) }
             target.append(line)
         }
@@ -68,9 +68,12 @@ object TextLayout {
         /** The last line's angle and bounds in its own frame, reused by [canFollow]. */
         var lastAngle = 0f; private set
         var lastBounds = FloatArray(0); private set
+        /** The last line starts with a bullet or a number: its wrap is indented to the item's text. */
+        var lastBulleted = false; private set
 
         fun append(line: TextLine) {
             lines.add(line); closed = computeClosedQuote()
+            lastBulleted = BULLET.containsMatchIn(line.text)
             val quad = line.quad; lastAngle = quad.angle()
             lastBounds = quad.boundsIn(if (abs(lastAngle) < TextBlock.UPRIGHT) 0f else lastAngle)
         }
@@ -88,9 +91,10 @@ object TextLayout {
     /**
      * Whether [nextQuad] continues the paragraph that the last line of a block ends. Compared in
      * that line's frame ([lastAngle]/[lastBounds]); [nextBounds0] is the next line's upright bounds.
+     * [bulleted]: the last line starts a list item, whose wrap may start further right.
      */
     private fun canFollow(
-        lastAngle: Float, lastBounds: FloatArray, nextQuad: Quad, nextAngle: Float, nextBounds0: FloatArray,
+        lastAngle: Float, lastBounds: FloatArray, bulleted: Boolean, nextQuad: Quad, nextAngle: Float, nextBounds0: FloatArray,
     ): Boolean {
         if (abs(lastAngle - nextAngle) > MAX_ANGLE_DIFFERENCE) return false
         val theta = if (abs(lastAngle) < TextBlock.UPRIGHT) 0f else lastAngle
@@ -111,7 +115,15 @@ object TextLayout {
         val gap = next[1] - last[3]
         if (gap > maxHeight * MAX_LINE_GAP) return false
         val overlap = min(last[2], next[2]) - max(last[0], next[0])
-        if (overlap > 0.0f) return true
+        if (overlap > 0.0f) {
+            if ((next[1] + next[3]) / 2 <= last[3]) return true // another piece of the same row
+            // Lines of one paragraph share an edge or a centre, or the next starts further left
+            // (after an indented first line). A line that starts further right without either is
+            // another field: a table's next value set beside an icon, not a wrap of this one.
+            val tolerance = max(8.0f, 0.5f * minHeight)
+            return next[0] <= last[0] + tolerance || abs(next[2] - last[2]) <= tolerance ||
+                abs((next[0] + next[2]) - (last[0] + last[2])) / 2 <= tolerance || bulleted
+        }
         val lastWidth = last[2] - last[0]
         val nextWidth = next[2] - next[0]
         val leftDifference = abs(next[0] - last[0])
@@ -143,6 +155,7 @@ object TextLayout {
     private const val MAX_HEIGHT_RATIO = 1.45f
     private const val MAX_LINE_GAP = 0.75f
     private const val LEFT_EDGE_TOLERANCE = 0.15f
+    private val BULLET = Regex("""^\s*([•·▪◦‣*–—-]|\d{1,2}[.)])\s""")
     /** Largest space between pieces of one row, in text heights. */
     private const val MAX_WORD_GAP = 1.2f
     /** About 8 degrees. */

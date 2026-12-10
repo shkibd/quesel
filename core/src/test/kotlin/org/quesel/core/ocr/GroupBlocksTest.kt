@@ -73,4 +73,23 @@ class GroupBlocksTest {
         val right = slanted("policealna", 200f + 220f * Math.cos(a).toFloat(), 700f + 220f * Math.sin(a).toFloat(), 300f, 60f, -12.0)
         assertEquals(listOf(listOf("Szkoła", "policealna")), texts(listOf(right, left)))
     }
+
+    @Test
+    fun aValueSetFurtherRightBesideAnIconIsNotAWrap() {
+        // pl_wiki.png: "Polska" follows a flag, so it starts right of "Europa" in the row above.
+        val lines = listOf(line("Europa", 336f, 19f, 462f, 69f), line("Polska", 403f, 102f, 527f, 148f))
+        assertEquals(listOf(listOf("Europa"), listOf("Polska")), texts(lines))
+    }
+
+    @Test
+    fun centredAndRightAlignedLinesStayOneBlock() {
+        assertEquals(1, texts(listOf(line("A centred heading line", 200f, 100f, 880f, 150f), line("goes on here", 340f, 160f, 740f, 210f))).size)
+        assertEquals(1, texts(listOf(line("Right aligned text", 400f, 100f, 1000f, 150f), line("ends here", 700f, 160f, 1000f, 210f))).size)
+    }
+
+    @Test
+    fun aListItemWrapsUnderItsTextAfterTheBullet() {
+        val lines = listOf(line("• Ein langer Punkt, der umbricht", 60f, 100f, 900f, 150f), line("und hier weitergeht", 100f, 160f, 600f, 210f))
+        assertEquals(1, texts(lines).size)
+    }
 }

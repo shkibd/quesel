@@ -1,16 +1,56 @@
 package org.quesel.core.ocr
 
-/** Joins wrapped OCR lines into the sentence stream a translator sees. */
+/**
+ * Joins wrapped OCR lines into the sentence stream a translator sees. A wrapped line continues
+ * its sentence after a space; a line that ended by choice keeps its line break, so a list, a menu
+ * or a table column is translated item by item instead of as one run-on sentence ("Silesian
+ * Małopolska" for two voivodeships).
+ */
 object Paragraphs {
     fun paragraph(lines: List<TextLine>): String {
-        val sb = StringBuilder()
-        for (l in lines) {
-            val t = l.text.trim()
-            if (t.isEmpty()) continue
-            if (sb.isEmpty()) { sb.append(t); continue }
-            if (sb.endsWith("-") && t.firstOrNull()?.isLowerCase() == true) sb.setLength(sb.length - 1) else sb.append(' ')
+        val kept = lines.filter { it.text.isNotBlank() }
+        if (kept.isEmpty()) return ""
+        val bounds = kept.map { it.quad.bounds() }
+        val left = bounds.minOf { it[0] }
+        val right = bounds.maxOf { it[2] }
+        val list = isList(kept, bounds, left, right)
+        val sb = StringBuilder(kept[0].text.trim())
+        for (i in 1 until kept.size) {
+            val t = kept[i].text.trim()
+            if (sb.endsWith("-") && t.firstOrNull()?.isLowerCase() == true) sb.setLength(sb.length - 1)
+            else sb.append(if (list || endedByChoice(kept[i - 1], bounds[i - 1], kept[i], bounds[i], right)) '\n' else ' ')
             sb.append(t)
         }
         return sb.toString()
     }
+
+    /**
+     * Short lines, one or two words each, most ending well before the block's right edge: items,
+     * not a wrapped paragraph, whose lines run to the edge.
+     */
+    private fun isList(lines: List<TextLine>, bounds: List<FloatArray>, left: Float, right: Float): Boolean {
+        if (lines.size < 2) return false
+        val words = lines.map { l -> l.text.trim().split(SPACE).count { it.isNotEmpty() } }.sorted()
+        val short = bounds.count { it[2] < left + SHORT_LINE * (right - left) }
+        return words[words.size / 2] <= 2 && short * 2 >= lines.size
+    }
+
+    /**
+     * Whether [prev] ended before the edge by choice: the next line's first word would have fit
+     * after it, and the next line starts a sentence or [prev] ended one. A typesetter only wraps
+     * a word that does not fit; the sentence check keeps a box measured short from cutting one.
+     */
+    private fun endedByChoice(prev: TextLine, pb: FloatArray, next: TextLine, nb: FloatArray, right: Float): Boolean {
+        val p = prev.text.trim(); val n = next.text.trim()
+        val starts = n.firstOrNull()?.let { it.isUpperCase() || it.isDigit() } == true
+        if (!starts && p.lastOrNull()?.let { it in SENTENCE_END } != true) return false
+        val firstWord = n.substringBefore(' ')
+        val wordWidth = (nb[2] - nb[0]) * (firstWord.length + 1) / n.length.coerceAtLeast(1)
+        return pb[2] + wordWidth + 0.5f * (pb[3] - pb[1]) < right
+    }
+
+    private val SPACE = Regex("\\s+")
+    private const val SENTENCE_END = ".!?:;…"
+    /** A list item's line ends before this share of the block's width. */
+    private const val SHORT_LINE = 0.75f
 }

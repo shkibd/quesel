@@ -100,6 +100,7 @@ class LineMergeReferenceTest {
         private const val MAX_LINE_GAP = 0.75f
         private const val LEFT_EDGE_TOLERANCE = 0.15f
         private const val MAX_WORD_GAP = 1.2f
+        private val BULLET = Regex("""^\s*([•·▪◦‣*–—-]|\d{1,2}[.)])\s""")
         private const val MAX_ANGLE_DIFFERENCE = 0.14f
         private const val OPEN_QUOTES = "\"„“«‘'‚"
         private const val CLOSE_QUOTES = "\"”“»’'"
@@ -119,7 +120,7 @@ class LineMergeReferenceTest {
             }
         }
 
-        private fun canFollow(lastQuad: Quad, nextQuad: Quad): Boolean {
+        private fun canFollow(lastQuad: Quad, nextQuad: Quad, bulleted: Boolean): Boolean {
             val a = lastQuad.angle()
             if (abs(a - nextQuad.angle()) > MAX_ANGLE_DIFFERENCE) return false
             val theta = if (abs(a) < UPRIGHT) 0f else a
@@ -138,7 +139,14 @@ class LineMergeReferenceTest {
             val gap = next[1] - last[3]
             if (gap > maxHeight * MAX_LINE_GAP) return false
             val overlap = min(last[2], next[2]) - max(last[0], next[0])
-            if (overlap > 0.0f) return true
+            // Added with the live rule (2026-12-10): a new row that overlaps must share an edge or a
+            // centre with the last line, or follow a list item's bullet.
+            if (overlap > 0.0f) {
+                if ((next[1] + next[3]) / 2 <= last[3]) return true
+                val tolerance = max(8.0f, 0.5f * minHeight)
+                return next[0] <= last[0] + tolerance || abs(next[2] - last[2]) <= tolerance ||
+                    abs((next[0] + next[2]) - (last[0] + last[2])) / 2 <= tolerance || bulleted
+            }
             val lastWidth = last[2] - last[0]
             val nextWidth = next[2] - next[0]
             val leftDifference = abs(next[0] - last[0])
@@ -200,7 +208,7 @@ class LineMergeReferenceTest {
             for (line in ordered) {
                 var target: MutableBlock? = null
                 for (i in blocks.indices.reversed()) {
-                    if (!blocks[i].closedQuote() && canFollow(blocks[i].lastQuad(), line.quad)) {
+                    if (!blocks[i].closedQuote() && canFollow(blocks[i].lastQuad(), line.quad, BULLET.containsMatchIn(blocks[i].lines.last().text))) {
                         target = blocks[i]
                         break
                     }

@@ -9,6 +9,9 @@ import org.quesel.core.ui.TextColors
 
 /** Placement of translated blocks shared by the overlay's Translate mode and live screen translation. */
 object OverlayStyle {
+    /** WCAG contrast an ink needs on the block's background, as [TextColors] asks of its own. */
+    private const val MIN_CONTRAST = 3.0
+
     /**
      * [lines] grouped into the blocks to translate: paragraphs by spacing, then cut where the ink
      * changes (a heading, a link), so each block is translated as its own text and drawn in its
@@ -29,7 +32,12 @@ object OverlayStyle {
         val box = block.box()
         val lineH = block.lines.map { it.quad.height() }.sorted()[block.lines.size / 2]
         val colors = TextColors.of(img, box)
+        // The ink comes from the longest line, whose box holds the least besides letters: a flag
+        // or an icon beside a short line would otherwise decide the block's text colour.
+        val longest = block.lines.map { TextBlock(listOf(it)).box() }.maxBy { it.width }
+        val ink = TextColors.of(img, longest).ink.takeIf { TextColors.contrast(it, colors.background) >= MIN_CONTRAST }
+            ?: TextColors.readableOn(colors.background)
         val rect = RectF(box.cx - box.width / 2, box.cy - box.height / 2, box.cx + box.width / 2, box.cy + box.height / 2)
-        return LensView.Overlay(rect, text, colors.background, colors.ink, lineH, Math.toDegrees(box.angle.toDouble()).toFloat())
+        return LensView.Overlay(rect, text, colors.background, ink, lineH, Math.toDegrees(box.angle.toDouble()).toFloat())
     }
 }

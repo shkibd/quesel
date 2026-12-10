@@ -40,7 +40,7 @@ object BaseTextLayout {
             val nextAngle = line.quad.angle()
             val nextBounds0 = line.quad.bounds()
             val target = blocks.lastOrNull {
-                !it.closedQuote() && canFollow(it.lastAngle, it.lastBounds, line.quad, nextAngle, nextBounds0)
+                !it.closedQuote() && canFollow(it.lastAngle, it.lastBounds, it.lastBulleted, line.quad, nextAngle, nextBounds0)
             } ?: MutableBlock().also { blocks.add(it) }
             target.append(line)
         }
@@ -52,9 +52,11 @@ object BaseTextLayout {
         private var closed = false
         var lastAngle = 0f; private set
         var lastBounds = FloatArray(0); private set
+        var lastBulleted = false; private set
 
         fun append(line: TextLine) {
             lines.add(line); closed = computeClosedQuote()
+            lastBulleted = BULLET.containsMatchIn(line.text)
             val quad = line.quad; lastAngle = quad.angle()
             lastBounds = quad.boundsIn(if (abs(lastAngle) < TextBlock.UPRIGHT) 0f else lastAngle)
         }
@@ -69,7 +71,7 @@ object BaseTextLayout {
     }
 
     private fun canFollow(
-        lastAngle: Float, lastBounds: FloatArray, nextQuad: Quad, nextAngle: Float, nextBounds0: FloatArray,
+        lastAngle: Float, lastBounds: FloatArray, bulleted: Boolean, nextQuad: Quad, nextAngle: Float, nextBounds0: FloatArray,
     ): Boolean {
         if (abs(lastAngle - nextAngle) > MAX_ANGLE_DIFFERENCE) return false
         val theta = if (abs(lastAngle) < TextBlock.UPRIGHT) 0f else lastAngle
@@ -88,7 +90,14 @@ object BaseTextLayout {
         val gap = next[1] - last[3]
         if (gap > maxHeight * MAX_LINE_GAP) return false
         val overlap = min(last[2], next[2]) - max(last[0], next[0])
-        if (overlap > 0.0f) return true
+        // Added with the live rule (2026-12-10): a new row that overlaps must share an edge or a
+        // centre with the last line, or follow a list item's bullet.
+        if (overlap > 0.0f) {
+            if ((next[1] + next[3]) / 2 <= last[3]) return true
+            val tolerance = max(8.0f, 0.5f * minHeight)
+            return next[0] <= last[0] + tolerance || abs(next[2] - last[2]) <= tolerance ||
+                abs((next[0] + next[2]) - (last[0] + last[2])) / 2 <= tolerance || bulleted
+        }
         val lastWidth = last[2] - last[0]
         val nextWidth = next[2] - next[0]
         val leftDifference = abs(next[0] - last[0])
@@ -138,6 +147,7 @@ object BaseTextLayout {
     private const val MAX_LINE_GAP = 0.75f
     private const val LEFT_EDGE_TOLERANCE = 0.15f
     private const val MAX_WORD_GAP = 1.2f
+    private val BULLET = Regex("""^\s*([•·▪◦‣*–—-]|\d{1,2}[.)])\s""")
     private const val MAX_ANGLE_DIFFERENCE = 0.14f
     private const val OPEN_QUOTES = "\"„“«‘'‚"
     private const val CLOSE_QUOTES = "\"”“»’'"

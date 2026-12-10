@@ -55,13 +55,15 @@ class RealPageOrderTest {
         }
     }
 
+    private val BULLET = Regex("""^\s*([•·▪◦‣*–—-]|\d{1,2}[.)])\s""")
+
     private fun baseGroupBlocks(lines: List<TextLine>): List<TextBlock> {
         if (lines.isEmpty()) return emptyList()
         val blocks = ArrayList<MutableBlock>()
         for (line in baseOrder(lines)) {
             var target: MutableBlock? = null
             for (i in blocks.indices.reversed()) {
-                if (!blocks[i].closedQuote() && canFollow(blocks[i].lastQuad(), line.quad)) { target = blocks[i]; break }
+                if (!blocks[i].closedQuote() && canFollow(blocks[i].lastQuad(), line.quad, BULLET.containsMatchIn(blocks[i].lines.last().text))) { target = blocks[i]; break }
             }
             if (target == null) { target = MutableBlock(); blocks.add(target) }
             target.append(line)
@@ -69,7 +71,7 @@ class RealPageOrderTest {
         return blocks.map { TextBlock(baseInRows(it.lines)) }
     }
 
-    private fun canFollow(last: Quad, next: Quad): Boolean {
+    private fun canFollow(last: Quad, next: Quad, bulleted: Boolean): Boolean {
         if (abs(last.angle() - next.angle()) > 0.14f) return false
         val theta = if (abs(last.angle()) < TextBlock.UPRIGHT) 0f else last.angle()
         val a = last.boundsIn(theta)
@@ -85,7 +87,14 @@ class RealPageOrderTest {
             return hGap < maxH * 1.2f
         }
         if (b[1] - a[3] > maxH * 0.75f) return false
-        if (min(a[2], b[2]) - max(a[0], b[0]) > 0f) return true
+        // Added with the live rule (2026-12-10): a new row that overlaps must share an edge or a
+        // centre with the last line, or follow a list item's bullet.
+        if (min(a[2], b[2]) - max(a[0], b[0]) > 0f) {
+            if ((b[1] + b[3]) / 2 <= a[3]) return true
+            val tolerance = max(8.0f, 0.5f * minH)
+            return b[0] <= a[0] + tolerance || abs(b[2] - a[2]) <= tolerance ||
+                abs((b[0] + b[2]) - (a[0] + a[2])) / 2 <= tolerance || bulleted
+        }
         return abs(b[0] - a[0]) <= max(8.0f, max(a[2] - a[0], b[2] - b[0]) * 0.15f)
     }
 
