@@ -87,9 +87,12 @@ abstract class ModelPackFragment : M3PreferenceFragment() {
 
     /** A pack row; [extra] is the pack's description, above the install state. */
     protected fun item(id: String, title: String, extra: String?, installed: Boolean? = null): Preference {
-        val p = Preference(preferenceManager.context).apply {
+        // The fragment's context, read outside apply: in there `preferenceManager` is the new row's
+        // own, which stays null until the row is added to a screen.
+        val ctx = preferenceManager.context
+        val p = Preference(ctx).apply {
             key = "pack_$id"; this.title = title; isIconSpaceReserved = false; isPersistent = false
-            summary = (extra?.let { "$it\n" } ?: "") + describeModel(preferenceManager.context, id, installed ?: installedNow(id))
+            summary = (extra?.let { "$it\n" } ?: "") + describeModel(ctx, id, installed ?: installedNow(id))
             setOnPreferenceClickListener { onTap(id, title); true }
         }
         items[id] = p
