@@ -388,6 +388,8 @@
     <string name="set_turn_on">Turn on Quesel</string>
     <string name="set_a11y_on">Accessibility service on: long-press the bottom edge.</string>
     <string name="set_a11y_off_hint">Tap to enable the Quesel accessibility service (bottom-edge trigger).</string>
+    <string name="set_a11y_stopped">Quesel stopped</string>
+    <string name="set_a11y_stopped_hint">Android stopped the Quesel accessibility service after a crash and starts it again only after a while. Tap here, then turn Quesel off and on to start it now.</string>
     <string name="set_assistant_hint">Set as digital assistant: use your assistant gesture.</string>
     <string name="set_notifications_off">Notifications are off, so Quesel keeps its overlay bubble.</string>
 

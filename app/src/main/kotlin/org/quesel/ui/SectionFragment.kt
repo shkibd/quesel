@@ -16,7 +16,8 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.capture.SystemBubble
-import org.quesel.capture.accessibilityOn
+import org.quesel.capture.A11yState
+import org.quesel.capture.accessibilityState
 import org.quesel.core.settings.BubbleStyle
 import org.quesel.core.settings.CaptureFilter
 import org.quesel.core.settings.CapturePalette
@@ -31,6 +32,9 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
     internal val settingsBackup = SettingsBackup(this)
     /** Guards the background model/blocklist summary against an older result winning. */
     private var refreshGen = 0
+    /** One later look at a stopped accessibility service per visit (see [refresh]). */
+    private var rechecked = false
+    private val recheck = Runnable { if (isAdded) refresh() }
 
     /**
      * The Android 13+ notification permission; asked only when the Android bubble style is picked.
@@ -109,6 +113,12 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
 
     override fun onResume() { super.onResume(); refresh(); refreshTriggerList() }
 
+    override fun onPause() {
+        super.onPause()
+        view?.removeCallbacks(recheck)
+        rechecked = false
+    }
+
     /** A colour was accepted: the theme follows it, the capture-filter swatches only redraw. */
     override fun onColorAccepted(p: Preference) {
         when (p.key) {
@@ -120,8 +130,6 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         }
     }
 
-    private fun a11yEnabled(): Boolean = accessibilityOn(requireContext())
-
     internal fun refresh() {
         Net.persistCounters()
         val c = requireContext()
@@ -130,12 +138,23 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
             Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_received", 0)))
         findPreference<Preference>("status")?.apply {
             val assistant = c.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
-            val on = a11yEnabled()
-            title = if (on || assistant) getString(R.string.set_ready) else getString(R.string.set_turn_on)
+            val state = accessibilityState(c)
+            title = when {
+                state == A11yState.STOPPED -> getString(R.string.set_a11y_stopped)
+                state == A11yState.RUNNING || assistant -> getString(R.string.set_ready)
+                else -> getString(R.string.set_turn_on)
+            }
             summary = buildString {
-                append(if (on) getString(R.string.set_a11y_on) else getString(R.string.set_a11y_off_hint))
+                append(when (state) {
+                    A11yState.RUNNING -> getString(R.string.set_a11y_on)
+                    A11yState.STOPPED -> getString(R.string.set_a11y_stopped_hint)
+                    A11yState.OFF -> getString(R.string.set_a11y_off_hint)
+                })
                 if (assistant) append("\n" + getString(R.string.set_assistant_hint))
             }
+            // Opening the app is often what restarts a stopped service: look once more after the
+            // moment it needs to connect, so the row does not keep a stale warning.
+            if (state == A11yState.STOPPED && !rechecked) { rechecked = true; view?.postDelayed(recheck, STOPPED_RECHECK_MS) }
             setOnPreferenceClickListener {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
             }
@@ -167,3 +186,6 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         }
     }
 }
+
+/** How long a service that Android restarts when the app opens takes to connect, with margin. */
+private const val STOPPED_RECHECK_MS = 1500L
