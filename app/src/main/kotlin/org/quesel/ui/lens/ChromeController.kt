@@ -54,10 +54,18 @@ class ChromeController(private val activity: LensActivity) {
         activity.progress.addOnLayoutChangeListener { _, _, top, _, _, _, oldTop, _, _ ->
             if (top != oldTop && activity.panel.webKind == null) activity.panel.updatePeek()
         }
-        // The keyboard's search key, or Enter from a hardware keyboard or a keyboard without one.
+        // The keyboard's search key (no key event), or Enter from a hardware keyboard or a keyboard
+        // without a search key. TextView reports a hardware Enter twice, on key down and key up,
+        // both with the field's IME action: only the down submits, the up is consumed.
         activity.queryField.setOnEditorActionListener { _, a, e ->
-            val enter = e?.keyCode == android.view.KeyEvent.KEYCODE_ENTER && e.action == android.view.KeyEvent.ACTION_DOWN
-            if (a == EditorInfo.IME_ACTION_SEARCH || enter) { activity.actions.submitQuery(); true } else false
+            when {
+                e != null && e.keyCode == android.view.KeyEvent.KEYCODE_ENTER -> {
+                    if (e.action == android.view.KeyEvent.ACTION_DOWN) activity.actions.submitQuery()
+                    true
+                }
+                e == null && a == EditorInfo.IME_ACTION_SEARCH -> { activity.actions.submitQuery(); true }
+                else -> false
+            }
         }
         activity.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.query_layout).setEndIconOnClickListener { activity.actions.submitQuery() }
         // Typing keeps the panel at half height (the field sits above the keyboard); drag up for more.
