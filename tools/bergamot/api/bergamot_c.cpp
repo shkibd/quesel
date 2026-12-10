@@ -24,6 +24,7 @@
 #include "translator/response_options.h"
 #include "translator/service.h"
 #include "translator/translation_model.h"
+#include "shared_service.h"
 
 #if defined(_WIN32)
 #define BT_EXPORT __declspec(dllexport)
@@ -39,7 +40,7 @@ using marian::bergamot::ResponseOptions;
 using marian::bergamot::TranslationModel;
 
 struct BtHandle {
-  std::unique_ptr<AsyncService> service;
+  std::shared_ptr<AsyncService> service;
   std::shared_ptr<TranslationModel> model;
 };
 
@@ -106,13 +107,14 @@ extern "C" BT_EXPORT void *bt_create(const char *model_dir_or_config_yaml, int t
 
     auto options = marian::bergamot::parseOptionsFromFilePath(path);
 
-    AsyncService::Config serviceConfig;
-    serviceConfig.numWorkers = threads > 0 ? static_cast<size_t>(threads) : 1;
-    serviceConfig.cacheSize = 0;
-
     auto handle = std::make_unique<BtHandle>();
-    handle->service = std::make_unique<AsyncService>(serviceConfig);
-    handle->model = handle->service->createCompatibleModel(options);
+    handle->service = acquireService(threads > 0 ? static_cast<size_t>(threads) : 1);
+    try {
+      handle->model = handle->service->createCompatibleModel(options);
+    } catch (...) {
+      releaseService(handle->service);
+      throw;
+    }
     return handle.release();
   } catch (const std::exception &e) {
     setError(error, std::string("bt_create: ") + e.what());
@@ -247,7 +249,8 @@ extern "C" BT_EXPORT void bt_destroy(void *voidHandle) {
     return;
   }
   auto *handle = static_cast<BtHandle *>(voidHandle);
-  handle->service.reset();  // joins worker threads
+  // The caller has no translation running on this model, so nothing queued refers to it.
   handle->model.reset();
+  releaseService(handle->service);
   delete handle;
 }
