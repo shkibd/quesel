@@ -3,6 +3,7 @@ package org.quesel.ml
 import android.view.textclassifier.TextClassificationManager
 import android.view.textclassifier.TextLanguage
 import org.quesel.App
+import org.quesel.runSafely
 import org.quesel.core.ocr.Script
 import org.quesel.core.ocr.ScriptMerge
 
@@ -20,7 +21,7 @@ object LangId {
     }
 
     /** A classifier that is absent or fails answers nothing, which is the same as "not sure". */
-    private fun hypotheses(text: String): TextLanguage? = if (!org.quesel.Prefs.textClassifier) null else runCatching {
+    private fun hypotheses(text: String): TextLanguage? = if (!org.quesel.Prefs.textClassifier) null else runSafely {
         val tc = App.instance.getSystemService(TextClassificationManager::class.java).textClassifier
         tc.detectLanguage(TextLanguage.Request.Builder(text.take(500)).build())
     }.getOrNull()
@@ -39,6 +40,19 @@ object LangId {
         }
         cache.put(key, language ?: NONE)
         return language
+    }
+
+    /**
+     * Whether [language] is a fair reading of [text] beside the classifier's own first answer:
+     * its confidence at least [share] of the first one's. Close languages (Polish, Czech,
+     * Slovak) score near each other on a single line of text.
+     */
+    fun plausible(text: String, language: String, share: Float = 0.3f): Boolean {
+        val res = hypotheses(text) ?: return false
+        if (res.localeHypothesisCount == 0) return false
+        val top = res.getConfidenceScore(res.getLocale(0))
+        return (0 until res.localeHypothesisCount).map { res.getLocale(it) }
+            .any { code(it.toLocale()) == language && res.getConfidenceScore(it) >= share * top }
     }
 
     /**

@@ -24,9 +24,16 @@ object Translation {
         val own = texts.map { t -> if (t.count { it.isLetter() } >= 12) LangId.detect(t) else null }
         val main = own.filterNotNull().filter { it != target }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
             ?: LangId.detect(texts.joinToString(" "))
+        // A line of Polish on a Polish page read as Czech (or as the target language, and then
+        // left untranslated) goes with the page when the page's language is a fair reading of it.
+        val langs = texts.indices.map { i ->
+            val l = own[i]
+            if (l == null || (main != null && l != main && LangId.plausible(texts[i], main))) main else l
+        }
         if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel",
-            "languages: main $main, ${own.count { it != null }}/${own.size} texts identified")
-        return own.map { it ?: main } to main
+            "languages: main $main, ${own.count { it != null }}/${own.size} texts identified, " +
+                "${langs.indices.count { own[it] != null && langs[it] != own[it] }} moved to main")
+        return langs to main
     }
 
     /**
