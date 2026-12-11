@@ -69,6 +69,8 @@ internal class TextSelection(
         intArrayOf(android.R.attr.textSelectHandleLeft, android.R.attr.textSelectHandleRight)).let { a ->
         Array(2) { i -> a.getDrawable(i)?.mutate()?.apply { setTint(primary) } }.also { a.recycle() }
     }
+    /** How far the handles hang below the selected words, in view pixels. */
+    val handleHeight: Int get() = handles.maxOf { it?.intrinsicHeight ?: 0 }
     /** 0 none, 1 start handle, 2 end handle being dragged. */
     private var dragHandle = 0
     private var downX = 0f; private var downY = 0f

@@ -190,7 +190,8 @@ class ChromeController(private val activity: LensActivity) {
             if (t != oldT || b != oldB) activity.codeChips.reposition()
         }
         val top = activity.findViewById<View>(R.id.top)
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(activity.findViewById(R.id.root)) { _, insets ->
+        val root = activity.findViewById<View>(R.id.root)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
             // Status bar is hidden over the frozen frame; keep the layout where it would be with it shown.
@@ -198,6 +199,12 @@ class ChromeController(private val activity: LensActivity) {
             top.updatePadding(top = maxOf(bars.top, activity.statusBarH) + activity.dp(4))
             activity.bottomInset = maxOf(bars.bottom, ime.bottom)
             if (activity.sheetReady) activity.sheetContent.updatePadding(bottom = activity.bottomInset)
+            // A keyboard taller than the half-height panel leaves covers the search field: the
+            // panel opens fully so the field stays above it (the window does not resize).
+            if (ime.bottom > 0 && activity.sheetReady && activity.queryField.hasFocus()) root.post {
+                val loc = IntArray(2).also { activity.queryField.getLocationInWindow(it) }
+                if (loc[1] + activity.queryField.height > root.height - ime.bottom) activity.sheet.state = BottomSheetBehavior.STATE_EXPANDED
+            }
             // The pull-up arrow fills the old 16 dp gap and the navigation area under the bar, so
             // the bar stays where it was. Taps in the gesture area reach the app; navigation
             // buttons take theirs, so above those the arrow keeps a full 48 dp of its own.
@@ -300,9 +307,10 @@ class ChromeController(private val activity: LensActivity) {
         activity.lens.onSelect = { activity.selection.newSelection(it) }
         activity.lens.onEdit = { activity.selection.editSelection(it) }
         activity.lens.onTapSelect = { square, x, y -> activity.answers.smartSelection(square, x, y) }
-        activity.lens.onText = { t -> activity.menu.showTextBar(t) }
+        // Selected words stay above the panel: the screen moves up with it, as for a circled area.
+        activity.lens.onText = { t -> activity.menu.showTextBar(t); activity.lens.textSelectionBounds()?.let { activity.selection.reveal(android.graphics.RectF(it), activity.lens.textHandleHeight()) } }
         activity.lens.onTextMoving = { activity.menu.hideTextBar() }
-        activity.lens.onTextCleared = { activity.menu.dismissTextBar() }
+        activity.lens.onTextCleared = { activity.menu.dismissTextBar(); if (activity.lens.modes.text) activity.selection.unreveal() }
         activity.lens.onClearSelection = { activity.selection.showIdle() }
         activity.lens.onCode = { activity.panel.endResults(clearPage = true); activity.renderer.showCodes(listOf(it), true) }
 

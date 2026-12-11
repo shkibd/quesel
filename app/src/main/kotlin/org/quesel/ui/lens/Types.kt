@@ -5,13 +5,13 @@ enum class LensMode { SELECT, TEXT, TRANSLATE }
 
 /**
  * The overlay's explicit mode state: Text and Translate are independent toggles, so translated
- * text can be selected, and with either on the circle switch makes a drag circle a region instead.
+ * text can be selected; in Translate alone the circle switch makes a drag circle a region.
  * [mode] is the derived single mode older code asks about; Translate wins when both are on.
  */
 data class OverlayModes(
     val text: Boolean = false,
     val translate: Boolean = false,
-    /** The session's circle switch, used while Text or Translate is on. */
+    /** The session's circle switch, used in Translate alone (Text's drags select words). */
     val circle: Boolean = false,
 ) {
     val mode: LensMode get() = when {
@@ -20,8 +20,8 @@ data class OverlayModes(
         else -> LensMode.SELECT
     }
 
-    /** A drag circles a region (Select always circles; Text and Translate when the switch is on). */
-    val circleDrag: Boolean get() = circle && (text || translate)
+    /** A drag circles a region: in Select always, in Translate alone when the switch is on. */
+    val circleDrag: Boolean get() = circle && translate && !text
 }
 
 /** What a result page shows; [feature] is the network setting its page loads under. */

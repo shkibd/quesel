@@ -235,6 +235,7 @@ class LensActivity : AppCompatActivity() {
     internal fun idleContent() = chrome.idleContent()
 
     internal fun syncLanguage() { if (::menu.isInitialized) menu.syncLanguage() }
+    internal fun moveTextBar() { if (::menu.isInitialized) menu.moveTextBar() }
     internal fun applyLanguage() = menu.applyLanguage()
     /** Stops whatever is being read, uploaded or answered for the previous state. */
     internal fun cancelWork() { gen.next(); busy(false, null) }

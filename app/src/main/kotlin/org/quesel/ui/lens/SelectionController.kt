@@ -39,6 +39,7 @@ import java.util.concurrent.CompletableFuture
 class SelectionController(private val activity: LensActivity) {
     /** The selection the frozen screen is moved up for, so the panel does not cover it. */
     private var revealed: RectF? = null
+    private var revealBelow = 0
     private var adding = false
 
     private val lens get() = activity.lens
@@ -256,10 +257,13 @@ class SelectionController(private val activity: LensActivity) {
         }
     }
 
-    /** Slides the frozen screen up so the selection stays visible above the opening panel. */
-    internal fun reveal(r: RectF) { revealed = r; follow(panelTarget(), animate = true) }
+    /**
+     * Slides the frozen screen up so the selection stays visible above the opening panel; [below]
+     * is room in view pixels for what hangs under it (text selection handles).
+     */
+    internal fun reveal(r: RectF, below: Int = 0) { revealed = r; revealBelow = below; follow(panelTarget(), animate = true) }
 
-    internal fun unreveal() { revealed = null; follow(0, animate = true) }
+    internal fun unreveal() { revealed = null; revealBelow = 0; follow(0, animate = true) }
 
     /**
      * Keeps the selection above a panel whose top edge is at [sheetTop] (0: as now). Follows the
@@ -274,11 +278,11 @@ class SelectionController(private val activity: LensActivity) {
         val top = (if (sheetTop > 0) sheetTop.toFloat() else sheetView.top + sheetView.translationY)
             .let { if (sheet.state == BottomSheetBehavior.STATE_HIDDEN && sheetTop == 0) h else it }
         val r = revealed?.let { lens.mapToView(it) }
-        val shift = if (r == null) 0f else (r.bottom - (top - activity.dp(16))).coerceIn(0f, maxOf(0f, minOf(r.top - activity.dp(72), h - top - activity.dp(28))))
+        val shift = if (r == null) 0f else (r.bottom + revealBelow - (top - activity.dp(16))).coerceIn(0f, maxOf(0f, minOf(r.top - activity.dp(72), h - top - activity.dp(28))))
         host.animate().cancel()
         if (animate) host.animate().translationY(-shift).setDuration(activity.motionDuration(MOTION_MEDIUM2, 300)).setInterpolator(activity.emphasizedEasing())
-            .withEndAction { activity.selectionMenu.reposition(); activity.codeChips.reposition() }.start()
-        else { host.translationY = -shift; activity.selectionMenu.reposition(); activity.codeChips.reposition() }
+            .withEndAction { activity.selectionMenu.reposition(); activity.codeChips.reposition(); activity.moveTextBar() }.start()
+        else { host.translationY = -shift; activity.selectionMenu.reposition(); activity.codeChips.reposition(); activity.moveTextBar() }
     }
 
     fun hasReveal(): Boolean = revealed != null

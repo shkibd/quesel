@@ -43,10 +43,10 @@ internal class ModeController(private val activity: LensActivity) {
         if (m.text) selection.enterText() else selection.enterSelect()
     }
 
-    /** The session's circle switch, with Text or Translate on: drags circle a region instead of selecting words. */
+    /** Translate's session switch: a drag circles a region; off, a drag does nothing and a tap compares. */
     fun toggleCircle() {
         val m = lens.modes
-        if (!m.text && !m.translate) return
+        if (!m.translate || m.text) return
         activity.menu.dismissTextBar()
         lens.modes = m.copy(circle = !m.circle)
         selection.clearSelectionState()

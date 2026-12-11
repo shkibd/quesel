@@ -214,7 +214,7 @@ class PanelController(
         val circle = activity.findViewById<MaterialButton>(R.id.float_circle); val transcribe = activity.findViewById<MaterialButton>(R.id.float_transcribe)
         val live = activity.findViewById<View>(R.id.float_live)
         circle.isChecked = m.circle
-        val wantCircle = m.text || m.translate; val wantText = m.text
+        val wantCircle = m.translate && !m.text; val wantText = m.text
         val wantLive = m.translate && EdgeService.instance != null && !narrow()
         val changed = (circle.visibility == View.VISIBLE) != wantCircle ||
             (transcribe.visibility == View.VISIBLE) != wantText || (live.visibility == View.VISIBLE) != wantLive

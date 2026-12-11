@@ -314,7 +314,7 @@ class LensView(c: Context) : View(c) {
         if (translations) {
             // The overlays stay visible under the selection: translated words are washed, and a
             // circled area (Translate alone) keeps its brackets over the translated text.
-            if (state.text && !state.circleDrag) textSelection.drawSelected(c, m, wordsT)
+            if (state.text) textSelection.drawSelected(c, m, wordsT)
             if (sel != null) drawSelectionMarks(c, sel)
             else if (busy) effects.drawBusyScan(c)
             drawLasso(c)
@@ -322,21 +322,10 @@ class LensView(c: Context) : View(c) {
         }
 
         if (state.text) {
-            if (state.circleDrag && sel != null) {
-                // Circling in Text mode: the selection is unmasked, the words stay shown.
-                val r = toView(sel, selView)
-                c.save()
-                if (areas.size > 1) areas.forEachIndexed { i, a -> c.clipOutRect(if (i == active) r else toView(a, areaTmp)) } else c.clipOutRect(r)
-                dimPaint.alpha = (0x66 * selT).toInt()
-                c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint); dimPaint.alpha = 0x66; c.restore()
-                if (areas.size > 1) for (i in areas.indices) if (i != active) {
-                    val o = toView(areas[i], areaTmp); c.drawRoundRect(o, 6 * d, 6 * d, cornerPaint)
-                }
-            } else c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint)
+            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint)
             effects.drawReading(c)
             // Undim every word with one clipped frame draw, not one full-screen draw per word.
             textSelection.draw(c, m, f, framePaint, wordsT)
-            if (state.circleDrag && sel != null) drawSelectionMarks(c, sel)
         } else if (sel != null) {
             val r = toView(sel, selView)
             c.save()
@@ -545,6 +534,8 @@ class LensView(c: Context) : View(c) {
 
     /** Union of the selected words, in frame coordinates (like [selection]). */
     fun textSelectionBounds(): RectF? = textSelection.bounds()
+
+    fun textHandleHeight(): Int = textSelection.handleHeight
 
     fun selectAllText() = textSelection.selectAll()
 }

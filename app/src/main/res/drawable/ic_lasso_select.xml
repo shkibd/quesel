@@ -1,7 +1,6 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24" android:tint="?attr/colorControlNormal">
-    <!-- A lasso ring with its tail: circling a region. -->
-    <path
-        android:fillColor="@android:color/white"
-        android:fillType="evenOdd"
-        android:pathData="M12,3C6.99,3 3,6.13 3,10c0,2.38 1.39,4.49 3.53,5.82L6,20l4.08,-1.57c0.6,0.05 1.25,0.07 1.92,0.07 5.01,0 9,-3.13 9,-7s-3.99,-7 -9,-7zM12,16.5c-0.76,0 -1.5,-0.09 -2.19,-0.26l-0.36,-0.09 -2.19,0.84 0.36,-2.05 -0.3,-0.19C5.9,13.74 5,11.96 5,10c0,-2.76 3.13,-5 7,-5s7,2.24 7,5 -3.13,5 -7,5z" />
+<!-- Material Symbols "lasso_select" (outlined, 24 dp, Apache-2.0): circling a region. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="960" android:viewportHeight="960" android:tint="?attr/colorControlNormal">
+    <group android:translateY="960">
+        <path android:fillColor="@android:color/white" android:pathData="m161-516-80-8q6-46 20.5-89.5T141-696l68 42q-20 31-31.5 66T161-516Zm36 316q-33-32-57-70.5T101-352l76-26q12 35 31 65.5t45 56.5l-56 56Zm110-552-42-68q39-25 82.5-39.5T437-880l8 80q-37 5-72 16.5T307-752ZM479-82q-35 0-69.5-5.5T343-106l26-76q27 9 54 14.5t56 5.5v80Zm226-626q-26-26-56.5-45T583-784l26-76q43 15 81.5 39t70.5 57l-56 56Zm86 594L679-226v104h-80v-240h240v80H735l112 112-56 56Zm8-368q0-29-5.5-56T779-592l76-26q13 32 18.5 66.5T879-482h-80Z"/>
+    </group>
 </vector>

@@ -10,6 +10,7 @@ import org.quesel.core.ocr.DetPost
 import org.quesel.core.ocr.LineMerge
 import org.quesel.core.ocr.Ncnn
 import org.quesel.core.ocr.NcnnNet
+import org.quesel.core.ocr.ReadFilter
 import org.quesel.core.ocr.PaddleDetector
 import org.quesel.core.ocr.PaddleDict
 import org.quesel.core.ocr.PaddleRecognizer
@@ -278,9 +279,9 @@ object LocalOcr {
                 l.text.count { it.isLetterOrDigit() } < 2 }
             readable = best.size
             Ncnn.purge()
-            // Icons and textures produce short low-confidence "text"; keep real reads only.
-            // Pieces of one visual line (wide word spacing) become one line.
-            rows(LineMerge.merge(best.filter { it.confidence >= 0.5f && (it.text.trim().length > 2 || it.confidence >= 0.85f) })).flatten()
+            // Icons and textures produce short or ring-shaped low-confidence "text"; keep real
+            // reads only. Pieces of one visual line (wide word spacing) become one line.
+            rows(LineMerge.merge(best.filter { ReadFilter.keep(it.text, it.confidence) })).flatten()
         }
     }
 

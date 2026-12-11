@@ -37,6 +37,9 @@ class MenuController(private val activity: LensActivity, private val lens: LensV
         chip.visibility = if (lens.modes.translate && !selectorShown) View.VISIBLE else View.GONE
     }
 
+    /** The screen moved under the selected words: the text bar follows them. */
+    fun moveTextBar() { textBar?.invalidateContentRect() }
+
     /** Kept for the callers that changed the language or the modes. */
     fun syncLanguage() = applyLanguage()
 
