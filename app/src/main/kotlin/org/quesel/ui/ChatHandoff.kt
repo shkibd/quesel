@@ -31,6 +31,9 @@ object ChatHandoff {
     /** Forgets the pictures of a hand-over that finished, failed or was replaced. */
     fun release(token: String) { synchronized(handoffs) { handoffs.remove(token) } }
 
+    /** Forgets every pending hand-over (the screen went off). */
+    fun clear() { synchronized(handoffs) { handoffs.clear() } }
+
     private class Handoff(val host: String, val images: List<ByteArray>, val until: Long) {
         fun expired() = SystemClock.elapsedRealtime() > until
     }
@@ -53,7 +56,10 @@ object ChatHandoff {
         val parts = path.removePrefix(HANDOFF_PATH).split('/')
         val image = synchronized(handoffs) {
             val h = parts.takeIf { it.size == 2 }?.let { handoffs[it[0]] }
-            if (h == null || h.expired() || req.method != "GET" || req.url.scheme != "https" || !req.url.host.equals(h.host, ignoreCase = true)) null
+            // Where WebView passes the fetch metadata, a request another site started is refused too.
+            val site = req.requestHeaders?.entries?.firstOrNull { it.key.equals("Sec-Fetch-Site", ignoreCase = true) }?.value
+            if (h == null || h.expired() || req.method != "GET" || req.url.scheme != "https" || !req.url.host.equals(h.host, ignoreCase = true) ||
+                (site != null && site != "same-origin")) null
             else parts[1].toIntOrNull()?.let { h.images.getOrNull(it) }
         }
         val headers = mapOf("Cache-Control" to "no-store")

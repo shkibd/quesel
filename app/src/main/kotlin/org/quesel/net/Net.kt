@@ -4,14 +4,11 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.runSafely
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.Callable
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Future
-import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicLong
 import org.quesel.R
 import org.quesel.core.net.Feature
@@ -89,8 +86,19 @@ object Net {
     }.getOrDefault(false)
 
     private fun origin(u: URL) = u.host.lowercase() + ":" + (if (u.port >= 0) u.port else u.defaultPort)
-    private fun selfHostedPages(): Set<String> = listOf(Prefs.searxUrl, Prefs.textCustomUrl, Prefs.imageCustomUrl)
-        .mapNotNullTo(HashSet()) { s -> runCatching { URL(s).takeIf { it.protocol == "http" }?.let(::origin) }.getOrNull() }
+
+    /** The origins worked out for one set of the three settings: one immutable snapshot. */
+    private class SelfHosted(val from: List<String>, val origins: Set<String>)
+    @Volatile private var selfHosted: SelfHosted? = null
+
+    // Asked for every plain-HTTP request of a self-hosted page: parse the settings only when they change.
+    private fun selfHostedPages(): Set<String> {
+        val from = listOf(Prefs.searxUrl, Prefs.textCustomUrl, Prefs.imageCustomUrl)
+        selfHosted?.takeIf { it.from == from }?.let { return it.origins }
+        val origins = from.mapNotNullTo(HashSet()) { s -> runSafely { URL(s).takeIf { it.protocol == "http" }?.let(::origin) }.getOrNull() }
+        selfHosted = SelfHosted(from, origins)
+        return origins
+    }
 
     /** A redirect target for downloads: HTTPS only (the pinned sources never need anything else). */
     fun requireHttpsRedirect(url: String) = url.takeIf { it.startsWith("https://", ignoreCase = true) } ?: throw IOException(App.instance.getString(R.string.net_redirect_not_https))
@@ -114,7 +122,12 @@ object Net {
             // Firefox for Android sends for the same files.
             setRequestProperty("User-Agent", if (feature == Feature.MODELS) UA_FIREFOX else UA)
             setRequestProperty("Accept-Language", java.util.Locale.getDefault().toLanguageTag())
-            headers.forEach { (k, v) -> setRequestProperty(k, v) }
+            headers.forEach { (k, v) ->
+                // The pinned Host and the chosen User-Agent are this function's: a caller's value
+                // would silently replace them.
+                require(!k.equals("Host", ignoreCase = true) && !k.equals("User-Agent", ignoreCase = true)) { "header $k is set by Net" }
+                setRequestProperty(k, v)
+            }
         }
     }
 
@@ -152,66 +165,10 @@ object Net {
         return out.toByteArray()
     }
 
-    // ---- RAM cache + in-flight deduplication (keyed by a hash of the request incl. payload) ----
-    private class Entry(val at: Long, val value: Any, val bytes: Long)
-    // Bounded by count and by size: a server sending near-limit answers cannot pin much memory.
-    private var cachedBytes = 0L
-    private val cache = object : LinkedHashMap<String, Entry>(32, 0.75f, true) {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Entry>) = false
-    }
-    /** Rough heap size of a cached answer; every type cached here is counted by its text. */
-    private fun estimate(v: Any?): Long = when (v) {
-        null -> 0L
-        is String -> 40L + 2L * v.length; is ByteArray -> 16L + v.size; is Collection<*> -> 16L + v.sumOf { estimate(it) }
-        is Pair<*, *> -> estimate(v.first) + estimate(v.second)
-        is WebResult -> 32L + estimate(v.title) + estimate(v.url) + estimate(v.snippet)
-        is org.quesel.core.ocr.TextLine -> 96L + estimate(v.text)
-        else -> 64L + 2L * v.toString().length // an unknown type: at least its printed size
-    }
-    private fun put(key: String, e: Entry) {
-        cache.remove(key)?.let { cachedBytes -= it.bytes }
-        cache[key] = e; cachedBytes += e.bytes
-        val it = cache.entries.iterator()
-        while ((cache.size > 48 || cachedBytes > CACHE_BYTES) && it.hasNext()) { cachedBytes -= it.next().value.bytes; it.remove() }
-    }
-    private const val CACHE_BYTES = 16L shl 20
-    private val inflight = ConcurrentHashMap<String, Future<Any>>()
-    /** Bumped by [clearCache]: a request that started before a clear does not store its answer. */
-    private var cacheGen = 0
+    /** The answer for [key] from the RAM cache, or [compute]d once however many callers ask at the same time ([AnswerCache]). */
+    fun <T : Any> cached(key: String, compute: () -> T): T = AnswerCache.get(key, compute)
 
-    @Suppress("UNCHECKED_CAST")
-    fun <T : Any> cached(key: String, compute: () -> T): T {
-        val ttl = Prefs.cacheMinutes * 60_000L
-        val gen: Int
-        synchronized(cache) {
-            gen = cacheGen
-            // Expired results (screen text, translations, AI answers) are dropped now, not only
-            // when the same request comes again. Uptime, not the wall clock: a clock change must
-            // neither expire everything nor keep an answer for hours.
-            val now = android.os.SystemClock.elapsedRealtime()
-            cache.values.removeAll { e -> (now - e.at >= ttl).also { if (it) cachedBytes -= e.bytes } }
-            cache[key]?.let { return it.value as T }
-        }
-        val task = FutureTask(Callable<Any> { compute() })
-        val existing = inflight.putIfAbsent(key, task as Future<Any>)
-        try {
-            // Run inside the try: the in-flight entry is removed whatever happens.
-            val f = existing ?: task.also { it.run() }
-            val v = f.get() as T
-            // Only the caller that ran the request stores it: the waiters got the same answer.
-            if (existing == null && ttl > 0) {
-                val e = Entry(android.os.SystemClock.elapsedRealtime(), v, estimate(v))
-                synchronized(cache) { if (gen == cacheGen) put(key, e) }
-            }
-            return v
-        } catch (e: java.util.concurrent.ExecutionException) {
-            throw e.cause ?: e
-        } finally {
-            if (existing == null) inflight.remove(key)
-        }
-    }
-
-    fun clearCache() = synchronized(cache) { cache.clear(); cachedBytes = 0; cacheGen++ }
+    fun clearCache() = AnswerCache.clear()
 
     /** One lock for the read-add-write of the stored totals: two callers must not lose a sum. */
     @Synchronized fun persistCounters() {

@@ -14,6 +14,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.quesel.Prefs
+import org.quesel.runSafely
 import org.quesel.core.net.Feature
 import org.quesel.net.Net
 
@@ -41,11 +42,13 @@ object Web {
         """duckduckgo\.com|duck\.ai|startpage\.com|search\.brave\.com|ecosia\.org|qwant\.com)$""", RegexOption.IGNORE_CASE)
 
     /**
-     * Google hosts that serve anyone's pages (Sites, Docs, Drive, Apps Script web apps, Groups,
-     * Forms, Colab...). They are not the search provider: such a page opens in the browser and
-     * never gets the page theme script.
+     * Hosts under the providers' domains that are not search: pages anyone can publish (Sites,
+     * Docs, Drive, Apps Script web apps, Groups, Forms, Colab, Microsoft's forum, Yandex Disk)
+     * and the user's own mail and account pages. They open in the browser and never get the page
+     * theme script. Matched at any depth, so a.sites.google.com is caught as well.
      */
-    private val USER_CONTENT = Regex("""^(sites|docs|drive|script|groups|forms|colab|books|earth|jamboard)\.google\.""", RegexOption.IGNORE_CASE)
+    private val USER_CONTENT = Regex("""(^|\.)((sites|docs|drive|script|groups|forms|colab|books|earth|jamboard|mail|myaccount)\.google\.|""" +
+        """answers\.microsoft\.com$|(disk|mail)\.yandex\.)""", RegexOption.IGNORE_CASE)
 
     fun isProvider(host: String?): Boolean {
         if (host == null) return false
@@ -80,6 +83,12 @@ object Web {
             userAgentString = Net.UA // same UA as the upload, so providers serve their normal mobile page
         }
         val view = this
+        // Pages are cleared when they close, but a process killed with a page open never got
+        // there: the first page of a process starts from nothing when keeping cookies is off.
+        if (!startCleared) {
+            startCleared = true
+            if (!Prefs.webKeepCookies) runSafely { clearData(view) }
+        }
         CookieManager.getInstance().apply { setAcceptCookie(true); setAcceptThirdPartyCookies(view, false) }
         webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) = request.deny()
@@ -199,6 +208,9 @@ object Web {
     }
 
     /** Cookies and site storage; with [view] also the HTTP cache (pages with the search in them). */
+    /** Whether this process already cleared what an earlier one left; main thread only. */
+    private var startCleared = false
+
     fun clearData(view: WebView? = null) {
         view?.clearCache(true)
         // Removal is asynchronous: flushing before it finishes could write the old cookies back.
