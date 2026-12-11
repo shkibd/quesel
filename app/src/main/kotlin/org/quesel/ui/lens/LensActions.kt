@@ -131,7 +131,7 @@ class LensActions(private val activity: LensActivity) {
                     val to = Locale(Prefs.targetLang).displayLanguage
                     activity.results.removeAllViews()
                     if (out.engine == "none") {
-                        if (LocalOcr.mostlyUnreadable) activity.scriptHint() else renderer.note(activity.getString(R.string.ov_already_in_language, to))
+                        if (activity.reader.mostlyUnreadable()) activity.scriptHint() else renderer.note(activity.getString(R.string.ov_already_in_language, to))
                         translatorChips(null, { e -> enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(null, "google", picked = true) }
                     } else {
                         // The languages are the panel's own selectors (the detected source when on

@@ -132,20 +132,28 @@ object LocalOcr {
         App.bg.execute { ready }
     }
 
-    /** From the last [run]: boxes that looked like text but read as (almost) nothing, and all boxes. */
-    @Volatile var unread = 0
-        private set
-    @Volatile var readable = 0
-        private set
-    val mostlyUnreadable get() = unread >= 3 && unread * 4 >= readable
-
     /**
-     * Replaces the last-run diagnostics with the sums of one tall read's tiles ([TallOcr]), so
-     * [mostlyUnreadable] judges the whole page instead of its last tile. Diagnostics only.
+     * One run's diagnostics: boxes that looked like text but read as (almost) nothing, and all
+     * boxes. The caller passes its own object, so overlapping runs (a pre-read and a selection)
+     * never report each other's numbers.
      */
-    internal fun tallyTall(unreadSum: Int, readableSum: Int) {
-        unread = unreadSum
-        readable = readableSum
+    class Counts {
+        var unread = 0
+            private set
+        var readable = 0
+            private set
+        val mostlyUnreadable get() = unread >= 3 && unread * 4 >= readable
+
+        internal fun put(unread: Int, readable: Int) {
+            this.unread = unread
+            this.readable = readable
+        }
+
+        /** Adds one tile's counts: [TallOcr] sums the tiles of a long page into one run. */
+        internal fun add(other: Counts) {
+            unread += other.unread
+            readable += other.readable
+        }
     }
 
     /** Timings and reader calls of the last [run], for debug acceptance tests. */
@@ -204,10 +212,11 @@ object LocalOcr {
      * Coordinates are in [img] pixels.
      *
      * [skip]: boxes not worth reading, e.g. where the app's own text already is (checked after
-     * detection, so a late answer still helps).
+     * detection, so a late answer still helps). [counts]: this run's diagnostics, if the caller
+     * wants them.
      */
     fun run(img: ArgbImage, maxSide: Int = 1280, skip: ((Quad) -> Boolean)? = null,
-            cancelled: () -> Boolean = { false }): List<TextLine> {
+            cancelled: () -> Boolean = { false }, counts: Counts? = null): List<TextLine> {
         if (cancelled()) return emptyList()
         val speed = Prefs.ocrSpeed
         val enabled = Prefs.ocrScriptSet
@@ -217,11 +226,11 @@ object LocalOcr {
         // priority is advisory: a ROM that refuses the change still reads correctly.
         val tid = android.os.Process.myTid(); val priority = android.os.Process.getThreadPriority(tid)
         if (priority > 0) runCatching { android.os.Process.setThreadPriority(0) }
-        try { return runAtPriority(img, maxSide, skip, cancelled, speed, enabled) } finally { if (priority > 0) runCatching { android.os.Process.setThreadPriority(priority) } }
+        try { return runAtPriority(img, maxSide, skip, cancelled, speed, enabled, counts) } finally { if (priority > 0) runCatching { android.os.Process.setThreadPriority(priority) } }
     }
 
     private fun runAtPriority(img: ArgbImage, maxSide: Int, skip: ((Quad) -> Boolean)?,
-                              cancelled: () -> Boolean, speed: OcrSpeed, enabled: Set<Script>): List<TextLine> {
+                              cancelled: () -> Boolean, speed: OcrSpeed, enabled: Set<Script>, counts: Counts?): List<TextLine> {
         return Runtime.use {
             // The pack can disappear between the gate and loading (removed in Settings while
             // Live Translation runs): report a download, not an unreadable model.
@@ -234,14 +243,17 @@ object LocalOcr {
             if (recs.isEmpty()) throw NeedsModelException(missing(speed, enabled), App.instance.getString(R.string.ml_ocr_needs_download))
             if (cancelled()) return@use emptyList()
             val t0 = android.os.SystemClock.elapsedRealtime()
-            val found = engines.detector.detect(img, maxSide).also { Ncnn.purge() }
+            // No purge between detection and recognition: the pages the detector freed are the
+            // right size for the recognizer's tensors, so it reuses them. The purge after the
+            // recognition and the idle purge in Runtime still return memory (measure on a phone).
+            val found = engines.detector.detect(img, maxSide)
             if (cancelled()) return@use emptyList()
             val quads = if (skip == null) found else found.filterNot(skip)
             val t1 = android.os.SystemClock.elapsedRealtime()
             if (quads.isEmpty()) {
                 if (!cancelled()) {
                     // A blank screen must not keep the previous screen's unreadable-text hint.
-                    unread = 0; readable = 0
+                    counts?.put(0, 0)
                     lastRun = RunStats(t1 - t0, 0, t1 - t0, 0, 0)
                 }
                 return@use emptyList()
@@ -275,9 +287,9 @@ object LocalOcr {
                 " · pool ${ReadPool.reads.getAndSet(0)} reads, wall ${ReadPool.wallNanos.getAndSet(0) / 1_000_000} ms, busy ${ReadPool.busyNanos.getAndSet(0) / 1_000_000} ms" +
                 " · prep ${PaddleRecognizer.prepNanos.getAndSet(0) / 1_000_000} ms, decode ${PaddleRecognizer.decodeNanos.getAndSet(0) / 1_000_000} ms")
             // Text-shaped boxes that no enabled model could read: usually a script whose pack is off.
-            unread = best.count { l -> val b = l.quad.bounds(); (b[2] - b[0]) > 3 * (b[3] - b[1]) && (b[3] - b[1]) > 14 &&
+            val unread = best.count { l -> val b = l.quad.bounds(); (b[2] - b[0]) > 3 * (b[3] - b[1]) && (b[3] - b[1]) > 14 &&
                 l.text.count { it.isLetterOrDigit() } < 2 }
-            readable = best.size
+            counts?.put(unread, best.size)
             Ncnn.purge()
             // Icons and textures produce short or ring-shaped low-confidence "text"; keep real
             // reads only. Pieces of one visual line (wide word spacing) become one line.

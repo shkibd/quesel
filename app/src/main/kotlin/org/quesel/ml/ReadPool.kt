@@ -32,10 +32,7 @@ object ReadPool {
         if (n <= 1) { // one reader: cancellation is checked between lines, like the pooled path
             if (powersave != 0) NcnnNet.powersave(powersave)
             val lines = ArrayList<TextLine>(quads.size)
-            for (q in quads) {
-                if (cancelled()) return emptyList()
-                lines.add(r.recognize(img, q) ?: continue)
-            }
+            for (q in quads) { if (cancelled()) return emptyList(); lines.add(r.recognize(img, q) ?: continue) }
             return lines
         }
         // Reader time grows with the crop width, so the widest lines go first.
@@ -66,7 +63,10 @@ object ReadPool {
                 if (failure == null) { failure = e.cause ?: e; stop.set(true) }
             } catch (e: java.util.concurrent.CancellationException) {
                 if (failure == null) failure = e
-            } catch (e: InterruptedException) { stop.set(true); futures.forEach { it.cancel(true) }; throw e }
+            } catch (e: InterruptedException) {
+                stop.set(true); drainReaders(futures) // a native read cannot be aborted; the networks close after this
+                throw e
+            }
         }
         failure?.let { throw it }
         return found.filterNotNull()

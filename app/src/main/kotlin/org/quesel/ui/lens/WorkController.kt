@@ -5,6 +5,9 @@ import org.quesel.Work
 import org.quesel.runSafely
 import org.quesel.ui.LensActivity
 import org.quesel.ui.SelectionAreas
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.ExecutionException
 
 /**
  * The overlay's one background-work helper: a task runs on the frame-pinned worker pool inside
@@ -28,6 +31,38 @@ class WorkController(private val activity: LensActivity) {
             App.ui { if (!work.isCancelled && !activity.isDestroyed) { busy(false, null); done(r) } }
         }
     }
+
+    /**
+     * [work] whose answer may arrive after its worker task: [task] returns a future and the
+     * busy state ends when that future does. The worker thread is released at the return, so a
+     * task waiting for the screen pre-read does not hold one of the two background threads;
+     * the caller's own cancellation still discards a result that is no longer wanted.
+     */
+    fun <T : Any> workFuture(label: String?, task: (Work) -> CompletableFuture<T>,
+                             watch: List<SelectionAreas.Area> = emptyList(), done: (Result<T>) -> Unit) {
+        val work = activity.gen.next()
+        activity.busyAreas = watch
+        busy(true, label)
+        activity.frames.onWorker {
+            runSafely { task(work) }.onSuccess { future ->
+                future.whenComplete { value, error ->
+                    val result = when {
+                        error != null -> Result.failure(unwrap(error))
+                        value != null -> Result.success(value)
+                        // A future completed with null despite T: treat it as the failure it is.
+                        else -> Result.failure(IllegalStateException())
+                    }
+                    App.ui { if (!work.isCancelled && !activity.isDestroyed) { busy(false, null); done(result) } }
+                }
+            }.onFailure { e ->
+                App.ui { if (!work.isCancelled && !activity.isDestroyed) { busy(false, null); done(Result.failure(e)) } }
+            }
+        }
+    }
+
+    /** The cause a future wraps, so a retry card says what happened, not "CompletionException". */
+    private fun unwrap(e: Throwable): Throwable =
+        if (e is CompletionException || e is ExecutionException) e.cause ?: e else e
 
     /**
      * [work] for a task that can stop early: [task] gets a check for whether its result is still

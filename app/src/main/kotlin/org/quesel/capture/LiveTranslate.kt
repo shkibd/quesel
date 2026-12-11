@@ -36,10 +36,8 @@ import kotlin.math.roundToInt
  * and draws it over the original positions in a transparent, non-touchable accessibility overlay.
  * It stops when the user closes it, the screen turns off, the phone locks, an excluded app is
  * visible, the service is rebound, or after ten minutes. Frames live in RAM only; nothing leaves.
- *
- * On Android 14+ only the app's window is captured every ~1.5 s; older versions can capture the
- * whole display only, which means hiding Quesel's windows for each shot; there a shot is taken
- * only after the app reports a change, so the translations do not blink on a still screen.
+ * Android 14+ captures only the app's window every ~1.5 s; older versions can capture the whole
+ * display only, so they shoot after a reported change (no blinking on a still screen).
  */
 class LiveTranslate(private val svc: EdgeService, private var origin: LiveControl.Origin? = null) {
     private val handler = App.main
@@ -66,6 +64,8 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     private var lastBlocks: List<LensView.Overlay> = emptyList()
     /** The downscaled frame and its pixels, reused: a live frame arrives every 1.5 s. */
     private var scaledFrame: Bitmap? = null; private var scaledPixels: IntArray? = null; private val scalePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    /** Frame scratch: [loc]/[screen] on the main thread, the rest on the serial frame worker. */
+    private val loc = IntArray(2); private val screen = Rect(); private val scaleRect = Rect(); private val canvas = Canvas(); private var sigRow = IntArray(0)
     /** Window shots in a row that found nothing new: the timer slows down (Android 14+). */
     private var unchanged = 0
     private var next: Runnable? = null
@@ -110,8 +110,9 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         run = true
         // A receiver that cannot be registered costs the screen-off stop, so it is logged.
         screenOffOn = logged("live translation screen-off receiver") {
-            // ACTION_SCREEN_OFF is a protected system broadcast; exported is safe and ensures delivery.
-            ContextCompat.registerReceiver(svc, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_EXPORTED)
+            // The system still delivers its own protected broadcasts to a receiver that is not
+            // exported; nothing else needs to reach it (the same as LockWatch).
+            ContextCompat.registerReceiver(svc, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         }.isSuccess
         handler.postDelayed(timeout, TIMEOUT_MS)
         wait.start { if (run) tick() }
@@ -138,7 +139,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             if (run) schedule(0)
         }) { src, target ->
             if (!run) return@show
-            if (target != null) Prefs.put("target_lang", target) else source = src
+            if (target != null) { if (target != Prefs.targetLang) warnedMissing = false; Prefs.put("target_lang", target) } else source = src
             control?.setLabel(label())
             // Everything on screen is translated again into the new pair.
             gen++; lastProcessed = null; dirty = true
@@ -161,12 +162,12 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         val my = gen
         val src = source
         // Where the overlay view sits on screen: picture positions are moved into its coordinates.
-        val loc = IntArray(2).also { overlay?.getLocationOnScreen(it) }
-        if (windowShots) svc.takeAppWindowShot { bmp, bounds, code -> onShot(bmp, bounds, code, loc, my, src) }
-        else svc.takeShot { bmp, code -> onShot(bmp, null, code, loc, my, src) }
+        loc[0] = 0; loc[1] = 0; overlay?.getLocationOnScreen(loc)
+        if (windowShots) svc.takeAppWindowShot { bmp, bounds, code -> onShot(bmp, bounds, code, my, src) }
+        else svc.takeShot { bmp, code -> onShot(bmp, null, code, my, src) }
     }
     /** [bounds]: the captured window on screen; null for a whole-display shot. */
-    private fun onShot(bmp: Bitmap?, bounds: Rect?, code: Int, loc: IntArray, my: Int, src: String?) {
+    private fun onShot(bmp: Bitmap?, bounds: Rect?, code: Int, my: Int, src: String?) {
             if (!run) { bmp?.recycle(); processing = false; releaseScratch(); return }
             if (bmp == null) {
                 processing = false
@@ -179,18 +180,20 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             // Check before the pixel copy: the screen can change while the shot is taken.
             if (svc.excludedOnScreen()) { bmp.recycle(); processing = false; stop(svc.getString(R.string.ov_live_stopped_excluded)); return }
             lastShotAt = SystemClock.elapsedRealtime()
-            val screen = Rect(bounds ?: wm.maximumWindowMetrics.bounds)
+            // Window geometry is read here, on the main thread: the worker gets plain numbers.
+            if (bounds != null) screen.set(bounds) else screen.set(wm.maximumWindowMetrics.bounds)
+            val dx = screen.left - loc[0].toFloat(); val dy = screen.top - loc[1].toFloat()
+            val screenW = screen.width(); val screenH = screen.height(); val wholeDisplay = bounds == null
             App.bg.execute {
                 // Stopped (or superseded) while this frame waited for the pool: no OCR for it.
                 if (!run || my != gen) { bmp.recycle(); App.ui { processing = false; if (!run) releaseScratch(); schedule() }; return@execute }
-                // One software copy of the GPU frame. Its signature is read row by row, so a still
-                // screen (most frames) costs no second full-size pixel array; a failed copy only
-                // skips this frame (the next tick tries again).
+                // One software copy of the GPU frame; its signature is read row by row, so a still
+                // screen costs no second full-size pixel array (a failed copy skips this frame).
                 val sw = runSafely { if (bmp.config == Bitmap.Config.HARDWARE) bmp.copy(Bitmap.Config.ARGB_8888, false) else bmp }.getOrNull()
                 if (sw !== bmp) bmp.recycle()
                 if (sw == null) { App.ui { processing = false; if (!run) releaseScratch(); schedule() }; return@execute }
                 // A whole-display shot starts with the status bar, whose clock is no news.
-                val skipTop = if (bounds == null) (TOP_DP * svc.resources.displayMetrics.density * sw.height / screen.height()).toInt() else 0
+                val skipTop = if (wholeDisplay) (TOP_DP * svc.resources.displayMetrics.density * sw.height / screenH).toInt() else 0
                 val sig = signature(sw, skipTop)
                 val changed = lastProcessed?.let { meaningful(it, sig) } ?: true
                 if (!changed) {
@@ -208,8 +211,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
                 val img = runSafely { downscaled(sw) }.getOrNull() // unreadable frame: retried on the next tick
                 if (img == null) { App.ui { processing = false; if (!run) releaseScratch(); schedule() }; return@execute }
                 App.ui { unchanged = 0 }
-                val map = Mapping(screen.left - loc[0].toFloat(), screen.top - loc[1].toFloat(),
-                    screen.width().toFloat() / img.width, screen.height().toFloat() / img.height)
+                val map = Mapping(dx, dy, screenW.toFloat() / img.width, screenH.toFloat() / img.height)
                 val result = runSafely { translate(img, map, my, src) }
                 App.ui {
                     if (run && my == gen) {
@@ -242,7 +244,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
                 val b = if (old != null && old.width == w && old.height == h) old else {
                     old?.recycle(); Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { scaledFrame = it }
                 }
-                Canvas(b).drawBitmap(sw, null, Rect(0, 0, w, h), scalePaint); b
+                scaleRect.set(0, 0, w, h); canvas.setBitmap(b); canvas.drawBitmap(sw, null, scaleRect, scalePaint); b
             }
             val w = dst.width; val h = dst.height
             val px = scaledPixels?.takeIf { it.size == w * h } ?: IntArray(w * h).also { scaledPixels = it }
@@ -250,16 +252,14 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             return ArgbImage(w, h, px)
         } finally { sw.recycle() }
     }
-    private fun releaseScratch() { scaledFrame?.recycle(); scaledFrame = null; scaledPixels = null }
-    /** Picture pixels to overlay-view pixels: scale, then shift by the picture's place on screen. */
-    private class Mapping(val dx: Float, val dy: Float, val sx: Float, val sy: Float)
+    private fun releaseScratch() { scaledFrame?.recycle(); scaledFrame = null; scaledPixels = null; canvas.setBitmap(null); sigRow = IntArray(0) }
 
     /** OCR and translation off the main thread; blocks are drawn as each one arrives. */
     private fun translate(img: ArgbImage, m: Mapping, my: Int, src: String?): List<LensView.Overlay> {
         // Status bar text (clock, carrier) is not translated; in view coordinates, so it also
         // holds for a window shot that starts below the status bar.
         val top = TOP_DP * svc.resources.displayMetrics.density
-        val lines = LocalOcr.run(img, OCR_MAX_SIDE).filter { l ->
+        val lines = LocalOcr.run(img, OCR_MAX_SIDE, cancelled = { !run || my != gen }).filter { l ->
             val b = l.quad.bounds()
             l.confidence >= 0.5f && l.text.count { it.isLetter() } >= 2 && b[1] * m.sy + m.dy >= top
         }
@@ -333,7 +333,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     /** A coarse brightness grid below [skipTop], read row by row so a still screen costs no copy. */
     private fun signature(img: android.graphics.Bitmap, skipTop: Int): IntArray {
         val width = img.width
-        val line = IntArray(width)
+        val line = if (sigRow.size == width) sigRow else IntArray(width).also { sigRow = it }
         return ScreenSignature.of(width, img.height, skipTop, SIG_ROW_PX, SIG_COLS) { y ->
             img.getPixels(line, 0, width, 0, y, width, 1)
             line

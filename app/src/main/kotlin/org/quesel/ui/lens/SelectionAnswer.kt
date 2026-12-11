@@ -63,6 +63,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
         // Text already read for the whole screen (Text mode, or read in advance) answers at once,
         // and so does the apps' own text where it covers the selection.
         val known = reader.lines
+        val knownCounts = reader.counts
         // Base never answers an online read from the on-device pre-read: its `pre` future was
         // dropped when cloud recognition was chosen.
         val preDone = !cloud && reader.preReadDone()
@@ -71,7 +72,8 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
         val t0 = SystemClock.elapsedRealtime(); val sent0 = Net.sent.get()
         val quick = ocr && (known != null || preDone || appHit != null)
         var fromScreen = false
-        activity.work(if (ocr && !quick) activity.getString(if (cloud) R.string.ov_reading_selection_online else R.string.ov_looking_selection_device) else null, { w ->
+        var readCounts: LocalOcr.Counts? = null
+        activity.workCtl.workFuture(if (ocr && !quick) activity.getString(if (cloud) R.string.ov_reading_selection_online else R.string.ov_looking_selection_device) else null, { w ->
             // A tap during the pre-read answers a square, is then refined to the object box and
             // answers again: stop the superseded run instead of letting two OCRs compete for cores.
             if (w.isCancelled) throw CancellationException("selection superseded")
@@ -84,27 +86,35 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
                 Qr.scan(img, 1f, rect.left.toFloat(), rect.top.toFloat(), thorough = img.width * img.height < 600_000)
             }, App.io)
             w.own(codesF)
-            val whole = appHit ?: (if (ocr) known ?: (if (!cloud) reader.advanceLines { !w.isCancelled } else null) else null)
-                ?.let { reader.inside(it, full, rect) }?.takeIf { it.isNotEmpty() }
-            fromScreen = whole != null
-            // Not found there (small text the whole-screen pass missed): read the selection itself,
-            // with a margin, since text touching the crop edge is often not detected.
-            val m = activity.dp(14)
-            val padded = Rect(maxOf(0, rect.left - m), maxOf(0, rect.top - m), minOf(f.width, rect.right + m), minOf(f.height, rect.bottom + m))
-            val lines = if (!ocr) null else whole ?: if (!cloud && !LocalOcr.ready) emptyList() else reader.inside(
-                if (cloud) CloudOcr.run(frames.jpegOf(f, padded, 1600, 90), 1f / minOf(1f, 1600f / maxOf(padded.width(), padded.height())))
-                else LocalOcr.run(if (padded == rect) img else frames.pixelsFast(padded), 1280, cancelled = { w.isCancelled }), padded, rect)
-            if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "selection: pixels ${tB - tA} ms, text ${SystemClock.elapsedRealtime() - tB} ms")
-            if (w.isCancelled) throw CancellationException("selection superseded")
-            // Text found: show it now and add any codes when their scan ends. Otherwise the codes
-            // are the answer (or decide the "nothing found" note): wait for them.
-            if (!lines.isNullOrEmpty()) {
-                codesF.thenAccept { cs -> if (cs.isNotEmpty()) App.ui { if (!w.isCancelled && !activity.isDestroyed) { renderer.showCodes(cs, false); activity.codeChips.add(cs, a) } } }
-                emptyList<Code>() to lines
-            } else codesF.get() to lines
+            val selectionCounts = LocalOcr.Counts()
+            fun answer(screen: List<TextLine>?, screenCounts: LocalOcr.Counts?): Pair<List<Code>, List<TextLine>?> {
+                val whole = appHit ?: screen?.let { reader.inside(it, full, rect) }?.takeIf { it.isNotEmpty() }
+                fromScreen = whole != null
+                readCounts = if (appHit != null) knownCounts else if (whole != null) screenCounts else selectionCounts
+                // Not found there (small text the whole-screen pass missed): read the selection itself,
+                // with a margin, since text touching the crop edge is often not detected.
+                val m = activity.dp(14)
+                val padded = Rect(maxOf(0, rect.left - m), maxOf(0, rect.top - m), minOf(f.width, rect.right + m), minOf(f.height, rect.bottom + m))
+                val lines = if (!ocr) null else whole ?: if (!cloud && !LocalOcr.ready) emptyList() else reader.inside(
+                    if (cloud) CloudOcr.run(frames.jpegOf(f, padded, 1600, 90), 1f / minOf(1f, 1600f / maxOf(padded.width(), padded.height())))
+                    else LocalOcr.run(if (padded == rect) img else frames.pixelsFast(padded), 1280, cancelled = { w.isCancelled }, counts = selectionCounts), padded, rect)
+                if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "selection: pixels ${tB - tA} ms, text ${SystemClock.elapsedRealtime() - tB} ms")
+                if (w.isCancelled) throw CancellationException("selection superseded")
+                // Text found: show it now and add any codes when their scan ends. Otherwise the codes
+                // are the answer (or decide the "nothing found" note): wait for them.
+                return if (!lines.isNullOrEmpty()) {
+                    codesF.thenAccept { cs -> if (cs.isNotEmpty()) App.ui { if (!w.isCancelled && !activity.isDestroyed) { renderer.showCodes(cs, false); activity.codeChips.add(cs, a) } } }
+                    emptyList<Code>() to lines
+                } else codesF.get() to lines
+            }
+            // The pre-read is still running: continue from its completion (or the five-second
+            // limit) on the pool instead of holding this worker until it ends.
+            if (ocr && !cloud && known == null && appHit == null)
+                reader.linesWithin(w) { !w.isCancelled }.thenApply { read -> answer(read?.lines, read?.counts) }
+            else CompletableFuture.completedFuture(answer(if (ocr) known else null, knownCounts))
         }, watch = listOf(a)) { res ->
             activity.results.removeAllViews()
-            res.onFailure { activity.fail(it) { onSelection(r, action, after) }; return@work }
+            res.onFailure { activity.fail(it) { onSelection(r, action, after) }; return@workFuture }
             val (codes, lines) = res.getOrThrow()
             selection.setSelectionActions()
             val engine = activity.getString(if (cloud && ocr && !fromScreen) R.string.ov_google_cloud_vision else R.string.ov_on_device_result)
@@ -125,7 +135,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
                 if (activity.online && !CloudOcr.ready) activity.onlineSetupHint(activity.getString(R.string.ov_online_ocr_hint))
                 else activity.downloadPrompt(LocalOcr.missing(), activity.getString(R.string.ov_recognize_text_on_device)) { onSelection(r, action) }
             }
-            if (lines != null && !cloud && LocalOcr.mostlyUnreadable) activity.scriptHint()
+            if (lines != null && !cloud && readCounts?.mostlyUnreadable == true) activity.scriptHint()
             else if (codes.isEmpty() && lines.isNullOrEmpty() && lines != null) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_or_codes)) }
             if (action == SelectionAction.TRANSLATE) activity.selText?.let { activity.actions.translateText(it) }
             // Answered from the apps' own text: when the screen read ends and finds more in the

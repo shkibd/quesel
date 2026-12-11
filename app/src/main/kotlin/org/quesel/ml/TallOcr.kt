@@ -11,15 +11,14 @@ import org.quesel.core.ocr.TextLine
  */
 object TallOcr {
     fun run(img: ArgbImage, maxSide: Int = 1600, skip: ((Quad) -> Boolean)? = null,
-            cancelled: () -> Boolean = { false }): List<TextLine> {
-        if (img.height <= img.width * 5 / 2) return LocalOcr.run(img, maxSide, skip, cancelled)
+            cancelled: () -> Boolean = { false }, counts: LocalOcr.Counts? = null): List<TextLine> {
+        if (img.height <= img.width * 5 / 2) return LocalOcr.run(img, maxSide, skip, cancelled, counts)
         val tile = maxOf(img.width * 3 / 2, 480).coerceAtMost(img.height)
         val overlap = maxOf(24, tile / 10)
         val out = ArrayList<TextLine>()
-        // LocalOcr keeps one run's diagnostics: sum them here, or only the last tile would
-        // decide whether the whole page looks unreadable (the "script likely missing" hint).
-        var unread = 0
-        var readable = 0
+        // One run's diagnostics per tile, summed here so the whole page, not its last tile,
+        // decides whether it looks unreadable (the "script likely missing" hint).
+        val total = LocalOcr.Counts()
         var top = 0
         while (true) {
             // Same contract as LocalOcr.run: a cancelled read has no result, never a prefix
@@ -28,11 +27,11 @@ object TallOcr {
             val bottom = minOf(top + tile, img.height)
             val part = if (top == 0 && bottom == img.height) img else crop(img, top, bottom)
             val shiftedSkip = if (skip == null) null else { q: Quad -> skip(offset(q, top)) }
-            val lines = LocalOcr.run(part, maxSide, shiftedSkip, cancelled)
+            val tileCounts = LocalOcr.Counts()
+            val lines = LocalOcr.run(part, maxSide, shiftedSkip, cancelled, tileCounts)
             // A cancelled tile leaves the previous tile's counts in place, so it must not be summed.
             if (cancelled()) return emptyList()
-            unread += LocalOcr.unread
-            readable += LocalOcr.readable
+            total.add(tileCounts)
             for (l in lines) {
                 val q = offset(l.quad, top)
                 val b = q.bounds()
@@ -45,7 +44,7 @@ object TallOcr {
             if (bottom >= img.height) break
             top = bottom - overlap
         }
-        LocalOcr.tallyTall(unread, readable)
+        counts?.put(total.unread, total.readable)
         return out
     }
 

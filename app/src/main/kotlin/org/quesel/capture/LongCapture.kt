@@ -50,7 +50,7 @@ class LongCapture(private val svc: EdgeService) {
     private var chain: CompletableFuture<Void?> = CompletableFuture.completedFuture(null)
     /** The streaming form of [LongShot.stitch]; the app has no stitching code of its own. */
     private var stitcher = LongShot.stitch()
-    private var run = false
+    @Volatile private var run = false // read from the serial worker too: a stop must not pay for a pixel copy
     private var frames = 0
     private var startPackage = ""
     private var control: LongControl? = null
@@ -61,6 +61,8 @@ class LongCapture(private val svc: EdgeService) {
     /** Shown when the capture ends, not during it, where a toast would end up in a frame. */
     private var notice: String? = null
     private var busy = false
+    /** The preflight picture, kept when the page is already at the top so it becomes the first frame. */
+    private var firstFrame: Bitmap? = null
     private var retries = 0
     /** A newer capture or the service stopped this session: a queued result must not open. */
     private var cancelled = false
@@ -98,10 +100,8 @@ class LongCapture(private val svc: EdgeService) {
         if (run && frames == 0) { abort(svc.getString(R.string.ov_nothing_captured)); return }
         finish()
     }
-    /**
-     * [Direction.BOTH] acts in the app before its first frame, so one screenshot is taken first
-     * (and dropped): an app that blocks screenshots or is excluded is never scrolled.
-     */
+    /** [Direction.BOTH] acts before its first frame: an app that blocks screenshots or is excluded
+     *  is never scrolled; the picture is the first frame when the page is already at the top. */
     private fun preflight() {
         if (!run) return
         val service = live() ?: return
@@ -109,26 +109,18 @@ class LongCapture(private val svc: EdgeService) {
         if (service.excludedOnScreen()) { abort(svc.getString(R.string.ov_not_captured_excluded)); return }
         busy = true
         service.takeShot { bmp, code ->
-            bmp?.recycle()
             busy = false
-            when {
-                !run -> Unit
-                code == Shots.LOCKED -> abort(svc.getString(R.string.ov_stopped_locked))
-                code == Shots.EXCLUDED -> abort(svc.getString(R.string.ov_not_captured_excluded))
-                code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> abort(svc.getString(R.string.ov_app_blocks_screenshots))
-                bmp == null -> abort(svc.getString(R.string.ov_screenshot_failed, code))
-                else -> seekTop(0)
-            }
+            if (!run) bmp?.recycle()
+            else if (bmp != null) { firstFrame = bmp; seekTop(0) }
+            // The preflight only checks: any failure ends the capture before it scrolls anything.
+            else abort(svc.preflightFailure(code))
         }
     }
 
-    /**
-     * [Direction.BOTH]: accessibility scroll steps towards the top, which never pull to refresh,
-     * until the app reports the top; then the capture runs downward. An app that reports no
-     * scroller is captured downward from where it is.
-     */
+    /** [Direction.BOTH]: accessibility scroll steps towards the top (never a pull to refresh), then
+     *  the capture runs downward; an app that reports no scroller is captured from where it is. */
     private fun seekTop(steps: Int) {
-        if (!run) return
+        if (!run) { dropFirstFrame(); return }
         val service = live() ?: return
         if (LensActivity.current != null) { abort(svc.getString(R.string.ov_overlay_opened)); return }
         if (service.excludedOnScreen()) { abort(svc.getString(R.string.ov_not_captured_excluded)); return }
@@ -151,17 +143,18 @@ class LongCapture(private val svc: EdgeService) {
 
     /** One accessibility scroll step towards the top, then the next step or the first frame. */
     private fun topStep(service: EdgeService, steps: Int) {
-        if (!run || steps >= MAX_TOP_STEPS) { startShooting(steps); return }
+        if (!run || steps >= MAX_TOP_STEPS) { dropFirstFrame(); startShooting(steps); return }
         ScrollProbe.scrollTowardsTop(service) { moved ->
-            if (!run) return@scrollTowardsTop
-            if (moved) work.postDelayed(TOP_STEP_MS) { seekTop(steps + 1) } else startShooting(steps)
+            if (!run) { dropFirstFrame(); return@scrollTowardsTop }
+            // The page moved after the preflight shot: that picture is stale.
+            if (moved) { dropFirstFrame(); work.postDelayed(TOP_STEP_MS) { seekTop(steps + 1) } } else startShooting(steps)
         }
     }
 
     private fun startShooting(steps: Int) {
-        if (!run) return
+        if (!run) { dropFirstFrame(); return }
         control?.setStatus(direction.label(svc))
-        if (steps == 0) shoot() else work.postDelayed(settleMs) { shoot() }
+        if (steps == 0) shoot() else { dropFirstFrame(); work.postDelayed(settleMs) { shoot() } }
     }
 
     private fun shoot() {
@@ -173,24 +166,23 @@ class LongCapture(private val svc: EdgeService) {
         // Learned from the first frame that names it; an app change is only seen against it.
         if (startPackage.isEmpty()) startPackage = service.appOnScreen()
         if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) { finish(); return }
+        // Already at the top after the preflight shot: that picture is the first frame, no second
+        // shot of the same screen (and no wait for the one-second rate limit).
+        val first = if (frames == 0) firstFrame.also { firstFrame = null } else null
         busy = true
-        service.takeShot { bmp, code -> onShot(service, bmp, code) }
+        if (first != null) onShot(service, first, 0) else service.takeShot { bmp, code -> onShot(service, bmp, code) }
     }
 
     private fun onShot(service: EdgeService, bmp: Bitmap?, code: Int) {
         if (!run) { bmp?.recycle(); busy = false; return }
         if (bmp == null) {
             busy = false
-            when {
-                code == Shots.LOCKED -> abort(svc.getString(R.string.ov_stopped_locked))
-                code == Shots.EXCLUDED -> abort(svc.getString(R.string.ov_not_captured_excluded))
-                code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> finish(svc.getString(R.string.ov_app_blocks_screenshots))
-                retries < 8 -> {
-                    retries++
-                    work.postDelayed(400) { shoot() }
-                }
-                else -> abort(svc.getString(R.string.ov_screenshot_failed, code))
-            }
+            val failure = shotFailure(code)
+            if (failure == null) {
+                if (retries < 8) { retries++; work.postDelayed(400) { shoot() } }
+                else abort(svc.getString(R.string.ov_screenshot_failed, code))
+            } else if (failure.finish) finish(svc.shotMessage(failure, code))
+            else abort(svc.shotMessage(failure, code))
             return
         }
         // The screen may have changed while it was hidden for the shot.
@@ -202,6 +194,8 @@ class LongCapture(private val svc: EdgeService) {
         // Captured on the main thread: the worker must not read a field another path can replace.
         val st = stitcher
         worker {
+            // A stop while this frame waited in the chain must not pay for the pixel copy.
+            if (!run) { bmp.recycle(); App.ui { busy = false }; return@worker }
             // An unreadable or unmatched frame ends the capture with a message (onStep null).
             val img = runSafely { bmp.argb() }.getOrNull(); bmp.recycle()
             val step = if (img == null) null else runSafely { st.add(img) }.getOrNull()
@@ -286,7 +280,7 @@ class LongCapture(private val svc: EdgeService) {
     /** Ends with whatever was captured so far and opens it in the overlay. */
     private fun finish(reason: String? = null) {
         if (!run) return
-        run = false
+        run = false; dropFirstFrame()
         wait.cancel(); work.cancel()
         control?.destroy(); control = null
         val st = stitcher
@@ -311,7 +305,7 @@ class LongCapture(private val svc: EdgeService) {
     /** Ends without opening anything. */
     private fun abort(reason: String) {
         if (!run) return
-        run = false
+        run = false; dropFirstFrame()
         cancelled = true
         wait.cancel(); work.cancel()
         control?.destroy(); control = null
@@ -321,12 +315,15 @@ class LongCapture(private val svc: EdgeService) {
     }
 
     fun cancel() {
-        cancelled = true; run = false
+        cancelled = true; run = false; dropFirstFrame()
         wait.cancel(); work.cancel()
         control?.destroy(); control = null
         stitcher = LongShot.stitch()
         EdgeModes.longFinished(this)
     }
+
+    /** The preflight picture is ours until it is the first frame; recycle it if the capture ends first. */
+    private fun dropFirstFrame() { firstFrame?.recycle(); firstFrame = null }
 
     fun hideForShot() { control?.hide() }
     fun showAfterShot() { control?.showAgain() }

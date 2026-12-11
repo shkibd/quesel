@@ -21,11 +21,9 @@ import org.quesel.net.CloudOcr
 import org.quesel.net.Net
 import org.quesel.ui.LensActivity
 import org.quesel.ui.toPixelRect
-import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Reads the screen: the apps' own text (exact, tens of milliseconds) and the on-device OCR
@@ -36,8 +34,14 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
     /** Whole-screen lines read for this overlay; null until the first read answers. */
     var lines: List<TextLine>? = null
         private set
+    /** The diagnostics of the run that produced [lines]; null before the first read. */
+    var counts: LocalOcr.Counts? = null
+        private set
 
-    private var screenRead: CompletableFuture<List<TextLine>>? = null
+    /** One whole-screen read: the lines and the diagnostics of the run that produced them. */
+    internal class Read(val lines: List<TextLine>, val counts: LocalOcr.Counts)
+
+    private var screenRead: CompletableFuture<Read>? = null
     /** Owns the pre-read task: cancelling it stops the native OCR loop, not only its result. */
     private var preReadWork: Work? = null
     /** The text the apps on screen provided at capture time ("Use the apps' own text"). */
@@ -45,7 +49,7 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
 
     val isReading: Boolean get() = screenRead?.isDone == false
 
-    fun reset() { lines = null }
+    fun reset() { lines = null; counts = null }
 
     /** Starts reading the whole screen on device in the background as soon as the overlay opens. */
     fun preRead() {
@@ -54,18 +58,19 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         if (frames.frame == null || !Prefs.preRead || !LocalOcr.ready || (activity.online && CloudOcr.ready)) return
         val work = activity.workRoot.child()
         preReadWork = work
-        val future = CompletableFuture<List<TextLine>>()
+        val future = CompletableFuture<Read>()
         work.own(future)
         screenRead = future
         activity.syncReading()
         future.whenComplete { _, _ -> App.ui { if (!activity.isDestroyed) activity.syncReading() } }
         frames.runEager {
             val t0 = SystemClock.elapsedRealtime()
+            val counts = LocalOcr.Counts()
             try {
                 // A dismissed overlay must stop the OCR itself, not only drop the result: the
                 // native loop would otherwise keep reading the whole screen in the background.
-                if (!work.isCancelled) future.complete(
-                    withAppText(frames.withPixels { TallOcr.run(it, 1600, appSkip) { work.isCancelled } }))
+                if (!work.isCancelled) future.complete(Read(
+                    withAppText(frames.withPixels { TallOcr.run(it, 1600, appSkip, { work.isCancelled }, counts) }), counts))
                 Shot.mark("pre-read ${SystemClock.elapsedRealtime() - t0} ms")
             } catch (e: Exception) { future.completeExceptionally(e) }
         }
@@ -97,7 +102,7 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
     fun preReadDone(): Boolean = screenRead?.let { it.isDone && !it.isCompletedExceptionally && !it.isCancelled } == true
 
     /** Runs [block] when the pre-read ends; the caller checks on the UI thread that it still wants it. */
-    fun thenPreRead(block: (List<TextLine>) -> Unit) { screenRead?.thenAccept { block(it) } }
+    fun thenPreRead(block: (List<TextLine>) -> Unit) { screenRead?.thenAccept { block(it.lines) } }
 
     /** The picture the accessibility tree reported at [x], [y], when it has arrived. */
     fun imageAt(x: Float, y: Float): android.graphics.RectF? = appRead?.getNow(null)?.imageAt(x, y)
@@ -115,33 +120,27 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
     }
 
     /**
-     * The pre-read lines, waiting briefly if the read is still running; null when there are none
-     * or the wait was superseded. A superseded selection must not hold a background thread for
-     * the pre-read's worst-case timeout.
+     * The pre-read's lines and counts when it ends within five seconds and [isCurrent] still
+     * holds; null otherwise (no pre-read, a failed one, or one still running at the limit). The
+     * answer arrives on [App.bg] from the read's completion or from a timeout owned by [work]:
+     * no worker thread waits for the read, so the two-thread pool keeps serving other work.
      */
-    fun advanceLines(isCurrent: () -> Boolean = { true }): List<TextLine>? {
-        val future = screenRead ?: return null
-        if (future.isDone) return runSafely { future.get() }.getOrNull()
-        val end = SystemClock.elapsedRealtime() + 5_000
-        while (SystemClock.elapsedRealtime() < end) {
-            if (!isCurrent()) return null
-            try {
-                return future.get(100, TimeUnit.MILLISECONDS)
-            } catch (e: TimeoutException) {
-                // Keep waiting: the pre-read is still running.
-            } catch (e: InterruptedException) {
-                // The overlay is closing and the wait was cut short: nothing is left to answer.
-                // Keep the interrupted flag on the pool thread.
-                Thread.currentThread().interrupt()
-                return null
-            } catch (e: CancellationException) {
-                return null
-            } catch (e: ExecutionException) {
-                return null
-            }
-        }
-        return null
+    internal fun linesWithin(work: Work, isCurrent: () -> Boolean): CompletableFuture<Read?> {
+        val pre = screenRead ?: return CompletableFuture.completedFuture(null)
+        if (pre.isDone) return CompletableFuture.completedFuture(if (isCurrent()) runSafely { pre.getNow(null) }.getOrNull() else null)
+        val out = CompletableFuture<Read?>()
+        val settled = AtomicBoolean()
+        fun finish(read: Read?) { if (settled.compareAndSet(false, true)) out.complete(read) }
+        // The continuation runs on the pool once the read's own thread is free; never on this one.
+        pre.whenCompleteAsync({ read, error -> finish(if (error == null && isCurrent()) read else null) }, App.bg)
+        // The same five-second limit the blocking wait had: a slow pre-read must not hold the answer.
+        val timeout = work.postDelayed(5_000) { App.bg.execute { finish(null) } }
+        pre.whenComplete { _, _ -> work.remove(timeout) }
+        return out
     }
+
+    /** Whether the read that produced [lines] looked mostly unreadable (a script is likely missing). */
+    fun mostlyUnreadable(): Boolean = counts?.mostlyUnreadable == true
 
     fun withScreenText(partial: Boolean = false, next: (List<TextLine>) -> Unit) {
         lines?.let { next(it); return }
@@ -156,22 +155,26 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
             activity.onlineSetupHint(activity.getString(R.string.ov_online_ocr_hint_using_device))
         }
         val pre = screenRead?.takeIf { !cloud && !it.isCompletedExceptionally && !it.isCancelled }
-        fun got(read: List<TextLine>, how: String) {
-            lines = read
-            Shot.mark("screen OCR ${read.size} lines")
+        fun got(read: Read, how: String) {
+            lines = read.lines
+            counts = read.counts
+            Shot.mark("screen OCR ${read.lines.size} lines")
             val engine = activity.getString(if (cloud) R.string.ov_google_cloud_vision else R.string.ov_on_device_ocr)
             activity.renderer.status(if (cloudReady && tall)
-                activity.resources.getQuantityString(R.plurals.ov_ocr_status_long, read.size, engine, read.size, how)
-                else activity.resources.getQuantityString(R.plurals.ov_ocr_status, read.size, engine, read.size, how))
-            if (!cloud && LocalOcr.mostlyUnreadable) activity.scriptHint()
-            next(read)
+                activity.resources.getQuantityString(R.plurals.ov_ocr_status_long, read.lines.size, engine, read.lines.size, how)
+                else activity.resources.getQuantityString(R.plurals.ov_ocr_status, read.lines.size, engine, read.lines.size, how))
+            if (!cloud && read.counts.mostlyUnreadable) activity.scriptHint()
+            next(read.lines)
         }
-        // Read in advance: answer at once.
-        if (pre != null && pre.isDone) { got(pre.get(), activity.getString(R.string.ov_read_in_advance)); return }
+        // Read in advance: answer at once. getNow never blocks; a read that failed in between
+        // falls through to the normal path (get() would throw on the UI thread).
+        if (pre != null && pre.isDone) runSafely { pre.getNow(null) }.getOrNull()?.let {
+            got(it, activity.getString(R.string.ov_read_in_advance)); return
+        }
         // The apps' own text: the whole answer when nothing can read pictures, otherwise shown
         // at once (when [partial] is wanted) while the pictures are read.
         val app = appLines()
-        if (app != null && !cloud && !LocalOcr.ready) { got(app, activity.getString(R.string.ov_apps_own_text)); return }
+        if (app != null && !cloud && !LocalOcr.ready) { got(Read(app, counts ?: LocalOcr.Counts()), activity.getString(R.string.ov_apps_own_text)); return }
         if (app != null && partial) { activity.renderer.status(activity.resources.getQuantityString(R.plurals.ov_app_text_reading, app.size, app.size)); next(app) }
         val label = when {
             cloud -> R.string.ov_reading_text_online
@@ -179,11 +182,16 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
             app != null -> R.string.ov_reading_text_pictures
             else -> R.string.ov_reading_text_device
         }
-        activity.work(activity.getString(label), { w ->
+        activity.workCtl.workFuture(activity.getString(label), { w ->
             if (cloud) {
                 val side = 1600; val s = minOf(1f, side / maxOf(f.width, f.height).toFloat())
-                withAppText(CloudOcr.run(frames.jpegOf(f, null, side, 90), 1f / s))
-            } else advanceLines { !w.isCancelled } ?: withAppText(frames.withPixels { TallOcr.run(it, 1600, appSkip) { w.isCancelled } })
+                CompletableFuture.completedFuture(Read(withAppText(CloudOcr.run(frames.jpegOf(f, null, side, 90), 1f / s)), LocalOcr.Counts()))
+            } else linesWithin(w) { !w.isCancelled }.thenApply { read -> read ?: run {
+                // The read failed or timed out: read the frame again, on the pool thread this
+                // continuation runs on, so no worker waits for the pre-read.
+                val c = LocalOcr.Counts()
+                Read(withAppText(frames.withPixels { TallOcr.run(it, 1600, appSkip, { w.isCancelled }, c) }), c)
+            } }
         }) { r ->
             r.onSuccess { read ->
                 got(read, activity.getString(R.string.ov_ms_sent, SystemClock.elapsedRealtime() - t0,

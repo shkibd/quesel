@@ -75,5 +75,6 @@ object Qr {
         true
     } catch (e: NotFoundException) { false } catch (e: FormatException) { true }
     // Any other detector failure only means "maybe": escalating to the full pass costs time, not correctness.
-    catch (e: Throwable) { true }
+    // An Error (an OOM while binarizing) is not a decoder answer and must propagate.
+    catch (e: Exception) { true }
 }
