@@ -49,6 +49,10 @@
     <string name="ov_auto_to_en">Auto → EN</string>
     <string name="ov_translation_language">Translation language</string>
     <string name="ov_translation_language_desc">Translation language, %1$s</string>
+    <string name="ov_translation_source_desc">Translation source, %1$s</string>
+    <string name="ov_translation_target_desc">Translation target, %1$s</string>
+    <string name="ov_auto">Auto</string>
+    <string name="ov_language_arrow" translatable="false">→</string>
     <string name="ov_live_translate">Live translate</string>
     <string name="ov_stop_live_translation">Stop live translation</string>
     <string name="ov_open_in_browser">Open in browser</string>

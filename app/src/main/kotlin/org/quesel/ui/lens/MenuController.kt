@@ -34,7 +34,10 @@ class MenuController(private val activity: LensActivity, private val lens: LensV
         chip.text = label
         chip.contentDescription = activity.getString(R.string.ov_translation_language_desc, label)
         // The floating bar carries the control itself while it is on screen; the sheet uses the chip.
-        chip.visibility = if (active && !activity.panel.floatBarShowing()) View.VISIBLE else View.GONE
+        // A translated selection in the panel has its own source/target selector: no duplicate chip.
+        val selectorShown = activity.sheetReady &&
+            activity.findViewById<View>(R.id.results).findViewWithTag<View>(LanguageSelector.TAG) != null
+        chip.visibility = if (active && !activity.panel.floatBarShowing() && !selectorShown) View.VISIBLE else View.GONE
         val button = activity.findViewById<com.google.android.material.button.MaterialButton>(R.id.float_lang)
         button.text = barLanguageLabel()
         button.contentDescription = activity.getString(R.string.ov_translation_language_desc, label)
@@ -52,14 +55,14 @@ class MenuController(private val activity: LensActivity, private val lens: LensV
     }
 
     /** The language picker; the target is stored in Prefs, the source lives for this overlay only. */
-    fun showLanguagePicker() {
+    fun showLanguagePicker(initialTarget: Boolean = false, after: (() -> Unit)? = null) {
         val engine = activity.translateEngine ?: runCatching { activity.sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
-        LanguagePicker.show(activity, engine, activity.translateSource) { source, target ->
+        LanguagePicker.show(activity, engine, activity.translateSource, initialTarget = initialTarget) { source, target ->
             var changed = false
             if (target != null && Prefs.targetLang != target) { Prefs.put("target_lang", target); changed = true }
             if (target == null && activity.translateSource != source) { activity.translateSource = source; changed = true }
             syncLanguage()
-            if (changed) retranslate()
+            if (changed) (after ?: ::retranslate)()
         }
     }
 

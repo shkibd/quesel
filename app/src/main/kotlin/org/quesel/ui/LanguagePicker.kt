@@ -33,7 +33,7 @@ object LanguagePicker {
      */
     fun show(
         c: Context, engine: String?, source: String?, overlay: Boolean = false, dismissed: (() -> Unit)? = null,
-        done: (String?, String?) -> Unit,
+        initialTarget: Boolean = false, done: (String?, String?) -> Unit,
     ): android.app.Dialog {
         val dialog = BottomSheetDialog(c)
         if (overlay) dialog.window?.setType(android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
@@ -46,13 +46,13 @@ object LanguagePicker {
         val toggle = root.findViewById<MaterialButtonToggleGroup>(R.id.picker_toggle)
         val field = root.findViewById<TextInputEditText>(R.id.picker_field)
         val list = root.findViewById<ListView>(R.id.picker_list)
-        toggle.check(R.id.picker_from)
         val listHeight = minOf(ctx.dp(420), ctx.resources.displayMetrics.heightPixels / 2)
         list.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listHeight)
         val adapter = ArrayAdapter<String>(ctx, R.layout.item_language, R.id.language_name, ArrayList())
         list.adapter = adapter
 
-        var target = false
+        var target = initialTarget
+        toggle.check(if (target) R.id.picker_to else R.id.picker_from)
         var shown = listOf<Pair<String?, String>>()
         fun fill(query: String) {
             val all = codes(target, engine).map { it to name(it) }.sortedBy { it.second.lowercase(display) }

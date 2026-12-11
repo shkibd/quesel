@@ -291,12 +291,18 @@ class LensActions(private val activity: LensActivity) {
                         from = out.source.orEmpty(), to = Prefs.targetLang, thumb = thumb)
                 }
                 activity.results.removeAllViews()
-                renderer.section(if (out.source != null) activity.getString(R.string.ov_translation_from, Locale(out.source).displayLanguage)
-                    else activity.getString(R.string.ov_translation))
+                // The old "Translation from X" header is now the same source/target selector as
+                // the bar's: changing either side runs the translation again.
+                LanguageSelector.horizontal(activity.results).bind(
+                    activity.translateSource ?: out.source, Prefs.targetLang, narrow = false,
+                    onSource = { activity.menu.showLanguagePicker(initialTarget = false) { translateText(t, engine) } },
+                    onTarget = { activity.menu.showLanguagePicker(initialTarget = true) { translateText(t, engine) } },
+                )
                 renderer.status(activity.getString(R.string.ov_sent_notice,
                     Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)))
                 renderer.textCard(out.texts[0])
                 translatorChips(out.engine, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }
+                activity.menu.syncLanguage()
             }.onFailure { activity.fail(it) { translateText(t, engine) } }
             if (r.isFailure) translatorChips(engine, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }
         }

@@ -43,6 +43,8 @@ class ChromeController(private val activity: LensActivity) {
         activity.sheetContent = activity.findViewById(R.id.sheet_content)
         activity.setResults(activity.findViewById(R.id.results), activity.findViewById(R.id.actions),
             activity.findViewById(R.id.progress), activity.findViewById<TextInputEditText>(R.id.query).keepText())
+        // The top-right language chip steps aside while the panel shows its own source/target selector.
+        activity.results.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> activity.applyLanguage() }
         activity.areaBar = activity.findViewById(R.id.area_bar)
         activity.areaTabs = AreaTabs(activity.findViewById(R.id.area_tabs)) { g, items -> g.options(activity, items) }
         activity.aiChat = AiChat(activity.renderer, { c, p, pick -> activity.panel.chatPanel(c, p, pick) }, { id -> activity.chatActions.chat(id) },
