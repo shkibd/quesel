@@ -8,6 +8,7 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.SettingsFile
+import org.quesel.runSafely
 
 /** Settings exports are a few kilobytes: anything this large is not one. */
 private const val MAX_IMPORT = 1 shl 20
@@ -31,7 +32,7 @@ internal class SettingsBackup(private val f: SectionFragment) {
         // Take the resolver while the fragment is attached; the result never calls requireContext().
         val resolver = f.activity?.contentResolver ?: return
         App.io.execute {
-            val r = runCatching {
+            val r = runSafely {
                 val json = SettingsFile.exportJson()
                 val out = resolver.openOutputStream(uri) ?: error(App.instance.getString(R.string.set_file_cannot_open))
                 out.use { it.write(json.toByteArray()) }
@@ -44,7 +45,7 @@ internal class SettingsBackup(private val f: SectionFragment) {
         uri ?: return
         val resolver = f.activity?.contentResolver ?: return
         App.io.execute {
-            val read = runCatching {
+            val read = runSafely {
                 val raw = resolver.openInputStream(uri)?.use { s ->
                     val out = java.io.ByteArrayOutputStream()
                     val buf = ByteArray(8192)
@@ -55,30 +56,32 @@ internal class SettingsBackup(private val f: SectionFragment) {
                     }
                     out.toString(Charsets.UTF_8.name())
                 } ?: error(App.instance.getString(R.string.set_file_cannot_open))
-                raw to SettingsFile.importChanges(raw)
+                // Parse and check once here; the dialog and the apply reuse this model.
+                val parsed = SettingsFile.parse(raw)
+                parsed to parsed.changes
             }
-            App.ui { if (f.isAdded) read.fold({ (raw, changes) -> confirmImport(raw, changes) }, { f.snack(f.getString(R.string.set_import_failed, it.message)) }) }
+            App.ui { if (f.isAdded) read.fold({ (parsed, changes) -> confirmImport(parsed, changes) }, { f.snack(f.getString(R.string.set_import_failed, it.message)) }) }
         }
     }
 
-    private fun confirmImport(raw: String, changes: Map<String, String>) {
+    private fun confirmImport(parsed: SettingsFile.Parsed, changes: Map<String, String>) {
         // Settings that decide where data is sent are applied only after the user has seen them:
         // a shared file could otherwise send selections, or the stored API keys, to its author.
-        if (changes.isEmpty()) { apply(raw, false); return }
+        if (changes.isEmpty()) { apply(parsed, false); return }
         MaterialAlertDialogBuilder(f.requireContext())
             .setTitle(R.string.set_network_settings_in_file)
             .setMessage(f.getString(R.string.set_network_settings_message,
                 changes.entries.joinToString("\n") { "• ${it.key}: ${it.value.ifEmpty { f.getString(R.string.set_empty) }}" }))
-            .setPositiveButton(R.string.set_apply_all) { _, _ -> apply(raw, true) }
-            .setNegativeButton(R.string.set_skip_these) { _, _ -> apply(raw, false) }
+            .setPositiveButton(R.string.set_apply_all) { _, _ -> apply(parsed, true) }
+            .setNegativeButton(R.string.set_skip_these) { _, _ -> apply(parsed, false) }
             .setNeutralButton(R.string.set_cancel, null)
             .show()
     }
 
-    private fun apply(raw: String, withSensitive: Boolean) {
+    private fun apply(parsed: SettingsFile.Parsed, withSensitive: Boolean) {
         // The import can write the Vault: keep it on the same ordered queue as the key dialogs.
         SettingsVault.submit {
-            val r = runCatching { SettingsFile.importJson(raw, withSensitive) }
+            val r = runSafely { SettingsFile.importJson(parsed, withSensitive) }
             App.ui {
                 if (!f.isAdded) return@ui
                 r.onSuccess { result ->

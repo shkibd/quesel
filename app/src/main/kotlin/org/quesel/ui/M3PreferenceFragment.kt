@@ -3,7 +3,9 @@ package org.quesel.ui
 import android.os.Bundle
 import android.text.InputType
 import android.view.LayoutInflater
+import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.MultiSelectListPreference
@@ -15,6 +17,7 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import org.quesel.R
 import org.quesel.Vault
+import org.quesel.core.settings.SettingsImport
 import org.quesel.core.settings.SettingsSchema
 import org.quesel.net.Net
 
@@ -61,6 +64,9 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
             else getString(R.string.set_custom_image_field_error)
         if (key !in URL_KEYS || value.isBlank()) return null
         // A search template holds the query as %s; the address around it is what gets loaded.
+        if (key == "text_custom_url" && !SettingsImport.isCustomSearchTemplate(value)) {
+            return getString(R.string.set_custom_url_template_error)
+        }
         val address = if (key == "text_custom_url") value.replace("%s", "q") else value
         return if (Net.isAllowedUrl(address)) null
         else getString(R.string.set_https_error)
@@ -114,12 +120,19 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
                 }
                 field.isSingleLine = !multiline
                 if (multiline) { field.minLines = 6; field.gravity = android.view.Gravity.TOP or android.view.Gravity.START }
-                if (secret) field.hint = if (stored) getString(R.string.set_keep_stored_key_hint) else getString(R.string.set_paste_key_hint)
+                if (secret) {
+                    // A key must not be offered to autofill or kept by a keyboard's personalized learning.
+                    field.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+                    field.imeOptions = field.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                    field.hint = if (stored) getString(R.string.set_keep_stored_key_hint) else getString(R.string.set_paste_key_hint)
+                }
                 val dialog = MaterialAlertDialogBuilder(ctx).setTitle(p.title).setMessage(p.dialogMessage).setView(box)
                     .setPositiveButton(android.R.string.ok, null)
                     .setNegativeButton(android.R.string.cancel, null)
                     .apply { if (stored) setNeutralButton(R.string.set_remove_key, null) }
                     .create()
+                // The window shows a key: keep it out of screenshots and the recents snapshot.
+                if (secret) dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 dialog.setOnShowListener {
                     dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val v = field.text.toString().trim()

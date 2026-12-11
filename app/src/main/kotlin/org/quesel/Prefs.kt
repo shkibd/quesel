@@ -198,7 +198,7 @@ object Prefs {
     val chatPrompt get() = s("chat_prompt", org.quesel.ui.ChatSites.DEFAULT_PROMPT)
 
     // Local models
-    private fun ocrScriptIds() = sp.getStringSet("ocr_scripts", null) ?: setOf("latin")
+    private fun ocrScriptIds() = runSafely { sp.getStringSet("ocr_scripts", null) }.getOrNull() ?: setOf("latin")
     /** Scripts to read; unknown stored ids are dropped, and none left falls back to Latin. */
     val ocrScriptSet: Set<Script> get() = Script.known(ocrScriptIds()).ifEmpty { setOf(Script.LATIN) }
     val idleUnloadSec get() = i("idle_unload", 60)

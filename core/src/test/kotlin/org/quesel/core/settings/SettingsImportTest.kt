@@ -132,11 +132,73 @@ class SettingsImportTest {
     @Test
     fun blocklistLinesKeepCommentsAndBlanksAndDropBadUrls() {
         val raw = "https://list.example/hosts\nhttp://public.example/list\n# comment\n\nhttp://192.168.1.50/hosts"
-        val checked = SettingsImport.lines(raw, allowed)
+        val checked = SettingsImport.lines(raw, allowed) ?: error("well under the caps")
         assertEquals("https://list.example/hosts\n# comment\n\nhttp://192.168.1.50/hosts", checked.value)
         assertTrue(checked.dropped)
-        val clean = SettingsImport.lines("https://a\n\n! comment", allowed)
+        val clean = SettingsImport.lines("https://a\n\n! comment", allowed) ?: error("well under the caps")
         assertFalse(clean.dropped)
+    }
+
+    @Test
+    fun customSearchTemplateNeedsOnePlaceholderAfterTheAuthority() {
+        for (ok in listOf(
+            "https://example.com/search?q=%s",
+            "https://example.com/%s",
+            "https://example.com/#%s",
+            "http://192.168.1.9:8080/search?q=%s",
+        )) assertTrue("$ok must be accepted", SettingsImport.isCustomSearchTemplate(ok))
+
+        for (bad in listOf(
+            "https://%s.example.com/",
+            "https://example.com/?q=%s&r=%s",
+            "https://example.com/search",
+            "https://user%s@example.com/",
+            "https://example.com:%s/",
+            "%s",
+            "",
+        )) assertFalse("$bad must be rejected", SettingsImport.isCustomSearchTemplate(bad))
+    }
+
+    @Test
+    fun textCustomUrlImportRejectsTemplatesThatMoveThePlaceholder() {
+        assertEquals("https://example.com/search?q=%s", kept("text_custom_url", "https://example.com/search?q=%s"))
+        assertEquals("https://example.com/%s", kept("text_custom_url", "https://example.com/%s"))
+        assertEquals("", kept("text_custom_url", ""))
+        assertNull(kept("text_custom_url", "https://%s.example.com/"))
+        assertNull(kept("text_custom_url", "https://example.com/?q=%s&r=%s"))
+        assertNull(kept("text_custom_url", "https://example.com/search"))
+        assertNull(kept("text_custom_url", "https://user%s@example.com/"))
+    }
+
+    @Test
+    fun blocklistValuesOverTheCapsAreSkippedWhole() {
+        val url = "https://list.example/hosts"
+        val atLines = (1..200).joinToString("\n") { url }
+        assertEquals(atLines, kept("web_block_urls", atLines))
+        assertNull(kept("web_block_urls", (1..201).joinToString("\n") { url }))
+
+        val prefix = "https://a.example/"
+        val atChars = prefix + "x".repeat(64 * 1024 - prefix.length)
+        assertEquals(atChars, kept("web_block_urls", atChars))
+        assertNull(kept("web_block_urls", atChars + "x"))
+
+        val hosts = (1..20_000).joinToString("\n") { "host$it.example" }
+        assertEquals("extra host rules are kept verbatim under the cap", hosts, kept("web_block_extra", hosts))
+        assertNull(kept("web_block_extra", (1..20_001).joinToString("\n") { "host$it.example" }))
+        val extraChars = "h".repeat(512 * 1024)
+        assertEquals(extraChars, kept("web_block_extra", extraChars))
+        assertNull("the character cap applies to extras too", kept("web_block_extra", extraChars + "h"))
+    }
+
+    @Test
+    fun afterSelectIsDroppedOnlyWhenTheSensitiveLegacyPairIsApplied() {
+        assertFalse(SettingsImport.dropsStoredAfterSelect(ImportPass.PREVIEW, false, true))
+        assertFalse(SettingsImport.dropsStoredAfterSelect(ImportPass.PREVIEW, true, false))
+        assertFalse(SettingsImport.dropsStoredAfterSelect(ImportPass.APPLY_SAFE, false, true))
+        assertFalse(SettingsImport.dropsStoredAfterSelect(ImportPass.APPLY_SAFE, true, true))
+        assertFalse(SettingsImport.dropsStoredAfterSelect(ImportPass.APPLY_ALL, true, true))
+        assertFalse(SettingsImport.dropsStoredAfterSelect(ImportPass.APPLY_ALL, false, false))
+        assertTrue(SettingsImport.dropsStoredAfterSelect(ImportPass.APPLY_ALL, false, true))
     }
 
     @Test

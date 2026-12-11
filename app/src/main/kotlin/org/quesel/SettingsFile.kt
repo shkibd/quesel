@@ -2,19 +2,26 @@ package org.quesel
 
 import org.json.JSONObject
 import org.quesel.core.settings.Accel
+import org.quesel.core.settings.ImportPass
 import org.quesel.core.settings.OcrSpeed
 import org.quesel.core.settings.ImportedSettings
 import org.quesel.core.settings.SettingType
 import org.quesel.core.settings.SettingsImport
 import org.quesel.core.settings.SettingsSchema
+import org.quesel.core.settings.SettingsSensitivity
 import org.quesel.net.Net
 
 /**
  * Importing a settings file written by [exportJson]. A file can come from anywhere, so
  * only known keys with the type the app stores are applied, and the settings that decide where
- * data goes need the user's explicit consent. The pure checking lives in [SettingsSchema].
+ * data goes need the user's explicit consent. The pure checking lives in [SettingsSchema] and
+ * [SettingsImport].
  */
 object SettingsFile {
+    /** Older exports chose what happens after a selection with these two switches. */
+    private const val LEGACY_AUTO_IMAGE = "auto_image_search"
+    private const val LEGACY_AUTO_OCR = "auto_ocr_selection"
+
     /** Export everything except secrets (Vault), traffic counters and cached host counts. */
     fun exportJson(): String {
         val o = org.json.JSONObject()
@@ -26,30 +33,31 @@ object SettingsFile {
     }
 
     /**
-     * Settings that decide where data goes: a file could point them at someone else's server (the
-     * stored keys would then go there), so import applies them only after the user accepted them.
+     * A settings file parsed and checked once: the confirmation preview and the apply both read
+     * this model, so a file is not parsed or validated again after the user answers.
      */
-    private val SAFE_PREFIXES = listOf("theme_", "capture_", "anim", "haptic", "reading_anim", "option_style", "panel_",
-        "results_height", "show_close", "show_modes", "edge_hide_landscape", "ocr_scripts", "ocr_speed",
-        "bubble_", "show_settings", "action_order")
-    private val SAFE_TRIGGER = setOf("enabled", "edge", "gesture", "length", "thickness", "offset", "hold", "visible",
-        "passthrough", "haptic", "open")
+    class Parsed internal constructor(
+        internal val imported: ImportedSettings,
+        internal val fileHasAfterSelect: Boolean,
+    ) {
+        /** What importing would change in the settings that decide where data goes, as key to new value. */
+        val changes: Map<String, String> = imported.values
+            .filter { (k, v) -> SettingsSensitivity.isSensitive(k) && Prefs.sp.all[k] != v }
+            .mapValues { it.value.toString() }
+    }
 
-    /**
-     * Everything except appearance, layout and on-device recognition choices counts: service URLs,
-     * engines, network rules, start modes, tracker and cookie settings, and unknown keys.
-     */
-    private fun sensitive(k: String): Boolean {
-        if (k.startsWith("trig_")) return k.substringAfterLast('_') !in SAFE_TRIGGER
-        if (k == org.quesel.capture.Triggers.KEY) return false
-        return SAFE_PREFIXES.none { k.startsWith(it) }
+    private fun sensitive(k: String) = SettingsSensitivity.isSensitive(k)
+
+    /** Parses and checks [raw] once; throws [IllegalArgumentException] when it is not a settings file. */
+    fun parse(raw: String): Parsed {
+        val root = JSONObject(raw)
+        require(root.optInt("quesel_settings") == 1) { App.instance.getString(R.string.set_not_settings_file) }
+        val values = root.getJSONObject("values")
+        return Parsed(importValues(values), values.has("after_select"))
     }
 
     /** The settings file's values, checked: only known keys with the type the app stores for them. */
-    private fun importValues(raw: String): ImportedSettings {
-        val root = JSONObject(raw)
-        require(root.optInt("quesel_settings") == 1) { App.instance.getString(R.string.set_not_settings_file) }
-        val o = root.getJSONObject("values")
+    private fun importValues(o: JSONObject): ImportedSettings {
         val values = LinkedHashMap<String, Any>()
         for (k in o.keys()) {
             values[k] = when (val x = o.get(k)) {
@@ -114,17 +122,13 @@ object SettingsFile {
         PrefSchema(types, allowed, ranges)
     }
 
-    /** What importing [raw] would change in the settings that decide where data goes, as key to new value. */
-    fun importChanges(raw: String): Map<String, String> =
-        importValues(raw).values.filter { (k, v) -> sensitive(k) && Prefs.sp.all[k] != v }.mapValues { it.value.toString() }
-
     /**
-     * Applies a settings file; the settings in [importChanges] only when [withSensitive]. Unknown
-     * keys, values of the wrong type and addresses the network rules reject are skipped, so a
-     * file cannot break the app; [ImportResult.skipped] names them.
+     * Applies [parsed]; the settings in [Parsed.changes] only when [withSensitive]. Unknown keys,
+     * values of the wrong type and addresses the network rules reject are skipped, so a file
+     * cannot break the app; [ImportResult.skipped] names them.
      */
-    fun importJson(raw: String, withSensitive: Boolean): ImportResult {
-        val imported = importValues(raw)
+    fun importJson(parsed: Parsed, withSensitive: Boolean): ImportResult {
+        val imported = parsed.imported
         val endpointsBefore = AiEndpoints.all
         val libreBefore = Prefs.libreUrl
         val e = Prefs.sp.edit()
@@ -139,8 +143,11 @@ object SettingsFile {
             }
             n++
         }
-        val o = JSONObject(raw).getJSONObject("values")
-        if (!o.has("after_select") && (o.has("auto_image_search") || o.has("auto_ocr_selection"))) e.remove("after_select")
+        // The legacy pair is sensitive, and the migration only helps when both reach the app:
+        // dropping after_select for a "Skip these" import would silently reset the user's choice.
+        val legacyImported = imported.values.keys.any { it == LEGACY_AUTO_IMAGE || it == LEGACY_AUTO_OCR }
+        val pass = if (withSensitive) ImportPass.APPLY_ALL else ImportPass.APPLY_SAFE
+        if (SettingsImport.dropsStoredAfterSelect(pass, parsed.fileHasAfterSelect, legacyImported)) e.remove("after_select")
         e.apply()
         Prefs.migrate()
         AiEndpoints.dropMovedKeys(endpointsBefore)

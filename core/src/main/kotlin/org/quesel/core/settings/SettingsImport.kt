@@ -8,6 +8,9 @@ class ImportedValue(val value: Any, val dropped: Boolean)
 /** The values an import may apply, and the keys whose value was dropped or trimmed. */
 class ImportedSettings(val values: Map<String, Any>, val skipped: List<String>)
 
+/** How a settings file is used: a preview changes nothing, an apply may include the sensitive part. */
+enum class ImportPass { PREVIEW, APPLY_SAFE, APPLY_ALL }
+
 /**
  * The pure import checks that are more than a type or range: URL addresses, the endpoint list,
  * the blocklist URL lines and the multipart field name. [isAllowedUrl] is the caller's network
@@ -21,6 +24,22 @@ object SettingsImport {
     /** A base URL can legitimately carry a long path; still bounded against preference bloat. */
     private const val MAX_URL = 2048
     private const val MAX_FIELD = 200
+    /**
+     * `web_block_urls` is a short list of list URLs, not a data file: 200 lines and 64 KiB are far
+     * above real use (a downloaded preset is fetched separately and never stored here) and keep
+     * one import from bloating the preference and every later blocklist build. Over a cap the
+     * whole value is refused, never truncated, so the user sees it was skipped.
+     */
+    private const val MAX_BLOCK_URL_LINES = 200
+    private const val MAX_BLOCK_URL_CHARS = 64 * 1024
+    /**
+     * `web_block_extra` holds pasted host rules, which can be a whole hosts file. The settings
+     * editor can already store such a list, so a user's own export must import again: 20,000
+     * lines and 512 KiB (524,288 chars) are above a realistic hosts file and still bound the
+     * preference and the blocklist build.
+     */
+    private const val MAX_EXTRA_LINES = 20_000
+    private const val MAX_EXTRA_CHARS = 512 * 1024
     private val ENDPOINT_ID = Regex("[A-Za-z0-9_-]{1,64}")
     /** The fields an endpoint entry has; anything else in a file is not stored back. */
     private val ENDPOINT_FIELDS = setOf("id", "url", "name", "model")
@@ -29,16 +48,45 @@ object SettingsImport {
     fun check(key: String, value: Any, isAllowedUrl: (String) -> Boolean): ImportedValue? {
         if (value !is String) return ImportedValue(value, false)
         return when (key) {
-            in URL_KEYS -> value.takeIf {
-                it.isBlank() || isAllowedUrl(if (key == "text_custom_url") it.replace("%s", "q") else it)
+            // The query placeholder must stay in the path/query/fragment: the address around it
+            // decides which server receives a selection.
+            "text_custom_url" -> value.takeIf {
+                it.isBlank() || (isCustomSearchTemplate(it) && isAllowedUrl(it.replace("%s", "q")))
             }?.let { ImportedValue(it, false) }
+            in URL_KEYS -> value.takeIf { it.isBlank() || isAllowedUrl(it) }?.let { ImportedValue(it, false) }
             "ai_url" -> value.takeIf { it.isBlank() || isAllowedUrl(it) }?.let { ImportedValue(it, false) }
             "image_custom_field" -> value.takeIf(SettingsSchema::isSafeFormField)?.let { ImportedValue(it, false) }
             "ai_endpoints" -> endpoints(value, isAllowedUrl)
             "web_block_urls" -> lines(value, isAllowedUrl)
+            // Host rules (plain hosts, hosts-file lines, `||host^`): BlocklistParser owns their
+            // format, so only the size is checked here.
+            "web_block_extra" -> if (withinExtraCaps(value)) ImportedValue(value, false) else null
             else -> ImportedValue(value, false)
         }
     }
+
+    /**
+     * Whether [template] has exactly one `%s` and it sits after the authority: in the path,
+     * query or fragment. In the scheme, user info, host or port it would let a file change which
+     * server a selection is sent to while the rest of the app still looks like a search URL.
+     */
+    fun isCustomSearchTemplate(template: String): Boolean {
+        val at = template.indexOf("%s")
+        if (at < 0 || template.indexOf("%s", at + 2) >= 0) return false
+        val scheme = template.indexOf("://")
+        if (scheme < 0) return false
+        val authorityEnd = template.indexOfAny(charArrayOf('/', '?', '#'), scheme + 3)
+        return authorityEnd in 0 until at
+    }
+
+    /**
+     * Whether applying a file must remove the stored `after_select` so the app's migration can
+     * rebuild it from the legacy `auto_image_search`/`auto_ocr_selection` pair. That pair is
+     * sensitive, so only an apply that includes it may replace the user's choice: a "Skip these"
+     * import must keep the current after-selection setting.
+     */
+    fun dropsStoredAfterSelect(pass: ImportPass, fileHasAfterSelect: Boolean, legacyKeysImported: Boolean): Boolean =
+        pass == ImportPass.APPLY_ALL && !fileHasAfterSelect && legacyKeysImported
 
     /**
      * Endpoint JSON filtered to what the app can store: at most [MAX_ENDPOINTS] entries, an id of
@@ -83,12 +131,21 @@ object SettingsImport {
         return ImportedValue(kept, dropped)
     }
 
-    /** One URL per line; blank and #/! comment lines survive, every other line must pass [isAllowedUrl]. */
-    fun lines(raw: String, isAllowedUrl: (String) -> Boolean): ImportedValue {
+    /**
+     * One URL per line; blank and #/! comment lines survive, every other line must pass
+     * [isAllowedUrl]. Null when the value is over [MAX_BLOCK_URL_LINES] or [MAX_BLOCK_URL_CHARS].
+     */
+    fun lines(raw: String, isAllowedUrl: (String) -> Boolean): ImportedValue? {
+        if (!withinCaps(raw, MAX_BLOCK_URL_LINES, MAX_BLOCK_URL_CHARS)) return null
         val all = raw.lineSequence().map { it.trim() }.toList()
         val kept = all.filter { it.isEmpty() || it.startsWith("#") || it.startsWith("!") || isAllowedUrl(it) }
         return ImportedValue(kept.joinToString("\n"), kept.size != all.size)
     }
+
+    private fun withinExtraCaps(raw: String): Boolean = withinCaps(raw, MAX_EXTRA_LINES, MAX_EXTRA_CHARS)
+
+    private fun withinCaps(raw: String, maxLines: Int, maxChars: Int): Boolean =
+        raw.length <= maxChars && raw.lineSequence().count() <= maxLines
 
     /**
      * [values] checked by [SettingsSchema.validate] and then [check]. Keys that the app does not

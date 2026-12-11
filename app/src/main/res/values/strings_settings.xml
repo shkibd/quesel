@@ -215,6 +215,7 @@
     <string name="set_new_endpoint">New endpoint</string>
     <string name="set_edit_endpoint">Edit endpoint</string>
     <string name="set_https_error">Use an HTTPS address; plain HTTP only on your local network</string>
+    <string name="set_custom_url_template_error" formatted="false">Use exactly one %s in the path, query or fragment</string>
     <string name="set_http_key_error">Plain HTTP would send the API key unencrypted: use HTTPS, or remove the key</string>
     <string name="set_model_name_error">Add the model name</string>
     <string name="set_stored_key_removed">The stored key was removed: the address points at another server</string>
@@ -412,7 +413,7 @@
     <string name="set_imported_settings">Imported %1$d settings</string>
     <string name="set_imported_settings_skipped">Imported %1$d settings; skipped invalid values for: %2$s</string>
     <string name="set_reset_question">Reset all settings?</string>
-    <string name="set_reset_message">API keys and downloaded models are kept.</string>
+    <string name="set_reset_message">API keys, downloaded models and search history are kept.</string>
     <string name="set_reset">Reset</string>
 
     <!-- Blocklist -->

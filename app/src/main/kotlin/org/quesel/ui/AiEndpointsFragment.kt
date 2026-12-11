@@ -3,6 +3,8 @@ package org.quesel.ui
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.CheckBox
 import androidx.preference.Preference
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -14,6 +16,7 @@ import org.quesel.App
 import org.quesel.R
 import org.quesel.Vault
 import org.quesel.net.Net
+import org.quesel.runSafely
 
 /**
  * Settings → AI assistant → Endpoints: the custom OpenAI-compatible services, each with a name,
@@ -55,6 +58,8 @@ class AiEndpointsFragment : M3PreferenceFragment() {
         val url = box.findViewById<TextInputEditText>(R.id.url)
         val model = box.findViewById<TextInputEditText>(R.id.model)
         val key = box.findViewById<TextInputEditText>(R.id.key)
+        // The key field is always a secret: no keyboard learning for it.
+        key.imeOptions = key.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         val remove = box.findViewById<CheckBox>(R.id.remove_key)
         val hasKey = endpoint != null && Vault.has(ctx, AiEndpoints.keyName(endpoint.id))
         name.setText(endpoint?.name.orEmpty())
@@ -71,6 +76,8 @@ class AiEndpointsFragment : M3PreferenceFragment() {
             .setNegativeButton(R.string.set_cancel, null)
             .apply { if (endpoint != null) setNeutralButton(R.string.set_delete, null) }
             .create()
+        // The dialog shows the API key field: keep it out of screenshots and the recents snapshot.
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dialog.setOnShowListener {
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val address = url.text?.toString()?.trim().orEmpty()
@@ -107,7 +114,7 @@ class AiEndpointsFragment : M3PreferenceFragment() {
     /** Keystore encryption and the preference write are disk work: keep them on the settings Vault queue. */
     private fun save(endpoint: AiEndpoint?, values: Triple<String, String, String>, key: String?, remove: Boolean, dropsKey: Boolean) {
         SettingsVault.submit {
-            val r = runCatching { AiEndpoints.save(endpoint?.id, values.first, values.second, values.third, key, remove) }
+            val r = runSafely { AiEndpoints.save(endpoint?.id, values.first, values.second, values.third, key, remove) }
             App.ui {
                 if (!isAdded) return@ui
                 r.onSuccess {
@@ -124,7 +131,7 @@ class AiEndpointsFragment : M3PreferenceFragment() {
             .setMessage(R.string.set_delete_endpoint_message)
             .setPositiveButton(R.string.set_delete) { _, _ ->
                 SettingsVault.submit {
-                    val r = runCatching { AiEndpoints.delete(endpoint.id) }
+                    val r = runSafely { AiEndpoints.delete(endpoint.id) }
                     App.ui {
                         if (!isAdded) return@ui
                         r.onSuccess { render() }.onFailure { snack(getString(R.string.set_endpoint_delete_failed, it.message)) }

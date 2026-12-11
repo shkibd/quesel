@@ -1,5 +1,6 @@
 package org.quesel.core.settings
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -7,13 +8,31 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Independent check that every harmless prefix in the app's `SettingsFile.SAFE_PREFIXES` still
- * begins a real preference key: a renamed key otherwise turns a benign setting into a sensitive
- * one and makes an import ask for consent it does not need. The keys are declared in the app
- * module, so the test only runs when the repository layout is found (a missing checkout skips,
- * never fails), as [org.quesel.core.verify.typed.XmlStoredValuesVerifyTest] does.
+ * Independent check that the explicit safe import set matches the preferences the app really
+ * has: every listed key exists, and every other current key stays sensitive. The old prefix rule
+ * is kept here as a copy so the test also proves the switch to an explicit set changed nothing
+ * for today's keys, and a new key cannot become auto-imported by name alone.
+ *
+ * The keys are declared in the app module, so the test only runs when the repository layout is
+ * found (a missing checkout skips, never fails).
  */
 class SafePrefixesTest {
+    /** The rule the app used before the explicit set; a copy so a behaviour change is caught. */
+    private val oldPrefixes = listOf(
+        "theme_", "capture_", "anim", "haptic", "reading_anim", "option_style", "panel_",
+        "results_height", "show_close", "show_modes", "edge_hide_landscape", "ocr_scripts", "ocr_speed",
+        "bubble_", "show_settings", "action_order",
+    )
+    private val oldSafeTrigger = setOf(
+        "enabled", "edge", "gesture", "length", "thickness", "offset", "hold", "visible",
+        "passthrough", "haptic", "open",
+    )
+
+    private fun oldSensitive(key: String): Boolean {
+        if (key == "triggers") return false
+        if (key.startsWith("trig_")) return key.substringAfterLast('_') !in oldSafeTrigger
+        return oldPrefixes.none { key.startsWith(it) }
+    }
 
     private fun repoRoot(): File? {
         var d: File? = File(System.getProperty("user.dir")).absoluteFile
@@ -25,46 +44,45 @@ class SafePrefixesTest {
         return null
     }
 
-    /** Literals passed to the preference accessors in Prefs.kt, plus the `KEY` constants. */
-    private fun prefKeys(source: String): Set<String> {
+    /** Top-level preference keys: the XML pages, the typed accessors in Prefs.kt and `KEY` constants. */
+    private fun currentKeys(root: File): Set<String> {
         val keys = HashSet<String>()
-        Regex("""\b(?:b|i|s|put|contains|getString|getStringSet|getBoolean|getInt)\("([^"]+)"""").findAll(source)
-            .forEach { keys += it.groupValues[1] }
-        Regex("""\bKEY = "([^"]+)"""").findAll(source).forEach { keys += it.groupValues[1] }
+        File(root, "app/src/main/res/xml").listFiles { f -> f.isFile && f.name.endsWith(".xml") }.orEmpty()
+            .forEach { f -> Regex("""app:key="([^"]+)"""").findAll(f.readText()).forEach { keys += it.groupValues[1] } }
+        val prefs = File(root, "app/src/main/kotlin/org/quesel/Prefs.kt").readText()
+        Regex("""\b(?:b|i|s|put|contains|getString|getStringSet|getBoolean|getInt)\("([^"$]+)"""")
+            .findAll(prefs).forEach { keys += it.groupValues[1] }
+        for (name in listOf("Prefs.kt", "capture/Triggers.kt", "AiEndpoints.kt")) {
+            val f = File(root, "app/src/main/kotlin/org/quesel/$name")
+            if (f.isFile) Regex("""\bKEY = "([^"]+)"""").findAll(f.readText()).forEach { keys += it.groupValues[1] }
+        }
         return keys
     }
 
     @Test
-    fun everySafePrefixMatchesARealPreferenceKey() {
+    fun explicitSafeKeysAreCurrentAndMatchTheOldRule() {
         val root = repoRoot()
         assumeTrue("app module sources not found next to the core module", root != null)
         root ?: return
 
-        val settings = File(root, "app/src/main/kotlin/org/quesel/SettingsFile.kt").readText()
-        val block = Regex("""private val SAFE_PREFIXES = listOf\((.*?)\)""", RegexOption.DOT_MATCHES_ALL)
-            .find(settings)?.groupValues?.get(1) ?: error("SAFE_PREFIXES not found in SettingsFile.kt")
-        val prefixes = Regex(""""([^"]+)"""").findAll(block).map { it.groupValues[1] }.toList()
-        assertTrue("SAFE_PREFIXES parsed as empty", prefixes.isNotEmpty())
-
-        val keys = HashSet<String>()
-        File(root, "app/src/main/res/xml").listFiles { f -> f.isFile && f.name.endsWith(".xml") }.orEmpty()
-            .forEach { f -> Regex("""app:key="([^"]+)"""").findAll(f.readText()).forEach { keys += it.groupValues[1] } }
-        for (name in listOf("Prefs.kt", "capture/Triggers.kt", "AiEndpoints.kt")) {
-            val f = File(root, "app/src/main/kotlin/org/quesel/$name")
-            if (f.isFile) keys += prefKeys(f.readText())
+        val keys = currentKeys(root)
+        assertTrue("no preference keys found in the app sources", keys.size > 100)
+        for (key in keys) {
+            assertEquals("sensitivity of \"$key\" changed", oldSensitive(key), SettingsSensitivity.isSensitive(key))
         }
-        assertTrue("no preference keys found in the app sources", keys.isNotEmpty())
-
-        for (prefix in prefixes) {
-            assertTrue("no preference key starts with \"$prefix\" (known keys: ${keys.size})",
-                keys.any { it.startsWith(prefix) })
+        for (key in SettingsSensitivity.SAFE_KEYS) {
+            assertTrue("safe key \"$key\" is not a current preference key", key in keys)
         }
 
-        // The two stale names and the opt-in page script are what this check is about.
-        assertFalse(prefixes.any { it == "close_button" })
-        assertFalse(prefixes.any { it == "hide_landscape" })
-        assertFalse("page_theme is opt-in and must stay sensitive", "page_theme" in prefixes)
-        assertTrue("show_close", "show_close" in prefixes)
-        assertTrue("edge_hide_landscape", "edge_hide_landscape" in prefixes)
+        // Per-trigger fields: the harmless ones stay safe, the start mode does not.
+        assertFalse(SettingsSensitivity.isSensitive("trig_1_enabled"))
+        assertFalse(SettingsSensitivity.isSensitive("trig_1_haptic"))
+        assertTrue(SettingsSensitivity.isSensitive("trig_1_mode"))
+        // The legacy after-selection switches are sensitive, so a "Skip these" import never
+        // applies them (and must not drop the stored after_select).
+        assertTrue(SettingsSensitivity.isSensitive("auto_image_search"))
+        assertTrue(SettingsSensitivity.isSensitive("auto_ocr_selection"))
+        assertTrue("a key the list does not have must stay sensitive", SettingsSensitivity.isSensitive("future_url"))
+        assertTrue(SettingsSensitivity.isSensitive("text_custom_url"))
     }
 }
