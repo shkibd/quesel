@@ -576,6 +576,9 @@
     <string name="set_setup_selection">Selection</string>
     <string name="set_setup_selection_detail">Tapping a picture selects the object under your finger instead of a square.</string>
     <string name="set_setup_object_model">Object selection</string>
+    <string name="set_setup_after_select">After selecting</string>
+    <string name="set_setup_image_search">Search circled areas with Google Lens right away</string>
+    <string name="set_setup_image_search_summary">Off reads the text in the circled area; on searches its image instead.</string>
     <string name="set_setup_done">Done</string>
     <string name="set_setup_download">Download %1$s</string>
     <string name="set_setup_nothing">Nothing selected to download.</string>

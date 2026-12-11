@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import java.util.Locale
 import org.quesel.App
@@ -24,6 +25,7 @@ import org.quesel.core.ml.PackKind
 import org.quesel.core.mt.MtLanguages
 import org.quesel.core.net.Feature
 import org.quesel.core.ocr.Script
+import org.quesel.core.settings.AfterSelection
 import org.quesel.core.settings.QuickSetup
 import org.quesel.ml.BergamotModel
 import org.quesel.ml.LocalOcr
@@ -82,6 +84,18 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         view.findViewById<MaterialButton>(R.id.mt_more).setOnClickListener { (activity as? SettingsActivity)?.open(ModelsTranslationFragment()) }
         view.findViewById<MaterialButton>(R.id.setup_done).setOnClickListener { parentFragmentManager.popBackStack() }
         view.findViewById<MaterialButton>(R.id.setup_download).setOnClickListener { download() }
+        bindAfterSelect(view)
+    }
+
+    /** Whether a circled area is searched as an image right away; off reads its text first. */
+    private fun bindAfterSelect(view: View) {
+        val row = view.findViewById<View>(R.id.after_select_row)
+        val toggle = view.findViewById<MaterialSwitch>(R.id.after_select_switch)
+        toggle.isChecked = Prefs.afterSelection == AfterSelection.IMAGE
+        toggle.setOnCheckedChangeListener { _, checked ->
+            Prefs.put("after_select", if (checked) AfterSelection.IMAGE.wire else AfterSelection.TEXT.wire)
+        }
+        row.setOnClickListener { toggle.toggle() }
     }
 
     override fun onResume() {
