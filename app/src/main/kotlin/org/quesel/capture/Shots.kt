@@ -7,6 +7,7 @@ import android.view.Display
 import android.widget.Toast
 import org.quesel.App
 import org.quesel.R
+import org.quesel.runSafely
 import org.quesel.core.capture.CaptureMode
 
 /** Result codes of [takeShot] that are not platform screenshot errors. */
@@ -39,6 +40,13 @@ private fun EdgeService.answerOnce(token: Int, restore: Boolean, deliver: (Bitma
 }
 
 /**
+ * The screenshot as a hardware bitmap (no copy), or null when it cannot be wrapped. The buffer is
+ * closed either way: the bitmap holds its own reference.
+ */
+private fun wrap(s: AccessibilityService.ScreenshotResult): Bitmap? =
+    s.hardwareBuffer.use { hb -> runSafely { Bitmap.wrapHardwareBuffer(hb, s.colorSpace) }.getOrNull() }
+
+/**
  * The full-screen screenshot path for triggers and long capture (live translation on Android
  * 14+ uses [takeAppWindowShot]): rate-limited by elapsed real time,
  * with the strips and any mode overlays hidden for the shot, and the capture re-checked for
@@ -69,10 +77,8 @@ fun EdgeService.takeShot(after: (Bitmap?, Int) -> Unit) {
         val answer = answerOnce(token, restore = true, after)
         takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
             override fun onSuccess(s: AccessibilityService.ScreenshotResult) {
-                val hb = s.hardwareBuffer
-                val bmp = Bitmap.wrapHardwareBuffer(hb, s.colorSpace)
-                hb.close()
-                answer(bmp, 0)
+                val bmp = wrap(s)
+                answer(bmp, if (bmp != null) 0 else Shots.FAILED)
             }
 
             override fun onFailure(code: Int) = answer(null, code) })
@@ -109,10 +115,8 @@ fun EdgeService.takeAppWindowShot(after: (Bitmap?, android.graphics.Rect?, Int) 
     val answer = answerOnce(shotToken, restore = false) { bmp, code -> after(bmp, if (bmp != null) bounds else null, code) }
     takeScreenshotOfWindow(windowId, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
         override fun onSuccess(s: AccessibilityService.ScreenshotResult) {
-            val hb = s.hardwareBuffer
-            val bmp = Bitmap.wrapHardwareBuffer(hb, s.colorSpace)
-            hb.close()
-            answer(bmp, 0)
+            val bmp = wrap(s)
+            answer(bmp, if (bmp != null) 0 else Shots.FAILED)
         }
 
         override fun onFailure(code: Int) = answer(null, code)
@@ -131,6 +135,8 @@ fun EdgeService.capture(mode: CaptureMode?, done: (() -> Unit)? = null) = captur
  * still drops it; [since] is when this request started waiting for the overlay to close.
  */
 private fun EdgeService.capture(mode: CaptureMode?, done: (() -> Unit)?, id: Int, since: Long) {
+    // The hold that asked for it was let go while it waited: no rate-limit wait, no shot.
+    if (droppedCapture == id) { done?.invoke(); return }
     // One capture at a time: a trigger ends live translation or a long capture first.
     EdgeModes.stopAllForCapture(this)
     // Nothing is captured over the lock screen (an edge strip held there); tiles unlock first.

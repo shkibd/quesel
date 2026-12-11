@@ -81,36 +81,19 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         Prefs.sp.registerOnSharedPreferenceChangeListener(this)
         applyEventFilter()
         attach()
-        // Pins and the bubble are accessibility overlays, which Android draws above the lock
-        // screen: they leave with the screen and come back only once the user has unlocked.
-        androidx.core.content.ContextCompat.registerReceiver(this, lockReceiver,
-            android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) },
-            androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
-        setLocked(getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true)
+        lock.register()
     }
 
-    private val lockReceiver = object : android.content.BroadcastReceiver() {
-        override fun onReceive(c: android.content.Context?, i: Intent?) {
-            when (i?.action) {
-                Intent.ACTION_SCREEN_OFF -> setLocked(true)
-                Intent.ACTION_USER_PRESENT -> setLocked(false)
-            }
-        }
-    }
+    /** Screen off and unlock: what leaves with the screen and comes back after unlocking. */
+    internal val lock = LockWatch(this)
 
-    private var locked = false
-
-    private fun setLocked(locked: Boolean) {
-        this.locked = locked
-        // The history key works only while unlocked; the parsed entries go with it.
-        if (locked) { org.quesel.history.HistoryKey.forget(); org.quesel.history.HistoryStore.release() }
-        Pins.setLocked(locked)
-        bubble?.setLocked(locked)
-    }
+    /** Set in [onDestroy]: callbacks still queued for this instance's strips do nothing. */
+    private var destroyed = false
 
     override fun onDestroy() {
+        destroyed = true
         EdgeModes.stopAll(this)
-        runCatching { unregisterReceiver(lockReceiver) }
+        lock.unregister()
         // A rebind can connect the new instance before the old one is destroyed.
         if (instance === this) { instance = null; ScreenText.clear(); Shot.graceUntil = 0 }
         held?.recycle(); held = null; Pins.clear()
@@ -125,7 +108,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         when (e?.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> e.packageName?.let {
                 // Lockdown shows the lock screen with the screen on: no SCREEN_OFF arrives.
-                if (!locked && keyguardLocked()) setLocked(true)
+                if (!lock.locked && keyguardLocked()) lock.set(true)
                 foreground = it.toString()
                 bubble?.onForeground(foreground)
                 EdgeModes.onForeground()
@@ -141,7 +124,11 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         // Position-only keys are written when a drag settles; rebuilding the bubble for them
         // would remove the window from under its own spring animation.
         val bubbleShape = key == "bubble_on" || key == "bubble_style" || key == "bubble_size" || key == "bubble_opacity"
-        if (key == null || key.startsWith("edge_") || key.startsWith("trig_") || key == "triggers" || bubbleShape) { applyEventFilter(); attach() }
+        // The excluded apps only change which events are wanted: the strips stay as they are.
+        if (key == "edge_excluded") applyEventFilter()
+        else if (key == null || key.startsWith("edge_") || key.startsWith("trig_") || key == "triggers" || bubbleShape) { applyEventFilter(); attach() }
+        // The strips take the theme's accent colour.
+        else if (key.startsWith("theme_")) attach()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -173,13 +160,15 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         detach(); bubble?.attach()
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         if (landscape && Prefs.edgeHideLandscape) return
-        for (t in Triggers.all) if (t.enabled) runCatching { add(t) }
+        // The service has no theme of its own: the strips take the user's accent from the app's.
+        val themed by lazy { org.quesel.ui.serviceTheme(this) }
+        for (t in Triggers.all) if (t.enabled) runSafely { add(t, themed) }
         applyHandles()
     }
 
     /** One trigger's strip: a small touchable window on its edge. */
     @SuppressLint("ClickableViewAccessibility")
-    private fun add(t: Trigger) {
+    private fun add(t: Trigger, themed: android.content.Context) {
         val bounds = wm.currentWindowMetrics.bounds
         val d = resources.displayMetrics.density
         val along = if (t.vertical) bounds.height() else bounds.width()
@@ -194,7 +183,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         val v = View(this)
         if (t.visible) {
             stripsVisible = true
-            val color = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, 0xFF6750A4.toInt())
+            val color = MaterialColors.getColor(themed, androidx.appcompat.R.attr.colorPrimary, 0xFF6750A4.toInt())
             v.background = GradientDrawable().apply { setColor((color and 0x00FFFFFF) or 0x40000000); cornerRadius = thick / 2f }
         }
         // A swipe in from a side edge is the system's back gesture: keep it for this strip.
@@ -217,6 +206,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         v.contentDescription = getString(org.quesel.R.string.ov_strip_desc)
         v.setOnClickListener { if (foreground !in Prefs.excludedApps) open() }
         val fire = Runnable {
+            // A hold still pending when the strip was removed (settings changed, service gone).
+            if (destroyed || v.parent == null) return@Runnable
             // On the launcher's own gesture area its gesture ends first: an overlay opened inside it
             // would close to Home (LauncherHold).
             val atThreshold = opensAtThreshold
@@ -286,7 +277,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
             // Already open (or opening). The launcher may return to its app over it on release:
             // until the grace ends, bring it back whenever it is covered (LauncherHold).
             val until = SystemClock.elapsedRealtime() + LauncherHold.REFRONT_FOR_MS; Shot.graceUntil = until
-            App.main.postDelayed({ LauncherHold.refront(this, until) }, LauncherHold.REFRONT_DELAY_MS)
+            App.main.postDelayed({ if (!destroyed) LauncherHold.refront(this, until) }, LauncherHold.REFRONT_DELAY_MS)
             return
         }
         // Screenshot not back yet: its callback opens it, unless this release cancelled the capture.
@@ -316,7 +307,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
             lp.flags = if (off) lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             else lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             v.visibility = if (off) View.INVISIBLE else View.VISIBLE; v.alpha = if (hidden) 0f else 1f
-            runCatching { wm.updateViewLayout(v, lp) }
+            // A strip removed meanwhile (settings rebuilt them) has no layout left to update.
+            runSafely { wm.updateViewLayout(v, lp) }
         }
     }
 
@@ -343,20 +335,21 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         bubble?.restoreAfterCapture()
     }
 
-    /** Re-dispatches a tap at the same point with the strip made untouchable for its duration. */
     /** The finger left [v]: a hidden strip it kept touchable (applyHandles) goes untouchable. */
     private fun letGo(v: View) { if (heldStrip === v) { heldStrip = null; if (suspended || shotHidden) applyHandles() } }
 
+    /** Re-dispatches a tap at the same point with the strip made untouchable for its duration. */
     private fun passTap(v: View, x: Float, y: Float) {
-        if (v.parent == null) return
+        if (destroyed || v.parent == null) return
         val lp = v.layoutParams as WindowManager.LayoutParams
         lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        wm.updateViewLayout(v, lp)
+        // The window manager can refuse a window that is on its way out: no tap to pass then.
+        if (runSafely { wm.updateViewLayout(v, lp) }.isFailure) return
         val path = Path().apply { moveTo(x, y) }
         val restore = {
             App.main.postDelayed({
                 if (v.parent != null && !suspended) (v.layoutParams as WindowManager.LayoutParams).let { p ->
-                    p.flags = p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv(); runCatching { wm.updateViewLayout(v, p) } }
+                    p.flags = p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv(); runSafely { wm.updateViewLayout(v, p) } }
             }, 50)
         }
         val ok = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 40)).build(),
