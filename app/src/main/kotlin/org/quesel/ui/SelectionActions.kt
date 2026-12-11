@@ -13,7 +13,7 @@ import org.quesel.core.net.ProviderOrder
 object SelectionActions {
     /** One action of the selection menu; [id] is its name in the stored order. */
     enum class Action(val id: String) {
-        IMAGE("image"), CHAT("chat"), COPY("copy"), READ("read"), TRANSLATE("translate"),
+        IMAGE("image"), CHAT("chat"), READ("read"), TRANSLATE("translate"),
         SEARCH_TEXT("search_text"), SAVE("save"), SHARE("share");
 
         companion object {
@@ -27,7 +27,6 @@ object SelectionActions {
     val NAMES = mapOf(
         "image" to R.string.set_search_image,
         "chat" to R.string.set_ai_chat,
-        "copy" to R.string.set_copy_text,
         "read" to R.string.set_read_text,
         "translate" to R.string.set_translate,
         "search_text" to R.string.set_search_text,

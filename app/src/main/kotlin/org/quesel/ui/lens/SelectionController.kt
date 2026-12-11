@@ -85,9 +85,20 @@ class SelectionController(private val activity: LensActivity) {
         }
     }
 
-    /** Every text on screen in one card, in reading order: the bar's Transcribe and the screen button. */
-    fun transcribeScreen() {
+    /**
+     * The selection's already-read text in the transcription view, with its Copy and Share
+     * buttons: the Read text chip uses this instead of reading the same region again.
+     */
+    fun showTranscription(text: String) {
         panel.endResults(clearPage = true)
+        activity.results.removeAllViews()
+        renderer.section(activity.getString(R.string.ov_transcription))
+        renderer.textCard(text, share = true)
+        panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
+    }
+
+    /** Every text on screen in one card, in reading order: the bar's Transcribe and the screen button. */
+    fun transcribeScreen() {        panel.endResults(clearPage = true)
         reader.withScreenText { lines ->
             // The captured status bar (clock, carrier) is not part of the app's text.
             val text = ScreenTranscription.text(lines.filter { it.quad.bounds()[1] >= activity.statusBarH })
@@ -294,8 +305,10 @@ class SelectionController(private val activity: LensActivity) {
                 if (many) activity.actions.searchImage(null, all = true) else activity.actions.searchImage(activity.selRect)
             }
             SelectionActions.Action.CHAT -> list += Triple(activity.getString(if (many) R.string.ov_chat_all_areas else R.string.ov_ai_chat), R.drawable.ic_chat) { activity.chatActions.chat() }
-            SelectionActions.Action.COPY -> if (t != null) list += Triple(activity.getString(R.string.ov_copy_text), R.drawable.ic_copy) { activity.copy(t) }
-            SelectionActions.Action.READ -> if (t == null) list += Triple(activity.getString(R.string.ov_read_text), R.drawable.ic_ocr) { activity.selRectF?.let { onSelection(it, SelectionAction.TEXT) } }
+            SelectionActions.Action.READ -> list += Triple(activity.getString(R.string.ov_read_text), R.drawable.ic_ocr) {
+                val text = activity.selText
+                if (text != null) showTranscription(text) else activity.selRectF?.let { onSelection(it, SelectionAction.TEXT) }
+            }
             SelectionActions.Action.TRANSLATE -> list += Triple(activity.getString(R.string.ov_translate), R.drawable.ic_translate) {
                 if (t != null) activity.actions.translateText(t) else activity.selRectF?.let { onSelection(it, SelectionAction.TRANSLATE) }
             }
