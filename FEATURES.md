@@ -67,11 +67,13 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 - Frozen screenshot; circle, scribble or tap selects with corner handles; **Select more** appends an area (up to four, each with its own tab, text, codes and results); back closes an open result page, then the selection or mode, then the overlay.
 - Modes:
   - **Select (circle to search)**: circle, scribble or tap a region.
-  - **Select text**: every word selectable; the text bar has Copy, Search, Translate, Share, Select all and an action for a detected link, address, date, price or other item.
-  - **Translate screen**: translation drawn over the original text; tap to compare.
+  - **Select text**: every word selectable; the text bar has Copy, Search, Translate, Share, Select all and an action for a detected link, address, date, price or other item; the panel's checked **Text** chip leaves the mode.
+  - **Translate screen**: translation drawn over the original text; tap to compare; a drag circles a region over the translation, and the **Circle to select** button in the bar turns that off or on.
+  - **Select text** and **Translate screen** combine: the translation's words and the text left untranslated are selectable, and a tap on no word shows the original, whose words are then selectable.
+- The floating bar has a pull-up arrow under it that opens the full panel; with a word selection the frozen screen slides up so the selection stays above the panel, and the panel rises just enough to keep the search field above the keyboard.
 - **More** menu, growing out of its button: **Long screenshot**, **Live translate** (service running), **Save**, **Share**, **History**, **Settings**; starting **Live translate** from the floating bar turns the bar into the live translation bar.
 - A capture started while the overlay is open (a tile, the assistant gesture) closes the overlay first and captures the app underneath.
-- Chips follow **Action order**, only applicable: **Search image**, **AI chat**, **Copy text**, **Read text**, **Translate**, **Search text**, **Save**, **Share**; the toolbar has **Pin** and **Select more**.
+- Chips follow **Action order**, only applicable: **Search image**, **AI chat**, **Read text** (the transcription, with Copy, when the text is already read), **Translate**, **Search text**, **Save**, **Share**; the toolbar has **Pin** and **Select more**.
 - **Save** writes the selection or whole screen as PNG to Pictures/Quesel; **Share** sends a JPEG through the system share sheet from memory, dropped after two minutes; no storage permission.
 ### Overlay settings
 | Setting | Choices | Default |
@@ -81,7 +83,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **On device / Online switch** | on, off | off |
 | **After selecting a region** | Read the text, Read and translate the text, Search the image, Nothing (choose an action) | Read the text |
 | **Screen button in the search bar** | Search the screen image, Transcribe the screen, Translate the screen, Ask an AI chat about the screen | Search the screen image |
-| **Action order** | drag to reorder the eight actions | Search image, AI chat, Copy text, Read text, Translate, Search text, Save, Share |
+| **Action order** | drag to reorder the seven actions | Search image, AI chat, Read text, Translate, Search text, Save, Share |
 | **Panel style** | Bottom panel, Floating bar | Floating bar |
 | **Show the panel when opened** | on, off | on |
 | **Close button** | on, off | on |
@@ -104,7 +106,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 
 - **Use the apps' own text**: exact accessibility text at capture, on device; text in pictures is still read with OCR. **Read the screen in advance**: whole-screen OCR on open, using extra battery.
 - **Smart selection on tap**: object under the finger instead of a square, with fallback; the object model is a one-time download. **Find QR codes and barcodes**: scans and outlines codes on open.
-- **Use Android's text classifier**: selected text goes to the platform classifier (Android System Intelligence on phones with Google services, otherwise the maker's service) for extra date and address chips, and text to translate for its language; off keeps text inside Quesel, with only its own patterns and a script-based language guess for on-device translation.
+- **Use Android's text classifier**: selected text goes to the platform classifier (Android System Intelligence on phones with Google services, otherwise the maker's service) for extra date and address chips; off keeps text inside Quesel, with only its own patterns. Language identification never uses it.
 ### Codes and detected details
 - Formats: QR Code, Data Matrix, Aztec, PDF417, EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39 and ITF.
 - A found code is outlined; its card has the decoded text, payload actions (link, e-mail, phone number, Wi-Fi settings and so on) and **Copy**; text chips cover links, e-mail addresses, phone numbers, addresses, dates and prices, and a detected item in a text selection adds the action to the text bar.
@@ -245,7 +247,8 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 ## Translation
 - Translates a selection, a text selection, the whole screen, or live over other apps; on-device translation uses Firefox Translations (57 languages to and from English, other pairs through English) and the optional Opus-MT model for any language to English.
 - Online translators are chosen per use with the **Translate with** chips or set as the default; **Translate screen** draws translated blocks over the original text in place, and a tap compares.
-- The language picker has **From** and **To**; the target is remembered and the source applies to the current overlay only; automatic source detection works per text, so mixed-language screens are handled.
+- The language picker has **From** and **To**; the target is remembered and the source applies to the current overlay only; automatic source detection works per text, so mixed-language screens are handled; it runs in the app with Google's CLD3 model (Apache-2.0), with Traditional and Simplified Chinese told apart by their characters.
+- After a selection is translated, the panel's header is a **From → To** selector that translates again on change; the top-right language chip steps aside while it is shown.
 ### Translation settings
 | Setting | Choices | Default |
 |---|---|---|

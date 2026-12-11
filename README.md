@@ -41,7 +41,8 @@ OCR is experimental and still being improved: expect misreadings, especially on 
 ### Image search
 - Google Lens, Bing, Yandex, TinEye
 - Custom endpoint
-- Only on tap, with Google Lens by default; uploads the cropped, downscaled selection
+- On tap by default, or right away (quick setup), with Google Lens by default; uploads the
+  cropped, downscaled selection
 
 ### Codes
 - QR codes and barcodes, detected anywhere on the screen
