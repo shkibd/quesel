@@ -24,7 +24,9 @@ object Vault {
     fun put(c: Context, name: String, secret: String?) {
         if (secret.isNullOrBlank()) { prefs(c).edit().remove(name).apply(); return }
         val cipher = VaultKey.encryptCipher().apply { updateAAD(aad(name)) }
-        val ct = cipher.doFinal(secret.trim().toByteArray())
+        // The String itself cannot be wiped; the byte copy made here can.
+        val plain = secret.trim().toByteArray()
+        val ct = try { cipher.doFinal(plain) } finally { plain.fill(0) }
         val blob = V2 + Base64.encodeToString(cipher.iv + ct, Base64.NO_WRAP)
         prefs(c).edit().putString(name, blob).apply()
     }
@@ -43,11 +45,15 @@ object Vault {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, VaultKey.key(), GCMParameterSpec(TAG * 8, raw, 0, IV))
             if (bound) cipher.updateAAD(aad(name))
-            String(cipher.doFinal(raw, IV, raw.size - IV))
+            val plain = cipher.doFinal(raw, IV, raw.size - IV)
+            try { String(plain) } finally { plain.fill(0) }
         }.onFailure { if (BuildConfig.DEBUG) android.util.Log.w("Quesel", "vault value $name does not open: ${it.javaClass.simpleName}") }
         val failure = opened.exceptionOrNull()
         // A value that can never open again (lost key, wrong tag) is removed, so has() stops
         // saying a key is stored and the settings ask for it again. Other failures keep it.
+        // A wrong tag is not a passing state here: unlike the history key, this key has no
+        // lock-screen or authentication binding, so a tag that fails means the key was replaced
+        // (an alias lost and generated again) or the value was changed, and it never opens later.
         if (failure != null && (VaultKey.lost(failure) || failure is javax.crypto.AEADBadTagException)) {
             if (VaultKey.lost(failure)) VaultKey.drop()
             prefs(c).edit().remove(name).apply()
