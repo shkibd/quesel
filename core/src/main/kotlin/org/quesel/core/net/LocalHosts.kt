@@ -21,6 +21,33 @@ object LocalHosts {
         return p[0] == 10 || p[0] == 127 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31)
     }
 
+    /** Whether [host] is a name ([isLocal] by its suffix), not an address literal: only a name needs resolving. */
+    fun isName(host: String): Boolean {
+        val h = host.lowercase()
+        return isLocal(h) && !h.startsWith("[") && ':' !in h && !h.all { it.isDigit() || it == '.' }
+    }
+
+    /**
+     * Whether a resolved address is one [isLocal] accepts as a literal: IPv4 loopback and the
+     * private ranges, IPv6 loopback and unique local addresses. A local name ([isName]) is only
+     * trusted after it resolves to such an address: a hostile or misconfigured DNS server can
+     * answer `nas.lan` with a public address, and plain HTTP would then leave the network.
+     * [bytes] is the 4- or 16-byte form `InetAddress.address` gives; an IPv4-mapped IPv6 address
+     * is not local, as for literals.
+     */
+    fun isLocalAddress(bytes: ByteArray): Boolean = when (bytes.size) {
+        4 -> {
+            val a = bytes[0].toInt() and 0xff
+            val b = bytes[1].toInt() and 0xff
+            a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31)
+        }
+        16 -> {
+            val g = IntArray(8) { ((bytes[2 * it].toInt() and 0xff) shl 8) or (bytes[2 * it + 1].toInt() and 0xff) }
+            isLoopback(g) || g[0] and 0xfe00 == 0xfc00
+        }
+        else -> false
+    }
+
     private fun isLoopback(g: IntArray) = (0 until 7).all { g[it] == 0 } && g[7] == 1
 
     /** The eight 16-bit groups of a plain IPv6 literal (`::` allowed; no zone id, no dotted IPv4), or null. */

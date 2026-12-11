@@ -8,6 +8,7 @@ import org.quesel.core.net.Feature
 import org.quesel.ml.LocalOcr
 import org.quesel.net.BlockedException
 import org.quesel.net.Net
+import org.quesel.ui.ChatHandoff
 import org.quesel.ui.ChatProviders
 import org.quesel.ui.ChatSites
 import org.quesel.ui.LensActivity
@@ -74,12 +75,11 @@ class ChatActions(private val activity: LensActivity) {
         activity.workGuarded(activity.getString(R.string.ov_opening_site, site.name), { isCurrent ->
             val jpegs = if (separate) rects.map { frames.selectionJpeg(it) } else listOf(frames.selectionJpeg(null, rects))
             if (!isCurrent()) throw CancellationException("chat superseded")
-            // Base64 of every selected image is part of the worker result, never UI-thread work.
             ChatSites.script(site, jpegs, prompt)
         }, watch = watch) { r ->
-            r.onSuccess { script ->
-                val w = panel.web ?: return@onSuccess
-                panel.setChatFill(ChatSites.Fill(w, site, script) { state ->
+            r.onSuccess { prepared ->
+                val w = panel.web ?: run { ChatHandoff.release(prepared.token); return@onSuccess }
+                panel.setChatFill(ChatSites.Fill(w, site, prepared) { state ->
                     if (state != "sent") { activity.notify(ChatSites.problem(state, site)); return@Fill }
                     // Keep the conversation's address (when the page moved) for a return to the area.
                     panel.setPage(ResultKind.CHAT, ChatProviders.pairs(), site.id, w.url ?: site.url, pick = pagePick)

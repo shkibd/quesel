@@ -2,7 +2,6 @@ package org.quesel.ui
 
 import android.os.SystemClock
 import android.net.Uri
-import android.util.Base64
 import android.webkit.WebView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -59,16 +58,20 @@ object ChatSites {
         else -> App.instance.getString(R.string.set_chat_state, site.name, state)
     }
 
+    /** One hand-over: the script to run on the chat page and the pictures it fetches. */
+    class Prepared(val script: String, internal val token: String)
+
     /**
-     * The script for one hand-over. A nonce kept in the page's session storage marks it sent, so a
-     * page that reloads after sending does not get the question twice.
+     * The script for one hand-over; the pictures stay in [ChatHandoff]. A nonce kept in the page's
+     * session storage marks it sent, so a page that reloads after sending does not ask twice.
      */
-    fun script(site: Site, images: List<ByteArray>, text: String): String {
-        val imgs = JSONArray().apply { images.forEach { put(Base64.encodeToString(it, Base64.NO_WRAP)) } }
+    fun script(site: Site, images: List<ByteArray>, text: String): Prepared {
+        val token = ChatHandoff.offer(site.host, images)
+        val urls = JSONArray().apply { images.indices.forEach { put(ChatHandoff.url(token, it)) } }
         val sel = JSONObject().put("box", site.box).put("file", site.file).put("send", site.send)
             .put("attached", site.attached).put("terms", site.terms ?: JSONObject.NULL)
         val nonce = java.util.UUID.randomUUID().toString()
-        return "($FILL)(${JSONObject.quote(site.host)}, $sel, $imgs, ${JSONObject.quote(text)}, ${JSONObject.quote(nonce)})"
+        return Prepared("($FILL)(${JSONObject.quote(site.host)}, $sel, $urls, ${JSONObject.quote(text)}, ${JSONObject.quote(nonce)})", token)
     }
 
     private const val STATE = "window.__queselChat ? window.__queselChat.state : null"
@@ -91,11 +94,12 @@ object ChatSites {
             var box = await wait(function () { return q(sel.box); }, 180000);
             if (!box) { st.state = 'no-box'; return; }
             if (imgs.length) {
-              var files = imgs.map(function (b64, i) {
-                var bin = atob(b64), u = new Uint8Array(bin.length);
-                for (var k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k);
-                return new File([u], 'selection-' + (i + 1) + '.jpg', { type: 'image/jpeg' });
-              });
+              var files = await Promise.all(imgs.map(function (url, i) {
+                return fetch(url, { credentials: 'omit', cache: 'no-store' }).then(function (r) {
+                  if (!r.ok) throw new Error('picture ' + r.status);
+                  return r.blob();
+                }).then(function (b) { return new File([b], 'selection-' + (i + 1) + '.jpg', { type: 'image/jpeg' }); });
+              }));
               function attached() { return document.querySelectorAll(sel.attached).length >= imgs.length; }
               // A page that has just loaded may not listen yet and drop the files: hand them over
               // again, soon at first, until the page shows them. A page that took them empties
@@ -144,7 +148,7 @@ object ChatSites {
      * Runs [script] on every page of [site] that [web] finishes loading, until the script reports
      * that it sent or gave up; [done] gets "sent" or the reason. Pages of other hosts get nothing.
      */
-    class Fill(private val web: WebView, val site: Site, private val script: String, private val done: (String) -> Unit) {
+    class Fill(private val web: WebView, val site: Site, private val prepared: Prepared, private val done: (String) -> Unit) {
         private var over = false
         private var polling = false
         private val start = SystemClock.elapsedRealtime()
@@ -156,13 +160,16 @@ object ChatSites {
             // A redirect can change the host's case; only an HTTPS page of this site gets the script.
             val page = Uri.parse(url)
             if (page.scheme?.lowercase() != "https" || !page.host.equals(site.host, ignoreCase = true)) return
-            web.evaluateJavascript(script, null)
+            web.evaluateJavascript(prepared.script, null)
             if (!polling) { polling = true; poll() }
         }
 
-        fun cancel() {
+        fun cancel() { finish(); work.cancel() }
+
+        /** No more scripts or polls; the pictures are released. */
+        private fun finish() {
             over = true
-            work.cancel()
+            ChatHandoff.release(prepared.token)
         }
 
         private fun poll() {
@@ -171,8 +178,8 @@ object ChatSites {
                     if (over) return@evaluateJavascript
                     val s = v?.removeSurrounding("\"").orEmpty()
                     when {
-                        s == "sent" || (s.isNotEmpty() && s != "null" && s != "waiting" && s != "filled") -> { over = true; done(s) }
-                        SystemClock.elapsedRealtime() - start > 5 * 60_000 -> { over = true; done("no-box") }
+                        s == "sent" || (s.isNotEmpty() && s != "null" && s != "waiting" && s != "filled") -> { finish(); done(s) }
+                        SystemClock.elapsedRealtime() - start > 5 * 60_000 -> { finish(); done("no-box") }
                         else -> poll()
                     }
                 }

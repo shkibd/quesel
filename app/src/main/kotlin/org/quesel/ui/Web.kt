@@ -40,9 +40,16 @@ object Web {
         """bing\.com|microsoft\.com|msn\.com|yandex\.(com|[a-z]{2}|com\.[a-z]{2})|yastatic\.net|ya\.ru|tineye\.com|""" +
         """duckduckgo\.com|duck\.ai|startpage\.com|search\.brave\.com|ecosia\.org|qwant\.com)$""", RegexOption.IGNORE_CASE)
 
+    /**
+     * Google hosts that serve anyone's pages (Sites, Docs, Drive, Apps Script web apps, Groups,
+     * Forms, Colab...). They are not the search provider: such a page opens in the browser and
+     * never gets the page theme script.
+     */
+    private val USER_CONTENT = Regex("""^(sites|docs|drive|script|groups|forms|colab|books|earth|jamboard)\.google\.""", RegexOption.IGNORE_CASE)
+
     fun isProvider(host: String?): Boolean {
         if (host == null) return false
-        if (PROVIDER.containsMatchIn(host)) return true
+        if (PROVIDER.containsMatchIn(host) && !USER_CONTENT.containsMatchIn(host)) return true
         // The search servers the user configured are providers too: their result pages stay in-app.
         return listOf(Prefs.searxUrl, Prefs.textCustomUrl, Prefs.imageCustomUrl)
             .any { it.isNotEmpty() && Uri.parse(it).host.equals(host, ignoreCase = true) }
@@ -118,8 +125,11 @@ object Web {
 
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
                 if (feature()?.let { Net.allowed(it) } != true || !Net.isAllowedPageUrl(req.url.toString())) return blocked()
+                if (req.url.scheme == "http" && !org.quesel.net.LocalPin.resolvesLocally(req.url.host.orEmpty())) return blocked()
                 // Form posts and scripted loads can skip shouldOverrideUrlLoading: no other site in the page frame.
                 if (req.isForMainFrame && !isProvider(req.url.host)) return blocked()
+                // The pictures an AI chat page fetches for its hand-over come from memory, not the site.
+                ChatHandoff.serve(req)?.let { return it }
                 if (req.isForMainFrame || !Prefs.webBlock || !Blocklist.blocks(req.url)) return null
                 if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "blocked ${req.url.host}${req.url.path}")
                 return WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
@@ -140,6 +150,9 @@ object Web {
                     val features = synchronized(open) { open.values.toList() }
                     if (features.isEmpty() || features.any { f -> f()?.let { Net.allowed(it) } != true } ||
                         !Net.isAllowedPageUrl(req.url.toString())) return blocked()
+                    if (req.url.scheme == "http" && !org.quesel.net.LocalPin.resolvesLocally(req.url.host.orEmpty())) return blocked()
+                    // A chat site's service worker may make the hand-over fetch on the page's behalf.
+                    ChatHandoff.serve(req)?.let { return it }
                     return if (Prefs.webBlock && Blocklist.blocks(req.url)) blocked() else null
                 }
             })

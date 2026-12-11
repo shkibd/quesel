@@ -35,6 +35,27 @@ class LocalHostsTest {
     }
 
     @Test
+    fun onlyNamesNeedResolving() {
+        for (h in listOf("localhost", "nas.local", "Pi.LAN", "box.home.arpa")) assertTrue(h, LocalHosts.isName(h))
+        for (h in listOf("192.168.1.2", "127.0.0.1", "::1", "[fd00::1]", "fd00::1", "example.com", "8.8.8.8")) assertFalse(h, LocalHosts.isName(h))
+    }
+
+    @Test
+    fun resolvedAddressesFollowTheLiteralRule() {
+        fun v4(vararg b: Int) = ByteArray(4) { b[it].toByte() }
+        fun v6(s: String) = java.net.InetAddress.getByName(s).address
+        for (a in listOf(v4(10, 1, 2, 3), v4(127, 0, 0, 1), v4(192, 168, 0, 9), v4(172, 16, 0, 1), v4(172, 31, 255, 255), v6("::1"), v6("fd00::1"), v6("fc12::5")))
+            assertTrue(a.joinToString(), LocalHosts.isLocalAddress(a))
+        for (a in listOf(v4(8, 8, 8, 8), v4(172, 32, 0, 1), v4(100, 64, 0, 1), v4(169, 254, 1, 1), v4(192, 169, 0, 1), v4(0, 0, 0, 0),
+            v6("::"), v6("2001:db8::1"), v6("fe80::1"), v6("::2"), ByteArray(0), ByteArray(5)))
+            assertFalse(a.joinToString(), LocalHosts.isLocalAddress(a))
+        // An IPv4-mapped IPv6 address is not local, as for literals. (Java turns "::ffff:a.b.c.d"
+        // into an Inet4Address, so build the 16 bytes directly.)
+        val mapped = ByteArray(16).also { it[10] = -1; it[11] = -1; it[12] = 192.toByte(); it[13] = 168.toByte(); it[15] = 1 }
+        assertFalse(LocalHosts.isLocalAddress(mapped))
+    }
+
+    @Test
     fun formFieldsRefuseHeaderBreakers() {
         assertEquals("image_file", FormFields.param("image_file"))
         assertEquals("encoded_image[]", FormFields.param("encoded_image[]"))

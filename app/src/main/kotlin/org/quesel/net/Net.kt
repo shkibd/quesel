@@ -101,7 +101,10 @@ object Net {
         require(u.protocol == "https" || (u.protocol == "http" && isLocalHost(u.host))) {
             App.instance.getString(R.string.net_only_https, u.host)
         }
-        return (URL(url).openConnection() as HttpURLConnection).apply {
+        val target = if (u.protocol == "http") LocalPin.pinned(u) else u
+        return (target.openConnection() as HttpURLConnection).apply {
+            // The pinned connection goes to the address; the server still sees the name it was given.
+            if (target !== u) setRequestProperty("Host", u.host + if (u.port >= 0 && u.port != u.defaultPort) ":${u.port}" else "")
             requestMethod = method
             connectTimeout = 10_000
             readTimeout = 30_000
