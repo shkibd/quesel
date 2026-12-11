@@ -99,7 +99,7 @@ class LensActions(private val activity: LensActivity) {
         activity.translateEngine = engine ?: runSafely { sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
         activity.gen.next(); activity.busy(false, null); lens.addMode = false
         activity.codeChips.clearAreas(); areas.clear(); activity.selection.syncAreas()
-        activity.menu.dismissTextBar(); lens.mode = LensMode.TRANSLATE; panel.syncBar(); activity.syncReading()
+        activity.menu.dismissTextBar(); lens.modes = lens.modes.copy(translate = true); panel.syncBar(); activity.syncReading()
         lens.setSelection(null); activity.selection.unreveal(); activity.selectionMenu.hide()
         // Translations are drawn over the screen: the panel only opens by itself when it is always shown.
         if (!activity.sheet.isHideable) panel.show(BottomSheetBehavior.STATE_COLLAPSED)

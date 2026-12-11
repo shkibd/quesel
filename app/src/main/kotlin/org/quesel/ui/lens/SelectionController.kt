@@ -51,7 +51,7 @@ class SelectionController(private val activity: LensActivity) {
     fun enterSelect() {
         panel.endResults(clearPage = true)
         activity.gen.next(); activity.smartGen.next(); activity.busy(false, null)
-        activity.menu.dismissTextBar(); lens.mode = LensMode.SELECT; activity.syncReading()
+        activity.menu.dismissTextBar(); lens.modes = OverlayModes(circle = lens.modes.circle); activity.syncReading()
         lens.overlays = emptyList()
         showIdle(); panel.syncBar()
     }
@@ -61,21 +61,26 @@ class SelectionController(private val activity: LensActivity) {
      * instead of going to its resting state, which may hide it behind the floating bar.
      */
     fun showIdle(keepPanel: Boolean = false) {
-        activity.gen.next(); activity.busy(false, null); activity.smartGen.next(); adding = false; lens.addMode = false
-        activity.codeChips.clearAreas(); areas.clear(); syncAreas(); activity.selText = null
-        lens.setSelection(null); unreveal()
-        activity.selectionMenu.hide()
+        activity.gen.next(); activity.busy(false, null); activity.smartGen.next(); clearSelectionState()
         // A hidden panel is not inflated: its content is shown when ensureSheet() first runs.
         if (!activity.sheetReady && activity.sheet.state != BottomSheetBehavior.STATE_HIDDEN) activity.ensureSheet()
         if (activity.sheetReady) activity.idleContent() else activity.idlePending = true
         if (keepPanel) panel.show(BottomSheetBehavior.STATE_COLLAPSED) else panel.idle()
     }
 
+    /** Drops the selected areas and their canvas marks, leaving running reads alone. */
+    internal fun clearSelectionState() {
+        adding = false; lens.addMode = false
+        activity.codeChips.clearAreas(); areas.clear(); syncAreas(); activity.selText = null
+        lens.setSelection(null); unreveal()
+        activity.selectionMenu.hide()
+    }
+
     fun enterText() {
         panel.endResults(clearPage = true)
         activity.gen.next(); activity.busy(false, null); adding = false; lens.addMode = false
         activity.codeChips.clearAreas(); areas.clear(); syncAreas()
-        lens.mode = LensMode.TEXT; panel.syncBar(); activity.syncReading()
+        lens.modes = lens.modes.copy(text = true); panel.syncBar(); activity.syncReading()
         lens.setSelection(null); unreveal(); activity.selectionMenu.hide()
         reader.withScreenText(partial = true) { lines ->
             lens.words = textWordsOf(lines)
@@ -98,7 +103,8 @@ class SelectionController(private val activity: LensActivity) {
     }
 
     /** Every text on screen in one card, in reading order: the bar's Transcribe and the screen button. */
-    fun transcribeScreen() {        panel.endResults(clearPage = true)
+    fun transcribeScreen() {
+        panel.endResults(clearPage = true)
         reader.withScreenText { lines ->
             // The captured status bar (clock, carrier) is not part of the app's text.
             val text = ScreenTranscription.text(lines.filter { it.quad.bounds()[1] >= activity.statusBarH })

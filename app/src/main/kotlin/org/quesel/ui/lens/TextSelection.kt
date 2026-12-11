@@ -109,6 +109,19 @@ internal class TextSelection(
         if (range != null && range.last < words.size) { layoutHandles(m); handles.forEach { it?.draw(c) } }
     }
 
+    /** Only the selected words' wash and the handles, for drawing over the translation overlays. */
+    fun drawSelected(c: Canvas, m: Matrix, wordsT: Float) {
+        val range = textSel ?: return
+        if (range.first < 0 || range.last >= words.size) return
+        for (i in range) {
+            if (i !in words.indices) continue
+            m.mapRect(tmp, words[i].rect)
+            val a0 = wordSelPaint.alpha; wordSelPaint.alpha = (a0 * wordsT).toInt()
+            c.drawRoundRect(tmp, 4 * d, 4 * d, wordSelPaint); wordSelPaint.alpha = a0
+        }
+        layoutHandles(m); handles.forEach { it?.draw(c) }
+    }
+
     fun touch(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {

@@ -24,8 +24,10 @@ bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
 "$bin/clang++" \
   --target="$target" -std=c++17 -O2 -fPIC -shared \
   -fvisibility=hidden -fvisibility-inlines-hidden -static-libstdc++ \
+  -ffunction-sections -fdata-sections \
   -I"$root/../../tools/jni" \
   -ffile-prefix-map="$root"=/quesel-ncnn-tools \
+  -Wl,--gc-sections -Wl,--icf=safe \
   -Wl,--build-id=sha1 -Wl,-z,max-page-size=16384 -Wl,-soname,libquesel_ncnn.so \
   -o "$out/libquesel_ncnn.so" \
   "$root/jni/quesel_ncnn_jni.cpp" "$root/jni/quesel_ncnn_api.cpp"

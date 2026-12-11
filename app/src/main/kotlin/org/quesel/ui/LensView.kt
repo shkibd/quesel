@@ -23,6 +23,7 @@ import org.quesel.ui.lens.LensBadges
 import org.quesel.ui.lens.LensMode
 import org.quesel.ui.lens.LensEffects
 import org.quesel.ui.lens.LensOverlays
+import org.quesel.ui.lens.OverlayModes
 import org.quesel.ui.lens.TextSelection
 import kotlin.math.hypot
 import kotlin.math.max
@@ -45,14 +46,23 @@ class LensView(c: Context) : View(c) {
         internal var layout: android.text.StaticLayout? = null
         internal var layoutW = -1
         fun withText(t: String) = Overlay(rect, t, bg, fg, lineH, angle, pitch)
+        /** Where a [layout] starts inside a block [height] tall; see [OverlayDraw.draw]. */
+        fun textTop(layout: android.text.StaticLayout, height: Float, d: Float): Float {
+            val gap = max(0f, height - layout.height)
+            val scale = height / max(1f, rect.height() + 4 * d)
+            return if (rect.height() > 1.6f * lineH) min(gap / 2, max(0f, (lineH * scale - layout.getLineBottom(0)) / 2)) else gap / 2
+        }
     }
     var frame: Bitmap? = null; set(v) { field = v; requestLayout(); invalidate() }
-    var mode = LensMode.SELECT
+    /** Text and Translate are independent toggles; Text can circle instead of selecting words. */
+    var modes = OverlayModes()
         set(v) {
             field = v
-            if (textSelection.textSel != null) { textSelection.clear(); onTextCleared() }
+            syncWords()
             invalidate()
         }
+    /** The single mode older code reads; see [OverlayModes.mode]. */
+    val mode: LensMode get() = modes.mode
     var selection: RectF? = null; private set
     /** Every selected area in image pixels and the one being edited; badges show when there are several. */
     var areas: List<RectF> = emptyList(); set(v) { field = v; invalidate() }
@@ -61,10 +71,21 @@ class LensView(c: Context) : View(c) {
     var addMode = false
     var busy = false; set(v) { field = v; effects.busy = v; invalidate() }
     var codes: List<Code> = emptyList(); set(v) { field = v; invalidate() }
+    /** The screen's words, kept while the translation's own words are selectable. */
+    var originalWords: List<Word> = emptyList()
+        set(v) { field = v; syncWords() }
+    /** The words the current modes select: the screen's, the translation's, or none. */
     var words: List<Word>
         get() = textSelection.words
-        set(v) { textSelection.words = v }
-    var overlays: List<Overlay> = emptyList(); set(v) { if (field.isEmpty() && v.isNotEmpty()) fade { ovT = it }; field = v; invalidate() }
+        set(v) { originalWords = v }
+    private var translatedWords: List<Word> = emptyList()
+    var overlays: List<Overlay> = emptyList()
+        set(v) {
+            if (field.isEmpty() && v.isNotEmpty()) fade { ovT = it }
+            field = v
+            rebuildTranslatedWords()
+            invalidate()
+        }
     var showOverlays = true; set(v) { field = v; invalidate() }
 
     /**
@@ -90,6 +111,8 @@ class LensView(c: Context) : View(c) {
     /** A handle or the finger is moving the text selection (the action bar hides meanwhile). */
     var onTextMoving: () -> Unit = {}
     var onCode: (Code) -> Unit = {}
+    /** Translate mode: a tap with a selection clears it (the overlays stay). */
+    var onClearSelection: () -> Unit = {}
 
     private val d = context.dpF(1f)
     private val primary = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, 0xFF6750A4.toInt())
@@ -170,6 +193,7 @@ class LensView(c: Context) : View(c) {
         val s = min(width / f.width.toFloat(), height / f.height.toFloat())
         m.setScale(s, s); m.postTranslate((width - f.width * s) / 2, (height - f.height * s) / 2)
         m.invert(inv)
+        rebuildTranslatedWords()
     }
 
     /** Runs a 0..1 animation calling [set] on every frame (nothing with animations off). */
@@ -184,6 +208,73 @@ class LensView(c: Context) : View(c) {
     private fun toView(r: RectF, out: RectF): RectF { m.mapRect(out, r); return out }
 
     fun setSelection(r: RectF?) { selection = r; invalidate() }
+
+    /** Chooses the word list the current toggles select, without rebuilding either list. */
+    private fun syncWords() {
+        val active = when {
+            !modes.text -> emptyList()
+            modes.translate -> translatedWords
+            else -> originalWords
+        }
+        if (textSelection.words !== active) textSelection.words = active
+    }
+
+    /**
+     * The translation's selectable words: each overlay's own [android.text.StaticLayout] gives
+     * the line and character offsets, and the word boxes are mapped from the view back to frame
+     * pixels. Building reuses the layout the screen draws, so selection always covers the text
+     * the user sees.
+     */
+    private fun rebuildTranslatedWords() {
+        if (overlays.isEmpty() || width == 0 || height == 0) {
+            if (translatedWords.isNotEmpty()) { translatedWords = emptyList(); syncWords() }
+            return
+        }
+        val out = ArrayList<Word>()
+        val viewRect = RectF()
+        var lineNo = 0
+        for (o in overlays) {
+            m.mapRect(viewRect, o.rect)
+            val layout = OverlayDraw.ensureLayout(o, (viewRect.width() + 6 * d).toInt().coerceAtLeast(1),
+                viewRect.height() + 4 * d, d) ?: continue
+            val topOffset = o.textTop(layout, viewRect.height() + 4 * d, d)
+            val text = o.text
+            for (line in 0 until layout.lineCount) {
+                val start = layout.getLineStart(line); val end = layout.getLineEnd(line)
+                var i = start
+                while (i < end) {
+                    while (i < end && text[i].isWhitespace()) i++
+                    var j = i
+                    while (j < end && !text[j].isWhitespace()) j++
+                    if (j > i) {
+                        val left = layout.getPrimaryHorizontal(i); val right = layout.getPrimaryHorizontal(j)
+                        val top = layout.getLineTop(line).toFloat(); val bottom = layout.getLineBottom(line).toFloat()
+                        val r = RectF(viewRect.left - 3 * d + left, viewRect.top - 2 * d + topOffset + top,
+                            viewRect.left - 3 * d + right, viewRect.top - 2 * d + topOffset + bottom)
+                        if (o.angle != 0f) rotate(r, viewRect.centerX(), viewRect.centerY(), o.angle)
+                        val img = RectF(); inv.mapRect(img, r) // the corner bounds of a turned box
+                        out += Word(img, text.substring(i, j), lineNo)
+                    }
+                    i = j
+                }
+                lineNo++
+            }
+        }
+        translatedWords = out
+        syncWords()
+    }
+
+    /** [r] turned by [deg] degrees about ([cx], [cy]), then replaced by its bounds. */
+    private fun rotate(r: RectF, cx: Float, cy: Float, deg: Float) {
+        val a = Math.toRadians(deg.toDouble()); val cos = kotlin.math.cos(a).toFloat(); val sin = kotlin.math.sin(a).toFloat()
+        val l = r.left - cx; val t = r.top - cy; val rr = r.right - cx; val b = r.bottom - cy
+        val x0 = l * cos - t * sin; val y0 = l * sin + t * cos
+        val x1 = rr * cos - t * sin; val y1 = rr * sin + t * cos
+        val x2 = rr * cos - b * sin; val y2 = rr * sin + b * cos
+        val x3 = l * cos - b * sin; val y3 = l * sin + b * cos
+        r.set(min(min(x0, x1), min(x2, x3)) + cx, min(min(y0, y1), min(y2, y3)) + cy,
+            max(max(x0, x1), max(x2, x3)) + cx, max(max(y0, y1), max(y2, y3)) + cy)
+    }
 
     /** Replaces the selection after inference and animates the brackets onto the object box. */
     fun refineSelection(r: RectF) {
@@ -204,7 +295,8 @@ class LensView(c: Context) : View(c) {
             c.drawBitmap(f, m, rawPaint)
             framePaint.alpha = (255 * effects.introT).toInt(); c.drawBitmap(f, m, framePaint); framePaint.alpha = 255
         } else c.drawBitmap(f, m, framePaint)
-        val translations = mode == LensMode.TRANSLATE && showOverlays
+        val state = modes
+        val translations = state.translate && showOverlays
         if (translations) {
             // Under the screen's filter and effect, as part of the screen: their colours come from
             // the unfiltered screenshot, so on top they stood out from the text they replace.
@@ -214,14 +306,33 @@ class LensView(c: Context) : View(c) {
             else { val n = c.saveLayer(null, overlayLayerPaint); drawOverlays(c); c.restoreToCount(n) }
         }
         effects.drawIntro(c)
-        if (translations) return
-
         val sel = selection
-        if (mode == LensMode.TEXT) {
-            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint)
+        if (translations) {
+            // The overlays stay visible under the selection: translated words are washed, and a
+            // circled area (Translate alone) keeps its brackets over the translated text.
+            if (state.text) textSelection.drawSelected(c, m, wordsT)
+            if (sel != null) drawSelectionMarks(c, sel)
+            else if (busy) effects.drawBusyScan(c)
+            drawLasso(c)
+            return
+        }
+
+        if (state.text) {
+            if (state.circleDrag && sel != null) {
+                // Circling in Text mode: the selection is unmasked, the words stay shown.
+                val r = toView(sel, selView)
+                c.save()
+                if (areas.size > 1) areas.forEachIndexed { i, a -> c.clipOutRect(if (i == active) r else toView(a, areaTmp)) } else c.clipOutRect(r)
+                dimPaint.alpha = (0x66 * selT).toInt()
+                c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint); dimPaint.alpha = 0x66; c.restore()
+                if (areas.size > 1) for (i in areas.indices) if (i != active) {
+                    val o = toView(areas[i], areaTmp); c.drawRoundRect(o, 6 * d, 6 * d, cornerPaint)
+                }
+            } else c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint)
             effects.drawReading(c)
             // Undim every word with one clipped frame draw, not one full-screen draw per word.
             textSelection.draw(c, m, f, framePaint, wordsT)
+            if (state.circleDrag && sel != null) drawSelectionMarks(c, sel)
         } else if (sel != null) {
             val r = toView(sel, selView)
             c.save()
@@ -231,10 +342,7 @@ class LensView(c: Context) : View(c) {
             if (areas.size > 1) for (i in areas.indices) if (i != active) {
                 val o = toView(areas[i], areaTmp); c.drawRoundRect(o, 6 * d, 6 * d, cornerPaint)
             }
-            if (selT < 1f) r.inset(-(1 - selT) * 14 * d, -(1 - selT) * 14 * d) // brackets settle onto the region
-            drawCorners(c, r)
-            if (areas.size > 1) LensBadges.draw(c, areas, active, selection, m, d, primary, badgeText, badgeFm)
-            if (busy) effects.drawBusyBand(c, r)
+            drawSelectionMarks(c, sel)
         } else if (busy) effects.drawBusyScan(c)
 
         for (code in codes) {
@@ -242,13 +350,26 @@ class LensView(c: Context) : View(c) {
             c.drawRoundRect(toView(codeBounds), 12 * d, 12 * d, codePaint)
         }
 
-        if (drawing) {
-            glowMatrix.setScale(pathBounds.width() + 1f, pathBounds.height() + 1f)
-            glowMatrix.postTranslate(pathBounds.left, pathBounds.top)
-            glowShader.setLocalMatrix(glowMatrix)
-            glowPaint.shader = glowShader
-            c.drawPath(path, glowPaint); c.drawPath(path, strokePaint)
-        }
+        drawLasso(c)
+    }
+
+    /** The brackets, badges and busy band of [sel], without the dim around it. */
+    private fun drawSelectionMarks(c: Canvas, sel: RectF) {
+        val r = toView(sel, selView)
+        if (selT < 1f) r.inset(-(1 - selT) * 14 * d, -(1 - selT) * 14 * d) // brackets settle onto the region
+        drawCorners(c, r)
+        if (areas.size > 1) LensBadges.draw(c, areas, active, selection, m, d, primary, badgeText, badgeFm)
+        if (busy) effects.drawBusyBand(c, r)
+    }
+
+    /** The circling stroke while the finger is down (Select, Text's circle and Translate). */
+    private fun drawLasso(c: Canvas) {
+        if (!drawing) return
+        glowMatrix.setScale(pathBounds.width() + 1f, pathBounds.height() + 1f)
+        glowMatrix.postTranslate(pathBounds.left, pathBounds.top)
+        glowShader.setLocalMatrix(glowMatrix)
+        glowPaint.shader = glowShader
+        c.drawPath(path, glowPaint); c.drawPath(path, strokePaint)
     }
 
     private fun drawCorners(c: Canvas, r: RectF) {
@@ -273,14 +394,17 @@ class LensView(c: Context) : View(c) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (frame == null) return false
-        return when (mode) {
-            LensMode.SELECT -> touchSelect(e)
-            LensMode.TEXT -> textSelection.touch(e)
-            LensMode.TRANSLATE -> { if (e.actionMasked == MotionEvent.ACTION_UP) { showOverlays = !showOverlays }; true }
+        val m = modes
+        return when {
+            m.translatedWords -> textSelection.touch(e)
+            m.text && !m.circleDrag -> textSelection.touch(e)
+            m.text -> touchSelect(e) // Text with circle on: words stay, the drag selects a region
+            m.translate -> touchSelect(e, compareTap = true) // Translate alone: drag circles, tap compares
+            else -> touchSelect(e)
         }
     }
 
-    private fun touchSelect(e: MotionEvent): Boolean {
+    private fun touchSelect(e: MotionEvent, compareTap: Boolean = false): Boolean {
         val x = e.x; val y = e.y
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -332,20 +456,26 @@ class LensView(c: Context) : View(c) {
                 else if (drawing) {
                     drawing = false
                     val tap = pathBounds.width() < 24 * d && pathBounds.height() < 24 * d
-                    val r: RectF = if (tap) {
-                        // A tap selects a generous square around the point first; the activity
-                        // replaces it with the object under the finger when smart selection has
-                        // an answer ready (the square stays when nothing is found).
-                        val half = min(width, height) * 0.22f
-                        RectF(x - half, y - half, x + half, y + half)
-                    } else RectF(pathBounds).apply { inset(-10 * d, -10 * d) }
-                    val img = RectF(); inv.mapRect(img, r); clampToFrame(img)
-                    if (img.width() > 8 && img.height() > 8) {
-                        selection = img; fade(context.motionDuration(com.google.android.material.R.attr.motionDurationMedium4, 400), android.view.animation.OvershootInterpolator(1.2f)) { selT = it }
-                        val p = toImage(x, y)
-                        if (tap) onTapSelect(img, p[0], p[1]) else onSelect(img)
-                        // A tap snapped to an object; a lasso has been drawn and closed.
-                        Haptics.tick(this, if (tap) HapticFeedbackConstants.CONTEXT_CLICK else HapticFeedbackConstants.CONFIRM)
+                    // Translate alone: a tap compares, or clears a selection the user already made.
+                    if (compareTap && tap) {
+                        Haptics.tick(this, HapticFeedbackConstants.CONTEXT_CLICK)
+                        if (selection != null) onClearSelection() else showOverlays = !showOverlays
+                    } else {
+                        val r: RectF = if (tap) {
+                            // A tap selects a generous square around the point first; the activity
+                            // replaces it with the object under the finger when smart selection has
+                            // an answer ready (the square stays when nothing is found).
+                            val half = min(width, height) * 0.22f
+                            RectF(x - half, y - half, x + half, y + half)
+                        } else RectF(pathBounds).apply { inset(-10 * d, -10 * d) }
+                        val img = RectF(); inv.mapRect(img, r); clampToFrame(img)
+                        if (img.width() > 8 && img.height() > 8) {
+                            selection = img; fade(context.motionDuration(com.google.android.material.R.attr.motionDurationMedium4, 400), android.view.animation.OvershootInterpolator(1.2f)) { selT = it }
+                            val p = toImage(x, y)
+                            if (tap) onTapSelect(img, p[0], p[1]) else onSelect(img)
+                            // A tap snapped to an object; a lasso has been drawn and closed.
+                            Haptics.tick(this, if (tap) HapticFeedbackConstants.CONTEXT_CLICK else HapticFeedbackConstants.CONFIRM)
+                        }
                     }
                 }
                 dragCorner = -1; invalidate()

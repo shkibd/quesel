@@ -29,7 +29,6 @@ import org.quesel.ui.motionEasing
 import org.quesel.ui.options
 import org.quesel.ui.releaseWeb
 import java.util.Locale
-
 /**
  * The bottom panel and the floating bar: their states, the bar-to-sheet morph, the result page
  * in the WebView and the provider row above it. A result page is closed by one transition
@@ -201,30 +200,32 @@ class PanelController(
         if (webKind == null) state = if (want) PanelState.Bar else if (sheet.state == BottomSheetBehavior.STATE_HIDDEN) PanelState.Hidden else PanelState.Sheet(sheet.state)
     }
 
-    /** The bar's Text / Translate icons show the current mode; the mode's extra buttons unfold beside them. */
+    /** The bar's Text / Translate toggles; the mode's extra controls unfold beside them. */
     fun syncBar() {
         activity.codeChips.sync()
-        activity.findViewById<MaterialButton>(R.id.float_text).isChecked = lens.mode == LensMode.TEXT
-        activity.findViewById<MaterialButton>(R.id.float_translate).isChecked = lens.mode == LensMode.TRANSLATE
-        val transcribe = activity.findViewById<MaterialButton>(R.id.float_transcribe)
-        val lang = activity.findViewById<View>(R.id.float_lang)
-        val live = activity.findViewById<View>(R.id.float_live)
-        val wantText = lens.mode == LensMode.TEXT
-        val wantTranslate = lens.mode == LensMode.TRANSLATE
-        val narrow = narrow()
+        val m = lens.modes
+        // Paint the top toggle group from the one state model, without re-entering its listener.
+        activity.syncingModes = true
+        activity.modes.findViewById<MaterialButton>(R.id.mode_text).isChecked = m.text
+        activity.modes.findViewById<MaterialButton>(R.id.mode_translate).isChecked = m.translate
+        activity.syncingModes = false
+        activity.findViewById<MaterialButton>(R.id.float_text).isChecked = m.text
+        activity.findViewById<MaterialButton>(R.id.float_translate).isChecked = m.translate
+        val circle = activity.findViewById<View>(R.id.float_circle); val transcribe = activity.findViewById<MaterialButton>(R.id.float_transcribe)
+        val lang = activity.findViewById<View>(R.id.float_lang); val live = activity.findViewById<View>(R.id.float_live)
+        val wantCircle = m.text && !m.translate; val wantText = m.text
+        val wantTranslate = m.translate; val narrow = narrow()
         val wantLive = wantTranslate && EdgeService.instance != null && !narrow
-        val changed = (transcribe.visibility == View.VISIBLE) != wantText ||
+        val changed = (circle.visibility == View.VISIBLE) != wantCircle ||
+            (transcribe.visibility == View.VISIBLE) != wantText ||
             (lang.visibility == View.VISIBLE) != wantTranslate || (live.visibility == View.VISIBLE) != wantLive
-        val labelChanged = activity.findViewById<MaterialButton>(R.id.float_lang).text?.toString() != activity.barLanguageLabel()
-        animateBar(changed || labelChanged)
-        transcribe.text = if (narrow) null else activity.getString(R.string.transcribe)
-        transcribe.iconPadding = if (narrow) 0 else activity.dp(4)
+        animateBar(changed)
+        circle.visibility = if (wantCircle) View.VISIBLE else View.GONE
         transcribe.visibility = if (wantText) View.VISIBLE else View.GONE
         lang.visibility = if (wantTranslate) View.VISIBLE else View.GONE
         live.visibility = if (wantLive) View.VISIBLE else View.GONE
-        activity.applyLanguage()
+        activity.syncLanguage()
     }
-
     /** One threshold for every compact-bar decision: below it the labels do not fit. */
     fun narrow(): Boolean = LensLayout.narrow(activity.resources.configuration.screenWidthDp)
 
@@ -351,7 +352,7 @@ class PanelController(
         if (quiet) return
         // A whole-screen search goes back to the screen's actions, in the panel, so another can be
         // picked; a selection's search back to its actions. Only a panel dragged away stays hidden.
-        if (activity.selRect == null && lens.mode == LensMode.SELECT) { if (settled != BottomSheetBehavior.STATE_HIDDEN) showIdle(true); return }
+        if (activity.selRect == null && !lens.modes.text && !lens.modes.translate) { if (settled != BottomSheetBehavior.STATE_HIDDEN) showIdle(true); return }
         // The upload note replaced what was shown: bring back the selection's text, if any.
         activity.afterWebClosed(settled)
     }

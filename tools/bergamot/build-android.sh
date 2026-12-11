@@ -13,9 +13,7 @@
 # ruy picks its dot-product kernels at run time, so the generic ARMv8.0 build is also the
 # fastest one on newer phones.
 #
-# The build is reproducible (SOURCE_DATE_EPOCH, path prefix maps and SHA-1 build IDs keep
-# timestamps, absolute paths and random IDs out of the library) and linked for 16 KB pages
-# (Android 15+ devices, NDK r28+ flexible page sizes).
+# Reproducible (SOURCE_DATE_EPOCH, prefix maps, SHA-1 build IDs), 16 KB pages, section GC/ICF.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -31,11 +29,13 @@ READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
 PLATFORM="${ANDROID_PLATFORM:-android-30}"
 
 # Same epoch as the ncnn build: no wall-clock time may reach the library.
-export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1792454400}"
-export ZERO_AR_DATE=1
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1792454400}" ZERO_AR_DATE=1
 common_flags="-ffile-prefix-map=$WORK=/quesel-bergamot -fdebug-prefix-map=$WORK=/quesel-bergamot -fmacro-prefix-map=$WORK=/quesel-bergamot"
-common_flags="$common_flags -ffile-prefix-map=$ROOT=/quesel-bergamot-tools -fdebug-prefix-map=$ROOT=/quesel-bergamot-tools -fmacro-prefix-map=$ROOT=/quesel-bergamot-tools"
-ld_flags="-Wl,--build-id=sha1"
+common_flags="$common_flags -ffile-prefix-map=$ROOT=/quesel-bergamot-tools -fdebug-prefix-map=$ROOT=/quesel-bergamot-tools -fmacro-prefix-map=$ROOT=/quesel-bergamot-tools -ffunction-sections -fdata-sections -fvisibility=hidden"
+cxx_flags="$common_flags -fvisibility-inlines-hidden"
+# -S strips debug at link: the build ID hashes the output, and PCRE2's nested build would
+# otherwise put its work-directory paths in it (different dirs, different bytes).
+ld_flags="-Wl,--build-id=sha1 -Wl,--gc-sections -Wl,--icf=safe -Wl,-S"
 
 if [ ! -f "$TOOLCHAIN" ]; then
   echo "Android NDK not found at $NDK (set ANDROID_NDK_ROOT)" >&2
@@ -66,7 +66,7 @@ build_tree() {
     -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON
     -DCMAKE_BUILD_TYPE=Release
     -DCMAKE_C_FLAGS="$common_flags"
-    -DCMAKE_CXX_FLAGS="$common_flags"
+    -DCMAKE_CXX_FLAGS="$cxx_flags"
     -DCMAKE_SHARED_LINKER_FLAGS="$ld_flags"
     -DCMAKE_EXE_LINKER_FLAGS="$ld_flags"
     -DCOMPILE_TESTS=OFF

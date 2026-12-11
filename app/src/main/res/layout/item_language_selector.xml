@@ -21,8 +21,11 @@
             android:layout_weight="1"
             android:background="?attr/selectableItemBackground"
             android:clickable="true"
+            android:ellipsize="end"
             android:focusable="true"
             android:gravity="center_vertical"
+            android:maxLines="1"
+            android:maxWidth="72dp"
             android:minWidth="48dp"
             android:textAppearance="?attr/textAppearanceLabelSmall"
             android:textColor="?attr/colorOnSurface" />
@@ -39,8 +42,11 @@
             android:layout_weight="1"
             android:background="?attr/selectableItemBackground"
             android:clickable="true"
+            android:ellipsize="end"
             android:focusable="true"
             android:gravity="center_vertical"
+            android:maxLines="1"
+            android:maxWidth="72dp"
             android:minWidth="48dp"
             android:textAppearance="?attr/textAppearanceLabelMedium"
             android:textColor="?attr/colorOnSurface" />

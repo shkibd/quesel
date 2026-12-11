@@ -38,7 +38,6 @@ import org.quesel.ui.lens.FrameStore
 import org.quesel.ui.lens.ChatActions
 import org.quesel.ui.lens.ChromeController
 import org.quesel.ui.lens.LensActions
-import org.quesel.ui.lens.LensMode
 import org.quesel.ui.lens.MenuController
 import org.quesel.ui.lens.ScreenReader
 import org.quesel.ui.lens.PanelController
@@ -58,6 +57,8 @@ class LensActivity : AppCompatActivity() {
     internal lateinit var sheet: BottomSheetBehavior<View>
     internal lateinit var selectionMenu: SelectionMenu
     internal lateinit var modes: MaterialButtonToggleGroup
+    /** Set while [PanelController.syncBar] paints the top mode buttons, so their listener is not re-entered. */
+    internal var syncingModes = false
     // The sheet's ~40 views are inflated on first use: a default open shows only the floating bar.
     internal var sheetReady = false
     internal var idlePending = false
@@ -233,7 +234,6 @@ class LensActivity : AppCompatActivity() {
     internal fun intro() = chrome.intro()
     internal fun idleContent() = chrome.idleContent()
 
-    internal fun barLanguageLabel() = menu.barLanguageLabel()
     internal fun syncLanguage() { if (::menu.isInitialized) menu.syncLanguage() }
     internal fun applyLanguage() = menu.applyLanguage()
     /** Stops whatever is being read, uploaded or answered for the previous state. */

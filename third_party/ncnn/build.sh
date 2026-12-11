@@ -6,9 +6,8 @@
 # The build is reproducible: the same zip, patches and toolchain produce the same bytes in a
 # different working directory (SOURCE_DATE_EPOCH, prefix maps and SHA-1 build IDs).
 #
-# Only the CPU build is made (NCNN_VULKAN=OFF): Quesel's OCR models run on the CPU. The
-# compiler flags and CMake options are ported unchanged from the build that measured these patches, so the
-# resulting libraries stay byte-identical to the verified ones.
+# Only the CPU build is made (NCNN_VULKAN=OFF): Quesel's OCR models run on the CPU. The flags
+# add section GC/ICF and -DNCNN_PIXEL=OFF; the removed helpers are unreachable from the JNI shim.
 #
 # Usage:
 #   build.sh --zip <full-source.zip> --patches <dir> --ndk <dir> --out <dir> --abis <csv>
@@ -134,12 +133,13 @@ for p in "${patch_files[@]}"; do
 done
 
 # ---- layers --------------------------------------------------------------------------------
-# Only the layers Quesel's OCR networks use (models.json and assets/ncnn-lat) plus those ncnn
-# creates internally; a network with another layer fails to load, add it here with the model.
+# Only the layers Quesel's OCR/selection networks use (models.json, assets/ncnn-lat) plus those
+# ncnn creates internally; another layer fails to load, add it here with the model. With
+# NCNN_INT8=OFF no model needs the int8 Quantize/Dequantize/Requantize layers.
 KEEP_LAYERS="BinaryOp Convolution ConvolutionDepthWise HardSwish Split Swish Reshape Gemm LayerNorm
   Pooling HardSigmoid Permute GELU MultiHeadAttention Input Concat Squeeze Softmax Interp Reduction
   Deconvolution Sigmoid Padding ExpandDims BatchNorm Packing Cast Crop Flatten InnerProduct Clip ReLU
-  Mish Bias Scale Dequantize Quantize Requantize Noop MemoryData Eltwise UnaryOp QueselLatV1"
+  Mish Bias Scale Noop MemoryData Eltwise UnaryOp QueselLatV1"
 layer_flags=()
 while read -r layer; do
   [[ " $(echo $KEEP_LAYERS) " == *" $layer "* ]] || layer_flags+=("-DWITH_LAYER_${layer,,}=OFF")
@@ -151,8 +151,8 @@ echo "ncnn layers left out: ${#layer_flags[@]}"
 export SOURCE_DATE_EPOCH="$EXPECTED_EPOCH"
 export ZERO_AR_DATE=1
 jobs="$(nproc)"
-common_flags="-ffile-prefix-map=${WORK}=/quesel-work -fdebug-prefix-map=${WORK}=/quesel-work -fmacro-prefix-map=${WORK}=/quesel-work"
-ld_flags="-Wl,--build-id=sha1"
+common_flags="-ffile-prefix-map=${WORK}=/quesel-work -fdebug-prefix-map=${WORK}=/quesel-work -fmacro-prefix-map=${WORK}=/quesel-work -ffunction-sections -fdata-sections"
+ld_flags="-Wl,--build-id=sha1 -Wl,--gc-sections -Wl,--icf=safe"
 started=$SECONDS
 IFS=',' read -ra ABIS <<< "$ABIS_CSV"
 for abi in "${ABIS[@]}"; do
@@ -180,9 +180,8 @@ for abi in "${ABIS[@]}"; do
     -DNCNN_BUILD_TESTS=OFF \
     -DNCNN_PYTHON=OFF \
     -DNCNN_INT8=OFF \
-    -DNCNN_PIXEL_ROTATE=OFF \
-    -DNCNN_PIXEL_AFFINE=OFF \
-    -DNCNN_PIXEL_DRAWING=OFF \
+    -DNCNN_PIXEL=OFF -DNCNN_PIXEL_ROTATE=OFF \
+    -DNCNN_PIXEL_AFFINE=OFF -DNCNN_PIXEL_DRAWING=OFF \
     "${layer_flags[@]}" \
     -DCMAKE_C_FLAGS="$common_flags" \
     -DCMAKE_CXX_FLAGS="$common_flags" \

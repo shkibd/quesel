@@ -20,16 +20,16 @@ import org.quesel.ui.motionDuration
  */
 class MenuController(private val activity: LensActivity, private val lens: LensView, private val floatBar: android.view.ViewGroup) {
     private var textBar: ActionMode? = null
-
-    /** "Auto → EN", or just the target on a narrow bar where the full label does not fit. */
-    fun barLanguageLabel(): String = LensLayout.barLanguageLabel(activity.translateSource, Prefs.targetLang, activity.panel.narrow())
+    /** The bar's last combined language label, so a change can animate its width. */
+    private var lastBarLabel: String? = null
 
     fun languageLabel(): String = LensLayout.languageLabel(activity.translateSource, Prefs.targetLang)
 
-    /** Shows the language label on the sheet's chip and the bar's button. */
+    /** Shows the language label on the sheet's chip and the bar's source/target selector. */
     fun applyLanguage() {
-        val active = lens.mode == LensMode.TRANSLATE
+        val active = lens.modes.translate
         val label = languageLabel()
+        lastBarLabel = label
         val chip = activity.findViewById<com.google.android.material.button.MaterialButton>(R.id.lang_chip)
         chip.text = label
         chip.contentDescription = activity.getString(R.string.ov_translation_language_desc, label)
@@ -38,15 +38,16 @@ class MenuController(private val activity: LensActivity, private val lens: LensV
         val selectorShown = activity.sheetReady &&
             activity.findViewById<View>(R.id.results).findViewWithTag<View>(LanguageSelector.TAG) != null
         chip.visibility = if (active && !activity.panel.floatBarShowing() && !selectorShown) View.VISIBLE else View.GONE
-        val button = activity.findViewById<com.google.android.material.button.MaterialButton>(R.id.float_lang)
-        button.text = barLanguageLabel()
-        button.contentDescription = activity.getString(R.string.ov_translation_language_desc, label)
+        LanguageSelector.vertical(activity.findViewById(R.id.float_lang)).bind(
+            activity.translateSource, Prefs.targetLang, activity.panel.narrow(),
+            onSource = { showLanguagePicker(initialTarget = false) },
+            onTarget = { showLanguagePicker(initialTarget = true) },
+        )
     }
 
     /** The bar's width changes with its label, animated when it is there to animate. */
     fun syncLanguage() {
-        val changed = activity.findViewById<com.google.android.material.button.MaterialButton>(R.id.float_lang)
-            .text?.toString() != barLanguageLabel()
+        val changed = lastBarLabel != null && lastBarLabel != languageLabel()
         if (changed && Prefs.animations && activity.panel.floatBarShowing() && floatBar.isLaidOut) {
             android.transition.TransitionManager.beginDelayedTransition(floatBar,
                 android.transition.AutoTransition().setDuration(activity.motionDuration(com.google.android.material.R.attr.motionDurationShort4, 180)))
@@ -69,7 +70,7 @@ class MenuController(private val activity: LensActivity, private val lens: LensV
     /** Re-runs the current translation after the source or target changed. */
     private fun retranslate() {
         when {
-            lens.mode == LensMode.TRANSLATE -> { lens.overlays = emptyList(); activity.enterTranslate(activity.engineOverride) }
+            lens.modes.translate -> { lens.overlays = emptyList(); activity.enterTranslate(activity.engineOverride) }
             activity.selText != null -> activity.translateText(activity.selText.orEmpty(), activity.engineOverride)
             activity.selRectF != null -> activity.selRectF?.let { activity.onSelection(it, SelectionAction.TRANSLATE) }
         }

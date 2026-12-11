@@ -54,9 +54,9 @@ class WorkController(private val activity: LensActivity) {
         val area = activity.areas.current
         val rect = area?.let { android.graphics.RectF(it.rectF) }
         val action = area?.action
-        val mode = activity.lens.mode
+        val mode = activity.lens.modes
         return {
-            !activity.frames.released && activity.areas.current === area && activity.lens.mode == mode &&
+            !activity.frames.released && activity.areas.current === area && activity.lens.modes == mode &&
                 (area == null || (area.action == action && area.rectF == rect))
         }
     }
@@ -69,6 +69,7 @@ class WorkController(private val activity: LensActivity) {
 
     /** The reading light/scan: only in Text mode, while the screen is still being read. */
     fun syncReading() {
-        activity.lens.reading = activity.lens.mode == LensMode.TEXT && (activity.busyNow || activity.reader.isReading)
+        activity.lens.reading = activity.lens.modes.text && !activity.lens.modes.translate &&
+            (activity.busyNow || activity.reader.isReading)
     }
 }

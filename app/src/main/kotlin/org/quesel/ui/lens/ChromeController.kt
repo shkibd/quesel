@@ -31,6 +31,8 @@ import org.quesel.ui.options
  * and closing animations, and the settings hand-off. It holds no state of its own.
  */
 class ChromeController(private val activity: LensActivity) {
+    private val modesCtl = ModeController(activity)
+
     /**
      * Inflates the panel's content on first use. With the "floating bar" style (the default) a
      * plain open never shows the panel, so its ~40 views (and the TextInputLayout's theme work)
@@ -228,16 +230,16 @@ class ChromeController(private val activity: LensActivity) {
             if (on == activity.online) return@addOnButtonCheckedListener
             Prefs.online = on; activity.reader.reset()
             // Re-run what is on screen with the other source.
-            when (activity.lens.mode) {
-                LensMode.TEXT -> activity.selection.enterText()
-                LensMode.TRANSLATE -> { activity.lens.overlays = emptyList(); activity.actions.enterTranslate(activity.engineOverride) }
+            when {
+                activity.lens.modes.translate -> { activity.lens.overlays = emptyList(); activity.actions.enterTranslate(activity.engineOverride) }
+                activity.lens.modes.text -> activity.selection.enterText()
                 else -> activity.selRectF?.let { activity.selection.onSelection(it, if (activity.selText != null) SelectionAction.TEXT else activity.areas.current?.action ?: SelectionAction.TEXT) }
             }
         }
         activity.modes.addOnButtonCheckedListener { _, id, checked ->
-            if (!checked) { if (activity.modes.checkedButtonId == View.NO_ID) activity.selection.enterSelect(); return@addOnButtonCheckedListener }
+            if (activity.syncingModes) return@addOnButtonCheckedListener
             org.quesel.ui.Haptics.tick(activity.findViewById(R.id.root), android.view.HapticFeedbackConstants.CLOCK_TICK)
-            when (id) { R.id.mode_text -> activity.selection.enterText(); R.id.mode_translate -> activity.actions.enterTranslate() }
+            when (id) { R.id.mode_text -> modesCtl.setText(checked); R.id.mode_translate -> modesCtl.setTranslate(checked) }
         }
         val search = activity.findViewById<com.google.android.material.search.SearchBar>(R.id.float_search)
         fun openPanel() {
@@ -251,7 +253,7 @@ class ChromeController(private val activity: LensActivity) {
         fun screenAction() {
             when (Prefs.screenAction) {
                 ScreenAction.TRANSCRIBE -> activity.selection.transcribeScreen()
-                ScreenAction.TRANSLATE -> activity.modes.check(R.id.mode_translate)
+                ScreenAction.TRANSLATE -> modesCtl.setTranslate(true)
                 ScreenAction.CHAT -> activity.chatActions.chat(whole = true)
                 ScreenAction.IMAGE -> activity.actions.searchImage(null)
             }
@@ -283,15 +285,9 @@ class ChromeController(private val activity: LensActivity) {
                 }
             })
         }
-        activity.findViewById<View>(R.id.float_text).setOnClickListener {
-            if (activity.lens.mode == LensMode.TEXT) activity.modes.clearChecked() else activity.modes.check(R.id.mode_text)
-            activity.panel.syncBar()
-        }
-        activity.findViewById<View>(R.id.float_translate).setOnClickListener {
-            if (activity.lens.mode == LensMode.TRANSLATE) activity.modes.clearChecked()
-            else { activity.modes.check(R.id.mode_translate); activity.panel.syncBar() }
-        }
-        activity.findViewById<View>(R.id.float_lang).setOnClickListener { activity.menu.showLanguagePicker() }
+        activity.findViewById<View>(R.id.float_text).setOnClickListener { modesCtl.toggleText() }
+        activity.findViewById<View>(R.id.float_circle).setOnClickListener { modesCtl.toggleCircle() }
+        activity.findViewById<View>(R.id.float_translate).setOnClickListener { modesCtl.toggleTranslate() }
         activity.findViewById<View>(R.id.float_live).setOnClickListener { activity.actions.startLiveTranslate() }
         activity.findViewById<View>(R.id.float_transcribe).setOnClickListener { activity.selection.transcribeScreen() }
 
@@ -301,6 +297,7 @@ class ChromeController(private val activity: LensActivity) {
         activity.lens.onText = { t -> activity.menu.showTextBar(t) }
         activity.lens.onTextMoving = { activity.menu.hideTextBar() }
         activity.lens.onTextCleared = { activity.menu.dismissTextBar() }
+        activity.lens.onClearSelection = { activity.selection.showIdle() }
         activity.lens.onCode = { activity.panel.endResults(clearPage = true); activity.renderer.showCodes(listOf(it), true) }
 
         activity.onBackPressedDispatcher.addCallback(activity, object : androidx.activity.OnBackPressedCallback(true) {
@@ -308,8 +305,8 @@ class ChromeController(private val activity: LensActivity) {
                 // Back closes the results (not page history: result pages redirect, so going back
                 // inside them can land on the same page again).
                 if (activity.panel.webKind != null) { activity.panel.closeWeb(); return }
-                if (activity.lens.mode != LensMode.SELECT || activity.lens.selection != null) {
-                    activity.modes.clearChecked(); activity.selection.enterSelect()
+                if (activity.lens.modes.text || activity.lens.modes.translate || activity.lens.selection != null) {
+                    activity.selection.enterSelect()
                 } else dismiss()
             }
         })
@@ -341,8 +338,8 @@ class ChromeController(private val activity: LensActivity) {
         // unknown one opens in Select, as the plain string did.
         val asked = activity.intent.getStringExtra("mode")?.let { CaptureMode.of(it) ?: CaptureMode.SELECT }
         when (asked?.takeIf { it != CaptureMode.DEFAULT } ?: Prefs.activateMode) {
-            CaptureMode.TEXT -> activity.modes.check(R.id.mode_text)
-            CaptureMode.TRANSLATE -> activity.modes.check(R.id.mode_translate)
+            CaptureMode.TEXT -> modesCtl.setText(true)
+            CaptureMode.TRANSLATE -> modesCtl.setTranslate(true)
             else -> Unit
         }
     }
