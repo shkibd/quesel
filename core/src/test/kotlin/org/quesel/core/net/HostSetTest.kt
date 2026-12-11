@@ -173,4 +173,58 @@ class HostSetTest {
         assertEquals(2, set.size)
         assertEquals(setOf("ads.example.com", "tracker.example.com"), set.toSet())
     }
+
+    @Test
+    fun unicodePunycodeAndParentLookupsMatchTheOldStringSet() {
+        val hosts = linkedSetOf(
+            "bücher.example", "例え.テスト", "xn--bcher-kva.example", "münchen.de", "😀.example",
+            "a😀b.example", "мир.example", "straße.de", "b.example", "a.b.example",
+            "c.a.b.example", "z.example", "m.example",
+        )
+        val set = HostSet.of(hosts)
+        assertEquals(hosts.size, set.size)
+        val probes = ArrayList<String>()
+        for (host in hosts) {
+            probes.add(host)
+            probes.add(host.uppercase())
+            probes.add("sub.$host")
+            probes.add("deep.sub.$host")
+            probes.add("q.z.$host")
+            var parent = host
+            while (true) {
+                val dot = parent.indexOf('.')
+                if (dot < 0) break
+                parent = parent.substring(dot + 1)
+                probes.add(parent)
+            }
+        }
+        probes.addAll(listOf("BÜCHER.EXAMPLE", "bücher.example.", ".bücher.example", "xn--bcher-kva.example", "例え.テスト", "not.テスト"))
+        for (probe in probes) {
+            assertEquals("old/new disagree for '$probe'", oldBlocks(hosts, probe), set.matches(probe.lowercase()))
+        }
+    }
+
+    @Test
+    fun capacityGrowthNeverWraps() {
+        assertEquals(1024, HostSet.grownCapacity(1024, 1024L))
+        assertEquals(1536, HostSet.grownCapacity(1024, 1025L))
+        assertEquals(Int.MAX_VALUE, HostSet.grownCapacity(Int.MAX_VALUE - 10, Int.MAX_VALUE.toLong() + 1))
+        assertEquals(1 shl 30, HostSet.grownCapacity(1 shl 30, (1 shl 30).toLong()))
+    }
+
+    @Test
+    fun readRejectsAHeaderThatClaimsMoreBytesThanTheFileHas() {
+        val set = HostSet.of((0 until 300).map { "host$it.example.com" })
+        val file = folder.newFile("oversized-header.bin")
+        set.write(file, "s")
+        // count at 4+4+4+1+4, length right after it; both claim the whole file, which cannot
+        // also hold the offset table the old checks would allocate from.
+        val bytes = file.readBytes()
+        val countOffset = 4 + 4 + 4 + 1 + 4
+        java.nio.ByteBuffer.wrap(bytes)
+            .putInt(countOffset, bytes.size)
+            .putInt(countOffset + 4, bytes.size)
+        file.writeBytes(bytes)
+        assertNull(HostSet.read(file, "s"))
+    }
 }

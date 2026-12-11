@@ -58,36 +58,47 @@ class SentencePieceFastPathTest {
     private fun piece(text: String, score: Float, type: Int): ByteArray =
         bytesField(1, concat(bytesField(1, text.toByteArray()), fixed32Field(2, score), varintField(3, type.toLong())))
 
-    private fun model(pieces: List<ByteArray>, unkId: Long): ByteArray = concat(
+    private fun model(
+        pieces: List<ByteArray>,
+        unkId: Long,
+        addDummyPrefix: Int = 1,
+        removeExtraWhitespaces: Int = 1,
+        escapeWhitespaces: Int = 1,
+    ): ByteArray = concat(
         *pieces.toTypedArray(),
         bytesField(2, varintField(40, unkId)),
-        // add_dummy_prefix, remove_extra_whitespaces, escape_whitespaces all on: the fixture setup.
-        bytesField(3, concat(varintField(3, 1), varintField(4, 1), varintField(5, 1))),
+        bytesField(
+            3,
+            concat(
+                varintField(3, addDummyPrefix.toLong()),
+                varintField(4, removeExtraWhitespaces.toLong()),
+                varintField(5, escapeWhitespaces.toLong()),
+            ),
+        ),
     )
 
-    private fun asciiVocabulary(): ByteArray = model(
-        listOf(
-            piece("<unk>", -10f, 2),
-            piece("\u2581", -4f, 1),
-            piece("a", -1f, 1),
-            piece("b", -1.5f, 1),
-            piece("ab", -2f, 1),
-            piece("abc", -2.5f, 1),
-            piece("\u2581a", -0.5f, 1),
-            piece("\u2581ab", -1f, 1),
-            // A duplicate text keeps the later piece, like the old insertion order.
-            piece("\u2581a", -0.75f, 1),
-            piece("é", -1f, 1),
-            piece("中", -1f, 1),
-            piece("1", -3f, 1),
-            piece("fi", -3f, 1),
-            piece("A", -3f, 1),
-            // A user-defined piece splits the segment before the trie runs.
-            piece("USER", -1f, 4),
-            piece("US", -2f, 4),
-            piece("", -5f, 1),
-        ),
-        unkId = 0,
+    private fun asciiVocabulary(): ByteArray = model(asciiPieces(), unkId = 0)
+
+    private fun asciiPieces(): List<ByteArray> = listOf(
+        piece("<unk>", -10f, 2),
+        piece("\u2581", -4f, 1),
+        piece("a", -1f, 1),
+        piece("b", -1.5f, 1),
+        piece("ab", -2f, 1),
+        piece("abc", -2.5f, 1),
+        piece("\u2581a", -0.5f, 1),
+        piece("\u2581ab", -1f, 1),
+        // A duplicate text keeps the later piece, like the old insertion order.
+        piece("\u2581a", -0.75f, 1),
+        piece("é", -1f, 1),
+        piece("中", -1f, 1),
+        piece("1", -3f, 1),
+        piece("fi", -3f, 1),
+        piece("A", -3f, 1),
+        // A user-defined piece splits the segment before the trie runs.
+        piece("USER", -1f, 4),
+        piece("US", -2f, 4),
+        piece("", -5f, 1),
     )
 
     /** Edge strings around every branch of normalize() and the backtrack. */
@@ -154,6 +165,104 @@ class SentencePieceFastPathTest {
                 "Zahlen 12345 und Zeichen .!,", "a\u0378\u0379b", "''", "\uD83D\uDE00 emoji",
             )
             for (text in samples) assertSame(old, now, text, name)
+        }
+    }
+
+    @Test
+    fun aModelWithoutUserDefinedPiecesEncodesExactlyLikeTheOldImplementation() {
+        // The first 14 pieces of the vocabulary above: no USER/US entries, so encode takes the
+        // single-segment path.
+        val bytes = model(asciiPieces().subList(0, 14), unkId = 0)
+        val old = BaseSentencePiece.load(bytes)
+        val now = SentencePiece.load(bytes)
+        for (text in edgeTexts()) assertSame(old, now, text, "no-user")
+        val random = Random(20261212)
+        repeat(1000) { assertSame(old, now, randomText(random), "no-user random") }
+    }
+
+    /** The four old normalize() passes, copied unchanged from 7b16e4b SentencePiece. */
+    private fun oldNormalize(text: String, addDummy: Boolean, removeExtra: Boolean, escape: Boolean): String {
+        var value = Normalizer.normalize(text, Normalizer.Form.NFKC)
+        value = oldMapSpecial(value)
+        if (removeExtra) value = oldCollapse(value)
+        if (value.isEmpty()) return ""
+        if (addDummy && value[0] != ' ') value = " $value"
+        if (escape) value = value.replace(' ', '\u2581')
+        return value
+    }
+
+    private fun oldMapSpecial(value: String): String {
+        if (value.indexOf('\u2581') < 0 && value.indexOf('\u200B') < 0 && value.indexOf('\uFEFF') < 0) return value
+        var changed = false
+        val sb = StringBuilder(value.length)
+        var index = 0
+        while (index < value.length) {
+            val codePoint = value.codePointAt(index)
+            index += Character.charCount(codePoint)
+            when (codePoint) {
+                0x2581, 0x200B, 0xFEFF -> {
+                    sb.append(' ')
+                    changed = true
+                }
+                else -> sb.appendCodePoint(codePoint)
+            }
+        }
+        return if (changed) sb.toString() else value
+    }
+
+    private fun oldCollapse(value: String): String {
+        val sb = StringBuilder(value.length)
+        var pendingSpace = false
+        var started = false
+        var index = 0
+        while (index < value.length) {
+            val codePoint = value.codePointAt(index)
+            index += Character.charCount(codePoint)
+            if (codePoint == ' '.code || Character.isWhitespace(codePoint)) {
+                if (started) pendingSpace = true
+            } else {
+                if (pendingSpace) {
+                    sb.append(' ')
+                    pendingSpace = false
+                }
+                sb.appendCodePoint(codePoint)
+                started = true
+            }
+        }
+        return sb.toString()
+    }
+
+    @Test
+    fun fusedNormalizeMatchesTheOldPassesOnEveryFlagCombination() {
+        for (addDummy in intArrayOf(0, 1)) {
+            for (removeExtra in intArrayOf(0, 1)) {
+                for (escape in intArrayOf(0, 1)) {
+                    val bytes = model(
+                        asciiPieces(), unkId = 0,
+                        addDummyPrefix = addDummy,
+                        removeExtraWhitespaces = removeExtra,
+                        escapeWhitespaces = escape,
+                    )
+                    val spm = SentencePiece.load(bytes)
+                    val label = "add=$addDummy remove=$removeExtra escape=$escape"
+                    for (text in edgeTexts()) {
+                        assertEquals(
+                            "$label '${text.replace("\n", "\\n")}'",
+                            oldNormalize(text, addDummy != 0, removeExtra != 0, escape != 0),
+                            spm.normalize(text),
+                        )
+                    }
+                    val random = Random(20261213 + addDummy + 2 * removeExtra + 4 * escape)
+                    repeat(500) {
+                        val text = randomText(random)
+                        assertEquals(
+                            "$label random '${text.replace("\n", "\\n")}'",
+                            oldNormalize(text, addDummy != 0, removeExtra != 0, escape != 0),
+                            spm.normalize(text),
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 package org.quesel.core.work
 
+import java.util.concurrent.CompletionStage
 import java.util.concurrent.Future
 
 /**
@@ -11,13 +12,14 @@ import java.util.concurrent.Future
  */
 class CancelScope {
     private val lock = Any()
-    private var cancelled = false
+    /** Written under [lock]; read without it so a polling decode loop pays nothing. */
+    @Volatile private var cancelled = false
     /** The scope this one was created from; cleared when this scope is cancelled. */
     @Volatile private var parent: CancelScope? = null
     private val children = ArrayList<CancelScope>()
     private val actions = ArrayList<Entry>()
 
-    val isCancelled: Boolean get() = synchronized(lock) { cancelled }
+    val isCancelled: Boolean get() = cancelled
 
     /**
      * A node that is cancelled with this one. A child created after this scope was cancelled is
@@ -50,7 +52,12 @@ class CancelScope {
 
     /** Registers [future] so that cancelling this scope cancels it (and interrupts it, when it runs). */
     fun <T : Future<*>> own(future: T): T {
-        if (!future.isDone) onCancel { future.cancel(true) }
+        if (future.isDone) return future
+        val remove = onCancel { if (!future.isDone) future.cancel(true) }
+        // CompletionStage can tell us the moment the future ends (normally, exceptionally or by
+        // cancellation), so a long-lived scope drops the entry instead of holding it until it is
+        // cancelled itself.
+        if (future is CompletionStage<*>) future.whenComplete { _, _ -> remove() }
         return future
     }
 

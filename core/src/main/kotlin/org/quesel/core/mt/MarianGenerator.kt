@@ -3,7 +3,6 @@ package org.quesel.core.mt
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
-import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.util.concurrent.CancellationException
 
@@ -33,8 +32,6 @@ internal class MarianGenerator(
      */
     private val logitsRow = FloatArray(vocab.size)
     private val logitsLock = Any()
-
-    private val noBans = IntArray(0)
 
     /**
      * Greedy decode with KV cache. [cancelled] is checked before the encode and before every
@@ -76,20 +73,24 @@ internal class MarianGenerator(
                 val hidden = encoded.get(model.encoderOutputName).get() as OnnxTensor
                 State(env, model, decoder, mask, hidden).use { state ->
                     var current = config.decoderStartId
-                    val generated = ArrayList<Int>()
                     // Hallucination guards: an output far longer than the input is a runaway loop, and a
                     // repeated trigram is the usual start of one (HF no_repeat_ngram_size = 3).
-                    val limit = minOf(maxNewTokens, config.maxLength, 2 * inputIds.size + 8)
-                    while (generated.size < limit) {
+                    val limit = minOf(maxNewTokens, config.maxLength, 2 * inputIds.size + 8).coerceAtLeast(0)
+                    val generated = IntArray(limit)
+                    // The banned-trigram ids for one step; the largest possible run is limit - 2.
+                    val banned = IntArray((limit - 2).coerceAtLeast(0))
+                    var count = 0
+                    while (count < limit) {
                         if (cancelled()) throw CancellationException("translation cancelled")
                         val result = state.step(current)
                         val logits = result.get(model.decoderLogitsName).get() as OnnxTensor
-                        val next = nextToken(logits, generated)
+                        val bannedCount = bannedNext(generated, count, banned)
+                        val next = nextToken(logits, banned, bannedCount)
                         if (next == config.eosId) break
-                        generated.add(next)
+                        generated[count++] = next
                         current = next
                     }
-                    return generated.toIntArray()
+                    return generated.copyOf(count)
                 }
             }
         } finally {
@@ -98,9 +99,11 @@ internal class MarianGenerator(
     }
 
     /**
-     * One generation's decoder cache. The encoder past is copied once (fixed size); the decoder
-     * past is the previous step's open result, fed back as tensor views until the next run
-     * returns. That avoids copying the growing cache on every token.
+     * One generation's decoder cache. The step-0 result (which holds the fixed encoder
+     * cross-attention keys and values plus the one-token decoder past) is kept open until the
+     * generation ends and its tensors are fed to every later step, so the encoder past is not
+     * copied through the heap. The decoder past is the previous step's open result, fed back as
+     * tensor views until the next run returns.
      */
     private class State(
         private val env: OrtEnvironment,
@@ -110,7 +113,7 @@ internal class MarianGenerator(
         private val hidden: OnnxTensor,
     ) : AutoCloseable {
         private val emptyPast = model.emptyPast(env)
-        private val encoderPast = HashMap<String, OnnxTensor>(model.encoderPastNames.size)
+        private var firstResult: OrtSession.Result? = null
         private var lastResult: OrtSession.Result? = null
         private var useCache = false
         private var closed = false
@@ -140,20 +143,17 @@ internal class MarianGenerator(
                 }
             }
 
-            // The previous result was only an input to the run above.
-            lastResult?.close()
-            lastResult = result
             if (!useCache) {
-                // Cross-attention keys and values are fixed after the first step; copy them once
-                // so the first result can be closed once it is no longer the decoder cache.
-                for (name in model.encoderPastNames) {
-                    val present = result.get(model.presentName(name)).get() as OnnxTensor
-                    encoderPast[name] = copyTensor(present)
-                }
+                // Step 0: keep its result as the encoder past; it is closed with the generation.
+                firstResult = result
                 useCache = true
                 // The zero-length past is only needed for the first run.
                 for (tensor in emptyPast.values) tensor.close()
                 emptyPast.clear()
+            } else {
+                // The previous result was only an input to the run above.
+                lastResult?.close()
+                lastResult = result
             }
             return result
         }
@@ -163,19 +163,16 @@ internal class MarianGenerator(
                 feeds.putAll(emptyPast)
                 return
             }
-            feeds.putAll(encoderPast)
-            val previous = checkNotNull(lastResult) { "decoder cache lost between steps" }
+            val first = checkNotNull(firstResult) { "decoder cache lost between steps" }
+            for (name in model.encoderPastNames) {
+                feeds[name] = first.get(model.presentName(name)).get() as OnnxTensor
+            }
+            // Step 1 has no separate previous result yet: its decoder past lives in the step-0
+            // result too.
+            val previous = lastResult ?: first
             for (name in model.decoderPastNames) {
                 feeds[name] = previous.get(model.presentName(name)).get() as OnnxTensor
             }
-        }
-
-        private fun copyTensor(tensor: OnnxTensor): OnnxTensor {
-            val info = tensor.info
-            val source = tensor.floatBuffer
-            val data = FloatArray(source.remaining())
-            source.get(data)
-            return OnnxTensor.createTensor(env, FloatBuffer.wrap(data), info.shape)
         }
 
         override fun close() {
@@ -183,8 +180,8 @@ internal class MarianGenerator(
             closed = true
             lastResult?.close()
             lastResult = null
-            for (tensor in encoderPast.values) tensor.close()
-            encoderPast.clear()
+            firstResult?.close()
+            firstResult = null
             for (tensor in emptyPast.values) tensor.close()
             emptyPast.clear()
             feeds.clear()
@@ -192,29 +189,30 @@ internal class MarianGenerator(
     }
 
     /** Copies the last vocab-sized logits row and picks the next id under the current bans. */
-    private fun nextToken(logits: OnnxTensor, generated: List<Int>): Int {
+    private fun nextToken(logits: OnnxTensor, banned: IntArray, bannedCount: Int): Int {
         val buffer = logits.floatBuffer
         val total = buffer.remaining()
         if (total < vocab.size) throw IllegalStateException("unexpected logits shape")
         buffer.position(total - vocab.size)
         synchronized(logitsLock) {
             buffer.get(logitsRow)
-            return greedyArgMax(logitsRow, bannedNext(generated), badWordIds)
+            return greedyArgMax(logitsRow, banned, bannedCount, badWordIds)
         }
     }
 
-    /** Tokens that would complete a trigram already present in [generated]. */
-    private fun bannedNext(generated: List<Int>): IntArray {
-        val n = generated.size
-        if (n < 2) return noBans
-        val a = generated[n - 2]; val b = generated[n - 1]
-        var out: IntArray? = null
-        var count = 0
-        for (i in 0 until n - 2) if (generated[i] == a && generated[i + 1] == b) {
-            if (out == null) out = IntArray(n - 2)
-            out[count++] = generated[i + 2]
+    /**
+     * Writes into [out] the ids that would complete a trigram already present in the first
+     * [count] ids of [generated], and returns how many were written. The scratch array is reused
+     * on every step, so a long generation does not allocate one per token.
+     */
+    private fun bannedNext(generated: IntArray, count: Int, out: IntArray): Int {
+        if (count < 2) return 0
+        val a = generated[count - 2]; val b = generated[count - 1]
+        var banned = 0
+        for (i in 0 until count - 2) if (generated[i] == a && generated[i + 1] == b) {
+            out[banned++] = generated[i + 2]
         }
-        return if (out == null) noBans else out.copyOf(count)
+        return banned
     }
 }
 
@@ -224,10 +222,14 @@ internal class MarianGenerator(
  * higher score wins. [logits] is overwritten with the banned scores. An empty row is rejected:
  * a real vocabulary is never empty, so the old loop's id-0 fallback for it meant nothing.
  */
-internal fun greedyArgMax(logits: FloatArray, banned: IntArray, badWordIds: IntArray): Int {
+internal fun greedyArgMax(logits: FloatArray, banned: IntArray, badWordIds: IntArray): Int =
+    greedyArgMax(logits, banned, banned.size, badWordIds)
+
+/** [greedyArgMax] over the first [bannedCount] entries of [banned]. */
+internal fun greedyArgMax(logits: FloatArray, banned: IntArray, bannedCount: Int, badWordIds: IntArray): Int {
     require(logits.isNotEmpty()) { "logits must not be empty" }
     for (id in badWordIds) logits[id] = Float.NEGATIVE_INFINITY
-    for (id in banned) logits[id] = Float.NEGATIVE_INFINITY
+    for (i in 0 until bannedCount) logits[banned[i]] = Float.NEGATIVE_INFINITY
     var bestId = 0
     var bestScore = Float.NEGATIVE_INFINITY
     for (id in logits.indices) {

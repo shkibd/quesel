@@ -21,6 +21,7 @@ class SentencePiece private constructor(
 
     private val normalTrie: PieceTrie
     private val userDefinedTrie: PieceTrie
+    private val hasUserPieces: Boolean
     private val minScore: Float
     private val unkScore: Float
     private val unkText: String
@@ -28,9 +29,11 @@ class SentencePiece private constructor(
     init {
         require(pieces.isNotEmpty()) { "SentencePiece model has no pieces" }
         var minimum = Float.POSITIVE_INFINITY
+        var userPieces = false
         for (index in pieces.indices) {
             val piece = pieces[index]
             if (piece.score < minimum) minimum = piece.score
+            if (piece.type == TYPE_USER_DEFINED) userPieces = true
         }
         minScore = if (minimum.isFinite()) minimum else 0f
         unkScore = minScore - UNK_PENALTY
@@ -40,6 +43,7 @@ class SentencePiece private constructor(
         unkText = pieces[resolvedUnk].text
         normalTrie = PieceTrie.build(pieces, TYPE_NORMAL)
         userDefinedTrie = PieceTrie.build(pieces, TYPE_USER_DEFINED)
+        hasUserPieces = userPieces
     }
 
     /** Unigram segmentation; returns model piece strings (unknown runs collapse to `<unk>`). */
@@ -48,6 +52,11 @@ class SentencePiece private constructor(
         if (normalized.isEmpty()) return emptyList()
 
         val result = ArrayList<String>()
+        if (!hasUserPieces) {
+            // No user-defined piece can split the text, so one segment covers the whole input.
+            encodeSegment(normalized, 0, normalized.length, result)
+            return result
+        }
         var segmentStart = 0
         var index = 0
         while (index < normalized.length) {
@@ -149,22 +158,51 @@ class SentencePiece private constructor(
         return found
     }
 
-    private fun normalize(text: String): String {
+    /**
+     * One pass over the NFKC text: maps the special characters, collapses whitespace (when the
+     * model asks for it), adds the dummy prefix and escapes spaces. The four old passes produced
+     * the same string; keeping them apart copied the line once per pass.
+     */
+    internal fun normalize(text: String): String {
         // NFKC is the identity on printable ASCII (the common OCR, chat and query input), so the
         // normaliser's copy is skipped there; every other string is normalised as before.
-        var value = if (isPrintableAscii(text)) text else Normalizer.normalize(text, Normalizer.Form.NFKC)
-        value = mapSpecialCharacters(value)
-        if (normalizer.removeExtraWhitespaces) {
-            value = collapseWhitespace(value)
+        val source = if (isPrintableAscii(text)) text else Normalizer.normalize(text, Normalizer.Form.NFKC)
+        if (source.isEmpty()) return ""
+        val out = StringBuilder(source.length + 2)
+        var pendingSpace = false
+        var emitted = false
+        var index = 0
+        while (index < source.length) {
+            val raw = source.codePointAt(index)
+            index += Character.charCount(raw)
+            val codePoint = when (raw) {
+                // SentencePiece maps its own whitespace marker and zero-width spaces to an
+                // ordinary space before whitespace cleanup.
+                0x2581, 0x200B, 0xFEFF -> ' '.code
+                else -> raw
+            }
+            if (normalizer.removeExtraWhitespaces &&
+                (codePoint == ' '.code || Character.isWhitespace(codePoint))
+            ) {
+                if (emitted) pendingSpace = true
+                continue
+            }
+            if (pendingSpace) {
+                out.append(if (normalizer.escapeWhitespaces) '\u2581' else ' ')
+                pendingSpace = false
+            }
+            if (!emitted) {
+                emitted = true
+                // The old code looked at the first character of the collapsed value: a leading
+                // ordinary space meant no prefix, anything else got one.
+                if (normalizer.addDummyPrefix && codePoint != ' '.code) {
+                    out.append(if (normalizer.escapeWhitespaces) '\u2581' else ' ')
+                }
+            }
+            if (normalizer.escapeWhitespaces && codePoint == ' '.code) out.append('\u2581')
+            else out.appendCodePoint(codePoint)
         }
-        if (value.isEmpty()) return ""
-        if (normalizer.addDummyPrefix && value[0] != ' ') {
-            value = " $value"
-        }
-        if (normalizer.escapeWhitespaces) {
-            value = value.replace(' ', '\u2581')
-        }
-        return value
+        return out.toString()
     }
 
     private fun isPrintableAscii(text: String): Boolean {
@@ -173,52 +211,6 @@ class SentencePiece private constructor(
             if (c < ' ' || c > '~') return false
         }
         return true
-    }
-
-    /**
-     * Approximates the `nmt_nfkc` precompiled charsmap: SentencePiece maps its own whitespace
-     * marker and zero-width spaces to an ordinary space before whitespace cleanup.
-     */
-    private fun mapSpecialCharacters(value: String): String {
-        // Almost every input is free of these; the scan avoids a StringBuilder copy for it.
-        if (value.indexOf('\u2581') < 0 && value.indexOf('\u200B') < 0 && value.indexOf('\uFEFF') < 0) return value
-        var changed = false
-        val sb = StringBuilder(value.length)
-        var index = 0
-        while (index < value.length) {
-            val codePoint = value.codePointAt(index)
-            index += Character.charCount(codePoint)
-            when (codePoint) {
-                0x2581, 0x200B, 0xFEFF -> {
-                    sb.append(' ')
-                    changed = true
-                }
-                else -> sb.appendCodePoint(codePoint)
-            }
-        }
-        return if (changed) sb.toString() else value
-    }
-
-    private fun collapseWhitespace(value: String): String {
-        val sb = StringBuilder(value.length)
-        var pendingSpace = false
-        var started = false
-        var index = 0
-        while (index < value.length) {
-            val codePoint = value.codePointAt(index)
-            index += Character.charCount(codePoint)
-            if (codePoint == ' '.code || Character.isWhitespace(codePoint)) {
-                if (started) pendingSpace = true
-            } else {
-                if (pendingSpace) {
-                    sb.append(' ')
-                    pendingSpace = false
-                }
-                sb.appendCodePoint(codePoint)
-                started = true
-            }
-        }
-        return sb.toString()
     }
 
     companion object {

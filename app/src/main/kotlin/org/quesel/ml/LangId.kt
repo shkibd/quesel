@@ -6,12 +6,18 @@ import org.quesel.runSafely
 import org.quesel.core.langid.Cld3
 import org.quesel.core.langid.Cld3Model
 import org.quesel.core.langid.ChineseScript
+import org.quesel.core.langid.Guess
 import org.quesel.core.mt.MtLanguages
 import org.quesel.core.ocr.Script
 import org.quesel.core.ocr.ScriptMerge
+import java.util.Collections
 
 /** On-device language identification by the CLD3 model shipped in the APK. */
 object LangId {
+    /** CLD3's whole-text ranking is cheap; the cache keeps its first 32 answers per text. */
+    private const val MAX_TEXT = 500
+    private const val TOP_GUESSES = 32
+
     /**
      * The catalogue's id for an upstream CLD3 code. Romanised `*-Latn` variants are not the
      * base language, so they answer null; CLD3's `fil` is the catalogue's `tl`. CLD3 has one
@@ -40,16 +46,23 @@ object LangId {
     }
 
     /** Languages by text (it cannot change): screen text, so small; cleared with the models and the history. */
-    private const val NONE = ""
-    private val cache = LruCache<String, String>(300)
+    private val cache = LruCache<String, List<Guess>>(300)
     fun clearCache() = cache.clear()
 
+    private fun ranking(key: String): List<Guess>? {
+        cache.get(key)?.let { return it }
+        val guesses = cld3()?.rank(key, TOP_GUESSES) ?: return null
+        if (guesses.isEmpty()) return null
+        // One immutable snapshot: the cached list is never changed after it is published.
+        val snapshot = Collections.unmodifiableList(ArrayList(guesses))
+        cache.put(key, snapshot)
+        return snapshot
+    }
+
     fun detect(text: String): String? {
-        val key = text.take(500); cache.get(key)?.let { return it.ifEmpty { null } }
-        val guess = cld3()?.rank(key, 1)?.firstOrNull()
-        val language = if (guess == null || !guess.reliable || guess.probability < 0.3f) null else code(guess.language, key)
-        cache.put(key, language ?: NONE)
-        return language
+        val key = text.take(MAX_TEXT)
+        val guess = ranking(key)?.firstOrNull() ?: return null
+        return if (!guess.reliable || guess.probability < 0.3f) null else code(guess.language, key)
     }
 
     /**
@@ -58,9 +71,10 @@ object LangId {
      * Slovak) score near each other on a single line of text.
      */
     fun plausible(text: String, language: String, share: Float = 0.3f): Boolean {
-        val guesses = cld3()?.rank(text, 32) ?: return false
+        val key = text.take(MAX_TEXT)
+        val guesses = ranking(key) ?: return false
         val top = guesses.firstOrNull()?.probability ?: return false
-        return guesses.any { code(it.language, text) == language && it.probability >= share * top }
+        return guesses.any { code(it.language, key) == language && it.probability >= share * top }
     }
 
     /**
@@ -70,10 +84,11 @@ object LangId {
      */
     fun likeliest(text: String, candidates: Set<String>): String? {
         if (candidates.isEmpty()) return null
-        cld3()?.rank(text, 32)
-            ?.firstOrNull { code(it.language, text) in candidates && it.probability > 0.01f }
-            ?.let { return code(it.language, text) }
-        val script = ScriptMerge.dominant(text) ?: return null
+        val key = text.take(MAX_TEXT)
+        ranking(key)
+            ?.firstOrNull { code(it.language, key) in candidates && it.probability > 0.01f }
+            ?.let { return code(it.language, key) }
+        val script = ScriptMerge.dominant(key) ?: return null
         return candidates.filter { Script.forLanguage(it) == script }.singleOrNull()
     }
 }

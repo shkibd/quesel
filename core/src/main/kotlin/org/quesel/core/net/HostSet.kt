@@ -10,12 +10,9 @@ import java.io.FileOutputStream
 import java.io.Writer
 
 /**
- * An immutable, compact set of normalized host names. Entries are stored reversed label by
- * label ("com.example.ads" for "ads.example.com") and sorted in one flat UTF-8 byte array with
- * an offset table, so the strings do not live on the Java heap as individual objects. A lookup
- * allocates nothing and binary-searches each suffix that the old `h in set` loop tried (the host
- * and every parent domain down to two labels), which keeps the "a host also blocks its
- * subdomains" behaviour.
+ * An immutable set of normalized host names, stored reversed and sorted in one UTF-8 array
+ * with an offset table so lookups allocate nothing: each suffix down to two labels is
+ * binary-searched, keeping the "a host also blocks its subdomains" behaviour.
  */
 class HostSet private constructor(
     private val data: ByteArray,
@@ -27,8 +24,13 @@ class HostSet private constructor(
     /** True when [host] or one of its parent domains is stored; [host] must already be lowercase. */
     fun matches(host: CharSequence): Boolean {
         var start = 0
+        // A parent's reversed name is a prefix of the child's, so it sorts before the child's
+        // insertion point: each search can stop there instead of rescanning the whole set.
+        var high = size - 1
         while (start < host.length) {
-            if (containsReversed(host, start, host.length)) return true
+            val found = findReversed(host, start, host.length, high)
+            if (found >= 0) return true
+            high = -found - 2
             val dot = indexOfDot(host, start)
             if (dot < 0) return false
             val next = dot + 1
@@ -81,19 +83,20 @@ class HostSet private constructor(
     /** Bytes retained by the two arrays (used by the review's measurement test). */
     internal fun compactBytes(): Int = data.size + starts.size * Int.SIZE_BYTES
 
-    private fun containsReversed(host: CharSequence, start: Int, end: Int): Boolean {
+    /** Stored index for the reversed query, or `-(insertionPoint + 1)` when it is absent. */
+    private fun findReversed(host: CharSequence, start: Int, end: Int, high: Int): Int {
         var low = 0
-        var high = size - 1
-        while (low <= high) {
-            val middle = (low + high) ushr 1
+        var top = high
+        while (low <= top) {
+            val middle = (low + top) ushr 1
             val comparison = compare(starts[middle], starts[middle + 1], host, start, end)
             when {
                 comparison < 0 -> low = middle + 1
-                comparison > 0 -> high = middle - 1
-                else -> return true
+                comparison > 0 -> top = middle - 1
+                else -> return middle
             }
         }
-        return false
+        return -(low + 1)
     }
 
     /** Compares a stored reversed host with reverse([host] from [start] to [end]). */
@@ -102,6 +105,16 @@ class HostSet private constructor(
         var q = end
         while (e < entryEnd && q > start) {
             val first = data[e].toInt() and 0xFF
+            if (first < 0x80) {
+                // Both ASCII: a code unit below 0x80 cannot be half of a surrogate pair.
+                val queryChar = host[q - 1].code
+                if (queryChar < 0x80) {
+                    if (first != queryChar) return if (first < queryChar) -1 else 1
+                    e++
+                    q--
+                    continue
+                }
+            }
             val code: Int
             when {
                 first < 0x80 -> { code = first; e++ }
@@ -171,7 +184,8 @@ class HostSet private constructor(
         fun add(host: String) {
             if (host.isEmpty()) return
             ensureData(host.length * 3)
-            ensureStarts(count + 2)
+            val neededStarts = count + 2
+            if (neededStarts > starts.size) starts = starts.copyOf(grownCapacity(starts.size, neededStarts.toLong()))
             appendReversed(host)
             count++
             starts[count] = dataSize
@@ -296,18 +310,9 @@ class HostSet private constructor(
         }
 
         private fun ensureData(extra: Int) {
-            val needed = dataSize + extra
-            if (needed <= data.size) return
-            var capacity = data.size
-            while (capacity < needed) capacity += capacity shr 1
-            data = data.copyOf(capacity)
-        }
-
-        private fun ensureStarts(needed: Int) {
-            if (needed <= starts.size) return
-            var capacity = starts.size
-            while (capacity < needed) capacity += capacity shr 1
-            starts = starts.copyOf(capacity)
+            // Long arithmetic: the sum and the 1.5x growth could otherwise wrap at multi-GB sizes.
+            val needed = dataSize.toLong() + extra.toLong()
+            if (needed > data.size) data = data.copyOf(grownCapacity(data.size, needed))
         }
 
         private companion object {
@@ -347,6 +352,17 @@ class HostSet private constructor(
         /** A builder for hosts arriving one at a time, e.g. from [BlocklistParser.parse]. */
         fun builder(): Builder = Builder()
 
+        /** The next capacity for [needed] bytes/entries (1.5x growth), never wrapped negative. */
+        internal fun grownCapacity(capacity: Int, needed: Long): Int {
+            var result = capacity
+            while (result.toLong() < needed) {
+                val grown = result + (result shr 1)
+                if (grown <= result) return needed.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                result = grown
+            }
+            return result
+        }
+
         /** Reads a cache written by [write]; null when it is missing, stale, corrupt or another version. */
         fun read(file: File, stamp: String): HostSet? {
             if (!file.isFile) return null
@@ -363,7 +379,8 @@ class HostSet private constructor(
                     val checksum = input.readInt()
                     val count = input.readInt()
                     val length = input.readInt()
-                    if (count < 0 || length < 0 || count > length || length.toLong() > file.length()) return null
+                    if (count < 0 || length < 0 || count > length || length.toLong() > file.length() ||
+                        (count.toLong() + 1) * Int.SIZE_BYTES + length > file.length()) return null
                     val starts = IntArray(count + 1)
                     for (i in starts.indices) starts[i] = input.readInt()
                     if (starts[0] != 0 || starts[count] != length) return null

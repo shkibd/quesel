@@ -59,4 +59,10 @@ class GreedyArgMaxTest {
         assertEquals(0, greedyArgMax(floatArrayOf(1f, 2f), intArrayOf(0, 1), IntArray(0)))
         assertEquals(0, oldArgMax(floatArrayOf(1f, 2f), setOf(0, 1), emptySet()))
     }
+
+    @Test
+    fun onlyTheFirstBannedCountEntriesAreBanned() {
+        // A reused scratch array has stale ids past the count; they must not affect the scan.
+        assertEquals(2, greedyArgMax(floatArrayOf(9f, 3f, 8f), intArrayOf(0, 2), 1, IntArray(0)))
+    }
 }

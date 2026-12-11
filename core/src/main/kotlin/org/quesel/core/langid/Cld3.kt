@@ -1,6 +1,5 @@
 package org.quesel.core.langid
 
-import java.io.ByteArrayOutputStream
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.min
@@ -65,34 +64,46 @@ class Cld3(private val model: Cld3Model) {
         }
         var sum = 0.0f
         for (score in scores) sum += exp((score - max).toDouble()).toFloat()
-        val topProbability = exp((max - (max + ln(sum.toDouble()).toFloat())).toDouble()).toFloat()
+        // 1/sum is the same softmax value for the maximum as exp(max - (max + ln(sum))) up to
+        // float rounding, and the reference tolerance covers that.
+        val topProbability = 1.0f / sum
+        if (topN == 1) {
+            val language = model.languages[best]
+            return listOf(Guess(language, topProbability, reliable(language, topProbability)))
+        }
+        // exp() is monotone in the score and the old comparator ranked the softmax values, so
+        // sorting the raw scores keeps the order; equal scores keep the lower language index.
         val ranked = scores.indices.sortedWith(
-            compareByDescending<Int> { index ->
-                if (index == best) topProbability else exp((scores[index] - max).toDouble()).toFloat() / sum
-            }.thenBy { it })
-        return ranked.take(min(topN, ranked.size)).map { index ->
+            compareByDescending<Int> { scores[it] }.thenBy { it })
+        val count = min(topN, ranked.size)
+        val guesses = ArrayList<Guess>(count)
+        for (i in 0 until count) {
+            val index = ranked[i]
             val probability = if (index == best) topProbability
             else exp((scores[index] - max).toDouble()).toFloat() / sum
             val language = model.languages[index]
-            Guess(language, probability, reliable(language, probability))
+            guesses.add(Guess(language, probability, reliable(language, probability)))
         }
+        return guesses
     }
 
     private fun findLanguageScores(bytes: ByteArray): FloatArray {
         val valid = Scripts.validPrefix(bytes, min(bytes.size, MAX_INPUT))
-        val cleaned = ByteArrayOutputStream(valid)
+        // One buffer for the combined spans and their zero padding. Lowercasing can grow a code
+        // point (2-byte to 3-byte) and every span adds a separating space, so 3x the valid input
+        // covers the old ByteArrayOutputStream's growth without its extra copies.
+        val buffer = ByteArray(valid * 3 + 8)
+        var used = 0
         if (valid > 0) {
             val scanner = ScriptScanner(bytes, 0, valid)
             val span = ScriptScanner.Span()
             while (scanner.getOneScriptSpanLower(span)) {
-                cleaned.write(span.buffer, 0, span.textBytes)
+                System.arraycopy(span.buffer, 0, buffer, used, span.textBytes)
+                used += span.textBytes
             }
         }
-        val cleanedBytes = cleaned.toByteArray()
-        val padded = ByteArray(cleanedBytes.size + 8)
-        System.arraycopy(cleanedBytes, 0, padded, 0, cleanedBytes.size)
-        val squeezed = TextSqueeze.squeeze(padded, cleanedBytes.size)
-        val selected = TextSqueeze.select(padded, 0, squeezed)
+        val squeezed = TextSqueeze.squeeze(buffer, used)
+        val selected = TextSqueeze.select(buffer, 0, squeezed)
         return Features.scores(model, selected)
     }
 

@@ -113,6 +113,41 @@ class CancelScopeTest {
         assertTrue(running.cancelled)
     }
 
+    @Test
+    fun isCancelledIsAVolatileRead() {
+        val field = CancelScope::class.java.getDeclaredField("cancelled")
+        assertTrue("isCancelled must not take the scope lock", java.lang.reflect.Modifier.isVolatile(field.modifiers))
+    }
+
+    @Test
+    fun aFutureCompletedNormallyIsDetachedFromTheScope() {
+        val scope = CancelScope()
+        val future = java.util.concurrent.CompletableFuture<String>()
+        scope.own(future)
+        assertEquals("own() must register a live future", 1, actionCount(scope))
+        future.complete("done")
+        assertEquals("a completed future must not stay registered", 0, actionCount(scope))
+        scope.cancel()
+        assertFalse("a future completed before cancel is not cancelled", future.isCancelled)
+    }
+
+    @Test
+    fun aFutureCompletingAfterTheScopeWasCancelledIsReleased() {
+        val scope = CancelScope()
+        val future = java.util.concurrent.CompletableFuture<String>()
+        scope.own(future)
+        scope.cancel()
+        assertTrue("cancel() cancels an owned future", future.isCancelled)
+        assertEquals(0, actionCount(scope))
+        future.complete("late")
+        assertEquals("late completion must not leave an action behind", 0, actionCount(scope))
+    }
+
+    private fun actionCount(scope: CancelScope): Int {
+        val field = CancelScope::class.java.getDeclaredField("actions").apply { isAccessible = true }
+        return (field.get(scope) as List<*>).size
+    }
+
     private class RecordingFuture(private val done: Boolean) : java.util.concurrent.Future<Int> {
         var cancelled = false
         override fun cancel(mayInterruptIfRunning: Boolean): Boolean { cancelled = true; return true }
