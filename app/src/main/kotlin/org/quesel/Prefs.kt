@@ -110,7 +110,7 @@ object Prefs {
     /** Text recognition speed; an unknown stored value uses Balanced (PP-OCRv5 mobile). */
     val ocrSpeed get() = OcrSpeed.of(s("ocr_speed", OcrSpeed.BALANCED.wire)) ?: OcrSpeed.BALANCED
     /** What happens after a selection; an unknown stored value does nothing (it never reads or uploads). */
-    val afterSelection get() = AfterSelection.of(s("after_select", AfterSelection.IMAGE.wire)) ?: AfterSelection.NONE
+    val afterSelection get() = AfterSelection.of(s("after_select", AfterSelection.TEXT.wire)) ?: AfterSelection.NONE
     /** What the search bar's screen button does; an unknown stored value searches the image. */
     val screenAction get() = ScreenAction.of(s("screen_button", ScreenAction.IMAGE.id)) ?: ScreenAction.IMAGE
 

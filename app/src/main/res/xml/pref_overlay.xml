@@ -10,7 +10,7 @@
         <SwitchPreferenceCompat app:key="show_source" app:defaultValue="false" app:iconSpaceReserved="false"
             app:title="@string/set_on_device_online_switch"
             app:summary="@string/set_on_device_online_switch_summary" />
-        <ListPreference app:key="after_select" app:defaultValue="image" app:entries="@array/after_select_names" app:entryValues="@array/after_select_values"
+        <ListPreference app:key="after_select" app:defaultValue="text" app:entries="@array/after_select_names" app:entryValues="@array/after_select_values"
             app:iconSpaceReserved="false" app:title="@string/set_after_selecting" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="screen_button" app:defaultValue="image" app:entries="@array/screen_button_names" app:entryValues="@array/screen_button_values"
             app:iconSpaceReserved="false" app:title="@string/set_screen_button" app:useSimpleSummaryProvider="true" />

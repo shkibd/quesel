@@ -106,7 +106,7 @@ class XmlStoredValuesVerifyTest {
         assertEquals(CapturePalette.PRISM.wire, default("capture_palette"))
         assertEquals(BubbleStyle.OVERLAY.wire, default("bubble_style"))
         assertEquals(CaptureMode.SELECT.pref, default("on_activate"))
-        assertEquals(AfterSelection.IMAGE.wire, default("after_select"))
+        assertEquals(AfterSelection.TEXT.wire, default("after_select"))
         assertEquals(ScreenAction.IMAGE.id, default("screen_button"))
         assertEquals(TileAction.SELECT.id, default("tile_1_action"))
         assertEquals(TileAction.TEXT.id, default("tile_2_action"))
