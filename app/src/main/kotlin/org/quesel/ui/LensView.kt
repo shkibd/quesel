@@ -28,6 +28,7 @@ import org.quesel.ui.lens.TextSelection
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import org.quesel.core.ui.BlockOrder
 
 /**
  * Full-screen frozen frame with circle/scribble/tap selection, resizable selection corners,
@@ -78,7 +79,11 @@ class LensView(c: Context) : View(c) {
     var words: List<Word>
         get() = textSelection.words
         set(v) { originalWords = v }
-    private var translatedWords: List<Word> = emptyList()
+    /** Each translated overlay's box (frame pixels) with its words. */
+    private var translatedWords: List<Pair<RectF, List<Word>>> = emptyList()
+    // The translation's words with the screen's untranslated ones, built for these two inputs.
+    private var mixed: List<Word> = emptyList()
+    private var mixedOf: Pair<Any, Any>? = null
     var overlays: List<Overlay> = emptyList()
         set(v) {
             if (field.isEmpty() && v.isNotEmpty()) fade { ovT = it }
@@ -216,11 +221,33 @@ class LensView(c: Context) : View(c) {
     private fun syncWords() {
         val active = when {
             !modes.text -> emptyList()
-            // The words the user sees: the translation's once it is drawn, the screen's otherwise.
-            modes.translate && showOverlays && translatedWords.isNotEmpty() -> translatedWords
+            // The words the user sees: the translation's once it is drawn, with the screen's
+            // words that were not translated (English, numbers, labels); the screen's otherwise.
+            modes.translate && showOverlays && translatedWords.isNotEmpty() -> mixedWords()
             else -> originalWords
         }
         if (textSelection.words !== active) textSelection.words = active
+    }
+
+    /**
+     * Translated blocks and the screen's lines outside them, as one list in reading order (a
+     * selection range follows it), each line numbered anew.
+     */
+    private fun mixedWords(): List<Word> {
+        val key = translatedWords to originalWords
+        mixedOf?.let { if (it.first === key.first && it.second === key.second) return mixed }
+        val units = ArrayList(translatedWords)
+        originalWords.filter { w -> translatedWords.none { it.first.contains(w.rect.centerX(), w.rect.centerY()) } }
+            .groupBy { it.line }.values.forEach { ws -> units += RectF(ws[0].rect).apply { ws.forEach { union(it.rect) } } to ws }
+        val out = ArrayList<Word>()
+        var line = 0
+        for (i in BlockOrder.order(units.map { (r, _) -> floatArrayOf(r.left, r.top, r.right, r.bottom) })) {
+            var last = units[i].second.firstOrNull()?.line
+            for (w in units[i].second) { if (w.line != last) { line++; last = w.line }; out += Word(w.rect, w.text, line) }
+            line++
+        }
+        mixed = out; mixedOf = key
+        return out
     }
 
     /**
@@ -234,10 +261,11 @@ class LensView(c: Context) : View(c) {
             if (translatedWords.isNotEmpty()) { translatedWords = emptyList(); syncWords() }
             return
         }
-        val out = ArrayList<Word>()
+        val out = ArrayList<Pair<RectF, List<Word>>>()
         val viewRect = RectF()
         var lineNo = 0
         for (o in overlays) {
+            val block = ArrayList<Word>()
             m.mapRect(viewRect, o.rect)
             val layout = OverlayDraw.ensureLayout(o, (viewRect.width() + 6 * d).toInt().coerceAtLeast(1),
                 viewRect.height() + 4 * d, d) ?: continue
@@ -257,12 +285,13 @@ class LensView(c: Context) : View(c) {
                             viewRect.left - 3 * d + right, viewRect.top - 2 * d + topOffset + bottom)
                         if (o.angle != 0f) rotate(r, viewRect.centerX(), viewRect.centerY(), o.angle)
                         val img = RectF(); inv.mapRect(img, r) // the corner bounds of a turned box
-                        out += Word(img, text.substring(i, j), lineNo)
+                        block += Word(img, text.substring(i, j), lineNo)
                     }
                     i = j
                 }
                 lineNo++
             }
+            if (block.isNotEmpty()) out += RectF(o.rect) to block
         }
         translatedWords = out
         syncWords()
