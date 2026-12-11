@@ -247,7 +247,6 @@ object Blocklist {
     }
 
     private fun fileFor(url: String): java.io.File {
-        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
-        return java.io.File(dir, digest.joinToString("") { "%02x".format(it) } + ".txt")
+        return java.io.File(dir, org.quesel.Sha256.of(url.toByteArray()) + ".txt")
     }
 }

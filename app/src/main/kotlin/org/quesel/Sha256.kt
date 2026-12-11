@@ -5,9 +5,8 @@ import java.io.InputStream
 import java.security.MessageDigest
 
 /**
- * Lowercase SHA-256, the one implementation used by the model store and its stamps. The build
- * script and `net/Net.kt` keep their own copies: one is not Kotlin app code, the other is
- * Claude-owned, and both can call [of] once that is decided.
+ * Lowercase SHA-256, the one implementation used by the model store, its stamps and the block
+ * list file names. The build script keeps its own copy: it is not app code.
  */
 object Sha256 {
     private const val HEX = "0123456789abcdef"
