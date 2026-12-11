@@ -9,6 +9,7 @@ below keeps its own license.
 | Component | License | Source |
 |---|---|---|
 | ncnn 20261020 (Tencent) | BSD-3-Clause | Official source release, built by `app/native.gradle.kts` with the patches in `third_party/ncnn/patches/` |
+| CLD3 (Compact Language Detector v3, Google) | Apache-2.0 | github.com/google/cld3 at `b48dc465`, converted with `tools/cld3/convert.py` |
 | bergamot-translator (Mozilla / browsermt) | MPL-2.0 | github.com/browsermt/bergamot-translator at the commit pinned in `tools/bergamot/build-android.sh`, with the build fixes in `tools/bergamot/scripts/` |
 | — Marian (in bergamot-translator) | MIT | |
 | — ruy, SentencePiece (in bergamot-translator) | Apache-2.0 | |

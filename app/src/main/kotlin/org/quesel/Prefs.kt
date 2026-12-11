@@ -101,7 +101,7 @@ object Prefs {
     val autoQr get() = b("auto_qr", true)
     /** Recognise the whole screen on device as soon as the overlay opens (selections then answer from it). */
     val preRead get() = b("pre_read", true)
-    /** Whether text may go to the platform TextClassifier (another app: ASI or the maker's). */
+    /** Whether selected text may go to the platform TextClassifier for dates and addresses (another app: ASI or the maker's); language identification does not use it. */
     val textClassifier get() = b("text_classifier", true)
     /** Take the text apps expose to accessibility services at capture time (exact and instant). */
     val appText get() = b("app_text", true)

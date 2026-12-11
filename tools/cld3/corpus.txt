@@ -1,0 +1,171 @@
+# Our own sample sentences for the CLD3 reference fixture, one "code<TAB>text" per line.
+# They are deliberately ordinary, mixed-length sentences; the fixture also adds UI-like
+# strings, digits, URLs, emoji, upper case and mixed-script variants in make_reference.py.
+af	Die weer is vandag baie mooi.
+af	Ons gaan môre na die winkel.
+af	Hy lees elke aand 'n boek.
+ar	الطقس جميل اليوم.
+ar	نحن ذاهبون إلى السوق غدا.
+ar	هو يقرأ كتابا كل مساء.
+az	Bu gün hava çox gözəldir.
+az	Sabah bazara gedirik.
+az	O, hər axşam kitab oxuyur.
+be	Сёння вельмі добрае надвор'е.
+be	Заўтра мы ідзём на рынак.
+be	Ён чытае кнігу кожны вечар.
+bg	Днес времето е много хубаво.
+bg	Утре отиваме на пазара.
+bg	Той чете книга всяка вечер.
+bn	আজ আবহাওয়া খুব সুন্দর।
+bn	আমরা কাল বাজারে যাচ্ছি।
+bn	সে প্রতিদিন সন্ধ্যায় বই পড়ে।
+bs	Danas je vrijeme veoma lijepo.
+bs	Sutra idemo na pijacu.
+bs	On svako veče čita knjigu.
+ca	Avui fa molt bon temps.
+ca	Demà anem al mercat.
+ca	Ell llegeix un llibre cada vespre.
+cs	Dnes je velmi pěkné počasí.
+cs	Zítra jdeme na trh.
+cs	Každý večer čte knihu.
+da	Vejret er meget dejligt i dag.
+da	I morgen går vi på markedet.
+da	Han læser en bog hver aften.
+de	Das Wetter ist heute sehr schön.
+de	Morgen gehen wir auf den Markt.
+de	Er liest jeden Abend ein Buch.
+el	Ο καιρός είναι πολύ ωραίος σήμερα.
+el	Αύριο πηγαίνουμε στην αγορά.
+el	Διαβάζει ένα βιβλίο κάθε βράδυ.
+en	The weather is very nice today.
+en	We are going to the market tomorrow.
+en	He reads a book every evening.
+es	Hoy hace muy buen tiempo.
+es	Mañana vamos al mercado.
+es	Él lee un libro cada noche.
+et	Ilm on täna väga ilus.
+et	Homme läheme turule.
+et	Ta loeb igal õhtul raamatut.
+eu	Gaur eguraldi oso ona egiten du.
+eu	Bihar merkatura goaz.
+eu	Berak liburu bat irakurtzen du arratsero.
+fa	امروز هوا بسیار خوب است.
+fa	فردا به بازار می رویم.
+fa	او هر شب یک کتاب می خواند.
+fi	Sää on tänään erittäin kaunis.
+fi	Huomenna menemme markkinoille.
+fi	Hän lukee kirjaa joka ilta.
+fr	Il fait très beau aujourd'hui.
+fr	Demain nous allons au marché.
+fr	Il lit un livre chaque soir.
+gl	Hoxe fai moi bo tempo.
+gl	Mañá imos ao mercado.
+gl	El le un libro cada noite.
+gu	આજે હવામાન ખૂબ સરસ છે.
+gu	આપણે કાલે બજારમાં જઈશું.
+gu	તે દરરોજ સાંજે પુસ્તક વાંચે છે.
+he	היום מזג האוויר נחמד מאוד.
+he	מחר אנחנו הולכים לשוק.
+he	הוא קורא ספר כל ערב.
+hi	आज मौसम बहुत अच्छा है।
+hi	हम कल बाज़ार जा रहे हैं।
+hi	वह हर शाम किताब पढ़ता है।
+hr	Danas je vrijeme vrlo lijepo.
+hr	Sutra idemo na tržnicu.
+hr	On svaku večer čita knjigu.
+hu	Ma nagyon szép idő van.
+hu	Holnap megyünk a piacra.
+hu	Minden este könyvet olvas.
+id	Cuaca hari ini sangat bagus.
+id	Besok kami pergi ke pasar.
+id	Dia membaca buku setiap malam.
+is	Veðrið er mjög gott í dag.
+is	Á morgun förum við á markaðinn.
+is	Hann les bók á hverju kvöldi.
+it	Oggi il tempo è molto bello.
+it	Domani andiamo al mercato.
+it	Legge un libro ogni sera.
+ja	今日はとてもいい天気です。
+ja	明日は市場に行きます。
+ja	彼は毎晩本を読みます。
+kn	ಇಂದು ಹವಾಮಾನ ತುಂಬಾ ಚೆನ್ನಾಗಿದೆ.
+kn	ನಾವು ನಾಳೆ ಮಾರುಕಟ್ಟೆಗೆ ಹೋಗುತ್ತೇವೆ.
+kn	ಅವನು ಪ್ರತಿದಿನ ಸಂಜೆ ಪುಸ್ತಕ ಓದುತ್ತಾನೆ.
+ko	오늘 날씨가 아주 좋습니다.
+ko	내일 우리는 시장에 갑니다.
+ko	그는 매일 저녁 책을 읽습니다.
+lt	Šiandien oras labai gražus.
+lt	Rytoj einame į turgų.
+lt	Jis kiekvieną vakarą skaito knygą.
+lv	Šodien laiks ir ļoti skaists.
+lv	Rīt mēs ejam uz tirgu.
+lv	Viņš katru vakaru lasa grāmatu.
+ml	ഇന്ന് കാലാവസ്ഥ വളരെ നല്ലതാണ്.
+ml	നാളെ ഞങ്ങൾ ചന്തയിൽ പോകുന്നു.
+ml	അവൻ എല്ലാ വൈകുന്നേരവും പുസ്തകം വായിക്കുന്നു.
+mr	आज हवामान खूप छान आहे.
+mr	उद्या आम्ही बाजारात जात आहोत.
+mr	तो दररोज संध्याकाळी पुस्तक वाचतो.
+ms	Cuaca hari ini sangat baik.
+ms	Esok kami pergi ke pasar.
+ms	Dia membaca buku setiap malam.
+nl	Het weer is vandaag erg mooi.
+nl	Morgen gaan we naar de markt.
+nl	Hij leest elke avond een boek.
+no	Været er veldig fint i dag.
+no	I morgen går vi på markedet.
+no	Han leser en bok hver kveld.
+pl	Dziś jest bardzo ładna pogoda.
+pl	Jutro idziemy na rynek.
+pl	On czyta książkę każdego wieczoru.
+pt	O tempo está muito bom hoje.
+pt	Amanhã vamos ao mercado.
+pt	Ele lê um livro todas as noites.
+ro	Astăzi vremea este foarte frumoasă.
+ro	Mâine mergem la piață.
+ro	El citește o carte în fiecare seară.
+ru	Сегодня очень хорошая погода.
+ru	Завтра мы идём на рынок.
+ru	Он читает книгу каждый вечер.
+sk	Dnes je veľmi pekné počasie.
+sk	Zajtra ideme na trh.
+sk	Každý večer číta knihu.
+sl	Danes je zelo lepo vreme.
+sl	Jutri gremo na tržnico.
+sl	Vsak večer bere knjigo.
+sq	Sot moti është shumë i bukur.
+sq	Nesër shkojmë në treg.
+sq	Ai lexon një libër çdo mbrëmje.
+sr	Данас је време веома лепо.
+sr	Сутра идемо на пијацу.
+sr	Он свако вече чита књигу.
+sv	Vädret är mycket fint idag.
+sv	I morgon går vi till marknaden.
+sv	Han läser en bok varje kväll.
+ta	இன்று வானிலை மிகவும் நன்றாக உள்ளது.
+ta	நாளை நாங்கள் சந்தைக்கு செல்கிறோம்.
+ta	அவன் ஒவ்வொரு மாலையும் புத்தகம் படிக்கிறான்.
+te	ఈరోజు వాతావరణం చాలా బాగుంది.
+te	రేపు మేము మార్కెట్కు వెళ్తాము.
+te	అతను ప్రతిరోజూ సాయంత్రం పుస్తకం చదువుతాడు.
+th	วันนี้อากาศดีมาก
+th	พรุ่งนี้เราไปตลาด
+th	เขาอ่านหนังสือทุกเย็น
+tl	Maganda ang panahon ngayon.
+tl	Bukas pupunta kami sa palengke.
+tl	Naghihintay siya ng bus tuwing umaga.
+tr	Bugün hava çok güzel.
+tr	Yarın pazara gidiyoruz.
+tr	O her akşam kitap okur.
+uk	Сьогодні дуже гарна погода.
+uk	Завтра ми йдемо на ринок.
+uk	Він читає книгу щовечора.
+ur	آج موسم بہت اچھا ہے۔
+ur	ہم کل بازار جا رہے ہیں۔
+ur	وہ ہر شام کتاب پڑھتا ہے۔
+vi	Hôm nay thời tiết rất đẹp.
+vi	Ngày mai chúng tôi đi chợ.
+vi	Anh ấy đọc sách mỗi tối.
+zh	今天天气非常好。
+zh	明天我们去市场。
+zh	他每天晚上都看书。

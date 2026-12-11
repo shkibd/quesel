@@ -147,7 +147,7 @@
     <string name="set_find_codes">Find QR codes and barcodes</string>
     <string name="set_find_codes_summary">Scans the frozen screen on device as soon as it opens</string>
     <string name="set_text_classifier">Use Android\'s text classifier</string>
-    <string name="set_text_classifier_summary">Gives selected text to Android\'s text classifier to find more dates and addresses, and text to translate to tell its language. That is another app on the phone: Android System Intelligence on phones with Google services, otherwise the maker\'s. Off: only Quesel\'s own patterns, and on-device translation guesses the language from the script</string>
+    <string name="set_text_classifier_summary">Gives selected text to Android\'s text classifier to find more dates and addresses. That is another app on the phone: Android System Intelligence on phones with Google services, otherwise the maker\'s. Off: only Quesel\'s own patterns. Language identification always runs on the device.</string>
     <string name="set_long_screenshot">Long screenshot</string>
     <string name="set_scroll_direction">Scroll direction</string>
     <string name="set_scroll_pace">Scrolling pace</string>
