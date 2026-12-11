@@ -205,22 +205,39 @@
         android:layout_gravity="bottom"
         android:clipChildren="false"
         android:clipToPadding="false"
-        android:gravity="center_vertical|end"
+        android:gravity="top|end"
         android:orientation="horizontal"
         android:paddingHorizontal="16dp"
         android:paddingBottom="16dp"
         android:visibility="gone">
 
-        <com.google.android.material.search.SearchBar
-            android:id="@+id/float_search"
+        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="56dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:hint="@string/ov_search"
-            app:backgroundTint="?attr/colorSurfaceContainerHigh"
-            app:defaultMarginsEnabled="false"
-            app:menu="@menu/lens_search_bar"
-            app:navigationIcon="@drawable/ic_search" />
+            android:orientation="vertical">
+
+            <com.google.android.material.search.SearchBar
+                android:id="@+id/float_search"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:hint="@string/ov_search"
+                app:backgroundTint="?attr/colorSurfaceContainerHigh"
+                app:defaultMarginsEnabled="false"
+                app:menu="@menu/lens_search_bar"
+                app:navigationIcon="@drawable/ic_search" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/float_pull"
+                style="?attr/materialIconButtonStyle"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center_horizontal"
+                android:contentDescription="@string/ov_open_panel"
+                app:icon="@drawable/ic_expand_less"
+                app:iconSize="24dp"
+                app:iconTint="?attr/colorOnSurfaceVariant" />
+        </LinearLayout>
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/float_island"

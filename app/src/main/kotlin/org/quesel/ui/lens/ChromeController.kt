@@ -238,8 +238,11 @@ class ChromeController(private val activity: LensActivity) {
             when (id) { R.id.mode_text -> activity.selection.enterText(); R.id.mode_translate -> activity.actions.enterTranslate() }
         }
         val search = activity.findViewById<com.google.android.material.search.SearchBar>(R.id.float_search)
-        fun openSearch() {
+        fun openPanel() {
             activity.panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
+        }
+        fun openSearch() {
+            openPanel()
             activity.queryField.requestFocus()
             activity.getSystemService(InputMethodManager::class.java).showSoftInput(activity.queryField, 0)
         }
@@ -257,6 +260,26 @@ class ChromeController(private val activity: LensActivity) {
             ?.setTitle(org.quesel.ui.ScreenButton.label())
         search.setOnMenuItemClickListener { item ->
             if (item.itemId == R.id.float_search_image) { screenAction(); true } else false
+        }
+        // The flat arrow under the search bar pulls the full box up; an upward swipe on it does too.
+        activity.findViewById<View>(R.id.float_pull).apply {
+            setOnClickListener { openPanel() }
+            val slop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
+            setOnTouchListener(object : View.OnTouchListener {
+                private var downY = 0f
+                private var swiped = false
+                override fun onTouch(v: View, e: android.view.MotionEvent): Boolean {
+                    when (e.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> { downY = e.y; swiped = false }
+                        android.view.MotionEvent.ACTION_MOVE ->
+                            if (!swiped && downY - e.y > slop) { swiped = true; openPanel() }
+                        // Consume the lift so the click does not open the box a second time.
+                        android.view.MotionEvent.ACTION_UP -> if (swiped) { swiped = false; return true }
+                        android.view.MotionEvent.ACTION_CANCEL -> swiped = false
+                    }
+                    return false
+                }
+            })
         }
         activity.findViewById<View>(R.id.float_text).setOnClickListener {
             if (activity.lens.mode == LensMode.TEXT) activity.modes.clearChecked() else activity.modes.check(R.id.mode_text)

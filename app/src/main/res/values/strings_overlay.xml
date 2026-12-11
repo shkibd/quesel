@@ -9,6 +9,7 @@
     <string name="ov_models">Models</string>
     <string name="ov_close">Close</string>
     <string name="ov_more_actions">More actions</string>
+    <string name="ov_open_panel">Open the full box</string>
     <string name="ov_text">Text</string>
     <string name="ov_translate">Translate</string>
     <string name="ov_translation">Translation</string>
