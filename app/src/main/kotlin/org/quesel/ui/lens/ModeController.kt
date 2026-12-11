@@ -19,8 +19,9 @@ internal class ModeController(private val activity: LensActivity) {
         if (on == m.text) return
         if (on) {
             if (m.translate) {
-                lens.showOverlays = true
                 lens.modes = m.copy(text = true)
+                // The screen's own words, for when a tap shows the original under the translation.
+                if (lens.originalWords.isEmpty()) selection.loadWords()
                 activity.panel.syncBar(); activity.syncReading()
             } else selection.enterText()
         } else if (m.translate) {
@@ -42,10 +43,10 @@ internal class ModeController(private val activity: LensActivity) {
         if (m.text) selection.enterText() else selection.enterSelect()
     }
 
-    /** Text mode's session switch: drags circle a region instead of selecting words. */
+    /** The session's circle switch, with Text or Translate on: drags circle a region instead of selecting words. */
     fun toggleCircle() {
         val m = lens.modes
-        if (!m.text || m.translate) return
+        if (!m.text && !m.translate) return
         activity.menu.dismissTextBar()
         lens.modes = m.copy(circle = !m.circle)
         selection.clearSelectionState()

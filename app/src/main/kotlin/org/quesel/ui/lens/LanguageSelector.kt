@@ -8,19 +8,19 @@ import org.quesel.R
 import java.util.Locale
 
 /**
- * The overlay's source-over-target language control: the bar's compact two-line form and the
- * panel's wider one side by side. Each side names itself to accessibility and opens its own
- * picker; [TAG] marks the panel copy so the top-right language chip can step aside.
+ * The panel's source and target language selectors, side by side with an arrow between. Each
+ * side names itself to accessibility and opens its own picker; [TAG] marks the selector so the
+ * top-right language chip can step aside while the panel shows it.
  */
 internal class LanguageSelector private constructor(private val root: View) {
     private val from = root.findViewById<TextView>(R.id.lang_from)
     private val to = root.findViewById<TextView>(R.id.lang_to)
 
-    /** Paints the labels; [narrow] shortens them to their language codes on a compact bar. */
-    fun bind(source: String?, target: String, narrow: Boolean, onSource: () -> Unit, onTarget: () -> Unit) {
+    /** Paints the labels and wires each side to its picker. */
+    fun bind(source: String?, target: String, onSource: () -> Unit, onTarget: () -> Unit) {
         val display = Locale.getDefault()
-        val sourceLabel = if (source == null) root.context.getString(R.string.ov_auto) else label(source, narrow, display)
-        val targetLabel = label(target, narrow, display)
+        val sourceLabel = if (source == null) root.context.getString(R.string.ov_auto) else label(source, display)
+        val targetLabel = label(target, display)
         from.text = sourceLabel
         to.text = targetLabel
         from.contentDescription = root.context.getString(R.string.ov_translation_source_desc, sourceLabel)
@@ -29,16 +29,12 @@ internal class LanguageSelector private constructor(private val root: View) {
         to.setOnClickListener { onTarget() }
     }
 
-    private fun label(code: String, narrow: Boolean, display: Locale): String =
-        if (narrow) code.substringBefore('-').uppercase(display)
-        else Locale.forLanguageTag(code).getDisplayName(display).ifBlank { code }
+    private fun label(code: String, display: Locale): String =
+        Locale.forLanguageTag(code).getDisplayName(display).ifBlank { code }
 
     companion object {
         /** Identifies the panel's selector in the results column. */
         val TAG = Any()
-
-        /** The floating bar's vertical control, from its inflated layout root. */
-        fun vertical(root: View) = LanguageSelector(root)
 
         /** The panel's horizontal control, added to [parent] and tagged for [TAG]. */
         fun horizontal(parent: ViewGroup): LanguageSelector {

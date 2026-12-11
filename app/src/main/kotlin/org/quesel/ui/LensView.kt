@@ -86,7 +86,8 @@ class LensView(c: Context) : View(c) {
             rebuildTranslatedWords()
             invalidate()
         }
-    var showOverlays = true; set(v) { field = v; invalidate() }
+    /** False while a tap compares with the original; Text then selects the screen's own words. */
+    var showOverlays = true; set(v) { field = v; syncWords(); invalidate() }
 
     /**
      * Text is still being read in Text mode: per the setting, a soft light in the accent colours
@@ -138,7 +139,7 @@ class LensView(c: Context) : View(c) {
     private val textSelection = TextSelection(
         this, d, primary,
         toImage = { x, y -> toImage(x, y) },
-        onCodeAt = { x, y -> codeAt(x, y)?.let { Haptics.tick(this, HapticFeedbackConstants.CONTEXT_CLICK); onCode(it) } },
+        onCodeAt = { x, y -> codeAt(x, y)?.let { Haptics.tick(this, HapticFeedbackConstants.CONTEXT_CLICK); onCode(it) } != null },
     )
 
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -169,6 +170,8 @@ class LensView(c: Context) : View(c) {
         textSelection.onTextCleared = { onTextCleared() }
         textSelection.onTextMoving = { onTextMoving() }
         textSelection.onFirstWords = { fade { wordsT = it } }
+        // Text with Translate: a tap away from the words compares, as in Translate alone.
+        textSelection.onEmptyTap = { if (modes.translate) { Haptics.tick(this, HapticFeedbackConstants.CONTEXT_CLICK); showOverlays = !showOverlays } }
         codePaint.color = primary
         updateBadgeTextSize()
     }
@@ -213,7 +216,8 @@ class LensView(c: Context) : View(c) {
     private fun syncWords() {
         val active = when {
             !modes.text -> emptyList()
-            modes.translate -> translatedWords
+            // The words the user sees: the translation's once it is drawn, the screen's otherwise.
+            modes.translate && showOverlays && translatedWords.isNotEmpty() -> translatedWords
             else -> originalWords
         }
         if (textSelection.words !== active) textSelection.words = active
@@ -310,7 +314,7 @@ class LensView(c: Context) : View(c) {
         if (translations) {
             // The overlays stay visible under the selection: translated words are washed, and a
             // circled area (Translate alone) keeps its brackets over the translated text.
-            if (state.text) textSelection.drawSelected(c, m, wordsT)
+            if (state.text && !state.circleDrag) textSelection.drawSelected(c, m, wordsT)
             if (sel != null) drawSelectionMarks(c, sel)
             else if (busy) effects.drawBusyScan(c)
             drawLasso(c)
@@ -396,12 +400,25 @@ class LensView(c: Context) : View(c) {
         if (frame == null) return false
         val m = modes
         return when {
-            m.translatedWords -> textSelection.touch(e)
-            m.text && !m.circleDrag -> textSelection.touch(e)
-            m.text -> touchSelect(e) // Text with circle on: words stay, the drag selects a region
-            m.translate -> touchSelect(e, compareTap = true) // Translate alone: drag circles, tap compares
+            m.circleDrag -> touchSelect(e, compareTap = m.translate) // a drag circles; with Translate a tap compares
+            m.text -> textSelection.touch(e) // the words shown: the translation's or the screen's
+            m.translate -> touchCompare(e) // Translate alone, circle off: a tap compares
             else -> touchSelect(e)
         }
+    }
+
+    private var compareX = 0f; private var compareY = 0f
+
+    /** A tap compares with the original, or clears a selection made while circling was on. */
+    private fun touchCompare(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { compareX = e.x; compareY = e.y }
+            MotionEvent.ACTION_UP -> if (hypot(e.x - compareX, e.y - compareY) < 24 * d) {
+                Haptics.tick(this, HapticFeedbackConstants.CONTEXT_CLICK)
+                if (selection != null) onClearSelection() else showOverlays = !showOverlays
+            }
+        }
+        return true
     }
 
     private fun touchSelect(e: MotionEvent, compareTap: Boolean = false): Boolean {

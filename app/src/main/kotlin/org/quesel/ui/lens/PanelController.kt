@@ -211,18 +211,16 @@ class PanelController(
         activity.syncingModes = false
         activity.findViewById<MaterialButton>(R.id.float_text).isChecked = m.text
         activity.findViewById<MaterialButton>(R.id.float_translate).isChecked = m.translate
-        val circle = activity.findViewById<View>(R.id.float_circle); val transcribe = activity.findViewById<MaterialButton>(R.id.float_transcribe)
-        val lang = activity.findViewById<View>(R.id.float_lang); val live = activity.findViewById<View>(R.id.float_live)
-        val wantCircle = m.text && !m.translate; val wantText = m.text
-        val wantTranslate = m.translate; val narrow = narrow()
-        val wantLive = wantTranslate && EdgeService.instance != null && !narrow
+        val circle = activity.findViewById<MaterialButton>(R.id.float_circle); val transcribe = activity.findViewById<MaterialButton>(R.id.float_transcribe)
+        val live = activity.findViewById<View>(R.id.float_live)
+        circle.isChecked = m.circle
+        val wantCircle = m.text || m.translate; val wantText = m.text
+        val wantLive = m.translate && EdgeService.instance != null && !narrow()
         val changed = (circle.visibility == View.VISIBLE) != wantCircle ||
-            (transcribe.visibility == View.VISIBLE) != wantText ||
-            (lang.visibility == View.VISIBLE) != wantTranslate || (live.visibility == View.VISIBLE) != wantLive
+            (transcribe.visibility == View.VISIBLE) != wantText || (live.visibility == View.VISIBLE) != wantLive
         animateBar(changed)
         circle.visibility = if (wantCircle) View.VISIBLE else View.GONE
         transcribe.visibility = if (wantText) View.VISIBLE else View.GONE
-        lang.visibility = if (wantTranslate) View.VISIBLE else View.GONE
         live.visibility = if (wantLive) View.VISIBLE else View.GONE
         activity.syncLanguage()
     }

@@ -18,42 +18,27 @@ import org.quesel.ui.motionDuration
  * target (stored in Prefs) and this session's source; the bar is the platform's own floating
  * ActionMode, so Copy, Share and Select all behave like text in any app.
  */
-class MenuController(private val activity: LensActivity, private val lens: LensView, private val floatBar: android.view.ViewGroup) {
+class MenuController(private val activity: LensActivity, private val lens: LensView) {
     private var textBar: ActionMode? = null
-    /** The bar's last combined language label, so a change can animate its width. */
-    private var lastBarLabel: String? = null
 
     fun languageLabel(): String = LensLayout.languageLabel(activity.translateSource, Prefs.targetLang)
 
-    /** Shows the language label on the sheet's chip and the bar's source/target selector. */
+    /**
+     * Shows the language label on the top-right chip while a translation mode is on. A translation
+     * in the panel has its own source/target selector there, so the chip steps aside for it.
+     */
     fun applyLanguage() {
-        val active = lens.modes.translate
         val label = languageLabel()
-        lastBarLabel = label
         val chip = activity.findViewById<com.google.android.material.button.MaterialButton>(R.id.lang_chip)
         chip.text = label
         chip.contentDescription = activity.getString(R.string.ov_translation_language_desc, label)
-        // The floating bar carries the control itself while it is on screen; the sheet uses the chip.
-        // A translated selection in the panel has its own source/target selector: no duplicate chip.
-        val selectorShown = activity.sheetReady &&
+        val selectorShown = activity.sheetReady && activity.sheet.state != com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_HIDDEN &&
             activity.findViewById<View>(R.id.results).findViewWithTag<View>(LanguageSelector.TAG) != null
-        chip.visibility = if (active && !activity.panel.floatBarShowing() && !selectorShown) View.VISIBLE else View.GONE
-        LanguageSelector.vertical(activity.findViewById(R.id.float_lang)).bind(
-            activity.translateSource, Prefs.targetLang, activity.panel.narrow(),
-            onSource = { showLanguagePicker(initialTarget = false) },
-            onTarget = { showLanguagePicker(initialTarget = true) },
-        )
+        chip.visibility = if (lens.modes.translate && !selectorShown) View.VISIBLE else View.GONE
     }
 
-    /** The bar's width changes with its label, animated when it is there to animate. */
-    fun syncLanguage() {
-        val changed = lastBarLabel != null && lastBarLabel != languageLabel()
-        if (changed && Prefs.animations && activity.panel.floatBarShowing() && floatBar.isLaidOut) {
-            android.transition.TransitionManager.beginDelayedTransition(floatBar,
-                android.transition.AutoTransition().setDuration(activity.motionDuration(com.google.android.material.R.attr.motionDurationShort4, 180)))
-        }
-        applyLanguage()
-    }
+    /** Kept for the callers that changed the language or the modes. */
+    fun syncLanguage() = applyLanguage()
 
     /** The language picker; the target is stored in Prefs, the source lives for this overlay only. */
     fun showLanguagePicker(initialTarget: Boolean = false, after: (() -> Unit)? = null) {

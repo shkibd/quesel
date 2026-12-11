@@ -474,7 +474,6 @@
     <string name="set_screen_translate">Translate the screen</string>
     <string name="set_screen_chat">Ask AI about the screen</string>
     <string name="set_ai_chat">AI chat</string>
-    <string name="set_copy_text">Copy text</string>
     <string name="set_read_text">Read text</string>
     <string name="set_translate">Translate</string>
     <string name="set_search_text">Search text</string>

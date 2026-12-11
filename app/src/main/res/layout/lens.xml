@@ -288,14 +288,6 @@
                         android:tooltipText="@string/ov_translate"
                         app:icon="@drawable/ic_translate" />
 
-                    <include
-                        android:id="@+id/float_lang"
-                        layout="@layout/item_language_selector"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:layout_marginHorizontal="2dp"
-                        android:visibility="gone" />
-
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/float_live"
                         style="?attr/materialIconButtonStyle"

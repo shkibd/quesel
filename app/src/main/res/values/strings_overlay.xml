@@ -18,7 +18,6 @@
     <string name="ov_search">Search</string>
     <string name="ov_share">Share</string>
     <string name="ov_copy">Copy</string>
-    <string name="ov_copy_text">Copy text</string>
     <string name="ov_retry">Retry</string>
     <string name="ov_run_again">Run again</string>
     <string name="ov_save">Save</string>
@@ -102,9 +101,8 @@
 
     <!-- Translation and screen reading. -->
     <string name="ov_translating">Translating…</string>
-    <string name="ov_detected_language">detected language</string>
     <string name="ov_already_in_language">The text is already in %1$s.</string>
-    <string name="ov_translation_status">%1$s → %2$s · %3$s · %4$d ms · %5$s sent</string>
+    <string name="ov_translation_screen_status">%1$s · %2$d ms · %3$s sent</string>
     <string name="ov_tap_compare">Tap the screen to compare with the original.</string>
     <string name="ov_translate_with">Translate with</string>
     <string name="ov_set_up_translators">Set up DeepL, Google or Microsoft…</string>

@@ -30,7 +30,8 @@ internal class TextSelection(
     /** Maps a touch point to frame pixels (the view's inverse matrix). */
     private val toImage: (Float, Float) -> FloatArray,
     /** A tap outside the words: the activity may open a code under the finger. */
-    private val onCodeAt: (Float, Float) -> Unit,
+    /** A tap away from the words: true when a code chip under it took the tap. */
+    private val onCodeAt: (Float, Float) -> Boolean,
 ) {
     var words: List<LensView.Word> = emptyList()
         set(v) {
@@ -53,6 +54,9 @@ internal class TextSelection(
     var onTextCleared: () -> Unit = {}
     var onTextMoving: () -> Unit = {}
     var onFirstWords: () -> Unit = {}
+    /** A tap on no word, with nothing selected and no code under it (Text with Translate compares). */
+    var onEmptyTap: () -> Unit = {}
+    private var emptyDown = false
 
     // Canvas washes over the frozen screenshot: literal white/alpha, the accent for the selection.
     private val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF }
@@ -125,7 +129,7 @@ internal class TextSelection(
     fun touch(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = e.x; downY = e.y
+                downX = e.x; downY = e.y; emptyDown = false
                 dragHandle = handleAt(e.x, e.y)
                 if (dragHandle != 0) {
                     view.removeCallbacks(longPressTick)
@@ -139,7 +143,7 @@ internal class TextSelection(
                 if (textAnchor < 0) {
                     view.removeCallbacks(longPressTick)
                     if (had) onTextCleared()
-                    onCodeAt(e.x, e.y)
+                    emptyDown = !onCodeAt(e.x, e.y) && !had
                 } else {
                     // A tap snaps to the word; a rest on the text gets the long-press tick.
                     Haptics.tick(view, HapticFeedbackConstants.CONTEXT_CLICK)
@@ -172,6 +176,9 @@ internal class TextSelection(
                 val r = textSel
                 if (dragHandle == 0 && r != null && r.first != r.last) Haptics.tick(view, HapticFeedbackConstants.GESTURE_END)
                 dragHandle = 0; textSel?.let { range -> onText(selectedText(range)) }
+                val still = hypot(e.x - downX, e.y - downY) <= ViewConfiguration.get(view.context).scaledTouchSlop
+                if (emptyDown && still && e.actionMasked == MotionEvent.ACTION_UP) onEmptyTap()
+                emptyDown = false
             }
         }
         return true

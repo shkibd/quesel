@@ -175,6 +175,7 @@ class ChromeController(private val activity: LensActivity) {
                     activity.panel.onSheetSettled(state)
                     if (activity.selection.hasReveal()) activity.selection.follow()
                     activity.codeChips.reposition()
+                    activity.applyLanguage() // the panel's own language selector shows or hides with it
                 }
             }
             override fun onSlide(v: View, offset: Float) {

@@ -76,6 +76,9 @@ class SelectionController(private val activity: LensActivity) {
         activity.selectionMenu.hide()
     }
 
+    /** Reads the screen's words for text selection, leaving the panel as it is. */
+    fun loadWords() = reader.withScreenText(partial = true) { lines -> lens.words = textWordsOf(lines) }
+
     fun enterText() {
         panel.endResults(clearPage = true)
         activity.gen.next(); activity.busy(false, null); adding = false; lens.addMode = false

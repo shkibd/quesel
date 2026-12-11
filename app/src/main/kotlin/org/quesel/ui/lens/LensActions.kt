@@ -128,14 +128,18 @@ class LensActions(private val activity: LensActivity) {
                 }
             }) { r ->
                 r.onSuccess { out ->
-                    val from = out.source?.let { Locale(it).displayLanguage } ?: activity.getString(R.string.ov_detected_language)
                     val to = Locale(Prefs.targetLang).displayLanguage
                     activity.results.removeAllViews()
                     if (out.engine == "none") {
                         if (LocalOcr.mostlyUnreadable) activity.scriptHint() else renderer.note(activity.getString(R.string.ov_already_in_language, to))
                         translatorChips(null, { e -> enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(null, "google", picked = true) }
                     } else {
-                        renderer.status(activity.getString(R.string.ov_translation_status, from, to,
+                        // The languages are the panel's own selectors (the detected source when on
+                        // Auto): changing either side translates the screen again.
+                        LanguageSelector.horizontal(activity.results).bind(activity.translateSource ?: out.source, Prefs.targetLang,
+                            onSource = { activity.menu.showLanguagePicker(initialTarget = false) },
+                            onTarget = { activity.menu.showLanguagePicker(initialTarget = true) })
+                        renderer.status(activity.getString(R.string.ov_translation_screen_status,
                             Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, android.os.SystemClock.elapsedRealtime() - t0,
                             Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)))
                         activity.recordHistory(org.quesel.core.history.HistoryKind.TRANSLATE_SCREEN, out.engine,
@@ -291,10 +295,9 @@ class LensActions(private val activity: LensActivity) {
                         from = out.source.orEmpty(), to = Prefs.targetLang, thumb = thumb)
                 }
                 activity.results.removeAllViews()
-                // The old "Translation from X" header is now the same source/target selector as
-                // the bar's: changing either side runs the translation again.
+                // The source and target selectors: changing either side runs the translation again.
                 LanguageSelector.horizontal(activity.results).bind(
-                    activity.translateSource ?: out.source, Prefs.targetLang, narrow = false,
+                    activity.translateSource ?: out.source, Prefs.targetLang,
                     onSource = { activity.menu.showLanguagePicker(initialTarget = false) { translateText(t, engine) } },
                     onTarget = { activity.menu.showLanguagePicker(initialTarget = true) { translateText(t, engine) } },
                 )
