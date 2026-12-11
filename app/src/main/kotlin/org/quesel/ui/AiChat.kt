@@ -51,6 +51,7 @@ class AiChat(
     fun open(endpoint: AiEndpoint, rects: List<Rect>, question: String,
              watch: List<SelectionAreas.Area> = emptyList()) {
         val prompt = if (rects.size > 1) "These ${rects.size} images are separate selected areas of the same screen. $question" else question
+        val id = endpoint.id
         val sent0 = Net.sent.get()
         show(AiChatOrder.endpointId(endpoint.id))
         run(renderer.context.getString(R.string.set_asking, endpoint.name), { current ->
@@ -66,7 +67,18 @@ class AiChat(
                 renderer.status(renderer.context.getString(R.string.set_status_sent, endpoint.model, Formatter.formatShortFileSize(renderer.context, Net.sent.get() - sent0)))
                 renderer.textCard(answer, markdown = true)
                 record(endpoint.name, prompt, rects)
-            }.onFailure { fail(it) { open(endpoint, rects, question, watch) } }
+            }.onFailure { fail(it) {
+                // The endpoint may have been edited or deleted while the answer ran: resolve it
+                // again, and say so when it is gone.
+                val current = AiEndpoints.get(id)
+                if (current != null) {
+                    open(current, rects, question, watch)
+                } else {
+                    // No retry action: the endpoint is gone, so a retry could only fail again.
+                    renderer.clear()
+                    renderer.card(renderer.context.getString(R.string.net_no_ai_endpoint), null, null)
+                }
+            } }
         }
     }
 

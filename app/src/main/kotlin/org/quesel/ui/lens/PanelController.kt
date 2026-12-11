@@ -59,6 +59,7 @@ class PanelController(
         private set
     var state: PanelState = PanelState.Hidden
         private set
+
     /**
      * Paints the panel. BottomSheetBehavior replaces the card's background with its own shape
      * drawable on first layout, tinted with a colour it resolves itself; on some Android 12 builds
@@ -68,7 +69,8 @@ class PanelController(
     fun paintSheet(color: Int = MaterialColors.getColor(sheetView, com.google.android.material.R.attr.colorSurfaceContainerLow)) {
         sheetView.setCardBackgroundColor(color)
         (sheetView.background as? com.google.android.material.shape.MaterialShapeDrawable)?.let {
-            it.setTintList(null); it.fillColor = android.content.res.ColorStateList.valueOf(color)
+            it.setTintList(null)
+            it.fillColor = android.content.res.ColorStateList.valueOf(color)
         }
     }
 

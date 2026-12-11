@@ -43,7 +43,10 @@ internal class LockWatch(private val svc: EdgeService) {
             org.quesel.history.HistoryKey.forget(); org.quesel.history.HistoryStore.release()
             // So do the answers kept in memory (screen text, translations, AI replies) and the
             // pictures of a pending chat hand-over: none of them outlives the screen going off.
-            org.quesel.net.Net.clearCache(); org.quesel.ml.LocalMt.clearCache(); org.quesel.ml.LangId.clearCache()
+            org.quesel.net.Net.clearCache()
+            org.quesel.net.CloudOcr.clearCache()
+            org.quesel.ml.LocalMt.clearCache()
+            org.quesel.ml.LangId.clearCache()
             org.quesel.ui.ChatHandoff.clear()
         }
         Pins.setLocked(locked)

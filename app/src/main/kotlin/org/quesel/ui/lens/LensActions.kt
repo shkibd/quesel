@@ -15,6 +15,7 @@ import org.quesel.capture.EdgeService
 import org.quesel.capture.Shot
 import org.quesel.core.mt.MtLanguages
 import org.quesel.core.net.Feature
+import org.quesel.core.net.ImageProvider
 import org.quesel.core.ocr.Paragraphs
 import org.quesel.core.net.ProviderOrder
 import org.quesel.ml.LocalMt
@@ -167,7 +168,9 @@ class LensActions(private val activity: LensActivity) {
         if (!Net.allowed(Feature.IMAGE)) { activity.fail(BlockedException(activity.getString(R.string.ov_image_search_disabled))) {}; return }
         val engines = Engines.imageOrder.filter { it != "custom" || Prefs.imageCustomUrl.isNotBlank() }
         panel.showWeb(ResultKind.IMAGE, engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, engine) { e -> searchImage(rect, e, q, picked = true, all = all) }
-        org.quesel.ui.Web.cookies("https://lens.google.com") // loads the WebView cookie store on the UI thread
+        // Load the WebView cookie store on the UI thread for the picked provider, so a consent
+        // choice stored for it is there when the page opens.
+        cookieUrl(engine)?.let(org.quesel.ui.Web::cookies)
         // An engine that is not set up must fail, not hand the image to the next provider.
         if (engine !in engines) {
             val name = Engines.IMAGE_NAMES[engine] ?: engine
@@ -226,8 +229,19 @@ class LensActions(private val activity: LensActivity) {
         }
     }
 
+    /** The page whose cookies the picked image provider uses; null when there is none to warm. */
+    private fun cookieUrl(engine: String): String? = when (ImageProvider.of(engine)) {
+        ImageProvider.GOOGLE -> "https://lens.google.com"
+        ImageProvider.BING -> "https://www.bing.com"
+        ImageProvider.YANDEX -> "https://yandex.com"
+        ImageProvider.TINEYE -> "https://tineye.com"
+        ImageProvider.CUSTOM -> Prefs.imageCustomUrl.takeIf { it.isNotBlank() }
+        null -> null
+    }
+
     fun textSearch(q: String, engine: String = Prefs.textEngine) {
         if (q.isBlank()) return
+        if (!Net.allowed(Feature.SEARCH)) { activity.fail(BlockedException(activity.getString(R.string.ov_web_search_disabled))) {}; return }
         if (Prefs.textInApp && Prefs.searxUrl.isNotEmpty()) {
             // The cards go into the results column; an open result page would hide them.
             panel.endResults(clearPage = true)
@@ -244,7 +258,6 @@ class LensActions(private val activity: LensActivity) {
             }
             return
         }
-        if (!Net.allowed(Feature.SEARCH)) { activity.fail(BlockedException(activity.getString(R.string.ov_web_search_disabled))) {}; return }
         val engines = buildList {
             addAll(listOf("duckduckgo" to activity.getString(R.string.ov_duckduckgo),
                 "google" to activity.getString(R.string.ov_google), "bing" to activity.getString(R.string.ov_bing),

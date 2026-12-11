@@ -244,4 +244,6 @@
     <string name="ov_trigger_summary_off">%1$s · %2$s edge · %3$d%% · off</string>
     <string name="ov_trigger_summary_mode_off">%1$s · %2$s edge · %3$d%% · opens in %4$s · off</string>
     <string name="ov_page_gone">The result page stopped, probably for lack of memory. Pick the provider again to reload it.</string>
+    <!-- Online text recognition: the API answered without any texts. -->
+    <string name="ov_cloud_vision_empty">Cloud Vision returned an empty response.</string>
 </resources>

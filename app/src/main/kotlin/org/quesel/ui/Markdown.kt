@@ -35,7 +35,7 @@ object Markdown {
                 is MarkdownBlock.Bullet -> {
                     val start = out.length
                     inline(out, block.text)
-                    out.setSpan(BulletSpan(16), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    out.setSpan(BulletSpan(context.dp(8)), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 is MarkdownBlock.Table -> { table(context, out, block.rows); continue } // rows end with their newline
                 is MarkdownBlock.Paragraph -> inline(out, block.text)

@@ -39,13 +39,15 @@ import org.quesel.core.ui.BlockOrder
 class LensView(c: Context) : View(c) {
     class Word(val rect: RectF, val text: String, val line: Int)
     /**
-     * A translated block drawn over the original; [lineH] is the original line height in frame
-     * pixels and [rect] is upright in image pixels, drawn turned by [angle] degrees about its centre.
+     * A translated block: [lineH] is the original line height in frame pixels, [pitch] its row
+     * spacing (0: one row); [rect] is upright in image pixels and is drawn turned by [angle]
+     * degrees about its centre.
      */
-    /** A translated block: [lineH] is the original's line height, [pitch] its row spacing (0: one row). */
     class Overlay(val rect: RectF, val text: String, val bg: Int, val fg: Int, val lineH: Float, val angle: Float = 0f, val pitch: Float = 0f) {
         internal var layout: android.text.StaticLayout? = null
         internal var layoutW = -1
+        internal var layoutH = Float.NaN
+        internal var layoutD = Float.NaN
         fun withText(t: String) = Overlay(rect, t, bg, fg, lineH, angle, pitch)
         /** Where a [layout] starts inside a block [height] tall; see [OverlayDraw.draw]. */
         fun textTop(layout: android.text.StaticLayout, height: Float, d: Float): Float {
@@ -88,7 +90,7 @@ class LensView(c: Context) : View(c) {
         set(v) {
             if (field.isEmpty() && v.isNotEmpty()) fade { ovT = it }
             field = v
-            rebuildTranslatedWords()
+            scheduleTranslatedWords()
             invalidate()
         }
     /** False while a tap compares with the original; Text then selects the screen's own words. */
@@ -186,8 +188,12 @@ class LensView(c: Context) : View(c) {
         updateBadgeTextSize() // font scale or density changed under the canvas text
     }
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { updateMatrix(); effects.onSizeChanged(w, h) }
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = updateMatrix()
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        syncMatrix()
+        effects.onSizeChanged(w, h)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = syncMatrix()
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
@@ -195,13 +201,48 @@ class LensView(c: Context) : View(c) {
         effects.release()
     }
 
+    // The matrix and the words only change with the view size or the frame: a layout pass with
+    // neither must not rebuild them (onLayout runs after every requestLayout).
+    private var matrixW = -1
+    private var matrixH = -1
+    private var matrixFrame: Bitmap? = null
+    private var frameScale = 1f // frame-to-view scale, cached for the touch paths
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+
+    private fun syncMatrix() {
+        if (matrixW == width && matrixH == height && matrixFrame === frame) return
+        matrixW = width
+        matrixH = height
+        matrixFrame = frame
+        updateMatrix()
+    }
+
     private fun updateMatrix() {
         textSelection.onMatrixChanged()
         val f = frame ?: return
         val s = min(width / f.width.toFloat(), height / f.height.toFloat())
-        m.setScale(s, s); m.postTranslate((width - f.width * s) / 2, (height - f.height * s) / 2)
+        m.setScale(s, s)
+        m.postTranslate((width - f.width * s) / 2, (height - f.height * s) / 2)
         m.invert(inv)
+        frameScale = m.mapRadius(1f).coerceAtLeast(0.01f)
+        rebuildNow()
+    }
+
+    // Translated blocks arrive one at a time: one posted rebuild per frame, not a rebuild and
+    // re-sort of every word for every block.
+    private var wordsPending = false
+
+    private fun rebuildNow() {
+        wordsPending = false
         rebuildTranslatedWords()
+    }
+
+    private fun scheduleTranslatedWords() {
+        if (wordsPending) return
+        wordsPending = true
+        // Not attached: nothing runs the post, and the runnable would keep this view.
+        if (isAttachedToWindow && post { rebuildNow() }) return
+        rebuildNow()
     }
 
     /** Runs a 0..1 animation calling [set] on every frame (nothing with animations off). */
@@ -251,62 +292,19 @@ class LensView(c: Context) : View(c) {
     }
 
     /**
-     * The translation's selectable words: each overlay's own [android.text.StaticLayout] gives
-     * the line and character offsets, and the word boxes are mapped from the view back to frame
-     * pixels. Building reuses the layout the screen draws, so selection always covers the text
-     * the user sees.
+     * The translation's selectable words, built by [buildTranslatedWords]; the list is only
+     * replaced when the screen's overlays or the view size changed.
      */
     private fun rebuildTranslatedWords() {
         if (overlays.isEmpty() || width == 0 || height == 0) {
-            if (translatedWords.isNotEmpty()) { translatedWords = emptyList(); syncWords() }
+            if (translatedWords.isNotEmpty()) {
+                translatedWords = emptyList()
+                syncWords()
+            }
             return
         }
-        val out = ArrayList<Pair<RectF, List<Word>>>()
-        val viewRect = RectF()
-        var lineNo = 0
-        for (o in overlays) {
-            val block = ArrayList<Word>()
-            m.mapRect(viewRect, o.rect)
-            val layout = OverlayDraw.ensureLayout(o, (viewRect.width() + 6 * d).toInt().coerceAtLeast(1),
-                viewRect.height() + 4 * d, d) ?: continue
-            val topOffset = o.textTop(layout, viewRect.height() + 4 * d, d)
-            val text = o.text
-            for (line in 0 until layout.lineCount) {
-                val start = layout.getLineStart(line); val end = layout.getLineEnd(line)
-                var i = start
-                while (i < end) {
-                    while (i < end && text[i].isWhitespace()) i++
-                    var j = i
-                    while (j < end && !text[j].isWhitespace()) j++
-                    if (j > i) {
-                        val left = layout.getPrimaryHorizontal(i); val right = layout.getPrimaryHorizontal(j)
-                        val top = layout.getLineTop(line).toFloat(); val bottom = layout.getLineBottom(line).toFloat()
-                        val r = RectF(viewRect.left - 3 * d + left, viewRect.top - 2 * d + topOffset + top,
-                            viewRect.left - 3 * d + right, viewRect.top - 2 * d + topOffset + bottom)
-                        if (o.angle != 0f) rotate(r, viewRect.centerX(), viewRect.centerY(), o.angle)
-                        val img = RectF(); inv.mapRect(img, r) // the corner bounds of a turned box
-                        block += Word(img, text.substring(i, j), lineNo)
-                    }
-                    i = j
-                }
-                lineNo++
-            }
-            if (block.isNotEmpty()) out += RectF(o.rect) to block
-        }
-        translatedWords = out
+        translatedWords = buildTranslatedWords(overlays, m, inv, d, width, height)
         syncWords()
-    }
-
-    /** [r] turned by [deg] degrees about ([cx], [cy]), then replaced by its bounds. */
-    private fun rotate(r: RectF, cx: Float, cy: Float, deg: Float) {
-        val a = Math.toRadians(deg.toDouble()); val cos = kotlin.math.cos(a).toFloat(); val sin = kotlin.math.sin(a).toFloat()
-        val l = r.left - cx; val t = r.top - cy; val rr = r.right - cx; val b = r.bottom - cy
-        val x0 = l * cos - t * sin; val y0 = l * sin + t * cos
-        val x1 = rr * cos - t * sin; val y1 = rr * sin + t * cos
-        val x2 = rr * cos - b * sin; val y2 = rr * sin + b * cos
-        val x3 = l * cos - b * sin; val y3 = l * sin + b * cos
-        r.set(min(min(x0, x1), min(x2, x3)) + cx, min(min(y0, y1), min(y2, y3)) + cy,
-            max(max(x0, x1), max(x2, x3)) + cx, max(max(y0, y1), max(y2, y3)) + cy)
     }
 
     /** Replaces the selection after inference and animates the brackets onto the object box. */
@@ -478,7 +476,7 @@ class LensView(c: Context) : View(c) {
                     }
                 } else if (drawing) {
                     // The lasso starts once the finger travels; a tap gets only its snap tick.
-                    if (!lassoTicked && hypot(x - downX, y - downY) > ViewConfiguration.get(context).scaledTouchSlop) {
+                    if (!lassoTicked && hypot(x - downX, y - downY) > touchSlop) {
                         lassoTicked = true; Haptics.tick(this, HapticFeedbackConstants.GESTURE_START)
                     }
                     for (i in 0 until e.historySize) { path.lineTo(e.getHistoricalX(i), e.getHistoricalY(i)); pathBounds.union(e.getHistoricalX(i), e.getHistoricalY(i)) }
@@ -527,7 +525,7 @@ class LensView(c: Context) : View(c) {
     }
 
     /** The frame-to-view scale; a zero-size view or unset matrix has none, so a tiny stand-in. */
-    private fun scale(): Float = m.mapRadius(1f).coerceAtLeast(0.01f)
+    private fun scale(): Float = frameScale
 
     /**
      * The corner of [r] (frame pixels) nearest to view point [x], [y] within 36 dp on screen;
@@ -550,7 +548,7 @@ class LensView(c: Context) : View(c) {
 
     private fun codeAt(x: Float, y: Float): Code? {
         // A finger is about 24 dp wide in view pixels; the image may be scaled down from that.
-        val slop = context.dpF(24f) / m.mapRadius(1f).coerceAtLeast(0.01f)
+        val slop = context.dpF(24f) / scale()
         val p = toImage(x, y)
         return codes.firstOrNull { code ->
             val r = code.bounds() ?: return@firstOrNull false

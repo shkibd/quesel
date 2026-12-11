@@ -13,11 +13,13 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import org.quesel.Prefs
+import org.quesel.core.ocr.BoxCounter
 import org.quesel.core.ocr.Quad
 import org.quesel.core.ocr.SecurePane
 import org.quesel.core.ocr.TextLine
 import org.quesel.core.ocr.VisualLine
 import org.quesel.core.vision.TapTarget
+import org.quesel.runSafely
 
 /**
  * One capture's walk of the accessibility tree, off the main thread. Text and picture nodes of
@@ -25,6 +27,17 @@ import org.quesel.core.vision.TapTarget
  * carrier are not app text). Nodes are recycled on API 30-32, where the platform still needs it.
  */
 internal object ScreenTextReader {
+    /** One walk's scratch: reused across nodes, never read after the walk returns. */
+    private class Scratch {
+        val bounds = Rect()
+        val args = Bundle()
+        val text = StringBuilder()
+        val centers = ArrayList<Float>()
+        val box = RectF()
+        val visual = VisualLine()
+        val boxes = BoxCounter()
+    }
+
     fun read(svc: AccessibilityService, frameWidth: Int, frameHeight: Int, topBar: Int, bottomBar: Int,
              current: () -> Boolean): ScreenText.Read {
         val out = ArrayList<TextLine>()
@@ -34,7 +47,11 @@ internal object ScreenTextReader {
         val bounds = ArrayList<SecurePane.Bounds>()
         // Apps the user excluded from the overlay keep their text to themselves in split screen too.
         val excluded = Prefs.excludedApps
-        val windows = runCatching { svc.windows }.getOrNull().orEmpty() // no windows: OCR covers the screen
+        // Both settings are read once: the walk can visit thousands of nodes.
+        val smartSelect = Prefs.smartSelect
+        val appText = Prefs.appText
+        val scratch = Scratch()
+        val windows = runSafely { svc.windows }.getOrNull().orEmpty() // no windows: OCR covers the screen
         val nodes = ArrayList<AccessibilityNodeInfo>()
         val deadline = SystemClock.elapsedRealtime() + 600
         var budget = 5000
@@ -51,21 +68,21 @@ internal object ScreenTextReader {
                 val inBarWindow = win.type == AccessibilityWindowInfo.TYPE_SYSTEM &&
                     (wb.bottom <= topBar || wb.top >= frameHeight - bottomBar)
                 // A window whose tree is unavailable is left to OCR.
-                val root = if (inBarWindow) null else runCatching { win.root }.getOrNull()
+                val root = if (inBarWindow) null else runSafely { win.root }.getOrNull()
                 if (root != null) nodes += root
                 if (root != null && root.packageName?.toString() !in excluded) {
                     val stack = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
                     while (stack.isNotEmpty() && budget-- > 0 && SystemClock.elapsedRealtime() < deadline && current()) {
                         val n = stack.removeLast()
                         if (!n.isVisibleToUser) continue
-                        if (Prefs.smartSelect) image(n, found, covered, frameWidth, frameHeight)
+                        if (smartSelect) image(n, found, covered, frameWidth, frameHeight, scratch.bounds)
                         val t = n.text
-                        if (Prefs.appText && !t.isNullOrBlank() && !isPassword(n)) {
-                            lines(n, t.toString(), covered, frameWidth, frameHeight, out)
+                        if (appText && !t.isNullOrBlank() && !isPassword(n)) {
+                            lines(n, t.toString(), covered, frameWidth, frameHeight, out, scratch)
                         }
                         for (i in n.childCount - 1 downTo 0) {
                             // The tree can lose a child while it is read: that branch is skipped.
-                            runCatching { n.getChild(i) }.getOrNull()?.let { nodes += it; stack.addLast(it) }
+                            runSafely { n.getChild(i) }.getOrNull()?.let { nodes += it; stack.addLast(it) }
                         }
                     }
                 }
@@ -76,9 +93,10 @@ internal object ScreenTextReader {
             }
             return ScreenText.Read.of(ScreenText.Read.Walk(out, lineWindow.toIntArray(), found, imageWindow.toIntArray(), bounds))
         } finally {
+            // Recycle failures are harmless: the platform may already have done it.
             if (Build.VERSION.SDK_INT < 33) {
-                nodes.forEach { runCatching { it.recycle() } }
-                windows.forEach { runCatching { it.recycle() } }
+                nodes.forEach { runSafely { it.recycle() } }
+                windows.forEach { runSafely { it.recycle() } }
             }
         }
     }
@@ -117,8 +135,8 @@ internal object ScreenTextReader {
      * and the smallest containing region wins.
      */
     private fun image(n: AccessibilityNodeInfo, out: MutableList<RectF>, covered: Region,
-                      frameWidth: Int, frameHeight: Int) {
-        val nb = Rect(); n.getBoundsInScreen(nb)
+                      frameWidth: Int, frameHeight: Int, nb: Rect) {
+        n.getBoundsInScreen(nb)
         if (nb.isEmpty || covered.contains(nb.centerX(), nb.centerY())) return
         val cls = n.className?.toString().orEmpty()
         val image = cls.endsWith("ImageView") ||
@@ -134,27 +152,33 @@ internal object ScreenTextReader {
 
     /** Splits one node's text into visual lines using the per-character boxes the app reports. */
     private fun lines(n: AccessibilityNodeInfo, text: String, covered: Region, frameWidth: Int, frameHeight: Int,
-                      out: MutableList<TextLine>) {
-        val nb = Rect(); n.getBoundsInScreen(nb)
+                      out: MutableList<TextLine>, s: Scratch) {
+        val nb = s.bounds; n.getBoundsInScreen(nb)
         if (nb.isEmpty) return
         val len = minOf(text.length, 3000)
         var rects: Array<*>? = null
-        if (AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY in n.availableExtraData) {
-            val args = Bundle().apply {
-                putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX, 0)
-                putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH, len)
-            }
+        // One read per node: the available-extra-data property builds its list on every call.
+        val hasBoxes = AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY in n.availableExtraData
+        if (hasBoxes) {
+            val args = s.args
+            args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX, 0)
+            args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH, len)
             if (n.refreshWithExtraData(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY, args))
                 @Suppress("DEPRECATION") rects = n.extras.getParcelableArray(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY)
         }
         // Some apps (Chrome's web content) report the whole block's box for every character:
         // that places nothing, so such text is left to OCR like a picture.
         rects?.let { rs ->
-            val boxes = rs.take(len).filterIndexed { i, r -> r is RectF && !text[i].isWhitespace() }
-            if (boxes.size >= 2 && boxes.distinct().size * 3 < boxes.size) rects = null
+            val boxes = s.boxes.apply { reset(len) }
+            for (i in 0 until minOf(len, rs.size)) {
+                val r = rs[i] as? RectF ?: continue
+                if (text[i].isWhitespace()) continue
+                boxes.add(r)
+            }
+            if (boxes.mostlyDuplicated()) rects = null
         }
         if (rects == null) {
-            if (AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY in n.availableExtraData) return
+            if (hasBoxes) return
             // No character boxes: only a short single line can be placed (spread over the node).
             val t = text.trim()
             if ('\n' in t || nb.height() > maxOf(frameWidth, frameHeight) * 0.04f || covered.contains(nb.centerX(), nb.centerY())) return
@@ -162,8 +186,15 @@ internal object ScreenTextReader {
             out += line(t, RectF(nb), pos)
             return
         }
-        val sb = StringBuilder(); val centers = ArrayList<Float>(); val box = RectF(); var lastRight = 0f
-        val visualLine = VisualLine()
+        val sb = s.text
+        val centers = s.centers
+        val box = s.box
+        val visualLine = s.visual
+        var lastRight = 0f
+        sb.setLength(0)
+        centers.clear()
+        box.setEmpty()
+        visualLine.reset()
         fun flush() {
             while (sb.isNotEmpty() && sb.last() == ' ') { sb.setLength(sb.length - 1); centers.removeAt(centers.size - 1) }
             if (sb.isNotBlank() && box.width() > 0 && box.height() > 0)

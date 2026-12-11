@@ -94,7 +94,7 @@ class HistoryActivity : AppCompatActivity() {
         list.adapter = adapter
         ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
             override fun getMovementFlags(r: RecyclerView, vh: RecyclerView.ViewHolder): Int =
-                if (vh is RecyclerView.ViewHolder && adapter.rowAt(vh.bindingAdapterPosition) is HistoryRow.Day) 0
+                if (adapter.rowAt(vh.bindingAdapterPosition) is HistoryRow.Day) 0
                 else super.getMovementFlags(r, vh)
             override fun onMove(r: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder) = false
             override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) {
@@ -204,10 +204,12 @@ class HistoryActivity : AppCompatActivity() {
         val rows = ArrayList<HistoryRow>(found.size + 8)
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
+        // One formatter for the screen: a day label is built for every day heading.
+        val dates = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
         var day: LocalDate? = null
         for (entry in found) {
             val date = Instant.ofEpochMilli(entry.time).atZone(zone).toLocalDate()
-            if (date != day) { day = date; rows += HistoryRow.Day(dayLabel(date, today)) }
+            if (date != day) { day = date; rows += HistoryRow.Day(dayLabel(date, today, dates)) }
             rows += HistoryRow.Item(entry)
         }
         adapter.submit(rows)
@@ -216,10 +218,10 @@ class HistoryActivity : AppCompatActivity() {
             else getString(R.string.set_history_no_match, q)
     }
 
-    private fun dayLabel(date: LocalDate, today: LocalDate): String = when (date) {
+    private fun dayLabel(date: LocalDate, today: LocalDate, dates: DateTimeFormatter): String = when (date) {
         today -> getString(R.string.set_today)
         today.minusDays(1) -> getString(R.string.set_yesterday)
-        else -> date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+        else -> date.format(dates)
     }
 
     private fun openEntry(entry: HistoryEntry) {

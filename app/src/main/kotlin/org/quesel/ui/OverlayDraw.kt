@@ -6,6 +6,7 @@ import android.graphics.RectF
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import kotlin.math.abs
 import kotlin.math.max
 import org.quesel.core.ui.TextMetrics
 
@@ -44,7 +45,9 @@ object OverlayDraw {
      */
     fun ensureLayout(o: LensView.Overlay, width: Int, height: Float, d: Float): StaticLayout? {
         var layout = o.layout
-        if (layout == null || o.layoutW != width) {
+        // The two callers compute the height from the same rect, but in a different order: compare
+        // with a tolerance or a last-bit difference would rebuild the layout on every draw.
+        if (layout == null || o.layoutW != width || abs(o.layoutH - height) > 0.01f || o.layoutD != d) {
             val scale = height / max(1f, o.rect.height() + 4 * d)
             var size = (o.lineH * scale * TextMetrics.FONT_PER_LINE_HEIGHT).coerceIn(7 * d, 40 * d)
             val paint = TextPaint(textPaint)
@@ -59,7 +62,7 @@ object OverlayDraw {
                 size *= 0.92f
             } while (candidate.height > height && size > 7 * d)
             layout = built
-            o.layout = layout; o.layoutW = width
+            o.layout = layout; o.layoutW = width; o.layoutH = height; o.layoutD = d
             if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "overlay size: lineH ${o.lineH * scale} pitch ${o.pitch * scale} " +
                 "text ${paint.textSize} lines ${layout?.lineCount} box ${height} used ${layout?.height}")
         }

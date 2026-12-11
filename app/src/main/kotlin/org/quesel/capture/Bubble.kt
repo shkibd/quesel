@@ -190,7 +190,7 @@ class Bubble(private val svc: EdgeService) {
     }
 
     private fun updateVisibility() {
-        val hidden = hiddenForShot || inOverlay || inExcludedApp || svc.foreground in Prefs.excludedApps ||
+        val hidden = hiddenForShot || inOverlay || inExcludedApp ||
             (svc.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && Prefs.edgeHideLandscape)
         // Android's own bubbles stay off the lock screen by themselves.
         if (Prefs.bubbleStyle == BubbleStyle.SYSTEM) {
