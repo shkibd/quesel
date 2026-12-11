@@ -12,4 +12,11 @@ package org.quesel.core.net
  */
 object BlocklistParser {
     fun parse(text: String): Set<String> = HostList.parse(text)
+
+    /**
+     * Streams a list from [reader]: every accepted line's host is passed to [sink] in line order,
+     * under the same rules as [parse]. Duplicates are delivered once per line, so the caller's
+     * set or [HostSet.Builder] drops them; no line or whole-list String is retained.
+     */
+    fun parse(reader: java.io.Reader, sink: (String) -> Unit) = HostList.parse(reader, sink)
 }

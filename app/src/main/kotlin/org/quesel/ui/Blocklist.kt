@@ -18,6 +18,7 @@ import org.quesel.runSafely
  *
  * A 200k-host list used to become a HashSet of Strings; now it is one sorted byte array loaded
  * from a cache file written on update, so a cold page request does not parse the text lists.
+ * Downloads are parsed as they arrive, straight into that compact form.
  */
 object Blocklist {
     private val HOSTS = setOf(
@@ -75,7 +76,7 @@ object Blocklist {
     private fun loadHosts(): Hosts {
         val gen = generation
         val lists = HostSet.read(compiledFile, stamp()) ?: buildCompiled()
-        val extra = HostSet.of(BlocklistParser.parse(Prefs.blocklistExtra))
+        val extra = HostSet.builder().also { b -> BlocklistParser.parse(java.io.StringReader(Prefs.blocklistExtra), b::add) }.build()
         val hosts = Hosts(lists, extra)
         synchronized(state) { if (gen == generation) own = hosts }
         return hosts
@@ -91,19 +92,20 @@ object Blocklist {
         if (lists.complete) runSafely { storeCompiled(lists.hosts, stamp) }
         return lists.hosts
     }
+    /** Streams every stored list into one compact set: no String per host is kept. */
     private fun readLists(): Lists {
-        val hosts = LinkedHashSet<String>()
+        val hosts = HostSet.builder()
         var complete = true
         for (url in Prefs.blocklistUrls) {
             val f = fileFor(url)
             // A missing list counts as empty (the settings screen offers to download it again);
             // a read that starts and fails makes this result non-cacheable.
             if (f.exists()) {
-                val read = runSafely { f.forEachLine { if (it.isNotBlank()) hosts.add(it) } }
+                val read = runSafely { f.forEachLine { if (it.isNotBlank()) hosts.add(it) } } // stored lists are already normalized
                 if (read.isFailure) complete = false
             }
         }
-        return Lists(HostSet.of(hosts), complete)
+        return Lists(hosts.build(), complete)
     }
     /** Identifies the list files the compiled cache was built from; a change makes it stale. */
     private fun stamp(): String {
@@ -166,7 +168,7 @@ object Blocklist {
         try {
             for (url in urls) {
                 val hosts = fetch(url)
-                if (hosts.isEmpty()) throw java.io.IOException(App.instance.getString(R.string.net_blocklist_no_hosts, url))
+                if (hosts.size == 0) throw java.io.IOException(App.instance.getString(R.string.net_blocklist_no_hosts, url))
                 val f = fileFor(url)
                 staged += stage(f, hosts) to f
                 out += ListInfo(url, hosts.size)
@@ -194,24 +196,54 @@ object Blocklist {
 
     /** Held while lists download (not the lookup's lock, which a page load may wait on). */
     private val updating = Any()
-    private fun fetch(url: String): Set<String> {
+    /**
+     * Downloads one list and parses it while it arrives, into a compact set: neither the text
+     * (up to 16 MB, twice that as a String) nor one String per host is held at once.
+     */
+    private fun fetch(url: String): HostSet {
         var current = url
         for (hop in 0..5) {
-            val r = Net.request(Feature.MODELS, current, maxBytes = 16 shl 20)
-            if (r.code in 300..399) {
-                current = Net.requireHttpsRedirect(r.location ?: throw java.io.IOException(App.instance.getString(R.string.net_redirect_no_location, r.code, current)))
-                continue
+            val c = Net.open(Feature.MODELS, current)
+            try {
+                val code = c.responseCode
+                if (code in 300..399) {
+                    val location = c.getHeaderField("Location")
+                        ?: throw java.io.IOException(App.instance.getString(R.string.net_redirect_no_location, code, current))
+                    current = Net.requireHttpsRedirect(java.net.URL(java.net.URL(current), location).toString())
+                    continue
+                }
+                if (code != 200) throw java.io.IOException(App.instance.getString(R.string.net_http_status_for, code, current))
+                val hosts = HostSet.builder()
+                Capped(c.inputStream, MAX_LIST).use { input ->
+                    BlocklistParser.parse(input.reader(Charsets.UTF_8), hosts::add)
+                    Net.received.addAndGet(input.count)
+                }
+                return hosts.build()
+            } finally {
+                c.disconnect()
             }
-            if (r.code != 200) throw java.io.IOException(App.instance.getString(R.string.net_http_status_for, r.code, current))
-            return BlocklistParser.parse(r.text)
         }
         throw java.io.IOException(App.instance.getString(R.string.net_too_many_redirects, url))
     }
 
+    private const val MAX_LIST = 16 shl 20
+
+    /** Counts what is read and fails past [max] bytes, as Net.request's cap does. */
+    private class Capped(input: java.io.InputStream, private val max: Int) : java.io.FilterInputStream(input) {
+        var count = 0L
+            private set
+        override fun read(): Int = super.read().also { if (it >= 0) add(1) }
+        override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) add(it) }
+        private fun add(n: Int) {
+            count += n
+            if (count > max) throw java.io.IOException(App.instance.getString(R.string.net_response_too_large, max shr 10))
+        }
+    }
+
     /** Writes [hosts] next to [f] for [update] to move into place. */
-    private fun stage(f: java.io.File, hosts: Set<String>): java.io.File {
+    private fun stage(f: java.io.File, hosts: HostSet): java.io.File {
         dir.mkdirs()
-        return java.io.File(f.path + ".part").also { tmp -> tmp.bufferedWriter().use { w -> hosts.sorted().forEach { w.write(it); w.write("\n") } } }
+        return java.io.File(f.path + ".part").also { tmp -> tmp.bufferedWriter().use { hosts.writeHosts(it) } }
     }
 
     private fun fileFor(url: String): java.io.File {

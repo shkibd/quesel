@@ -7,6 +7,7 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.Writer
 
 /**
  * An immutable, compact set of normalized host names. Entries are stored reversed label by
@@ -42,6 +43,19 @@ class HostSet private constructor(
         val out = LinkedHashSet<String>(size)
         for (index in 0 until size) out.add(reverse(starts[index], starts[index + 1]))
         return out
+    }
+
+    /** Passes each host to [action] in the set's stored (reversed-name) order, one at a time. */
+    fun forEachHost(action: (String) -> Unit) {
+        for (index in 0 until size) action(reverse(starts[index], starts[index + 1]))
+    }
+
+    /** Writes one host per line in [forEachHost] order; [out] is not flushed or closed. */
+    fun writeHosts(out: Writer) {
+        forEachHost {
+            out.write(it)
+            out.write('\n'.code)
+        }
     }
 
     /**
@@ -142,6 +156,166 @@ class HostSet private constructor(
         return out.toString()
     }
 
+    /**
+     * Accumulates hosts as reversed UTF-8 in one growable byte array and builds the set with one
+     * permutation sort: no per-host ByteArray list, no boxed index list, so a large list costs a
+     * small multiple of the final set instead of one object per host.
+     */
+    class Builder {
+        private var data = ByteArray(INITIAL_BYTES)
+        private var dataSize = 0
+        private var starts = IntArray(INITIAL_ENTRIES + 1)
+        private var count = 0
+
+        /** Adds [host]; empty names are ignored and duplicates are dropped by [build]. */
+        fun add(host: String) {
+            if (host.isEmpty()) return
+            ensureData(host.length * 3)
+            ensureStarts(count + 2)
+            appendReversed(host)
+            count++
+            starts[count] = dataSize
+        }
+
+        /** Sorts, drops duplicates and returns the compact immutable set. */
+        fun build(): HostSet {
+            if (count == 0) return HostSet(ByteArray(0), IntArray(1))
+            val order = IntArray(count) { it }
+            sort(order)
+            var unique = 0
+            var bytes = 0
+            var previous = -1
+            for (entry in order) {
+                if (previous >= 0 && compare(previous, entry) == 0) continue
+                unique++
+                bytes += starts[entry + 1] - starts[entry]
+                previous = entry
+            }
+            val out = ByteArray(bytes)
+            val outStarts = IntArray(unique + 1)
+            var at = 0
+            var index = 0
+            previous = -1
+            for (entry in order) {
+                if (previous >= 0 && compare(previous, entry) == 0) continue
+                outStarts[index++] = at
+                val length = starts[entry + 1] - starts[entry]
+                System.arraycopy(data, starts[entry], out, at, length)
+                at += length
+                previous = entry
+            }
+            outStarts[unique] = at
+            return HostSet(out, outStarts)
+        }
+
+        private fun appendReversed(host: String) {
+            var index = host.length
+            while (index > 0) {
+                val codePoint = Character.codePointBefore(host, index)
+                index -= Character.charCount(codePoint)
+                appendCodePoint(codePoint)
+            }
+        }
+
+        private fun appendCodePoint(codePoint: Int) {
+            when {
+                codePoint < 0x80 -> appendByte(codePoint)
+                codePoint < 0x800 -> {
+                    appendByte(0xC0 or (codePoint ushr 6))
+                    appendByte(0x80 or (codePoint and 0x3F))
+                }
+                // A lone surrogate is stored as '?', one byte each; the parser never produces
+                // such names. Well-formed names encode identically to the old of(); the old code
+                // could accidentally join two adjacent lone surrogates into one valid pair.
+                codePoint in 0xD800..0xDFFF -> appendByte('?'.code)
+                codePoint < 0x10000 -> {
+                    appendByte(0xE0 or (codePoint ushr 12))
+                    appendByte(0x80 or ((codePoint ushr 6) and 0x3F))
+                    appendByte(0x80 or (codePoint and 0x3F))
+                }
+                else -> {
+                    appendByte(0xF0 or (codePoint ushr 18))
+                    appendByte(0x80 or ((codePoint ushr 12) and 0x3F))
+                    appendByte(0x80 or ((codePoint ushr 6) and 0x3F))
+                    appendByte(0x80 or (codePoint and 0x3F))
+                }
+            }
+        }
+
+        private fun appendByte(value: Int) {
+            data[dataSize++] = value.toByte()
+        }
+
+        /** Bottom-up merge sort of the entry permutation: O(n log n), no boxing. */
+        private fun sort(order: IntArray) {
+            if (order.size < 2) return
+            var from = order
+            var to = IntArray(order.size)
+            var width = 1
+            while (width < order.size) {
+                var low = 0
+                while (low < order.size) {
+                    val middle = minOf(low + width, order.size)
+                    val high = minOf(low + width + width, order.size)
+                    merge(from, to, low, middle, high)
+                    low = high
+                }
+                val swap = from
+                from = to
+                to = swap
+                width = width shl 1
+            }
+            if (from !== order) System.arraycopy(from, 0, order, 0, order.size)
+        }
+
+        private fun merge(from: IntArray, to: IntArray, low: Int, middle: Int, high: Int) {
+            var left = low
+            var right = middle
+            var out = low
+            while (left < middle && right < high) {
+                to[out++] = if (compare(from[left], from[right]) <= 0) from[left++] else from[right++]
+            }
+            while (left < middle) to[out++] = from[left++]
+            while (right < high) to[out++] = from[right++]
+        }
+
+        /** Unsigned lexicographic comparison of two reversed-name slices. */
+        private fun compare(a: Int, b: Int): Int {
+            var left = starts[a]
+            var right = starts[b]
+            val leftEnd = starts[a + 1]
+            val rightEnd = starts[b + 1]
+            while (left < leftEnd && right < rightEnd) {
+                val first = data[left].toInt() and 0xFF
+                val second = data[right].toInt() and 0xFF
+                if (first != second) return first - second
+                left++
+                right++
+            }
+            return (leftEnd - starts[a]) - (rightEnd - starts[b])
+        }
+
+        private fun ensureData(extra: Int) {
+            val needed = dataSize + extra
+            if (needed <= data.size) return
+            var capacity = data.size
+            while (capacity < needed) capacity += capacity shr 1
+            data = data.copyOf(capacity)
+        }
+
+        private fun ensureStarts(needed: Int) {
+            if (needed <= starts.size) return
+            var capacity = starts.size
+            while (capacity < needed) capacity += capacity shr 1
+            starts = starts.copyOf(capacity)
+        }
+
+        private companion object {
+            const val INITIAL_BYTES = 1024
+            const val INITIAL_ENTRIES = 256
+        }
+    }
+
     companion object {
         private const val MAGIC = 0x48535431
         private const val VERSION = 2
@@ -165,36 +339,13 @@ class HostSet private constructor(
 
         /** Builds the set from already normalized host names; duplicates and empty names are dropped. */
         fun of(hosts: Iterable<String>): HostSet {
-            val encoded = ArrayList<ByteArray>()
-            for (host in hosts) {
-                if (host.isEmpty()) continue
-                encoded.add(reversedUtf8(host))
-            }
-            encoded.sortWith { a, b -> compareBytes(a, b) }
-            var count = 0
-            var bytes = 0
-            var previous: ByteArray? = null
-            for (entry in encoded) {
-                if (previous != null && compareBytes(previous, entry) == 0) continue
-                count++
-                bytes += entry.size
-                previous = entry
-            }
-            val starts = IntArray(count + 1)
-            val data = ByteArray(bytes)
-            var at = 0
-            var index = 0
-            previous = null
-            for (entry in encoded) {
-                if (previous != null && compareBytes(previous, entry) == 0) continue
-                starts[index++] = at
-                System.arraycopy(entry, 0, data, at, entry.size)
-                at += entry.size
-                previous = entry
-            }
-            starts[count] = bytes
-            return HostSet(data, starts)
+            val builder = Builder()
+            for (host in hosts) builder.add(host)
+            return builder.build()
         }
+
+        /** A builder for hosts arriving one at a time, e.g. from [BlocklistParser.parse]. */
+        fun builder(): Builder = Builder()
 
         /** Reads a cache written by [write]; null when it is missing, stale, corrupt or another version. */
         fun read(file: File, stamp: String): HostSet? {
@@ -227,27 +378,6 @@ class HostSet private constructor(
                 // fail here; the caller rebuilds it from the lists, so nothing is lost.
                 null
             }
-        }
-
-        private fun reversedUtf8(host: String): ByteArray {
-            val out = StringBuilder(host.length)
-            var index = host.length
-            while (index > 0) {
-                val codePoint = host.codePointBefore(index)
-                index -= Character.charCount(codePoint)
-                out.appendCodePoint(codePoint)
-            }
-            return out.toString().toByteArray(Charsets.UTF_8)
-        }
-
-        private fun compareBytes(a: ByteArray, b: ByteArray): Int {
-            val common = minOf(a.size, b.size)
-            for (i in 0 until common) {
-                val left = a[i].toInt() and 0xFF
-                val right = b[i].toInt() and 0xFF
-                if (left != right) return left - right
-            }
-            return a.size - b.size
         }
     }
 }
