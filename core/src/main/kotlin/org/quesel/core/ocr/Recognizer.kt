@@ -30,34 +30,43 @@ class PaddleRecognizer(private val rec: OcrNet, private val dict: List<String>) 
         if (quads.isEmpty()) return emptyList()
         val lines = ArrayList<TextLine>(quads.size)
         for (quad in quads) {
-            val targetWidth = shapeInto(quad, shape)
-            val cropWidth = shape[0]
-            val cropHeight = shape[1]
-            val rotated = shape[3] != 0
-            val plane = REC_HEIGHT * targetWidth
-            if (recTensor.size < 3 * plane) recTensor = FloatArray(3 * plane)
-
-            val tPrep = System.nanoTime()
-            ImageOps.homography(quad, cropWidth.toDouble(), cropHeight.toDouble(), system, transform)
-            ImageOps.cropToTensor(
-                src = img,
-                cropW = cropWidth,
-                cropH = cropHeight,
-                targetW = targetWidth,
-                targetH = REC_HEIGHT,
-                rotated = rotated,
-                transform = transform,
-                out = recTensor,
-            )
-            prepNanos.addAndGet(System.nanoTime() - tPrep)
-
-            val tDecode = System.nanoTime()
-            val steps = rec.classify(recTensor, intArrayOf(1, 3, REC_HEIGHT, targetWidth), ctc)
-            val line = decodeCtc(ctc.ids, ctc.scores, steps, quad)
-            decodeNanos.addAndGet(System.nanoTime() - tDecode)
+            val line = recognize(img, quad)
             if (line != null) lines.add(line)
         }
         return lines
+    }
+
+    /**
+     * One quad, without the one-element list and the result list of the batch form: the line pool
+     * calls this for every box on its hot path.
+     */
+    fun recognize(img: ArgbImage, quad: Quad): TextLine? {
+        val targetWidth = shapeInto(quad, shape)
+        val cropWidth = shape[0]
+        val cropHeight = shape[1]
+        val rotated = shape[3] != 0
+        val plane = REC_HEIGHT * targetWidth
+        if (recTensor.size < 3 * plane) recTensor = FloatArray(3 * plane)
+
+        val tPrep = System.nanoTime()
+        ImageOps.homography(quad, cropWidth.toDouble(), cropHeight.toDouble(), system, transform)
+        ImageOps.cropToTensor(
+            src = img,
+            cropW = cropWidth,
+            cropH = cropHeight,
+            targetW = targetWidth,
+            targetH = REC_HEIGHT,
+            rotated = rotated,
+            transform = transform,
+            out = recTensor,
+        )
+        prepNanos.addAndGet(System.nanoTime() - tPrep)
+
+        val tDecode = System.nanoTime()
+        val steps = rec.classify(recTensor, intArrayOf(1, 3, REC_HEIGHT, targetWidth), ctc)
+        val line = decodeCtc(ctc.ids, ctc.scores, steps, quad)
+        decodeNanos.addAndGet(System.nanoTime() - tDecode)
+        return line
     }
 
     private fun decodeCtc(ids: IntArray, scores: FloatArray, steps: Int, quad: Quad): TextLine? {

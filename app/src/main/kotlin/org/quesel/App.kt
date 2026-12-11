@@ -13,6 +13,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        DebugStrict.install()
         Prefs.migrate()
         // Models installed before files were stamped with their hash are checked once.
         io.execute {

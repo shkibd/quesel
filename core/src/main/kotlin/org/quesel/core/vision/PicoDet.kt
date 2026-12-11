@@ -52,6 +52,7 @@ object PicoDet {
                 var sum = 0f
                 for (b in 0..REG_MAX) { probs[b] = kotlin.math.exp(probs[b] - max); sum += probs[b] }
                 var d = 0f
+                // The division stays: multiplying by 1/sum rounds differently and changes boxes.
                 for (b in 0..REG_MAX) d += b * probs[b] / sum
                 d *= stride
                 when (side) { 0 -> dl = d; 1 -> dt = d; 2 -> dr = d; 3 -> db = d }
@@ -71,10 +72,10 @@ object PicoDet {
     fun nms(dets: List<Detection>, threshold: Float = 0.45f): List<Detection> {
         if (dets.size < 2) return dets
         val out = ArrayList<Detection>(dets.size)
-        for (label in dets.map { it.label }.distinct()) {
-            val group = dets.filter { it.label == label }.sortedByDescending { it.score }
+        // One grouping pass in first-appearance order, not one scan of the whole list per class.
+        for (group in dets.groupBy { it.label }.values) {
             val kept = ArrayList<Detection>()
-            for (d in group) if (kept.none { it.box.iou(d.box) > threshold }) kept += d
+            for (d in group.sortedByDescending { it.score }) if (kept.none { it.box.iou(d.box) > threshold }) kept += d
             out += kept
         }
         return out

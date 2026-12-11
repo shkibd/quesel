@@ -60,11 +60,14 @@ class SelectionTools(private val activity: LensActivity) {
                 // The full-resolution multi-format pass (~0.3 s) then runs only when the half-size
                 // pass found nothing but a QR-shaped structure is there; its own finder-pattern
                 // pass is cheap, and no QR that pass would decode can be rejected by it first.
+                // One prepared full-resolution bitmap serves both the hint and the decode.
                 val codes = if (maxOf(f.width, f.height) <= 1400) Qr.scan(full, 1f, thorough = false) else {
                     val halfCodes = Qr.scan(TextGeometry.half(full), 2f, thorough = false)
                     if (halfCodes.isNotEmpty()) halfCodes
-                    else if (Qr.qrLike(full)) Qr.scan(full, 1f, thorough = false)
-                    else emptyList()
+                    else {
+                        val prepared = Qr.prepare(full)
+                        if (Qr.qrLike(prepared)) Qr.scan(prepared, 1f, thorough = false) else emptyList()
+                    }
                 }
                 Shot.mark("qr scanned")
                 App.ui {

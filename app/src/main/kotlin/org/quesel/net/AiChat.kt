@@ -12,32 +12,43 @@ import java.io.IOException
 /** One OpenAI-compatible chat completion; also the cloud AI translation engine. */
 object AiChat {
     /** Works with OpenAI, OpenRouter, Ollama, llama.cpp, vLLM... */
-    fun ask(endpoint: AiEndpoint, key: String?, prompt: String, jpegs: List<ByteArray>, feature: Feature = Feature.AI): String {
+    fun ask(endpoint: AiEndpoint, key: String?, prompt: String, jpegs: List<ByteArray>, feature: Feature = Feature.AI): String =
+        ask(endpoint, { key }, prompt, jpegs, feature)
+
+    /**
+     * [key] is read only on a cache miss: a repeated prompt or image is answered from Net's RAM
+     * cache without a Keystore call or the multi-MB Base64/JSON body.
+     */
+    fun ask(endpoint: AiEndpoint, key: () -> String?, prompt: String, jpegs: List<ByteArray>, feature: Feature = Feature.AI): String {
         if (endpoint.url.isEmpty() || endpoint.model.isEmpty()) throw IOException(App.instance.getString(R.string.net_no_ai_endpoint))
-        val content = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
-        for (jpeg in jpegs) content.put(JSONObject().put("type", "image_url").put("image_url",
-            JSONObject().put("url", "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP))))
-        val body = JSONObject().put("model", endpoint.model)
-        if (reasoningModel(endpoint.model)) {
-            // o1/o3/o4/gpt-5 style: max_tokens is rejected and temperature must stay at its default.
-            // The budget includes the model's thinking, so it is larger than a plain chat answer.
-            body.put("max_completion_tokens", 4096)
-        } else {
-            body.put("max_tokens", 2048).put("temperature", 0.2)
+        // The key covers the same inputs as the request body (endpoint, model, feature, prompt,
+        // image bytes) but is built from the raw parts, never from the Base64 body.
+        val cacheKey = buildString {
+            append("ai:").append(endpoint.url).append(':').append(endpoint.model).append(':').append(feature)
+            append(':').append(prompt.length)
+            for (jpeg in jpegs) append(':').append(jpeg.size)
+            append(':').append(Net.sha256(prompt.toByteArray(), *jpegs.toTypedArray()))
         }
-        body.put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
-        val bearer = key?.takeIf { it.isNotBlank() }
-        // A key never travels unencrypted, whatever an imported settings file says.
-        if (bearer != null && !endpoint.url.startsWith("https://", ignoreCase = true))
-            throw IOException(App.instance.getString(R.string.net_ai_plain_http))
-        val headers = bearer?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
-        // The body carries the base64 images: serialise it once and reuse the bytes for the
-        // cache hash and the request instead of building two multi-MB copies.
-        val bodyBytes = body.toString().toByteArray()
-        val cacheKey = "ai:${endpoint.url}:${endpoint.model}:$feature:" + Net.sha256(bodyBytes)
         return Net.cached(cacheKey) {
+            val content = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
+            for (jpeg in jpegs) content.put(JSONObject().put("type", "image_url").put("image_url",
+                JSONObject().put("url", "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP))))
+            val body = JSONObject().put("model", endpoint.model)
+            if (reasoningModel(endpoint.model)) {
+                // o1/o3/o4/gpt-5 style: max_tokens is rejected and temperature must stay at its default.
+                // The budget includes the model's thinking, so it is larger than a plain chat answer.
+                body.put("max_completion_tokens", 4096)
+            } else {
+                body.put("max_tokens", 2048).put("temperature", 0.2)
+            }
+            body.put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+            val bearer = key()?.takeIf { it.isNotBlank() }
+            // A key never travels unencrypted, whatever an imported settings file says.
+            if (bearer != null && !endpoint.url.startsWith("https://", ignoreCase = true))
+                throw IOException(App.instance.getString(R.string.net_ai_plain_http))
+            val headers = bearer?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
             val r = Net.request(feature, "${endpoint.url}/chat/completions", "POST", headers,
-                bodyBytes, "application/json", 2 shl 20)
+                body.toString().toByteArray(), "application/json", 2 shl 20)
             if (r.code != 200) throw IOException(App.instance.getString(R.string.net_ai_http_error, r.code, r.text.take(200)))
             // Reasoning models spend part of the token budget thinking; say so when the answer was cut.
             val choice = JSONObject(r.text).getJSONArray("choices").getJSONObject(0)

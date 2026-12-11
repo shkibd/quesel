@@ -24,11 +24,13 @@ object CloudOcr {
 
     /** [scale] maps image pixels back to frame pixels; [dx]/[dy] offset a cropped region. */
     fun run(jpeg: ByteArray, scale: Float, dx: Float = 0f, dy: Float = 0f): List<TextLine> {
-        val key = Vault.get(App.instance, "google_key") ?: throw IOException(App.instance.getString(R.string.net_cloud_ocr_key))
-        val body = JSONObject().put("requests", JSONArray().put(JSONObject()
-            .put("image", JSONObject().put("content", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
-            .put("features", JSONArray().put(JSONObject().put("type", "TEXT_DETECTION")))))
+        // The key is the image alone, so it is built before the Keystore read and the multi-MB
+        // Base64 body: a repeated search answers from Net's cache without either.
         val json = Net.cached("ocr:" + Net.sha256(jpeg)) {
+            val key = Vault.get(App.instance, "google_key") ?: throw IOException(App.instance.getString(R.string.net_cloud_ocr_key))
+            val body = JSONObject().put("requests", JSONArray().put(JSONObject()
+                .put("image", JSONObject().put("content", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
+                .put("features", JSONArray().put(JSONObject().put("type", "TEXT_DETECTION")))))
             val r = Net.request(Feature.OCR, "https://vision.googleapis.com/v1/images:annotate", "POST",
                 mapOf("X-Goog-Api-Key" to key), body.toString().toByteArray(), "application/json", 8 shl 20)
             if (r.code != 200) throw HttpException(r.code, r.body)

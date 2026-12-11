@@ -38,12 +38,25 @@ object Qr {
     private val hard = mapOf(DecodeHintType.TRY_HARDER to true, DecodeHintType.POSSIBLE_FORMATS to formats)
     private val fast = mapOf(DecodeHintType.POSSIBLE_FORMATS to formats)
 
-    /** Finds all codes in [img]; [scale] maps points back if the image was downscaled. */
-    /** [thorough]: TRY_HARDER (several times slower); for user selections, not the automatic whole-screen pass. */
+    /**
+     * One image's luminance source and binarizer. Build it once and pass it to [qrLike] and
+     * [scan]: both read the same black matrix, so an escalated full-resolution screen is
+     * binarized once instead of twice or three times.
+     */
+    fun prepare(img: ArgbImage): BinaryBitmap =
+        BinaryBitmap(HybridBinarizer(RGBLuminanceSource(img.width, img.height, img.pixels)))
+
+    /**
+     * Finds all codes in [img]; [scale] maps points back if the image was downscaled.
+     * [thorough]: TRY_HARDER (several times slower); for user selections, not the automatic whole-screen pass.
+     */
+    fun scan(img: ArgbImage, scale: Float = 1f, dx: Float = 0f, dy: Float = 0f, thorough: Boolean = true): List<Code> =
+        scan(prepare(img), scale, dx, dy, thorough)
+
+    /** [scan] on an already prepared image. */
     // A screen without a barcode is the normal case; zxing signals it by throwing.
-    fun scan(img: ArgbImage, scale: Float = 1f, dx: Float = 0f, dy: Float = 0f, thorough: Boolean = true): List<Code> = runCatching {
-        val src = RGBLuminanceSource(img.width, img.height, img.pixels)
-        GenericMultipleBarcodeReader(MultiFormatReader()).decodeMultiple(BinaryBitmap(HybridBinarizer(src)), if (thorough) hard else fast).map { r ->
+    fun scan(bitmap: BinaryBitmap, scale: Float = 1f, dx: Float = 0f, dy: Float = 0f, thorough: Boolean = true): List<Code> = runCatching {
+        GenericMultipleBarcodeReader(MultiFormatReader()).decodeMultiple(bitmap, if (thorough) hard else fast).map { r ->
             Code(r.text, r.barcodeFormat.name, r.resultPoints.orEmpty().filterNotNull().map { PointF(dx + it.x * scale, dy + it.y * scale) })
         }.distinctBy { it.text }
     }.getOrDefault(emptyList())
@@ -54,8 +67,11 @@ object Qr {
      * full-resolution multi-format pass would return: this hint escalates to that pass without
      * losing a code, while a screen with no QR-shaped structure skips it.
      */
-    fun qrLike(img: ArgbImage): Boolean = try {
-        Detector(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(img.width, img.height, img.pixels))).blackMatrix).detect(fast)
+    fun qrLike(img: ArgbImage): Boolean = qrLike(prepare(img))
+
+    /** [qrLike] on an image [prepare] already built. */
+    fun qrLike(bitmap: BinaryBitmap): Boolean = try {
+        Detector(bitmap.blackMatrix).detect(fast)
         true
     } catch (e: NotFoundException) { false } catch (e: FormatException) { true }
     // Any other detector failure only means "maybe": escalating to the full pass costs time, not correctness.

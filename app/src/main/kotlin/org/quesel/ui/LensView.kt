@@ -2,6 +2,7 @@ package org.quesel.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -105,6 +106,10 @@ class LensView(c: Context) : View(c) {
     // Canvas text: a screenshot annotation needs a literal size, which the M3 type scale cannot express.
     private val badgeText = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = -1; textAlign = Paint.Align.CENTER }
     private val badgeFm = Paint.FontMetrics()
+    // 13 sp in the canvas paint, set here and on a configuration change: onDraw draws every frame.
+    private fun updateBadgeTextSize() {
+        badgeText.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 13f, resources.displayMetrics)
+    }
 
     private val effects = LensEffects(this, primary, tertiary)
     private val textSelection = TextSelection(
@@ -142,6 +147,12 @@ class LensView(c: Context) : View(c) {
         textSelection.onTextMoving = { onTextMoving() }
         textSelection.onFirstWords = { fade { wordsT = it } }
         codePaint.color = primary
+        updateBadgeTextSize()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateBadgeTextSize() // font scale or density changed under the canvas text
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { updateMatrix(); effects.onSizeChanged(w, h) }
@@ -222,10 +233,7 @@ class LensView(c: Context) : View(c) {
             }
             if (selT < 1f) r.inset(-(1 - selT) * 14 * d, -(1 - selT) * 14 * d) // brackets settle onto the region
             drawCorners(c, r)
-            if (areas.size > 1) {
-                badgeText.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 13f, resources.displayMetrics)
-                LensBadges.draw(c, areas, active, selection, m, d, primary, badgeText, badgeFm)
-            }
+            if (areas.size > 1) LensBadges.draw(c, areas, active, selection, m, d, primary, badgeText, badgeFm)
             if (busy) effects.drawBusyBand(c, r)
         } else if (busy) effects.drawBusyScan(c)
 

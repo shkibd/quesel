@@ -25,8 +25,14 @@ class ReadPoolSingleVerifyTest {
     private fun readBatch(r: PaddleRecognizer, quads: List<Quad>): List<TextLine> = r.recognize(image, quads)
 
     /** The new single-worker branch (copied from app/src/main/kotlin/org/quesel/ml/ReadPool.kt). */
-    private fun readPerLine(r: PaddleRecognizer, quads: List<Quad>, cancelled: () -> Boolean): List<TextLine> =
-        quads.flatMap { if (cancelled()) return emptyList() else r.recognize(image, listOf(it)) }
+    private fun readPerLine(r: PaddleRecognizer, quads: List<Quad>, cancelled: () -> Boolean): List<TextLine> {
+        val lines = ArrayList<TextLine>(quads.size)
+        for (q in quads) {
+            if (cancelled()) return emptyList()
+            lines.add(r.recognize(image, q) ?: continue)
+        }
+        return lines
+    }
 
     @Test
     fun perLineReadsMatchTheOldSingleBatchInOrder() {

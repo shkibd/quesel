@@ -9,18 +9,15 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Reads text lines on up to four worker threads, each with its own single-threaded reader call
- * per line. Workers take the next line from a shared queue, widest first (reader time grows with
- * width), so a few long lines cannot leave the other workers idle. Against fixed interleaved
- * shares it measured 1–3% faster in release-compiled builds on the Dimensity and the Snapdragon
- * 845, with identical text.
+ * Reads text lines on up to four worker threads. Workers take the next line from a shared queue,
+ * widest first, so a few long lines cannot leave the others idle; measured 1–3% faster than fixed
+ * interleaved shares in release builds, with identical text.
  */
 object ReadPool {
     /** Debug traces: wall time of [read] calls, the workers' busy time inside them, and the calls. */
     val wallNanos = AtomicLong(); val busyNanos = AtomicLong(); val reads = AtomicInteger()
 
-    /** Four recognition threads, gone after 30 s without a read. */
-    private val pool by lazy { org.quesel.idlePool("ocr-rec", 4) }
+    private val pool by lazy { org.quesel.idlePool("ocr-rec", 4) } // gone after 30 s without a read
 
     /** Reads [quads] with [r]'s networks on [workers] threads; lines come back in [quads] order. */
     fun read(r: PaddleRecognizer, img: ArgbImage, quads: List<Quad>, workers: Int, powersave: Int,
@@ -34,7 +31,12 @@ object ReadPool {
         val n = minOf(workers, 4, quads.size)
         if (n <= 1) { // one reader: cancellation is checked between lines, like the pooled path
             if (powersave != 0) NcnnNet.powersave(powersave)
-            return quads.flatMap { if (cancelled()) return emptyList() else r.recognize(img, listOf(it)) }
+            val lines = ArrayList<TextLine>(quads.size)
+            for (q in quads) {
+                if (cancelled()) return emptyList()
+                lines.add(r.recognize(img, q) ?: continue)
+            }
+            return lines
         }
         // Reader time grows with the crop width, so the widest lines go first.
         val order = quads.indices.sortedByDescending { PaddleRecognizer.recWidth(quads[it]) }
@@ -52,7 +54,7 @@ object ReadPool {
                 val i = next.getAndIncrement()
                 if (i >= order.size) break
                 val q = order[i]
-                found[q] = reader.recognize(img, listOf(quads[q])).firstOrNull()
+                found[q] = reader.recognize(img, quads[q])
             }
             busyNanos.addAndGet(System.nanoTime() - tb)
         } }

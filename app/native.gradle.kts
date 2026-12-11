@@ -65,6 +65,7 @@ val buildNcnn = tasks.register("buildNcnn") {
     inputs.file(rootProject.file("third_party/ncnn/build-jni.sh"))
     inputs.dir(ncnnPatches)
     inputs.dir(rootProject.file("third_party/ncnn/jni"))
+    inputs.dir(rootProject.file("tools/jni")) // the shared JNI string helpers both shims include
     inputs.file(ncnnSourceZip)
     inputs.property("abis", ncnnAbis)
     inputs.property("ndkRevision", ncnnNdkRevision)
@@ -136,6 +137,7 @@ val buildBergamot = tasks.register("buildBergamot") {
     val out = bergamotJniDir
     inputs.file(File(bergamotTools, "build-android.sh"))
     inputs.dir(File(bergamotTools, "api"))
+    inputs.dir(rootProject.file("tools/jni")) // the shared JNI string helpers both shims include
     inputs.dir(File(bergamotTools, "scripts"))
     inputs.property("abis", ncnnAbis)
     inputs.property("ndkRevision", ncnnNdkRevision)

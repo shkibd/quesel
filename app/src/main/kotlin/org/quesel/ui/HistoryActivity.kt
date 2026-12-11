@@ -60,6 +60,9 @@ class HistoryActivity : AppCompatActivity() {
     private var haystacks: List<String> = emptyList()
     private var loadGen = 0
     private var query = ""
+    /** Filter work belongs to the query generation that started it; a newer query bumps this. */
+    private var filterGen = 0
+    private val startFilter = Runnable { filterNow() }
     private var web: android.webkit.WebView? = null
     private var searchItem: MenuItem? = null
 
@@ -121,15 +124,14 @@ class HistoryActivity : AppCompatActivity() {
         reload()
     }
 
-    override fun onStop() { super.onStop(); HistoryStore.release() }
+    override fun onStop() { super.onStop(); HistoryStore.release(); list.removeCallbacks(startFilter) }
 
     override fun onDestroy() {
         super.onDestroy()
+        list.removeCallbacks(startFilter)
         adapter.evictThumbnails()
-        web?.let { Web.release(it); it.stopLoading(); (it.parent as? ViewGroup)?.removeView(it); if (!Prefs.webKeepCookies) it.clearCache(true); it.destroy() }
+        releaseWeb(web)
         web = null
-        // Best effort at teardown: there is no visible activity to report a failure to.
-        if (!Prefs.webKeepCookies) runCatching { Web.clearData() }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -141,7 +143,7 @@ class HistoryActivity : AppCompatActivity() {
             maxWidth = Int.MAX_VALUE
             setOnQueryTextListener(object : SearchView.OnQueryTextListener {
                 override fun onQueryTextSubmit(q: String) = true.also { clearFocus() }
-                override fun onQueryTextChange(q: String): Boolean { this@HistoryActivity.query = q; refresh(); return true }
+                override fun onQueryTextChange(q: String): Boolean { this@HistoryActivity.query = q; refresh(debounce = true); return true }
             })
         }
         item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
@@ -178,12 +180,32 @@ class HistoryActivity : AppCompatActivity() {
         }
     }
 
-    private fun refresh() {
-        val rows = ArrayList<HistoryRow>()
+    private fun refresh(debounce: Boolean = false) {
+        filterGen++
+        list.removeCallbacks(startFilter)
+        // Typing: one pass after the pause, not one per keystroke; a reload applies at once.
+        if (debounce) list.postDelayed(startFilter, 150) else filterNow()
+    }
+
+    /** Filters on [App.bg] with the snapshot the query was made with; a newer query drops the result. */
+    private fun filterNow() {
+        val my = filterGen
+        val entries = all
+        val hay = haystacks
+        val q = query
+        App.bg.execute {
+            val found = HistoryLog.filter(entries, hay, q)
+            App.ui { if (!isDestroyed && my == filterGen) showRows(found, q) }
+        }
+    }
+
+    /** Builds the day headings on the UI thread, where the date labels' strings are resolved. */
+    private fun showRows(found: List<HistoryEntry>, q: String) {
+        val rows = ArrayList<HistoryRow>(found.size + 8)
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         var day: LocalDate? = null
-        for (entry in HistoryLog.filter(all, haystacks, query)) {
+        for (entry in found) {
             val date = Instant.ofEpochMilli(entry.time).atZone(zone).toLocalDate()
             if (date != day) { day = date; rows += HistoryRow.Day(dayLabel(date, today)) }
             rows += HistoryRow.Item(entry)
@@ -191,7 +213,7 @@ class HistoryActivity : AppCompatActivity() {
         adapter.submit(rows)
         empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
         empty.text = if (all.isEmpty()) getString(R.string.set_history_empty)
-            else getString(R.string.set_history_no_match, query)
+            else getString(R.string.set_history_no_match, q)
     }
 
     private fun dayLabel(date: LocalDate, today: LocalDate): String = when (date) {

@@ -27,6 +27,7 @@ import org.quesel.ui.emphasizedEasing
 import org.quesel.ui.motionDuration
 import org.quesel.ui.motionEasing
 import org.quesel.ui.options
+import org.quesel.ui.releaseWeb
 import java.util.Locale
 
 /**
@@ -245,12 +246,16 @@ class PanelController(
         if (lp.bottomMargin != off) { lp.bottomMargin = off; host.layoutParams = lp }
     }
 
+    private var hostRef: View? = null
+    private val hostLoc = IntArray(2)
+
     /** Over the result page only the header drags the panel; the page itself scrolls. */
     fun updateDraggable(e: android.view.MotionEvent) {
         if (e.actionMasked != android.view.MotionEvent.ACTION_DOWN) return
-        sheet.isDraggable = !showingResults || !activity.sheetReady || run {
-            val host = activity.findViewById<View>(R.id.web_host); val loc = IntArray(2); host.getLocationOnScreen(loc)
-            e.rawY < loc[1] || e.rawY >= loc[1] + host.height
+        val host: View? = hostRef?.takeIf { it.isAttachedToWindow } ?: activity.findViewById<View>(R.id.web_host).also { hostRef = it }
+        sheet.isDraggable = host == null || !showingResults || !activity.sheetReady || run {
+            host.getLocationOnScreen(hostLoc)
+            e.rawY < hostLoc[1] || e.rawY >= hostLoc[1] + host.height
         }
     }
 
@@ -387,14 +392,8 @@ class PanelController(
     /** Releases the WebView with the overlay; the page model and provider callbacks are dropped. */
     fun release() {
         morphAnim?.cancel(); morphAnim = null
-        web?.let {
-            org.quesel.ui.Web.release(it); it.stopLoading(); (it.parent as? ViewGroup)?.removeView(it)
-            if (!Prefs.webKeepCookies) it.clearCache(true)
-            it.destroy()
-        }
-        web = null; chatFill?.cancel(); chatFill = null; providerRow = null; afterConsent = null
-        // Best effort at teardown: a failed data clear leaves only the WebView's own cache, never the frame.
-        if (!Prefs.webKeepCookies) runCatching { org.quesel.ui.Web.clearData() }
+        releaseWeb(web); web = null
+        hostRef = null; chatFill?.cancel(); chatFill = null; providerRow = null; afterConsent = null
     }
 
 }

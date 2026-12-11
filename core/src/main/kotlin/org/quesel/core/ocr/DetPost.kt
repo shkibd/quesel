@@ -29,6 +29,8 @@ class PaddleDetector(private val det: OcrNet, private val post: DetPost = DetPos
     private var detQueue = IntArray(0)
     private var componentXs = IntArray(0)
     private var componentYs = IntArray(0)
+    /** Per-box geometry scratch, reused instead of allocating six arrays for every component. */
+    private val hull = HullScratch()
 
     val net: OcrNet get() = det
 
@@ -115,7 +117,7 @@ class PaddleDetector(private val det: OcrNet, private val post: DetPost = DetPos
                 // The cheap mean-confidence reject comes before the geometry: a rejected
                 // component does not need its minimum-area rectangle fitted.
                 if (probabilitySum / componentSize < post.boxThreshold) continue
-                val rect = Geometry.minAreaRect(componentXs, componentYs, componentSize)
+                val rect = Geometry.minAreaRect(componentXs, componentYs, componentSize, hull)
                 if (rect.minSide < MIN_COMPONENT_SIDE) continue
                 val unclipped = Geometry.unclip(rect, post.unclipRatio)
                 if (unclipped.minSide < MIN_UNCLIPPED_SIDE) continue

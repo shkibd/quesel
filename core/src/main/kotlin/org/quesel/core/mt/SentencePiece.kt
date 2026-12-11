@@ -114,13 +114,16 @@ class SentencePiece private constructor(
         }
 
         var end = length
-        val reversed = ArrayList<Int>()
+        // Each step moves at least one code unit back, so `length` slots always suffice; a
+        // primitive array avoids boxing one Int per piece on every line.
+        val reversed = IntArray(length)
+        var count = 0
         while (end > 0) {
-            reversed.add(chosenPiece[end])
+            reversed[count++] = chosenPiece[end]
             end = previous[end]
         }
         var lastWasUnknown = false
-        for (k in reversed.indices.reversed()) {
+        for (k in count - 1 downTo 0) {
             val pieceIndex = reversed[k]
             if (pieceIndex < 0) {
                 if (!lastWasUnknown) out.add(unkText)
@@ -147,7 +150,9 @@ class SentencePiece private constructor(
     }
 
     private fun normalize(text: String): String {
-        var value = Normalizer.normalize(text, Normalizer.Form.NFKC)
+        // NFKC is the identity on printable ASCII (the common OCR, chat and query input), so the
+        // normaliser's copy is skipped there; every other string is normalised as before.
+        var value = if (isPrintableAscii(text)) text else Normalizer.normalize(text, Normalizer.Form.NFKC)
         value = mapSpecialCharacters(value)
         if (normalizer.removeExtraWhitespaces) {
             value = collapseWhitespace(value)
@@ -162,11 +167,21 @@ class SentencePiece private constructor(
         return value
     }
 
+    private fun isPrintableAscii(text: String): Boolean {
+        for (index in text.indices) {
+            val c = text[index]
+            if (c < ' ' || c > '~') return false
+        }
+        return true
+    }
+
     /**
      * Approximates the `nmt_nfkc` precompiled charsmap: SentencePiece maps its own whitespace
      * marker and zero-width spaces to an ordinary space before whitespace cleanup.
      */
     private fun mapSpecialCharacters(value: String): String {
+        // Almost every input is free of these; the scan avoids a StringBuilder copy for it.
+        if (value.indexOf('\u2581') < 0 && value.indexOf('\u200B') < 0 && value.indexOf('\uFEFF') < 0) return value
         var changed = false
         val sb = StringBuilder(value.length)
         var index = 0

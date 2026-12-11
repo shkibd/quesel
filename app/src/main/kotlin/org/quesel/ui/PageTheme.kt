@@ -25,12 +25,22 @@ object PageTheme {
         function (css, want) {
           if (window.__queselTheme) return;
           window.__queselTheme = true;
+          // getComputedStyle serializes colours as rgb()/rgba(), but CSS Color 4 also allows the
+          // space form with a slash alpha, so take both comma and space separators (and an alpha
+          // that may be a percentage).
           function rgb(c) {
-            var m = /rgba?\(([^)]+)\)/.exec(c || '');
+            var m = /^rgba?\(([^)]*)\)/i.exec(c || '');
             if (!m) return null;
-            var p = m[1].split(',').map(parseFloat);
-            if (p.length > 3 && p[3] < 0.9) return null;
-            return p.slice(0, 3);
+            var s = m[1].trim(), a = 1, slash = s.indexOf('/');
+            if (slash >= 0) {
+              var av = s.slice(slash + 1).trim();
+              a = av.indexOf('%') >= 0 ? parseFloat(av) / 100 : parseFloat(av);
+              s = s.slice(0, slash).trim();
+            }
+            var raw = s.indexOf(',') >= 0 ? s.split(',') : s.split(/\s+/);
+            if (raw.length > 3) a = raw[3].indexOf('%') >= 0 ? parseFloat(raw[3]) / 100 : parseFloat(raw[3]);
+            var p = raw.map(parseFloat);
+            return p.length >= 3 && p[0] >= 0 && p[1] >= 0 && p[2] >= 0 && a >= 0.9 ? p.slice(0, 3) : null;
           }
           function light(p) { return (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) > 140; }
           function near(a, b) { return a && b && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 24; }
@@ -43,17 +53,26 @@ object PageTheme {
               '.quesel-bg{background-color:transparent !important}';
             (document.head || document.documentElement).appendChild(st);
             // Each element is looked at once; later results are checked as they are added, not by
-            // scanning the whole page again.
+            // scanning the whole page again. Large pages are read in idle batches: one synchronous
+            // getComputedStyle walk over every element would freeze a long search page.
             var seen = new WeakSet();
             function check(e) {
               if (seen.has(e)) return;
               seen.add(e);
               if (near(rgb(getComputedStyle(e).backgroundColor), base)) e.classList.add('quesel-bg');
             }
+            var idle = window.requestIdleCallback
+              ? function (f) { window.requestIdleCallback(f, { timeout: 200 }); }
+              : function (f) { setTimeout(f, 16); };
             function under(root) {
               check(root);
-              var els = root.getElementsByTagName('*');
-              for (var i = 0; i < els.length; i++) check(els[i]);
+              var els = root.getElementsByTagName('*'), i = 0;
+              function more() {
+                var end = Math.min(i + 300, els.length);
+                for (; i < end; i++) check(els[i]);
+                if (i < els.length) idle(more);
+              }
+              more();
             }
             under(document.body);
             var added = [];

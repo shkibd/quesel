@@ -31,16 +31,20 @@ object RegionFinder {
         val rowStep = max(1, rh / 160)
         val vp = FloatArray(rw)          // vertical edge strength at each x
         val vf = FloatArray(rw)          // fraction of sampled rows where it is an edge
+        var rows = 0
+        var y = 2
+        while (y < rh - 2) {
+            for (x in 2 until rw - 2) {
+                val g = abs(lum(img, x0 + x + 1, y0 + y) - lum(img, x0 + x - 1, y0 + y))
+                vp[x] += g
+                if (g > EDGE) vf[x] += 1f
+            }
+            rows++
+            y += rowStep
+        }
         var vMax = 0f
         for (x in 2 until rw - 2) {
-            var sum = 0f; var n = 0; var strong = 0
-            var y = 2
-            while (y < rh - 2) {
-                val g = abs(lum(img, x0 + x + 1, y0 + y) - lum(img, x0 + x - 1, y0 + y))
-                sum += g; n++; if (g > EDGE) strong++
-                y += rowStep
-            }
-            if (n > 0) { vp[x] = sum / n; vf[x] = strong.toFloat() / n; vMax = max(vMax, vp[x]) }
+            if (rows > 0) { vp[x] /= rows; vf[x] /= rows; vMax = max(vMax, vp[x]) }
         }
         val hp = FloatArray(rh)          // horizontal edge strength at each y
         val hf = FloatArray(rh)

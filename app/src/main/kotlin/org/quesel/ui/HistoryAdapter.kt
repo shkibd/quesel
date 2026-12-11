@@ -8,6 +8,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.recyclerview.widget.AdapterListUpdateCallback
+import androidx.recyclerview.widget.AsyncDifferConfig
+import androidx.recyclerview.widget.AsyncListDiffer
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import java.time.Instant
@@ -30,8 +33,9 @@ sealed class HistoryRow {
 }
 
 /**
- * The history list. Rows come from [R.layout.item_history] and [R.layout.item_history_day]; the
- * JPEG check and decode run on [App.bg], and a result is only drawn while this list is alive.
+ * The history list. Rows come from [R.layout.item_history] and [R.layout.item_history_day];
+ * [AsyncListDiffer] computes the diff off the UI thread, and the JPEG check and decode run on
+ * [App.io], only for a holder that still shows the row that asked for them.
  */
 class HistoryAdapter(
     private val onOpen: (HistoryEntry) -> Unit,
@@ -43,13 +47,28 @@ class HistoryAdapter(
         val title: TextView = view.findViewById(R.id.title)
         val meta: TextView = view.findViewById(R.id.meta)
         val thumb: ImageView = view.findViewById(R.id.thumb)
+        /** The entry this holder shows now; [App.io] reads it before touching the disk. */
+        @Volatile var rowId: Long = 0
     }
 
     private class DayHolder(view: View) : RecyclerView.ViewHolder(view) {
         val text: TextView = view.findViewById(R.id.day)
     }
 
-    private val rows = ArrayList<HistoryRow>()
+    private val differ = AsyncListDiffer(
+        AdapterListUpdateCallback(this),
+        AsyncDifferConfig.Builder(object : DiffUtil.ItemCallback<HistoryRow>() {
+            override fun areItemsTheSame(a: HistoryRow, b: HistoryRow): Boolean = when {
+                a is HistoryRow.Day && b is HistoryRow.Day -> a.label == b.label
+                a is HistoryRow.Item && b is HistoryRow.Item -> a.entry.id == b.entry.id
+                else -> false
+            }
+            override fun areContentsTheSame(a: HistoryRow, b: HistoryRow) = a == b
+        }).setBackgroundThreadExecutor { App.bg.execute(it) }.build(),
+    )
+
+    /** The row icon's tint, resolved once: one adapter shows one theme. */
+    private var iconTint: ColorStateList? = null
 
     /** One time formatter, rebuilt only when the user changes the locale; binds run on the UI thread. */
     private var timeLocale: Locale? = null
@@ -60,32 +79,15 @@ class HistoryAdapter(
         override fun sizeOf(key: Long, value: Bitmap) = value.byteCount
     }
 
-    fun submit(newRows: List<HistoryRow>) {
-        val old = rows.toList()
-        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
-            override fun getOldListSize() = old.size
-            override fun getNewListSize() = newRows.size
-            override fun areItemsTheSame(a: Int, b: Int): Boolean = when {
-                old[a] is HistoryRow.Day && newRows[b] is HistoryRow.Day ->
-                    (old[a] as HistoryRow.Day).label == (newRows[b] as HistoryRow.Day).label
-                old[a] is HistoryRow.Item && newRows[b] is HistoryRow.Item ->
-                    (old[a] as HistoryRow.Item).entry.id == (newRows[b] as HistoryRow.Item).entry.id
-                else -> false
-            }
-            override fun areContentsTheSame(a: Int, b: Int) = old[a] == newRows[b]
-        })
-        rows.clear()
-        rows.addAll(newRows)
-        diff.dispatchUpdatesTo(this)
-    }
+    fun submit(newRows: List<HistoryRow>) = differ.submitList(newRows)
 
-    fun rowAt(position: Int): HistoryRow? = rows.getOrNull(position)
+    fun rowAt(position: Int): HistoryRow? = differ.currentList.getOrNull(position)
 
     fun evictThumbnails() = thumbs.evictAll()
 
-    override fun getItemCount() = rows.size
+    override fun getItemCount() = differ.currentList.size
 
-    override fun getItemViewType(position: Int) = if (rows[position] is HistoryRow.Day) 1 else 0
+    override fun getItemViewType(position: Int) = if (differ.currentList[position] is HistoryRow.Day) 1 else 0
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
@@ -94,15 +96,16 @@ class HistoryAdapter(
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-        when (val row = rows[position]) {
+        when (val row = differ.currentList[position]) {
             is HistoryRow.Day -> (holder as DayHolder).text.text = row.label
             is HistoryRow.Item -> bind(holder as ItemHolder, row.entry)
         }
     }
 
     private fun bind(holder: ItemHolder, entry: HistoryEntry) {
+        val tint = iconTint ?: ColorStateList.valueOf(holder.itemView.themeColor(androidx.appcompat.R.attr.colorPrimary)).also { iconTint = it }
         holder.icon.setImageResource(iconFor(entry.kind))
-        holder.icon.imageTintList = ColorStateList.valueOf(holder.itemView.themeColor(androidx.appcompat.R.attr.colorPrimary))
+        holder.icon.imageTintList = tint
         holder.title.text = entry.text.ifBlank { titleFor(holder.itemView.context, entry.kind) }
         holder.meta.text = buildString {
             append(providerLabel(holder.itemView.context, entry))
@@ -110,7 +113,8 @@ class HistoryAdapter(
             append(" · ").append(timeLabel(entry.time))
         }
         holder.thumb.setImageDrawable(null)
-        holder.thumb.tag = entry.id
+        // Tag before the I/O starts: a scroll that rebinds this holder makes the task a no-op.
+        holder.rowId = entry.id
         holder.thumb.visibility = if (entry.thumbnail.isNotEmpty()) View.VISIBLE else View.GONE
         holder.itemView.setOnClickListener { onOpen(entry) }
         holder.itemView.setOnLongClickListener { onDelete(entry); true }
@@ -118,13 +122,14 @@ class HistoryAdapter(
         val cached = thumbs.get(entry.id)
         if (cached != null) { holder.thumb.setImageBitmap(cached); return }
         App.io.execute {
+            if (holder.rowId != entry.id) return@execute // already showing another row: no disk work
             // The JPEG is 320 px; the 52 dp view shows ~160 px at 3x. Reading and decrypting it
             // waits on the disk and the Keystore, so it runs on the I/O pool, never while scrolling.
             val jpeg = HistoryStore.thumbnailBytes(entry)
             val bitmap = jpeg?.let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = 2 }) }
             if (bitmap != null && isAlive()) thumbs.put(entry.id, bitmap)
             App.ui {
-                if (!isAlive() || holder.thumb.tag != entry.id) return@ui
+                if (!isAlive() || holder.rowId != entry.id) return@ui
                 // The name looked like a thumbnail but the file is gone or invalid: no empty box.
                 if (bitmap == null) holder.thumb.visibility = View.GONE else holder.thumb.setImageBitmap(bitmap)
             }

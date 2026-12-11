@@ -98,14 +98,16 @@ object LocalOcr {
      * a model is installed or removed. The slow check runs outside the lock so a UI caller only
      * ever waits for a reference swap, never for model hashing.
      */
-    private class Ready(val key: String, val value: Boolean)
+    private class Ready(val key: Int, val value: Boolean)
     private val readyLock = Any()
     private var readyGeneration = 0
     @Volatile private var readyCache: Ready? = null
     val ready get(): Boolean {
         val speed = Prefs.ocrSpeed
         val enabled = Prefs.ocrScriptSet
-        val key = speed.wire + '\u0000' + enabled.sortedBy { it.id }
+        // A bitmask of the enabled scripts plus the speed ordinal: one Int instead of a sorted
+        // list and a string on every call. Script has 8 values, so the mask is 8 bits.
+        val key = scriptMask(enabled) * OcrSpeed.entries.size + speed.ordinal
         readyCache?.takeIf { it.key == key }?.let { return it.value }
         val generation = synchronized(readyLock) { readyGeneration }
         val value = required(speed, enabled).isEmpty()
@@ -115,6 +117,12 @@ object LocalOcr {
             if (generation == readyGeneration) readyCache = Ready(key, value)
             value
         }
+    }
+
+    private fun scriptMask(enabled: Set<Script>): Int {
+        var mask = 0
+        for (script in enabled) mask = mask or (1 shl script.ordinal)
+        return mask
     }
 
     /** Forgets the cached [ready] answer (models changed on disk) and rebuilds it off the UI thread. */

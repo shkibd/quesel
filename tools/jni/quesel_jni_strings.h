@@ -95,7 +95,9 @@ inline jstring toJava(JNIEnv* env, const char* data, size_t length) {
             if ((b & 0xc0) != 0x80) valid = false;
             else cp = (cp << 6) | (b & 0x3f);
         }
-        if (!valid || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+        // An overlong form (0xC0 0xAF for '/') is invalid UTF-8: each width has a smallest code point.
+        static const uint32_t kMinForWidth[5] = {0, 0, 0x80, 0x800, 0x10000};
+        if (!valid || cp < kMinForWidth[width] || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
             utf16.push_back(0xfffd);
             ++i;
             continue;
