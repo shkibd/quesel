@@ -203,7 +203,9 @@ class HistoryActivity : AppCompatActivity() {
     private fun openEntry(entry: HistoryEntry) {
         val url = entry.url
         val uri = Uri.parse(url)
-        val isWeb = uri.scheme == "https" || (uri.scheme == "http" && Net.isLocalHost(uri.host.orEmpty()))
+        // Uri keeps the scheme as written: an imported "HTTPS://" entry is a web address too.
+        val scheme = uri.scheme?.lowercase()
+        val isWeb = scheme == "https" || (scheme == "http" && Net.isLocalHost(uri.host.orEmpty()))
         if (entry.kind == HistoryKind.CODE) {
             if (url.isNotEmpty() && isWeb) { openBrowser(url); return } // a scanned web link, as before
             // The same action the overlay's QR card offers (dial, mail, maps, messaging); a code
@@ -248,6 +250,7 @@ class HistoryActivity : AppCompatActivity() {
         if (!Net.isAllowedPageUrl(url)) { snack(getString(R.string.set_result_not_allowed)); return }
         if (web == null) {
             web = Web.create(this, feature = { webFeature }, onExternal = { openBrowser(it.toString()) }, onPage = { _ -> },
+                onGone = { gone -> if (web === gone) { web = null; closeWeb(); snack(getString(R.string.set_page_gone)) } },
                 pageColor = { if (Prefs.pageTheme) webHost.themeColor(com.google.android.material.R.attr.colorSurfaceContainerLow) else null }).also {
                 webHost.addView(it, ViewGroup.LayoutParams(-1, -1))
             }

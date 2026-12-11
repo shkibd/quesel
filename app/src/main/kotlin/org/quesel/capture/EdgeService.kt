@@ -21,6 +21,7 @@ import android.view.accessibility.AccessibilityEvent
 import com.google.android.material.color.MaterialColors
 import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.runSafely
 import kotlin.math.abs
 import org.quesel.core.capture.CaptureMode
 import org.quesel.core.capture.TriggerEdge
@@ -166,7 +167,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         }
     }
 
-    private fun detach() { handles.forEach { runCatching { wm.removeViewImmediate(it) } }; handles.clear(); stripsVisible = false }
+    private fun detach() { handles.forEach { runSafely { wm.removeViewImmediate(it) } }; handles.clear(); heldStrip = null; stripsVisible = false }
 
     private fun attach() {
         detach(); bubble?.attach()

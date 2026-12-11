@@ -34,4 +34,25 @@ class ProviderUrlsTest {
         assertFalse(ProviderUrls.isGoogleConsent("consent.example.com"))
         assertFalse(ProviderUrls.isGoogleConsent("google.com"))
     }
+
+    @Test
+    fun imageUploadRedirectsMustBeHttpsOnTheProvidersOwnDomain() {
+        assertTrue(ProviderUrls.isGoogleResult("https://lens.google.com/search?p=abc"))
+        assertTrue(ProviderUrls.isGoogleResult("https://www.google.co.uk/search?vsrid=1"))
+        assertTrue(ProviderUrls.isGoogleResult("HTTPS://LENS.GOOGLE.COM/x"))
+        assertFalse(ProviderUrls.isGoogleResult("http://lens.google.com/search"))
+        assertFalse(ProviderUrls.isGoogleResult("http://127.0.0.1/search"))
+        assertFalse(ProviderUrls.isGoogleResult("https://192.168.1.10/search"))
+        assertFalse(ProviderUrls.isGoogleResult("https://lens.google.com.evil.example/x"))
+        assertFalse(ProviderUrls.isGoogleResult("https://evilgoogle.com/x"))
+        assertFalse(ProviderUrls.isGoogleResult("https://lens.google.com@evil.example/x"))
+        assertFalse(ProviderUrls.isGoogleResult("/search?p=1"))
+        assertFalse(ProviderUrls.isGoogleResult("https://lens google.com/"))
+
+        assertTrue(ProviderUrls.isBingResult("https://www.bing.com/images/search?insightsToken=1"))
+        assertFalse(ProviderUrls.isBingResult("http://www.bing.com/images/search?insightsToken=1"))
+        assertFalse(ProviderUrls.isBingResult("https://evil.example/?insightsToken=1"))
+        assertFalse(ProviderUrls.isBingResult("https://bing.com.evil.example/?insightsToken=1"))
+        assertFalse(ProviderUrls.isBingResult("https://www.bing.com@evil.example/?insightsToken=1"))
+    }
 }

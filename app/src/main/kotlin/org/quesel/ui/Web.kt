@@ -52,11 +52,12 @@ object Web {
     /**
      * [feature] names the network feature the panel currently serves (image search, web search,
      * translation...): every navigation and every page resource is checked against its policy and
-     * the offline switch, not only the first request.
+     * the offline switch, not only the first request. [onGone] runs when the page's renderer died:
+     * the WebView is already released and destroyed, and the host must drop its reference.
      */
     fun create(
         ctx: Context, feature: () -> Feature?, onExternal: (Uri) -> Unit, onPage: (String?) -> Unit, onLoaded: (String?) -> Unit = {},
-        pageColor: () -> Int? = { null },
+        pageColor: () -> Int? = { null }, onGone: (WebView) -> Unit = {},
     ): WebView = WebView(ctx).apply {
         settings.apply {
             javaScriptEnabled = true // Lens, Bing and Yandex render their results with script
@@ -82,9 +83,11 @@ object Web {
                 if (feature()?.let { Net.allowed(it) } != true) return true
                 return when {
                     u.scheme != "https" && u.scheme != "http" -> true // intent:, market:, … are not followed
+                    // A clicked result on another site opens in the browser, plain HTTP ones too:
+                    // the in-app page rule below is about what this WebView loads, not the browser.
+                    req.isForMainFrame && !isProvider(u.host) -> { onExternal(u); true }
                     !Net.isAllowedPageUrl(u.toString()) -> true // plain HTTP only to the configured self-hosted page
                     isProvider(u.host) -> false
-                    req.isForMainFrame -> { onExternal(u); true }
                     // A frame inside the page navigating to another site: not followed. (A frame's
                     // first load does not pass here; Android cannot tell it from other resources.)
                     else -> true
@@ -93,6 +96,19 @@ object Web {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = onPage(url)
             override fun onPageFinished(view: WebView, url: String?) { theme(view, url); onLoaded(url) }
             override fun onPageCommitVisible(view: WebView, url: String?) = theme(view, url)
+
+            /**
+             * The renderer crashed or Android killed it for memory. Unhandled, Android then kills
+             * the whole app process, the accessibility service included. A WebView whose renderer
+             * is gone cannot be used again: it is released here and the host makes a new one.
+             */
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                release(view)
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                view.destroy()
+                onGone(view)
+                return true
+            }
 
             /** "Match search pages to the theme" (experimental): provider pages only, see [PageTheme]. */
             private fun theme(view: WebView, url: String?) {

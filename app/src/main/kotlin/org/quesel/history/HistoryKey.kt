@@ -46,6 +46,16 @@ internal object HistoryKey {
     /** Bumped by [forget]: an unwrap that started before the screen went off is not kept. */
     private var generation = 0
 
+    // The key and the parsed entries leave memory with the screen, also for people who use only
+    // the assistant gesture or a tile, with no accessibility service to do it. Registered when the
+    // history is first used, for the life of the process; system broadcasts still reach a receiver
+    // that is not exported.
+    init {
+        androidx.core.content.ContextCompat.registerReceiver(App.instance, object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context?, i: android.content.Intent?) { forget(); HistoryStore.release() }
+        }, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
     private fun file() = File(File(App.instance.noBackupFilesDir, "history"), "key")
 
     /**

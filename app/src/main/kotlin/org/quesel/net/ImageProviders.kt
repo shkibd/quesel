@@ -34,7 +34,9 @@ private object Bing : ImageUpload {
             .field("imageBin", Base64.encodeToString(jpeg, Base64.NO_WRAP))
         val r = Net.request(Feature.IMAGE, "https://www.bing.com/images/search?view=detailv2&iss=sbiupload&FORM=SBIHMP",
             "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
-        return r.location?.takeIf { r.code in 300..399 && "insightsToken" in it } ?: throw IOException(App.instance.getString(R.string.net_bing_rejected))
+        // The result page must be Bing's own: the redirect opens in the WebView or the browser.
+        return r.location?.takeIf { r.code in 300..399 && "insightsToken" in it && ProviderUrls.isBingResult(it) }
+            ?: throw IOException(App.instance.getString(R.string.net_bing_rejected))
     }
 }
 
@@ -79,7 +81,8 @@ private object GoogleLens : ImageUpload {
             if (uri.scheme.equals("https", true)) throw ConsentNeeded(loc)
             throw IOException(App.instance.getString(R.string.net_lens_rejected, r.code))
         }
-        if (!Net.isAllowedUrl(loc)) throw IOException(App.instance.getString(R.string.net_lens_rejected, r.code))
+        // Google's own result page only (HTTPS, a Google domain), not any URL the network allows.
+        if (!ProviderUrls.isGoogleResult(loc)) throw IOException(App.instance.getString(R.string.net_lens_rejected, r.code))
         return loc
     }
 }

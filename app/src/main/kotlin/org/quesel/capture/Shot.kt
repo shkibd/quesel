@@ -32,7 +32,7 @@ object Shot {
     /** Parks [b]; [source] is the app on screen at capture time, or null when it is not known. */
     @Synchronized fun set(b: Bitmap, source: String? = null) {
         val old = bitmap
-        bitmap = b; this.source = source.orEmpty(); at = System.currentTimeMillis()
+        bitmap = b; this.source = source.orEmpty(); at = android.os.SystemClock.elapsedRealtime()
         if (old != null && old !== b) old.recycle()
     }
 
@@ -45,7 +45,7 @@ object Shot {
     @Synchronized fun clear() { bitmap?.recycle(); bitmap = null }
 
     /** Frees a parked frame no overlay took within a few seconds (low memory). */
-    @Synchronized fun dropStale() { if (bitmap != null && System.currentTimeMillis() - at > 10_000) clear() }
+    @Synchronized fun dropStale() { if (bitmap != null && android.os.SystemClock.elapsedRealtime() - at > 10_000) clear() }
 
     fun open(c: Context, b: Bitmap, mode: CaptureMode? = null, source: String? = null) {
         set(b, source)

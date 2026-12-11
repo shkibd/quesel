@@ -173,14 +173,19 @@ object Net {
     }
     private const val CACHE_BYTES = 16L shl 20
     private val inflight = ConcurrentHashMap<String, Future<Any>>()
+    /** Bumped by [clearCache]: a request that started before a clear does not store its answer. */
+    private var cacheGen = 0
 
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> cached(key: String, compute: () -> T): T {
         val ttl = Prefs.cacheMinutes * 60_000L
+        val gen: Int
         synchronized(cache) {
+            gen = cacheGen
             // Expired results (screen text, translations, AI answers) are dropped now, not only
-            // when the same request comes again.
-            val now = System.currentTimeMillis()
+            // when the same request comes again. Uptime, not the wall clock: a clock change must
+            // neither expire everything nor keep an answer for hours.
+            val now = android.os.SystemClock.elapsedRealtime()
             cache.values.removeAll { e -> (now - e.at >= ttl).also { if (it) cachedBytes -= e.bytes } }
             cache[key]?.let { return it.value as T }
         }
@@ -190,7 +195,11 @@ object Net {
             // Run inside the try: the in-flight entry is removed whatever happens.
             val f = existing ?: task.also { it.run() }
             val v = f.get() as T
-            if (ttl > 0) { val e = Entry(System.currentTimeMillis(), v, estimate(v)); synchronized(cache) { put(key, e) } }
+            // Only the caller that ran the request stores it: the waiters got the same answer.
+            if (existing == null && ttl > 0) {
+                val e = Entry(android.os.SystemClock.elapsedRealtime(), v, estimate(v))
+                synchronized(cache) { if (gen == cacheGen) put(key, e) }
+            }
             return v
         } catch (e: java.util.concurrent.ExecutionException) {
             throw e.cause ?: e
@@ -199,7 +208,7 @@ object Net {
         }
     }
 
-    fun clearCache() = synchronized(cache) { cache.clear(); cachedBytes = 0 }
+    fun clearCache() = synchronized(cache) { cache.clear(); cachedBytes = 0; cacheGen++ }
 
     /** One lock for the read-add-write of the stored totals: two callers must not lose a sum. */
     @Synchronized fun persistCounters() {

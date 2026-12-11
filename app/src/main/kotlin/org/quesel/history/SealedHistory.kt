@@ -22,13 +22,14 @@ internal class SealedHistory(private val dir: File) {
     private val thumbsSealed = File(dir, "thumbs.sealed")
 
     /**
-     * The entries, unsorted as stored; null while the key cannot be used, and while plain entries
-     * from before encryption cannot be sealed yet (they are not handed out to be cached in plain).
+     * The entries, unsorted as stored; null while the key cannot be used, while plain entries
+     * from before encryption cannot be sealed yet (they are not handed out to be cached in plain),
+     * and when the file exists but could not be read.
      */
     fun read(): List<HistoryEntry>? {
-        var lines = try { if (file.exists()) file.readLines() else emptyList() } catch (_: IOException) {
-            emptyList() // unreadable file: an empty history, the next write replaces it
-        }
+        // A read error must not look like an empty history: a later rewrite from that empty list
+        // (prune, delete) would replace the real file. Null keeps the caller's state, as when locked.
+        var lines = try { if (file.exists()) file.readLines() else emptyList() } catch (_: IOException) { return null }
         // Plain lines need no key: the key is asked for only when something sealed is stored.
         var seal: HistorySeal? = null
         if (lines.any(HistorySeal::isSealedLine)) when (val s = HistoryKey.get(create = false)) {

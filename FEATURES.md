@@ -79,7 +79,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **When activated** | Select (circle to search), Select text, Translate screen | Select (circle to search) |
 | **Text / Translate switch** | on, off | off |
 | **On device / Online switch** | on, off | off |
-| **After selecting a region** | Read the text, Read and translate the text, Search the image, Nothing (choose an action) | Read the text |
+| **After selecting a region** | Read the text, Read and translate the text, Search the image, Nothing (choose an action) | Search the image |
 | **Screen button in the search bar** | Search the screen image, Transcribe the screen, Translate the screen, Ask an AI chat about the screen | Search the screen image |
 | **Action order** | drag to reorder the eight actions | Search image, AI chat, Copy text, Read text, Translate, Search text, Save, Share |
 | **Panel style** | Bottom panel, Floating bar | Floating bar |
@@ -217,7 +217,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 ### Image search settings
 | Setting | Choices | Default |
 |---|---|---|
-| **Image search** | Bing Visual Search, Yandex Images, TinEye, Google Lens, Custom | Bing Visual Search |
+| **Image search** | Google Lens, Bing Visual Search, Yandex Images, TinEye, Custom | Google Lens |
 | **Provider order** | drag to reorder the five providers | Google Lens, Bing Visual Search, Yandex Images, TinEye, Custom |
 | **If the upload fails, try the next provider in the order** | on, off | off |
 | **Custom image search endpoint** | multipart POST URL that answers with a redirect | empty |

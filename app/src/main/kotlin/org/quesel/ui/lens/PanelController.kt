@@ -270,9 +270,10 @@ class PanelController(
         activity.findViewById<View>(R.id.actions).parent.let { (it as View).visibility = View.GONE }
         val host = activity.findViewById<ViewGroup>(R.id.web_host)
         host.visibility = View.VISIBLE
-        if (web == null) web = org.quesel.ui.Web.create(activity, feature = { webKind?.feature },
-            onExternal = { activity.open(it.toString()) }, onLoaded = { url -> chatFill?.onLoaded(url) },
-            pageColor = { if (Prefs.pageTheme) MaterialColors.getColor(sheetView, com.google.android.material.R.attr.colorSurfaceContainerLow) else null }, onPage = { url ->
+        if (web == null) web = org.quesel.ui.Web.create(activity, feature = { webKind?.feature }, onExternal = { activity.open(it.toString()) },
+            onLoaded = { url -> chatFill?.onLoaded(url) }, onGone = { gone -> if (web === gone) { web = null; cancelChatFill(); activity.snack(activity.getString(R.string.ov_page_gone)) } },
+            pageColor = { if (Prefs.pageTheme) MaterialColors.getColor(sheetView, com.google.android.material.R.attr.colorSurfaceContainerLow) else null },
+            onPage = { url ->
             val host = url?.let { Uri.parse(it).host }
             if (afterConsent != null && host != null && !host.startsWith("consent.")) {
                 val next = afterConsent; afterConsent = null

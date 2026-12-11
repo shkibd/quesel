@@ -35,6 +35,14 @@ object Blocklist {
         "play.google.com" to listOf("/log"), "bing.com" to listOf("/fd/ls/"),
         "yandex.com" to listOf("/clck/"), "yandex.ru" to listOf("/clck/"),
     )
+    /** Country domains log to the same paths: google.de or google.co.uk count as google.com. */
+    private val GOOGLE_CC = Regex("""google\.([a-z]{2}|com\.[a-z]{2}|co\.[a-z]{2})""")
+    private val YANDEX_CC = Regex("""yandex\.([a-z]{2}|com\.[a-z]{2})""")
+    private fun pathKey(host: String) = when {
+        GOOGLE_CC.matches(host) -> "google.com"
+        YANDEX_CC.matches(host) -> "yandex.com"
+        else -> host
+    }
     /** The downloaded lists and the free-text hosts, as compact immutable sets. */
     private class Hosts(val lists: HostSet, val extra: HostSet) {
         fun blocks(host: String): Boolean = lists.matches(host) || extra.matches(host)
@@ -58,7 +66,7 @@ object Blocklist {
         var level = h
         while (true) {
             // "/x/" is a prefix, "/x" the exact path ("/log" must not catch "/logos/…").
-            PATHS[level]?.let { ps -> if (ps.any { if (it.endsWith("/")) path.startsWith(it) else path == it }) return true }
+            PATHS[pathKey(level)]?.let { ps -> if (ps.any { if (it.endsWith("/")) path.startsWith(it) else path == it }) return true }
             val dot = level.indexOf('.'); if (dot < 0 || level.indexOf('.', dot + 1) < 0) return false
             level = level.substring(dot + 1)
         }

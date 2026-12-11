@@ -32,6 +32,7 @@
     <string name="set_thickness">Thickness</string>
     <string name="set_offset">Offset from the centre (of the edge)</string>
     <string name="set_hold_duration">Hold duration</string>
+    <string name="set_swipe_exclusion_cap">Android keeps the back gesture off only 200 dp of a side edge: on a strip this long, a swipe near its ends can still go back</string>
     <string name="set_open_overlay">Open the overlay</string>
     <string name="set_show_strip">Show the strip</string>
     <string name="set_show_strip_summary">A faint pill; off = invisible but still active</string>
@@ -458,6 +459,7 @@
     <string name="set_copied">Copied</string>
     <string name="set_code_copied">No app can open this code; its text was copied</string>
     <string name="set_result_not_allowed">This result cannot be opened in the app</string>
+    <string name="set_page_gone">The page stopped, probably for lack of memory. Open the entry again to reload it.</string>
     <string name="set_results">Results</string>
     <string name="set_no_browser">No browser found</string>
 
