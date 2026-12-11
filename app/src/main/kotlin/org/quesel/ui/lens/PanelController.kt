@@ -87,9 +87,9 @@ class PanelController(
     private var morphTop = -1
 
     /**
-     * Floating bar to panel: the panel is placed where it will settle, clipped to the bar's
-     * outline, and that outline grows into the panel's shape while the bar's content fades out
-     * and the panel's fades in. Returns false (nothing done) when the bar is not showing.
+     * Floating bar to panel: the panel is placed where it will settle, clipped to the outline of the
+     * bar's row (pill and island, not the arrow), which grows into the panel's shape while the bar's
+     * content fades out and the panel's fades in. Returns false (nothing done) when the bar is not showing.
      */
     private fun morphOpen(targetState: Int): Boolean {
         if (!Prefs.animations || sheet.state != BottomSheetBehavior.STATE_HIDDEN || floatBar.visibility != View.VISIBLE || hiding) return false
@@ -97,7 +97,7 @@ class PanelController(
         // The panel's settled top for the requested state (0: morphs only into half/expanded).
         val target = morphTarget(targetState, ph) ?: return false
         val from = RectF()
-        for (i in 0 until floatBar.childCount) floatBar.getChildAt(i).takeIf { it.visibility == View.VISIBLE }?.let {
+        val row: ViewGroup = floatBar.findViewById(R.id.float_row); for (i in 0 until row.childCount) row.getChildAt(i).takeIf { it.visibility == View.VISIBLE }?.let {
             if (from.isEmpty) from.set(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat())
             else from.union(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat())
         }

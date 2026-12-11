@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A flat chevron near the top of its box: it sits in the gap under the floating bar. The wider
+     stroke under it, in the bar's surface colour, keeps it visible on light and dark screenshots
+     alike (the arrow has no container). Colours are theme roles, so it is not tinted. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M3,8.5L12,4L21,8.5"
+        android:strokeWidth="4.5"
+        android:strokeAlpha="0.7"
+        android:strokeColor="?attr/colorSurfaceContainerHigh"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M3,8.5L12,4L21,8.5"
+        android:strokeWidth="2"
+        android:strokeColor="?attr/colorOnSurfaceVariant"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

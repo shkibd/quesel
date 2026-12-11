@@ -197,7 +197,8 @@
             android:layout_height="match_parent"
             android:layout="@layout/lens_sheet" />
     </com.google.android.material.card.MaterialCardView>
-    <!-- "Floating bar" panel style: a search pill and mode icons; grows into the panel when needed. -->
+    <!-- "Floating bar" panel style: a search pill and mode icons; grows into the panel when needed.
+         Below the row, the pull-up arrow fills the gap down to the screen edge, so it adds no height. -->
     <LinearLayout
         android:id="@+id/float_bar"
         android:layout_width="match_parent"
@@ -205,116 +206,127 @@
         android:layout_gravity="bottom"
         android:clipChildren="false"
         android:clipToPadding="false"
-        android:gravity="top|end"
-        android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingBottom="16dp"
+        android:orientation="vertical"
         android:visibility="gone">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:id="@+id/float_row"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:gravity="center_vertical|end"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp">
 
             <com.google.android.material.search.SearchBar
                 android:id="@+id/float_search"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="56dp"
+                android:layout_weight="1"
                 android:hint="@string/ov_search"
                 app:backgroundTint="?attr/colorSurfaceContainerHigh"
                 app:defaultMarginsEnabled="false"
                 app:menu="@menu/lens_search_bar"
                 app:navigationIcon="@drawable/ic_search" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/float_pull"
-                style="?attr/materialIconButtonStyle"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_gravity="center_horizontal"
-                android:contentDescription="@string/ov_open_panel"
-                app:icon="@drawable/ic_expand_less"
-                app:iconSize="24dp"
-                app:iconTint="?attr/colorOnSurfaceVariant" />
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/float_island"
+                style="?attr/materialCardViewElevatedStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="56dp"
+                android:layout_marginStart="8dp"
+                app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
+                app:cardCornerRadius="28dp"
+                app:cardElevation="6dp">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="4dp">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/float_text"
+                        style="?attr/materialIconButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checkable="true"
+                        android:contentDescription="@string/ov_text"
+                        android:tooltipText="@string/ov_text"
+                        app:icon="@drawable/ic_text" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/float_circle"
+                        style="?attr/materialIconButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checkable="true"
+                        android:contentDescription="@string/ov_circle_select"
+                        android:tooltipText="@string/ov_circle_select"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_lasso_select" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/float_transcribe"
+                        style="?attr/materialIconButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="2dp"
+                        android:contentDescription="@string/transcribe"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_ocr" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/float_translate"
+                        style="?attr/materialIconButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checkable="true"
+                        android:contentDescription="@string/ov_translate"
+                        android:tooltipText="@string/ov_translate"
+                        app:icon="@drawable/ic_translate" />
+
+                    <include
+                        android:id="@+id/float_lang"
+                        layout="@layout/item_language_selector"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:layout_marginHorizontal="2dp"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/float_live"
+                        style="?attr/materialIconButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/ov_live_translate"
+                        android:tooltipText="@string/ov_live_translate"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_live_translate" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
 
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/float_island"
-            style="?attr/materialCardViewElevatedStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="56dp"
-            android:layout_marginStart="8dp"
-            app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-            app:cardCornerRadius="28dp"
-            app:cardElevation="6dp">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="4dp">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/float_text"
-                    style="?attr/materialIconButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="true"
-                    android:contentDescription="@string/ov_text"
-                    android:tooltipText="@string/ov_text"
-                    app:icon="@drawable/ic_text" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/float_circle"
-                    style="?attr/materialIconButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="true"
-                    android:contentDescription="@string/ov_circle_select"
-                    android:tooltipText="@string/ov_circle_select"
-                    android:visibility="gone"
-                    app:icon="@drawable/ic_lasso_select" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/float_transcribe"
-                    style="?attr/materialIconButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="2dp"
-                    android:contentDescription="@string/transcribe"
-                    android:visibility="gone"
-                    app:icon="@drawable/ic_ocr" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/float_translate"
-                    style="?attr/materialIconButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="true"
-                    android:contentDescription="@string/ov_translate"
-                    android:tooltipText="@string/ov_translate"
-                    app:icon="@drawable/ic_translate" />
-
-                <include
-                    android:id="@+id/float_lang"
-                    layout="@layout/item_language_selector"
-                    android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:layout_marginHorizontal="2dp"
-                    android:visibility="gone" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/float_live"
-                    style="?attr/materialIconButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:contentDescription="@string/ov_live_translate"
-                    android:tooltipText="@string/ov_live_translate"
-                    android:visibility="gone"
-                    app:icon="@drawable/ic_live_translate" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        <!-- Height set from the window insets (ChromeController): the chevron sits in the gap
+             under the row, and the touch area reaches down into the gesture area, where taps
+             still reach the app. -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/float_pull"
+            style="?attr/materialIconButtonStyle"
+            android:layout_width="96dp"
+            android:layout_height="64dp"
+            android:layout_gravity="center_horizontal"
+            android:contentDescription="@string/ov_open_panel"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="0dp"
+            app:icon="@drawable/ic_pull_up"
+            app:iconGravity="top"
+            app:iconPadding="0dp"
+            app:iconSize="24dp"
+            app:iconTint="@null" />
     </LinearLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

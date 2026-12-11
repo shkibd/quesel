@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.textfield.TextInputEditText
@@ -196,7 +197,11 @@ class ChromeController(private val activity: LensActivity) {
             top.updatePadding(top = maxOf(bars.top, activity.statusBarH) + activity.dp(4))
             activity.bottomInset = maxOf(bars.bottom, ime.bottom)
             if (activity.sheetReady) activity.sheetContent.updatePadding(bottom = activity.bottomInset)
-            activity.floatBar.updatePadding(bottom = activity.dp(16) + bars.bottom)
+            // The pull-up arrow fills the old 16 dp gap and the navigation area under the bar, so
+            // the bar stays where it was. Taps in the gesture area reach the app; navigation
+            // buttons take theirs, so above those the arrow keeps a full 48 dp of its own.
+            val tappable = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.tappableElement()).bottom
+            activity.findViewById<View>(R.id.float_pull).updateLayoutParams { height = maxOf(activity.dp(16) + bars.bottom, tappable + activity.dp(48)) }
             // Fully expanded, the panel stops below the (captured) status bar and camera cutout.
             activity.sheet.expandedOffset = maxOf(bars.top, activity.statusBarH)
             activity.panel.updatePeek()
@@ -265,7 +270,7 @@ class ChromeController(private val activity: LensActivity) {
         search.setOnMenuItemClickListener { item ->
             if (item.itemId == R.id.float_search_image) { screenAction(); true } else false
         }
-        // The flat arrow under the search bar pulls the full box up; an upward swipe on it does too.
+        // The flat arrow centred under the bar pulls the full box up; an upward swipe on it does too.
         activity.findViewById<View>(R.id.float_pull).apply {
             setOnClickListener { openPanel() }
             val slop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
