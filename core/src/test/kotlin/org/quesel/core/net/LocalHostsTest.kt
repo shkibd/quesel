@@ -19,8 +19,10 @@ class LocalHostsTest {
 
     @Test
     fun localNames() {
-        for (h in listOf("localhost", "LOCALHOST", "nas.local", "pi.lan", "box.home.arpa")) assertTrue(h, LocalHosts.isLocal(h))
-        for (h in listOf("local", "example.com", "lan.example.com", "evil.local.example.com")) assertFalse(h, LocalHosts.isLocal(h))
+        for (h in listOf("localhost", "LOCALHOST", "nas.local", "a.local", "pi.lan", "box.home.arpa")) assertTrue(h, LocalHosts.isLocal(h))
+        // A bare suffix has no label in front of it, so it is not the user's name.
+        for (h in listOf("local", ".local", ".lan", ".home.arpa", "home.arpa", "..local", "x..local",
+            "example.com", "lan.example.com", "evil.local.example.com")) assertFalse(h, LocalHosts.isLocal(h))
     }
 
     @Test
@@ -37,7 +39,8 @@ class LocalHostsTest {
     @Test
     fun onlyNamesNeedResolving() {
         for (h in listOf("localhost", "nas.local", "Pi.LAN", "box.home.arpa")) assertTrue(h, LocalHosts.isName(h))
-        for (h in listOf("192.168.1.2", "127.0.0.1", "::1", "[fd00::1]", "fd00::1", "example.com", "8.8.8.8")) assertFalse(h, LocalHosts.isName(h))
+        for (h in listOf("192.168.1.2", "127.0.0.1", "::1", "[fd00::1]", "fd00::1", "example.com", "8.8.8.8",
+            ".local", ".lan", ".home.arpa")) assertFalse(h, LocalHosts.isName(h))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package org.quesel.ui.lens
 
+import android.content.ClipData
 import android.content.Intent
 import android.graphics.Rect
 import android.net.Uri
@@ -11,6 +12,7 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.capture.ShareProvider
 import org.quesel.core.history.HistoryKind
+import org.quesel.core.net.WebLinks
 import org.quesel.history.HistoryStore
 import org.quesel.ml.Code
 import org.quesel.ml.NeedsModelException
@@ -23,13 +25,10 @@ import org.quesel.ui.downloadPrompt
 import org.quesel.runSafely
 import java.util.Locale
 
-/** The browser intent for a web address; null for any other scheme. Links, code results and
- *  history share this rule. */
-internal fun webBrowserIntent(url: String): Intent? {
-    val scheme = Uri.parse(url).scheme?.lowercase()
-    if (scheme != "https" && scheme != "http") return null
-    return Intent(Intent.ACTION_VIEW, Uri.parse(url))
-}
+/** The browser intent for an absolute http(s) address with a host; null for anything else.
+ *  Links, code results and history share this rule. */
+internal fun webBrowserIntent(url: String): Intent? =
+    if (WebLinks.isHttpUrl(url)) Intent(Intent.ACTION_VIEW, Uri.parse(url)) else null
 
 /**
  * The small top-level actions (open, copy, share, save, codes), the feedback helper and the
@@ -74,16 +73,20 @@ class ShareActions(private val activity: LensActivity) {
     fun shareImage(rect: Rect?) {
         frames.onWorker {
             // A crop that cannot be encoded is a real failure and gets a message, not silence.
-            val jpeg = runCatching { frames.selectionJpeg(rect) }.getOrElse {
+            val jpeg = runSafely { frames.selectionJpeg(rect) }.getOrElse {
                 App.ui { if (!activity.isDestroyed) activity.notify(activity.getString(R.string.ov_could_not_share)) }
                 return@onWorker
             }
             val uri = ShareProvider.offer(activity.packageName, jpeg)
             App.ui {
                 if (activity.isDestroyed) return@ui
-                runCatching {
-                    activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/jpeg")
-                        .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
+                runSafely {
+                    // The clip data gives the chooser a preview thumbnail; the read grant covers it.
+                    val send = Intent(Intent.ACTION_SEND).setType("image/jpeg")
+                        .putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    send.clipData = ClipData.newRawUri("", uri)
+                    activity.startActivity(Intent.createChooser(send, null))
                 }.onFailure { activity.notify(activity.getString(R.string.ov_could_not_share)) }
             }
         }
@@ -99,10 +102,11 @@ class ShareActions(private val activity: LensActivity) {
     fun saveImage(rect: Rect?) {
         val f = frames.frame ?: return
         frames.onWorker {
-            val r = runCatching {
+            val r = runSafely {
                 val reg = rect ?: Rect(0, 0, f.width, f.height)
                 val bmp = frames.cropOf(f, reg)
-                val name = "Quesel_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(java.util.Date()) + ".png"
+                // Milliseconds keep two saves from the same second apart.
+                val name = "Quesel_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(java.util.Date()) + ".png"
                 val values = android.content.ContentValues().apply {
                     put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
                     put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")

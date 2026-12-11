@@ -5,25 +5,65 @@ import android.os.SystemClock
 import org.quesel.App
 import org.quesel.idlePool
 import org.quesel.runSafely
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Writes a shared image to the receiving app's pipe. Two writers at most, each with a deadline, so
- * a receiver that opens the pipe and stops reading cannot pin the shared disk/network pool.
+ * Writes a shared image to the receiving app's pipe. At most four pipes are open at once, so a
+ * receiver that opens many and never reads cannot exhaust the process. Two writers at most, each
+ * with a deadline, so a stalled receiver cannot pin the shared disk/network pool.
  */
 internal object SharePipe {
     private val pool = idlePool("quesel-share", 2, idleSeconds = 60)
+    private const val MAX_OPEN = 4
+    private val permits = Semaphore(MAX_OPEN)
     /** Give up when the receiver has accepted nothing for this long. */
     private const val STALL_MS = 30_000L
     private const val CHECK_MS = 5_000L
 
-    /** Writes [data] to [w]'s write end on [pool]; the pipe is closed after [STALL_MS] without progress. */
-    fun write(w: ParcelFileDescriptor, data: ByteArray) {
-        pool.execute { ParcelFileDescriptor.AutoCloseOutputStream(w).use { pump(it, data) } }
+    /**
+     * Creates a pipe for [data] and schedules the write; the caller owns the returned read end.
+     * A share over the open-pipe bound, or one whose writer cannot start, gets
+     * [FileNotFoundException] and no read end. A permit is released when the write finishes or
+     * fails.
+     */
+    fun open(data: ByteArray): ParcelFileDescriptor {
+        if (!permits.tryAcquire()) throw FileNotFoundException("too many open shares")
+        val p = try {
+            ParcelFileDescriptor.createPipe()
+        } catch (e: Exception) {
+            permits.release()
+            throw e
+        }
+        val scheduled = try {
+            pool.execute {
+                try {
+                    ParcelFileDescriptor.AutoCloseOutputStream(p[1]).use { pump(it, data) }
+                } finally {
+                    permits.release()
+                    // AutoCloseOutputStream already closed it on the normal path; closing again
+                    // after a failed wrap is harmless and is the only close in that case.
+                    runSafely { p[1].close() }
+                }
+            }
+            true
+        } catch (_: RejectedExecutionException) {
+            false // the pool is shut down: this share cannot be served
+        }
+        if (!scheduled) {
+            permits.release()
+            // No writer will run, so close both ends; a close failure here leaves nothing to free.
+            runSafely { p[0].close() }
+            runSafely { p[1].close() }
+            throw FileNotFoundException("share unavailable")
+        }
+        return p[0]
     }
 
     private fun pump(out: FileOutputStream, data: ByteArray) {

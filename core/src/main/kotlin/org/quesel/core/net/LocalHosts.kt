@@ -12,7 +12,7 @@ package org.quesel.core.net
 object LocalHosts {
     fun isLocal(host: String): Boolean {
         val h = host.lowercase().let { if (it.startsWith("[") && it.endsWith("]")) it.substring(1, it.length - 1) else it }
-        if (h == "localhost" || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home.arpa")) return true
+        if (h == "localhost" || localSuffix(h, ".local") || localSuffix(h, ".lan") || localSuffix(h, ".home.arpa")) return true
         if (':' in h) return ipv6(h)?.let { it.all { g -> g == 0 }.not() && (isLoopback(it) || it[0] and 0xfe00 == 0xfc00) } == true
         // An IPv4 literal only: "10.0.0.1.example.com" is a public name, not a LAN address.
         val parts = h.split('.')
@@ -20,6 +20,10 @@ object LocalHosts {
         val p = parts.map { it.toIntOrNull()?.takeIf { n -> n in 0..255 && it == n.toString() } ?: return false }
         return p[0] == 10 || p[0] == 127 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31)
     }
+
+    /** [h] ends in [suffix] with a non-empty label before it: bare `.local` and `x..local` are not names. */
+    private fun localSuffix(h: String, suffix: String): Boolean =
+        h.endsWith(suffix) && h.length > suffix.length && h[h.length - suffix.length - 1] != '.'
 
     /** Whether [host] is a name ([isLocal] by its suffix), not an address literal: only a name needs resolving. */
     fun isName(host: String): Boolean {

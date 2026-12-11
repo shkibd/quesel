@@ -43,21 +43,20 @@ class ShareProvider : ContentProvider() {
         // A shared image is read-only: a caller asking for write access gets an error, not a pipe.
         if (mode != "r") throw SecurityException("Read-only provider")
         val data = current(uri) ?: throw java.io.FileNotFoundException("expired")
-        val (r, w) = ParcelFileDescriptor.createPipe()
-        // The pipe is disk I/O, but a receiving app that stalls must not pin one of the shared IO
-        // threads: the write has a small pool of its own and gives up after 30 s without progress.
-        SharePipe.write(w, data)
-        return r
+        // The write has its own bounded pool and gives up after 30 s without progress.
+        return SharePipe.open(data)
     }
 
     override fun query(uri: Uri, projection: Array<out String>?, sel: String?, args: Array<out String>?, sort: String?): Cursor {
-        val data = current(uri)
         // A receiving app asks for the columns it needs; answer in its order, null for unknown ones.
         val columns = projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        // An expired or unknown URI has no metadata: an empty cursor, not an exception. query() has
+        // no FileNotFoundException in its contract; openFile keeps throwing it for expiry.
+        val data = current(uri) ?: return MatrixCursor(columns)
         val values = arrayOfNulls<Any>(columns.size)
         for (i in columns.indices) values[i] = when (val column = columns[i]) {
             OpenableColumns.DISPLAY_NAME -> uri.lastPathSegment ?: "selection.jpg"
-            OpenableColumns.SIZE -> data?.size?.toLong() ?: 0L
+            OpenableColumns.SIZE -> data.size.toLong()
             MediaStore.MediaColumns.MIME_TYPE -> "image/jpeg"
             else -> null
         }

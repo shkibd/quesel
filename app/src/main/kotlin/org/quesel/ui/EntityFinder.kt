@@ -13,6 +13,8 @@ import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import org.quesel.App
 import org.quesel.R
+import org.quesel.core.net.WebLinks
+import org.quesel.core.text.CodeText
 import org.quesel.core.text.Dates
 import org.quesel.core.text.EntityText
 import org.quesel.core.text.FoundDate
@@ -57,8 +59,8 @@ object EntityFinder {
 
     /** [find] plus the on-device classifier's dates and addresses, computed off the UI thread. */
     fun findAsync(text: String, done: (List<Action>) -> Unit) {
-        val hit = synchronized(cache) { cache[text] }
-        if (hit != null && synchronized(cache) { quickCache.containsKey(text) }) { App.ui { done(merge(quickFromCache(text), hit)) }; return }
+        val hit = synchronized(cache) { cache[text]?.takeIf { quickCache.containsKey(text) } }
+        if (hit != null) { App.ui { done(merge(quickFromCache(text), hit)) }; return }
         val my = currentSession()
         start(text, my).whenComplete { slow, _ ->
             if (my == currentSession()) App.ui { done(merge(quickFromCache(text), slow.orEmpty())) }
@@ -106,6 +108,8 @@ object EntityFinder {
 
     /** Schemes a scanned code may hand to another app; file:, content:, intent:, javascript: are not among them. */
     private val CODE_SCHEMES = setOf("http", "https", "mailto", "tel", "sms", "smsto", "geo", "wifi")
+    /** Schemes whose payload becomes an intent URI another app parses; control characters are refused there. */
+    private val URI_INTENT_SCHEMES = setOf("http", "https", "mailto", "tel", "sms", "smsto", "geo")
 
     /**
      * Actions for a decoded QR/barcode payload: open a URL, mail, phone, map or messaging app.
@@ -117,6 +121,11 @@ object EntityFinder {
         if (t.startsWith("BEGIN:VCARD", true) || t.startsWith("BEGIN:VEVENT", true)) return emptyList()
         val scheme = Uri.parse(t).scheme?.lowercase()
         if (scheme != null && scheme !in CODE_SCHEMES) return emptyList()
+        // A web code must be absolute with a host: "https:///path" and "http:evil" are not.
+        if ((scheme == "http" || scheme == "https") && !WebLinks.isHttpUrl(t)) return emptyList()
+        // A line break or NUL in an intent URI could get a second value in the other app. Plain
+        // text still goes to quick(t): its line breaks are text and its links are extracted there.
+        if (scheme in URI_INTENT_SCHEMES && CodeText.hasControlCharacters(t)) return emptyList()
         return when {
             t.startsWith("http://", true) || t.startsWith("https://", true) -> listOf(Action(App.instance.getString(R.string.set_open_link), Intent(Intent.ACTION_VIEW, Uri.parse(t))))
             t.startsWith("mailto:", true) -> listOf(Action(App.instance.getString(R.string.set_open), Intent(Intent.ACTION_SENDTO, Uri.parse(t))))
@@ -146,7 +155,6 @@ object EntityFinder {
             while (m.find()) {
                 val raw = m.group().trimEnd('.', ',', ')', ';')
                 if (raw.contains('@') || !raw.contains('.')) continue
-                if (!raw.contains("://") && raw.count { it == '.' } < 1) continue
                 // "httpbin.org" starts with "http" too: only the two real schemes carry one.
                 val url = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw else "https://$raw"
                 add("u:$url", Action(raw.removePrefix("https://").removePrefix("http://").take(40), Intent(Intent.ACTION_VIEW, Uri.parse(url))))
