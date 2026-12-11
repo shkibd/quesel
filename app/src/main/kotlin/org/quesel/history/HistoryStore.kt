@@ -57,8 +57,9 @@ object HistoryStore {
                     if (b.compress(Bitmap.CompressFormat.JPEG, THUMB_QUALITY, out) && files.writeThumb("$id.jpg", out.toByteArray())) "$id.jpg" else null
                 }.orEmpty()
                 val entry = HistoryEntry(id, now, kind, provider, text.take(MAX_TEXT), source, url.take(MAX_URL), from, to, name)
-                // Full volume: the entry is not saved, and its thumbnail goes at the next sweep.
+                // Full volume: the entry is not saved, nor is its thumbnail kept.
                 if (files.append(entry)) cache = entries + entry
+                else if (name.isNotEmpty()) File(files.thumbs, name).delete()
                 pruneNow(now, sweep = false)
             } finally {
                 crop?.recycle()

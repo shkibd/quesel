@@ -6,6 +6,7 @@ import org.quesel.core.history.HistorySeal
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import org.quesel.core.io.replaceDurably
 
 /**
  * The history files, encrypted at rest ([HistorySeal] under [HistoryKey]): `history.jsonl` holds
@@ -69,20 +70,17 @@ internal class SealedHistory(private val dir: File) {
         return try {
             dir.mkdirs()
             val foreign = if (file.exists()) file.readLines().filter(HistorySeal::isForeignLine) else emptyList()
-            val tmp = File(dir, "history.jsonl.tmp")
-            tmp.writeText(foreign.joinToString("") { it + "\n" } + entries.joinToString("") { seal.sealLine(HistoryLog.encode(it)) + "\n" })
-            tmp.renameTo(file).also { if (!it) tmp.delete() }
+            file.replaceDurably((foreign.joinToString("") { it + "\n" } + entries.joinToString("") { seal.sealLine(HistoryLog.encode(it)) + "\n" }).toByteArray())
+            true
         } catch (_: IOException) { false }
     }
 
     /** Through a temporary file, so a crash cannot leave half a picture under the entry's name. */
     fun writeThumb(name: String, jpeg: ByteArray): Boolean {
         val seal = seal() ?: return false
-        val tmp = File(thumbs, "$name.tmp")
         return try {
-            thumbs.mkdirs(); tmp.writeBytes(seal.sealFile(name, jpeg))
-            tmp.renameTo(File(thumbs, name)).also { if (!it) tmp.delete() }
-        } catch (_: IOException) { tmp.delete(); false }
+            thumbs.mkdirs(); File(thumbs, name).replaceDurably(seal.sealFile(name, jpeg)); true
+        } catch (_: IOException) { false }
     }
 
     /**
@@ -104,6 +102,8 @@ internal class SealedHistory(private val dir: File) {
         val keyGone = HistoryKey.destroy()
         val fileGone = !file.exists() || file.delete()
         val thumbsGone = thumbs.listFiles()?.map { it.delete() }?.all { it } ?: true
+        // A temporary copy left by a crash, and the marker that no plain thumbnail is left.
+        File(dir, "history.jsonl.tmp").delete(); thumbsSealed.delete()
         return keyGone && fileGone && thumbsGone
     }
 
@@ -115,14 +115,10 @@ internal class SealedHistory(private val dir: File) {
         HistoryKey.destroy()
         // A failed rewrite keeps the file: the plain lines stay readable, a new key skips the
         // sealed ones, and the next rewrite of the file (migration, delete, prune) leaves them out.
-        val tmp = File(dir, "history.jsonl.tmp")
         try {
-            if (file.exists()) {
-                tmp.writeText(file.readLines().filter { it.isNotBlank() && !HistorySeal.isSealedLine(it) }.joinToString("") { it + "\n" })
-                if (!tmp.renameTo(file)) tmp.delete()
-            }
+            if (file.exists()) file.replaceDurably(file.readLines().filter { it.isNotBlank() && !HistorySeal.isSealedLine(it) }.joinToString("") { it + "\n" }.toByteArray())
         } catch (_: IOException) {
-            tmp.delete()
+            // Kept as it was: see above.
         }
         // A thumbnail that cannot even be read is of no use either.
         thumbs.listFiles()?.forEach { f -> if (try { isSealedThumb(f) } catch (_: IOException) { true }) f.delete() }
@@ -136,11 +132,11 @@ internal class SealedHistory(private val dir: File) {
     private fun sealThumbs(seal: HistorySeal) {
         var allSealed = true
         thumbs.listFiles()?.forEach { f ->
+            // A temporary file a crash left behind is not a thumbnail: it goes, it is not sealed.
+            if (f.name.endsWith(".tmp")) { f.delete(); return@forEach }
             try {
                 if (isSealedThumb(f)) return@forEach
-                val tmp = File(thumbs, f.name + ".tmp")
-                tmp.writeBytes(seal.sealFile(f.name, f.readBytes()))
-                if (!tmp.renameTo(f)) { tmp.delete(); allSealed = false }
+                f.replaceDurably(seal.sealFile(f.name, f.readBytes()))
             } catch (_: IOException) { allSealed = false /* stays plain until the next read retries it */ }
         }
         if (allSealed) try { dir.mkdirs(); thumbsSealed.createNewFile() } catch (_: IOException) { /* scanned again next time */ }

@@ -6,6 +6,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import org.quesel.App
+import org.quesel.core.io.replaceDurably
 import org.quesel.core.history.HistorySeal
 import org.quesel.core.history.WrappedKey
 import java.io.File
@@ -140,10 +141,8 @@ internal object HistoryKey {
             }
             val bytes = WrappedKey.encode(c.iv, c.doFinal(fresh))
             f.parentFile?.mkdirs()
-            val tmp = File(f.path + ".tmp")
-            tmp.writeBytes(bytes)
-            kept = tmp.renameTo(f)
-            if (!kept) tmp.delete()
+            f.replaceDurably(bytes) // an IOException reaches get(): Unavailable, nothing kept
+            kept = true
         } catch (_: GeneralSecurityException) {
             // Keystore busy or refusing while creating: nothing was written.
         } catch (_: IllegalArgumentException) {
