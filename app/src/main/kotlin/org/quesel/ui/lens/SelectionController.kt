@@ -23,6 +23,7 @@ import org.quesel.ui.motionDuration
 import org.quesel.net.Net
 import org.quesel.ui.LensActivity
 import org.quesel.ui.LensView
+import org.quesel.ui.Opt
 import org.quesel.ui.SelectionAreas
 import org.quesel.ui.SelectionMenu
 import org.quesel.ui.dp
@@ -49,23 +50,25 @@ class SelectionController(private val activity: LensActivity) {
     private val renderer get() = activity.renderer
     private val reader get() = activity.reader
 
-    fun enterSelect() {
+    /** Back to circling; [stay] keeps the panel where it is (Text left from the panel). */
+    fun enterSelect(stay: Boolean = false) {
         panel.endResults(clearPage = true)
         activity.gen.next(); activity.smartGen.next(); activity.busy(false, null)
         activity.menu.dismissTextBar(); lens.modes = OverlayModes(circle = lens.modes.circle); activity.syncReading()
         lens.overlays = emptyList()
-        showIdle(); panel.syncBar()
+        showIdle(stay = stay); panel.syncBar()
     }
 
     /**
      * Nothing selected: the screen's actions. [keepPanel]: the panel stays open on them (collapsed)
      * instead of going to its resting state, which may hide it behind the floating bar.
      */
-    fun showIdle(keepPanel: Boolean = false) {
+    fun showIdle(keepPanel: Boolean = false, stay: Boolean = false) {
         activity.gen.next(); activity.busy(false, null); activity.smartGen.next(); clearSelectionState()
         // A hidden panel is not inflated: its content is shown when ensureSheet() first runs.
         if (!activity.sheetReady && activity.sheet.state != BottomSheetBehavior.STATE_HIDDEN) activity.ensureSheet()
         if (activity.sheetReady) activity.idleContent() else activity.idlePending = true
+        if (stay) return
         if (keepPanel) panel.show(BottomSheetBehavior.STATE_COLLAPSED) else panel.idle()
     }
 
@@ -88,7 +91,9 @@ class SelectionController(private val activity: LensActivity) {
         lens.setSelection(null); unreveal(); activity.selectionMenu.hide()
         reader.withScreenText(partial = true) { lines ->
             lens.words = textWordsOf(lines)
-            renderer.setActions(Triple(activity.getString(R.string.ov_select_all), R.drawable.ic_select_all) { lens.selectAllText() })
+            renderer.setOptions( // the checked Text chip leaves Text mode without going back to the bar
+                Opt.Toggle(activity.getString(R.string.ov_text), R.drawable.ic_text, selected = true) { activity.leaveTextInPanel() },
+                Opt.Action(activity.getString(R.string.ov_select_all), R.drawable.ic_select_all) { lens.selectAllText() })
             if (lines.isEmpty()) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_found)); panel.raise() }
             else renderer.note(activity.getString(R.string.ov_tap_drag_words))
         }

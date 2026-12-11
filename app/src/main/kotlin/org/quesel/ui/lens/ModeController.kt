@@ -14,7 +14,8 @@ internal class ModeController(private val activity: LensActivity) {
 
     fun toggleText() = setText(!lens.modes.text)
 
-    fun setText(on: Boolean) {
+    /** [stay]: leaving Text from the panel keeps the panel open where it is. */
+    fun setText(on: Boolean, stay: Boolean = false) {
         val m = lens.modes
         if (on == m.text) return
         if (on) {
@@ -28,7 +29,7 @@ internal class ModeController(private val activity: LensActivity) {
             activity.menu.dismissTextBar()
             lens.modes = m.copy(text = false)
             activity.panel.syncBar(); activity.syncReading()
-        } else selection.enterSelect()
+        } else selection.enterSelect(stay)
     }
 
     /** The bar's Translate toggle; with Text on both stay on, with it off Translate compares by tap. */

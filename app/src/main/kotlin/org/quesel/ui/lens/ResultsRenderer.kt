@@ -77,6 +77,8 @@ class ResultsRenderer(
     fun setActions(vararg a: Triple<String, Int, () -> Unit>) =
         actions().options(context, a.map { (label, icon, fn) -> Opt.Action(label, icon, fn) })
 
+    fun setOptions(vararg o: Opt) = actions().options(context, o.toList())
+
     fun showCodes(codes: List<Code>, replace: Boolean, open: Boolean = true) {
         if (replace) results().removeAllViews()
         for (c in codes) {

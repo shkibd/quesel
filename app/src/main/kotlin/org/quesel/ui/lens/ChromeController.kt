@@ -33,6 +33,7 @@ import org.quesel.ui.options
  */
 class ChromeController(private val activity: LensActivity) {
     private val modesCtl = ModeController(activity)
+    private val keyboardLift = KeyboardLift(activity)
 
     /**
      * Inflates the panel's content on first use. With the "floating bar" style (the default) a
@@ -85,6 +86,8 @@ class ChromeController(private val activity: LensActivity) {
     }
 
     /** The resting panel content: whole-screen actions and the hint. */
+    fun leaveTextInPanel() = modesCtl.setText(false, stay = true)
+
     fun idleContent() {
         activity.results.removeAllViews()
         // Whole-screen actions (long screenshot, live translation, save, share) live in the More menu.
@@ -173,6 +176,7 @@ class ChromeController(private val activity: LensActivity) {
             override fun onStateChanged(v: View, state: Int) {
                 if (state != BottomSheetBehavior.STATE_SETTLING && state != BottomSheetBehavior.STATE_DRAGGING) {
                     activity.panel.onSheetSettled(state)
+                    keyboardLift.fit()
                     if (activity.selection.hasReveal()) activity.selection.follow()
                     activity.codeChips.reposition()
                     activity.applyLanguage() // the panel's own language selector shows or hides with it
@@ -199,12 +203,7 @@ class ChromeController(private val activity: LensActivity) {
             top.updatePadding(top = maxOf(bars.top, activity.statusBarH) + activity.dp(4))
             activity.bottomInset = maxOf(bars.bottom, ime.bottom)
             if (activity.sheetReady) activity.sheetContent.updatePadding(bottom = activity.bottomInset)
-            // A keyboard taller than the half-height panel leaves covers the search field: the
-            // panel opens fully so the field stays above it (the window does not resize).
-            if (ime.bottom > 0 && activity.sheetReady && activity.queryField.hasFocus()) root.post {
-                val loc = IntArray(2).also { activity.queryField.getLocationInWindow(it) }
-                if (loc[1] + activity.queryField.height > root.height - ime.bottom) activity.sheet.state = BottomSheetBehavior.STATE_EXPANDED
-            }
+            keyboardLift.onIme(ime.bottom)
             // The pull-up arrow fills the old 16 dp gap and the navigation area under the bar, so
             // the bar stays where it was. Taps in the gesture area reach the app; navigation
             // buttons take theirs, so above those the arrow keeps a full 48 dp of its own.

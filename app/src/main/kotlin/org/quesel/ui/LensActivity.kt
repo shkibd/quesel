@@ -233,6 +233,7 @@ class LensActivity : AppCompatActivity() {
     internal fun dismiss() = chrome.dismiss()
     internal fun intro() = chrome.intro()
     internal fun idleContent() = chrome.idleContent()
+    internal fun leaveTextInPanel() = chrome.leaveTextInPanel()
 
     internal fun syncLanguage() { if (::menu.isInitialized) menu.syncLanguage() }
     internal fun moveTextBar() { if (::menu.isInitialized) menu.moveTextBar() }
