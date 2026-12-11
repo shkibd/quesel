@@ -8,8 +8,11 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.AiTranslationReply
 import org.quesel.core.net.DeepLTarget
+import org.quesel.core.net.LibreTranslateErrors
+import org.quesel.core.net.TranslateBatches
 import org.quesel.core.net.Translator
 import org.quesel.core.net.Feature
+import org.quesel.runSafely
 import org.quesel.Vault
 import java.io.IOException
 import java.util.Locale
@@ -36,44 +39,54 @@ private object DeepL : CloudTranslator {
         val k = Vault.get(App.instance, "deepl_key") ?: throw IOException(App.instance.getString(R.string.net_no_deepl_key))
         val host = if (k.endsWith(":fx")) "api-free.deepl.com" else "api.deepl.com"
         // English and Portuguese need a regional target code; the source stays a plain code.
-        val body = JSONObject().put("text", JSONArray(texts))
-            .put("target_lang", DeepLTarget.target(target, Locale.getDefault().country))
-        source?.let { body.put("source_lang", it.uppercase()) }
-        val r = Net.request(Feature.TRANSLATE, "https://$host/v2/translate", "POST",
-            mapOf("Authorization" to "DeepL-Auth-Key $k"), body.toString().toByteArray(), "application/json", 1 shl 20)
-        if (r.code != 200) throw HttpException(r.code, r.body)
-        val arr = JSONObject(r.text).getJSONArray("translations")
-        if (arr.length() != texts.size) throw IOException(App.instance.getString(R.string.net_translation_incomplete))
-        return (0 until arr.length()).map { arr.getJSONObject(it).getString("text") }
+        val targetLang = DeepLTarget.target(target, Locale.getDefault().country)
+        return TranslateBatches.deepl(texts).flatMap { batch ->
+            if (cancelled()) throw CancellationException("translation cancelled")
+            val body = JSONObject().put("text", JSONArray(batch)).put("target_lang", targetLang)
+            source?.let { body.put("source_lang", it.uppercase()) }
+            val r = Net.request(Feature.TRANSLATE, "https://$host/v2/translate", "POST",
+                mapOf("Authorization" to "DeepL-Auth-Key $k"), body.toString().toByteArray(), "application/json", 1 shl 20)
+            if (r.code != 200) throw HttpException(r.code, r.body)
+            val arr = JSONObject(r.text).getJSONArray("translations")
+            if (arr.length() != batch.size) throw IOException(App.instance.getString(R.string.net_translation_incomplete))
+            (0 until arr.length()).map { arr.getJSONObject(it).getString("text") }
+        }
     }
 }
 
 private object GoogleCloud : CloudTranslator {
     override fun translate(texts: List<String>, target: String, source: String?, cancelled: () -> Boolean): List<String> {
         val k = Vault.get(App.instance, "google_key") ?: throw IOException(App.instance.getString(R.string.net_no_google_key))
-        val body = JSONObject().put("q", JSONArray(texts)).put("target", target).put("format", "text")
-        source?.let { body.put("source", it) }
-        val r = Net.request(Feature.TRANSLATE, "https://translation.googleapis.com/language/translate/v2", "POST",
-            mapOf("X-Goog-Api-Key" to k), body.toString().toByteArray(), "application/json", 1 shl 20)
-        if (r.code != 200) throw HttpException(r.code, r.body)
-        val arr = JSONObject(r.text).getJSONObject("data").getJSONArray("translations")
-        if (arr.length() != texts.size) throw IOException(App.instance.getString(R.string.net_translation_incomplete))
-        // format=text: the API returns the text as UTF-8, not HTML-escaped.
-        return (0 until arr.length()).map { arr.getJSONObject(it).getString("translatedText") }
+        return TranslateBatches.google(texts).flatMap { batch ->
+            if (cancelled()) throw CancellationException("translation cancelled")
+            val body = JSONObject().put("q", JSONArray(batch)).put("target", target).put("format", "text")
+            source?.let { body.put("source", it) }
+            val r = Net.request(Feature.TRANSLATE, "https://translation.googleapis.com/language/translate/v2", "POST",
+                mapOf("X-Goog-Api-Key" to k), body.toString().toByteArray(), "application/json", 1 shl 20)
+            if (r.code != 200) throw HttpException(r.code, r.body)
+            val arr = JSONObject(r.text).getJSONObject("data").getJSONArray("translations")
+            if (arr.length() != batch.size) throw IOException(App.instance.getString(R.string.net_translation_incomplete))
+            // format=text: the API returns the text as UTF-8, not HTML-escaped.
+            (0 until arr.length()).map { arr.getJSONObject(it).getString("translatedText") }
+        }
     }
 }
 
 private object Microsoft : CloudTranslator {
     override fun translate(texts: List<String>, target: String, source: String?, cancelled: () -> Boolean): List<String> {
         val k = Vault.get(App.instance, "ms_key") ?: throw IOException(App.instance.getString(R.string.net_no_ms_key))
-        val body = JSONArray(texts.map { JSONObject().put("Text", it) })
         val h = buildMap { put("Ocp-Apim-Subscription-Key", k); Prefs.msRegion.takeIf { it.isNotEmpty() }?.let { put("Ocp-Apim-Subscription-Region", it) } }
-        val r = Net.request(Feature.TRANSLATE, "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=${Engines.enc(target)}" +
-            (source?.let { "&from=${Engines.enc(it)}" } ?: ""), "POST", h, body.toString().toByteArray(), "application/json", 1 shl 20)
-        if (r.code != 200) throw HttpException(r.code, r.body)
-        val arr = JSONArray(r.text)
-        if (arr.length() != texts.size) throw IOException(App.instance.getString(R.string.net_translation_incomplete))
-        return (0 until arr.length()).map { arr.getJSONObject(it).getJSONArray("translations").getJSONObject(0).getString("text") }
+        val url = "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=${Engines.enc(target)}" +
+            (source?.let { "&from=${Engines.enc(it)}" } ?: "")
+        return TranslateBatches.microsoft(texts).flatMap { batch ->
+            if (cancelled()) throw CancellationException("translation cancelled")
+            val body = JSONArray(batch.map { JSONObject().put("Text", it) })
+            val r = Net.request(Feature.TRANSLATE, url, "POST", h, body.toString().toByteArray(), "application/json", 1 shl 20)
+            if (r.code != 200) throw HttpException(r.code, r.body)
+            val arr = JSONArray(r.text)
+            if (arr.length() != batch.size) throw IOException(App.instance.getString(R.string.net_translation_incomplete))
+            (0 until arr.length()).map { arr.getJSONObject(it).getJSONArray("translations").getJSONObject(0).getString("text") }
+        }
     }
 }
 
@@ -106,6 +119,11 @@ private object LibreTranslate : CloudTranslator {
         // A 200 in another shape, or 400/404/422, means this server does not take an array;
         // anything else is a real failure. The per-text loop is the old string request.
         if (batch.code != 200 && batch.code !in setOf(400, 404, 422)) throw HttpException(batch.code, batch.body)
+        // A proxy or an older server may answer with HTML instead of the documented JSON error.
+        val error = runSafely { JSONObject(batch.text).optString("error") }.getOrNull()?.trim().orEmpty()
+        // A bad key or an unsupported language fails every per-text request the same way:
+        // report the server's reason once instead of turning the batch into N failed requests.
+        if (LibreTranslateErrors.isConfiguration(error)) throw IOException(error)
         // A superseded overlay must not keep a pool thread on one request per text; the caller
         // passes its generation check, and each request stops before it is sent.
         return texts.map { t ->
@@ -136,6 +154,9 @@ private object AiTranslator : CloudTranslator {
         )
         AiTranslationReply.parse(out, texts.size)?.let { return it }
         // The old numbered lines are used only when they name every segment exactly once.
-        return AiTranslationReply.parseNumbered(out, texts.size) ?: texts
+        AiTranslationReply.parseNumbered(out, texts.size)?.let { return it }
+        // An unparseable answer must not look like success: the caller would cache untranslated
+        // text and never try the fallback engine.
+        throw IOException(App.instance.getString(R.string.net_ai_translation_unparseable))
     }
 }

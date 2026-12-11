@@ -28,21 +28,27 @@ object Ort {
     }
 
     /**
-     * The environment, loading the native library on first use. The bytes that are about to be
-     * mapped are hashed against the pinned hash and the file is made read-only first: the stamp
-     * only records the install, and Android 14+ refuses writable native libraries. Hashing the
-     * ~36 MB library is disk work: only from a [Runtime.use] block, never on the UI thread.
+     * The environment, loading the native library on first use. The file is made read-only
+     * before it is hashed and mapped: the bytes the hash covers must be the bytes the linker
+     * loads, and Android 14+ refuses writable native libraries. Hashing the ~36 MB library is
+     * disk work: only from a [Runtime.use] block, never on the UI thread.
      */
     fun env(): OrtEnvironment {
         if (!loaded) {
             val lib = Models.runtimeFile()
             val sha = Models.runtimeSha ?: throw missing()
-            // Hashing and the install check read the file and can take the stamp and Runtime
-            // locks: do all of that before loadLock, so this lock is never held around them.
+            // chmod, hashing and the install check read the file and can take the stamp and
+            // Runtime locks: do all of that before loadLock, so this lock is never held around
+            // them and a UI-thread caller never waits on the hash.
+            if (!lib.setReadOnly() || lib.canWrite()) {
+                if (!lib.exists()) throw missing()
+                throw NeedsModelException(listOf(Models.RUNTIME), App.instance.getString(R.string.ml_runtime_writable))
+            }
             val size = lib.length()
             val got = try { Sha256.of(lib) } catch (e: java.io.FileNotFoundException) { throw missing() }
             if (!got.equals(sha, true)) {
                 // A corrupted or swapped library must not stay "installed": offer the download again.
+                lib.setWritable(true)
                 lib.delete()
                 Models.invalidate()
                 throw NeedsModelException(listOf(Models.RUNTIME), App.instance.getString(R.string.ml_runtime_corrupt))
@@ -50,11 +56,8 @@ object Ort {
             var vanished = false
             synchronized(loadLock) {
                 if (!loaded) {
-                    if (!lib.exists() || lib.length() != size) vanished = true
-                    else if (!lib.setReadOnly() || lib.canWrite()) {
-                        if (!lib.exists()) vanished = true
-                        else throw NeedsModelException(listOf(Models.RUNTIME), App.instance.getString(R.string.ml_runtime_writable))
-                    } else try {
+                    if (!lib.exists() || lib.length() != size || lib.canWrite()) vanished = true
+                    else try {
                         // The APK's JNI bridge links against the soname: loading this copy first makes the linker reuse it.
                         System.load(lib.absolutePath)
                         loaded = true

@@ -1,5 +1,6 @@
 package org.quesel.ml
 
+import org.quesel.core.net.ContentRange
 import org.quesel.core.net.Feature
 import org.quesel.core.zip.ZipIndex
 import org.quesel.App
@@ -187,6 +188,8 @@ object ModelInstaller {
                     if (got.equals(f.sha256, true)) { store(part, dest, f.sha256, got); progress(have); return }
                     part.delete(); have = 0; md.reset(); continue
                 }
+                // A 206 for another range, or with no Content-Range at all, must not be appended.
+                if (code == 206 && !ContentRange.continues(c.getHeaderField("Content-Range"), have, f.size)) { have = 0; md.reset(); continue }
                 if (code == 200 && have > 0) { have = 0; md.reset(); part.delete() } // server ignored Range
                 if (code != 200 && code != 206) throw IOException(App.instance.getString(R.string.ml_http_for_file, code, f.name))
                 c.inputStream.use { input ->
@@ -198,6 +201,7 @@ object ModelInstaller {
                         }
                     }
                 }
+                if (have < f.size) throw java.io.EOFException("short read: $have / ${f.size}") // keep .part for the next attempt
                 stored = true
                 break
             } finally { unregister(job, c); c.disconnect() }

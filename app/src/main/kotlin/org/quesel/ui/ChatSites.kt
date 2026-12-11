@@ -1,5 +1,6 @@
 package org.quesel.ui
 
+import android.os.SystemClock
 import android.net.Uri
 import android.util.Base64
 import android.webkit.WebView
@@ -146,12 +147,15 @@ object ChatSites {
     class Fill(private val web: WebView, val site: Site, private val script: String, private val done: (String) -> Unit) {
         private var over = false
         private var polling = false
-        private val start = System.currentTimeMillis()
+        private val start = SystemClock.elapsedRealtime()
         /** The polling loop's cancellation: cancelling removes the queued poll and stops the next. */
         private val work = Work()
 
         fun onLoaded(url: String?) {
-            if (over || url == null || Uri.parse(url).host != site.host) return
+            if (over || url == null) return
+            // A redirect can change the host's case; only an HTTPS page of this site gets the script.
+            val page = Uri.parse(url)
+            if (page.scheme?.lowercase() != "https" || !page.host.equals(site.host, ignoreCase = true)) return
             web.evaluateJavascript(script, null)
             if (!polling) { polling = true; poll() }
         }
@@ -168,7 +172,7 @@ object ChatSites {
                     val s = v?.removeSurrounding("\"").orEmpty()
                     when {
                         s == "sent" || (s.isNotEmpty() && s != "null" && s != "waiting" && s != "filled") -> { over = true; done(s) }
-                        System.currentTimeMillis() - start > 5 * 60_000 -> { over = true; done("no-box") }
+                        SystemClock.elapsedRealtime() - start > 5 * 60_000 -> { over = true; done("no-box") }
                         else -> poll()
                     }
                 }

@@ -16,6 +16,10 @@ object TallOcr {
         val tile = maxOf(img.width * 3 / 2, 480).coerceAtMost(img.height)
         val overlap = maxOf(24, tile / 10)
         val out = ArrayList<TextLine>()
+        // LocalOcr keeps one run's diagnostics: sum them here, or only the last tile would
+        // decide whether the whole page looks unreadable (the "script likely missing" hint).
+        var unread = 0
+        var readable = 0
         var top = 0
         while (true) {
             // Same contract as LocalOcr.run: a cancelled read has no result, never a prefix
@@ -24,7 +28,12 @@ object TallOcr {
             val bottom = minOf(top + tile, img.height)
             val part = if (top == 0 && bottom == img.height) img else crop(img, top, bottom)
             val shiftedSkip = if (skip == null) null else { q: Quad -> skip(offset(q, top)) }
-            for (l in LocalOcr.run(part, maxSide, shiftedSkip, cancelled)) {
+            val lines = LocalOcr.run(part, maxSide, shiftedSkip, cancelled)
+            // A cancelled tile leaves the previous tile's counts in place, so it must not be summed.
+            if (cancelled()) return emptyList()
+            unread += LocalOcr.unread
+            readable += LocalOcr.readable
+            for (l in lines) {
                 val q = offset(l.quad, top)
                 val b = q.bounds()
                 if (top > 0 && (b[1] + b[3]) / 2 < top + overlap / 2) continue // already read above
@@ -36,6 +45,7 @@ object TallOcr {
             if (bottom >= img.height) break
             top = bottom - overlap
         }
+        LocalOcr.tallyTall(unread, readable)
         return out
     }
 

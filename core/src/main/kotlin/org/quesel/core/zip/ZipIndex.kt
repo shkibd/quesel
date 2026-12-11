@@ -46,6 +46,8 @@ object ZipIndex {
      * ends inside an entry. The signature is checked on every step, so junk is not walked.
      */
     fun entry(cd: ByteArray, name: String): ZipEntry? {
+        // A ZIP name is UTF-8 bytes; [name] is UTF-16 chars, so compare the encoded bytes.
+        val wanted = name.toByteArray(Charsets.UTF_8)
         var p = 0
         while (p + 46 <= cd.size) {
             if (le32(cd, p) != CENTRAL_ENTRY) return null
@@ -54,7 +56,7 @@ object ZipIndex {
             val commentLen = le16(cd, p + 32)
             val nameEnd = p + 46 + nameLen
             if (nameEnd > cd.size) return null
-            if (nameLen == name.length && String(cd, p + 46, nameLen, Charsets.UTF_8) == name) {
+            if (nameLen == wanted.size && sameBytes(cd, p + 46, wanted)) {
                 return ZipEntry(name, le16(cd, p + 10), le32(cd, p + 20), le32(cd, p + 42))
             }
             val next = nameEnd + extraLen + commentLen
@@ -75,6 +77,12 @@ object ZipIndex {
         if (entry.localHeaderOffset < 0 || data > archiveSize) return null
         if (entry.compressedSize < 0 || data + entry.compressedSize > archiveSize) return null
         return data
+    }
+
+    /** Whether [wanted] is the run of bytes in [b] starting at [at]; the caller checked bounds. */
+    private fun sameBytes(b: ByteArray, at: Int, wanted: ByteArray): Boolean {
+        for (i in wanted.indices) if (b[at + i] != wanted[i]) return false
+        return true
     }
 
     private fun le16(b: ByteArray, o: Int) = (b[o].toInt() and 0xff) or ((b[o + 1].toInt() and 0xff) shl 8)

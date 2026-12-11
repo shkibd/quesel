@@ -30,6 +30,7 @@
     <string name="net_libre_plain_http">LibreTranslate uses plain HTTP: use HTTPS or remove its API key</string>
     <string name="net_libre_no_text">LibreTranslate returned no text</string>
     <string name="net_translation_incomplete">The translator returned a different number of texts than were sent</string>
+    <string name="net_ai_translation_unparseable">The AI translator returned a reply that could not be read as translations</string>
 
     <!-- ml/: on-device models, OCR and translation -->
     <string name="ml_could_not_load_model">Could not load the translation model</string>

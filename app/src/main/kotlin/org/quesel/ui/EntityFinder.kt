@@ -38,6 +38,9 @@ object EntityFinder {
 
     /** The quick pass only scans this much: more is unusual and its cost would land on the UI thread. */
     private const val QUICK_LIMIT = 4096
+    /** The slow pass scans more than the quick one, but a stitched long screenshot must not make
+     *  the classifier and the address/date regexes walk hundreds of KB on the background pool. */
+    private const val SLOW_LIMIT = 16 * 1024
     private val ISO_DAY = Regex("""^\d{4}-\d{2}-\d{2}$""")
 
     /** Results of the slower pass, by text. Cleared when the overlay closes (see [clear]). */
@@ -129,11 +132,14 @@ object EntityFinder {
 
     // ------------------------------------------------------------------ quick pass
 
+    /** [text] cut at a word boundary near [limit]: the passes read the start of a long page. */
+    private fun sampleOf(text: String, limit: Int): String = if (text.length <= limit) text else {
+        val cut = text.lastIndexOfAny(charArrayOf(' ', '\n', '\t'), limit)
+        text.substring(0, if (cut > 0) cut else limit)
+    }
+
     private fun quick(text: String): List<Action> {
-        val sample = if (text.length <= QUICK_LIMIT) text else {
-            val cut = text.lastIndexOfAny(charArrayOf(' ', '\n', '\t'), QUICK_LIMIT)
-            text.substring(0, if (cut > 0) cut else QUICK_LIMIT)
-        }
+        val sample = sampleOf(text, QUICK_LIMIT)
         val out = LinkedHashMap<String, Action>()
         fun add(key: String, a: Action) { if (out.size < 8) out.putIfAbsent(key, a) }
         Patterns.WEB_URL.matcher(sample).let { m ->
@@ -141,7 +147,8 @@ object EntityFinder {
                 val raw = m.group().trimEnd('.', ',', ')', ';')
                 if (raw.contains('@') || !raw.contains('.')) continue
                 if (!raw.contains("://") && raw.count { it == '.' } < 1) continue
-                val url = if (raw.startsWith("http", true)) raw else "https://$raw"
+                // "httpbin.org" starts with "http" too: only the two real schemes carry one.
+                val url = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw else "https://$raw"
                 add("u:$url", Action(raw.removePrefix("https://").removePrefix("http://").take(40), Intent(Intent.ACTION_VIEW, Uri.parse(url))))
             }
         }
@@ -166,15 +173,16 @@ object EntityFinder {
     private fun slowActions(text: String, my: Int): List<Action>? {
         val cached = synchronized(cache) { cache[text] }
         if (cached != null) return cached
+        val sample = sampleOf(text, SLOW_LIMIT)
         val actions = LinkedHashMap<String, Action>()
         val addressed = ArrayList<IntRange>()
         val dated = ArrayList<IntRange>()
         fun add(key: String, a: Action) { if (actions.size < 12) actions.putIfAbsent(key, a) }
 
-        val parsed = Dates.find(text, System.currentTimeMillis(), dayFirst = dayFirst())
-        val lines by lazy { EntityText.splitLines(text) }
-        for (link in classifyLinks(text)) {
-            val value = text.substring(link.start, link.end).trim()
+        val parsed = Dates.find(sample, System.currentTimeMillis(), dayFirst = dayFirst())
+        val lines by lazy { EntityText.splitLines(sample) }
+        for (link in classifyLinks(sample)) {
+            val value = sample.substring(link.start, link.end).trim()
             if (value.isEmpty()) continue
             when (link.type) {
                 TextClassifier.TYPE_ADDRESS -> {
@@ -192,7 +200,7 @@ object EntityFinder {
             }
         }
         // Regex fallbacks: what the classifier did not find on this device.
-        for (m in ADDRESS.findAll(text)) {
+        for (m in ADDRESS.findAll(sample)) {
             val range = m.range
             if (addressed.any { it overlaps range }) continue
             val value = m.value.trimEnd(',', ';')
@@ -203,7 +211,7 @@ object EntityFinder {
             if (dated.any { it overlaps (d.start until d.end) }) continue
             if (actions.size < 12) add("d:${d.start}:${d.end}", calendar(lines, d))
         }
-        for (m in Money.find(text)) convert(m)?.let { add("m:${m.currency}:${m.amount}:${m.start}", it) }
+        for (m in Money.find(sample)) convert(m)?.let { add("m:${m.currency}:${m.amount}:${m.start}", it) }
 
         val result = actions.values.toList()
         synchronized(cache) {

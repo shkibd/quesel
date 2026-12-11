@@ -7,6 +7,7 @@ import android.graphics.Region
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.text.InputType
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -59,7 +60,7 @@ internal object ScreenTextReader {
                         if (!n.isVisibleToUser) continue
                         if (Prefs.smartSelect) image(n, found, covered, frameWidth, frameHeight)
                         val t = n.text
-                        if (Prefs.appText && !t.isNullOrBlank() && !n.isPassword) {
+                        if (Prefs.appText && !t.isNullOrBlank() && !isPassword(n)) {
                             lines(n, t.toString(), covered, frameWidth, frameHeight, out)
                         }
                         for (i in n.childCount - 1 downTo 0) {
@@ -89,6 +90,25 @@ internal object ScreenTextReader {
             WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
         i.top to i.bottom
     }.getOrDefault(0 to 0)
+
+    /**
+     * Whether a node holds a password: the platform's flag, or an input type with a password
+     * variation (custom and web views may set one without the accessibility flag). The variation
+     * is read with its class as Android does, so a text URI (0x10) is not taken for a number
+     * password.
+     */
+    private fun isPassword(n: AccessibilityNodeInfo): Boolean {
+        if (n.isPassword) return true
+        @Suppress("DEPRECATION") val type = n.inputType
+        val variation = type and InputType.TYPE_MASK_VARIATION
+        return when (type and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+    }
 
     /**
      * Accessibility node for a picture. Chrome and other WebViews expose `<img>` elements as

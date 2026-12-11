@@ -30,8 +30,8 @@ object SettingsFile {
      * stored keys would then go there), so import applies them only after the user accepted them.
      */
     private val SAFE_PREFIXES = listOf("theme_", "capture_", "anim", "haptic", "reading_anim", "option_style", "panel_",
-        "results_height", "close_button", "show_modes", "hide_landscape", "ocr_scripts", "ocr_speed",
-        "bubble_", "show_settings", "page_theme", "action_order")
+        "results_height", "show_close", "show_modes", "edge_hide_landscape", "ocr_scripts", "ocr_speed",
+        "bubble_", "show_settings", "action_order")
     private val SAFE_TRIGGER = setOf("enabled", "edge", "gesture", "length", "thickness", "offset", "hold", "visible",
         "passthrough", "haptic", "open")
 

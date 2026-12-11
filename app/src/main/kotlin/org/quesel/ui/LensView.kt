@@ -277,7 +277,7 @@ class LensView(c: Context) : View(c) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = x; downY = y
-                dragCorner = if (addMode) -1 else selection?.let { cornerAt(RectF(toView(it)), x, y) } ?: -1
+                dragCorner = if (addMode) -1 else selection?.let { cornerAt(it, x, y) } ?: -1
                 if (dragCorner >= 0) {
                     lastTickX = x; lastTickY = y
                     Haptics.tick(this, HapticFeedbackConstants.CLOCK_TICK)
@@ -293,7 +293,10 @@ class LensView(c: Context) : View(c) {
             MotionEvent.ACTION_MOVE -> {
                 if (dragCorner >= 0) {
                     val s = selection ?: run { dragCorner = -1; invalidate(); return true }
-                    val p = toImage(x, y); val minS = 24 * d
+                    val p = toImage(x, y)
+                    // 24 dp on screen, converted to the frame's pixels: a zoomed-out tall shot
+                    // stores a larger minimum than a zoomed-in one would.
+                    val minS = 24 * d / scale()
                     when (dragCorner) {
                         0 -> { s.left = min(p[0], s.right - minS); s.top = min(p[1], s.bottom - minS) }
                         1 -> { s.right = max(p[0], s.left + minS); s.top = min(p[1], s.bottom - minS) }
@@ -350,10 +353,26 @@ class LensView(c: Context) : View(c) {
         r.top = r.top.coerceIn(0f, f.height - 1f); r.bottom = r.bottom.coerceIn(r.top + 1, f.height.toFloat())
     }
 
+    /** The frame-to-view scale; a zero-size view or unset matrix has none, so a tiny stand-in. */
+    private fun scale(): Float = m.mapRadius(1f).coerceAtLeast(0.01f)
+
+    /**
+     * The corner of [r] (frame pixels) nearest to view point [x], [y] within 36 dp on screen;
+     * -1 when none is. Checked in frame coordinates, so no view rect or pair list is made per touch,
+     * and the nearest corner wins when two hit zones overlap.
+     */
     private fun cornerAt(r: RectF, x: Float, y: Float): Int {
-        val pts = listOf(r.left to r.top, r.right to r.top, r.right to r.bottom, r.left to r.bottom)
-        val hit = 36 * d
-        return pts.indexOfFirst { (px, py) -> hypot(px - x, py - y) < hit }
+        val p = toImage(x, y)
+        val hit = 36 * d / scale()
+        var best = -1
+        var bestD = hit
+        for (i in 0 until 4) {
+            val cx = if (i == 0 || i == 3) r.left else r.right
+            val cy = if (i < 2) r.top else r.bottom
+            val dist = hypot(p[0] - cx, p[1] - cy)
+            if (dist < bestD) { bestD = dist; best = i }
+        }
+        return best
     }
 
     private fun codeAt(x: Float, y: Float): Code? {

@@ -5,6 +5,7 @@ import java.io.File
 import java.io.IOException
 import org.quesel.App
 import org.quesel.R
+import java.util.concurrent.CancellationException
 
 /** JNI entry points of libbergamot.so (tools/bergamot/api/bergamot_jni.cpp). */
 internal object BergamotJni {
@@ -36,20 +37,26 @@ class BergamotModel(dir: File) : Closeable {
 
     init {
         val config = File(dir, "config.yml")
-        if (!config.exists()) config.writeText(configFor(dir))
+        val expected = configFor(dir)
+        // An older configFor must not keep its options after the app updates.
+        if (!config.exists() || config.readText() != expected) config.writeText(expected)
         BergamotJni.ensureLoaded()
         handle = BergamotJni.create(config.path, 1)
         if (handle == 0L) throw IOException(App.instance.getString(R.string.ml_could_not_load_model))
     }
 
+    /** Translates in chunks of eight, so [cancelled] stops a superseded job between them. */
     @Synchronized
-    fun translate(texts: List<String>): List<String> {
+    fun translate(texts: List<String>, cancelled: () -> Boolean = { false }): List<String> {
         if (texts.isEmpty()) return emptyList()
         val h = handle
         if (h == 0L) throw IOException(App.instance.getString(R.string.ml_model_closed))
-        val translated = BergamotJni.translate(h, texts.toTypedArray())
-        if (translated.size != texts.size) throw IOException(App.instance.getString(R.string.ml_translation_failed))
-        return translated.map { it.trim() }
+        return texts.chunked(CHUNK).flatMap { chunk ->
+            if (cancelled()) throw CancellationException("translation cancelled")
+            val translated = BergamotJni.translate(h, chunk.toTypedArray())
+            if (translated.size != chunk.size) throw IOException(App.instance.getString(R.string.ml_translation_failed))
+            translated.map { it.trim() }
+        }
     }
 
     @Synchronized
@@ -59,6 +66,8 @@ class BergamotModel(dir: File) : Closeable {
     }
 
     companion object {
+        private const val CHUNK = 8
+
         /** Whether this phone's ABI has the engine; a missing library just means no local translation. */
         val available: Boolean by lazy {
             // A missing ABI is an expected, harmless failure: the UI then offers cloud translation.

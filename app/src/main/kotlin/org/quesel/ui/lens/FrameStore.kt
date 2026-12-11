@@ -11,6 +11,9 @@ import org.quesel.core.ocr.ArgbImage
 import org.quesel.ml.argb
 import org.quesel.ui.MultiSearch
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -29,6 +32,8 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
 
     private var pixelCache: ArgbImage? = null
     private var pixelUsers = 0
+    /** The one full readback in flight: callers that need it wait instead of copying a second time. */
+    private var readback: FutureTask<ArgbImage>? = null
     /** Pre-read and the automatic QR scan, from scheduling to completion: the copy outlives both. */
     private var eagerPixels = 0
     private val pixelLock = Any()
@@ -108,7 +113,7 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
         val rect = r ?: Rect(0, 0, f.width, f.height)
         val scaled = scaledCrop(f, rect, maxSide)
         try {
-            val out = ByteArrayOutputStream()
+            val out = ByteArrayOutputStream(64 * 1024)
             scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
             return out.toByteArray()
         } finally {
@@ -127,17 +132,7 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
 
     /** Software copy of the frame's pixels, made while a reader needs it. */
     fun <T> withPixels(r: Rect? = null, block: (ArgbImage) -> T): T {
-        var full = synchronized(pixelLock) { pixelCache?.also { pixelUsers++ } }
-        if (full == null) {
-            // The hardware-frame copy is slow; do it outside the lock, with a frame lease so a
-            // concurrent release cannot recycle the frame under the read.
-            val fresh = useFrame { it.argb() } ?: throw IllegalStateException(App.instance.getString(R.string.ov_error_no_frame))
-            full = synchronized(pixelLock) {
-                val c = pixelCache ?: fresh.also { pixelCache = it }
-                pixelUsers++
-                c
-            }
-        }
+        val full = pixelsNow()
         try {
             val cut = r?.let { clamp(it, full.width, full.height) }
             val img = if (cut == null || (cut.left == 0 && cut.top == 0 && cut.width() == full.width && cut.height() == full.height)) full
@@ -148,6 +143,40 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
             }
             return block(img)
         } finally { synchronized(pixelLock) { pixelUsers--; dropPixelsIfIdle() } }
+    }
+
+    /**
+     * The cached full image, or one readback that every overlapping caller shares. The caller that
+     * starts it runs it outside the lock; the others wait, so a stampede costs one copy, not one each.
+     */
+    private fun pixelsNow(): ArgbImage {
+        synchronized(pixelLock) { pixelCache?.let { pixelUsers++; return it } }
+        var start: FutureTask<ArgbImage>? = null
+        val pending: FutureTask<ArgbImage>
+        synchronized(pixelLock) {
+            pixelCache?.let { pixelUsers++; return it }
+            val running = readback
+            if (running != null) pending = running
+            else {
+                val task = FutureTask(Callable { useFrame { it.argb() } ?: throw IllegalStateException(App.instance.getString(R.string.ov_error_no_frame)) })
+                readback = task
+                start = task
+                pending = task
+            }
+        }
+        start?.run()
+        val fresh = try {
+            pending.get()
+        } catch (e: ExecutionException) {
+            synchronized(pixelLock) { if (readback === pending) readback = null }
+            throw e.cause ?: e
+        }
+        synchronized(pixelLock) {
+            val c = pixelCache ?: fresh.also { pixelCache = it }
+            if (readback === pending) readback = null
+            pixelUsers++
+            return c
+        }
     }
 
     /**

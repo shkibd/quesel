@@ -44,11 +44,9 @@ class ShareProvider : ContentProvider() {
         if (mode != "r") throw SecurityException("Read-only provider")
         val data = current(uri) ?: throw java.io.FileNotFoundException("expired")
         val (r, w) = ParcelFileDescriptor.createPipe()
-        // The pipe is disk I/O: write it on the shared IO pool, not a thread of its own. A broken
-        // pipe means the recipient went away, which is harmless but worth a debug line.
-        App.io.execute {
-            logged("share write") { ParcelFileDescriptor.AutoCloseOutputStream(w).use { it.write(data) } }
-        }
+        // The pipe is disk I/O, but a receiving app that stalls must not pin one of the shared IO
+        // threads: the write has a small pool of its own and gives up after 30 s without progress.
+        SharePipe.write(w, data)
         return r
     }
 

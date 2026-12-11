@@ -131,6 +131,8 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
                 // Keep waiting: the pre-read is still running.
             } catch (e: InterruptedException) {
                 // The overlay is closing and the wait was cut short: nothing is left to answer.
+                // Keep the interrupted flag on the pool thread.
+                Thread.currentThread().interrupt()
                 return null
             } catch (e: CancellationException) {
                 return null
@@ -205,6 +207,10 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         preReadWork = null
         screenRead?.cancel(true)
         screenRead = null
+        // The accessibility read runs briefly on App.io but would still merge text into a
+        // closing overlay's state; cancel it with the rest.
+        appRead?.cancel(true)
+        appRead = null
     }
 
 }

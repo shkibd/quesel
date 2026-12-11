@@ -15,6 +15,11 @@ internal object RowMatch {
     private const val MIN_EXACT_RATIO = 0.7f
     private const val MIN_COARSE_RATIO = 0.55f
 
+    // The same thresholds as whole percents: best() prunes with integer cross multiplication to
+    // keep the early exit exact (a float multiply could round a candidate out too early).
+    private const val MIN_EXACT_PERCENT = 70
+    private const val MIN_COARSE_PERCENT = 55
+
     fun match(a: Rows, b: Rows, top: Int = 0, bottom: Int = 0): LongShot.Match {
         val h = a.height
         // A blank page can have long runs of identical rows; keep the exclusions to a plausible
@@ -35,9 +40,9 @@ internal object RowMatch {
         if (content < 32) return LongShot.Match(-1, header, footer)
         val minOverlap = max(16, content / 20)
 
-        val exact = best(a, b, header, h - footer, minOverlap, exact = true)
+        val exact = best(a, b, header, h - footer, minOverlap, MIN_EXACT_PERCENT, exact = true)
         val first = exact?.takeIf { it.second >= MIN_EXACT_RATIO }
-            ?: best(a, b, header, h - footer, minOverlap, exact = false)
+            ?: best(a, b, header, h - footer, minOverlap, MIN_COARSE_PERCENT, exact = false)
                 ?.takeIf { it.second >= MIN_COARSE_RATIO }
             ?: return LongShot.Match(-1, header, footer)
         return LongShot.Match(first.first, header, footer)
@@ -46,37 +51,69 @@ internal object RowMatch {
     /**
      * The best candidate offset in [top] until [bottom] by matching row features: the returned
      * pair is (offset, fraction of overlapping rows that match).
+     *
+     * A candidate is abandoned as soon as even matching every row left could not beat the best
+     * score so far (a tie keeps the earlier, larger-overlap candidate) or could not reach
+     * [minPercent], which the caller requires anyway. The accepted offset and score are therefore
+     * the same as without the bound; a rejected below-ratio fallback may be returned earlier.
+     * Comparisons use cross multiplication: the old float multiply could round a candidate out.
      */
-    private fun best(
+    internal fun best(
         a: Rows,
         b: Rows,
         top: Int,
         bottom: Int,
         minOverlap: Int,
+        minPercent: Int,
         exact: Boolean,
     ): Pair<Int, Float>? {
         val fa = if (exact) a.exact else a.coarse
         val fb = if (exact) b.exact else b.coarse
         var bestOffset = -1
         var bestScore = 0f
+        var bestMatched = 0
+        // 0 would make every score a tie with "no best yet"; a candidate needs matched > 0.
+        var bestOverlap = 1
         var d = 1
         while (d <= bottom - top - minOverlap) {
             val overlap = bottom - top - d
             var matched = 0
+            var abandoned = false
             var y = top
             while (y < bottom - d) {
                 if (fa[y + d] == fb[y]) matched++
                 y++
+                val reach = matched + (bottom - d - y) // rows still comparable, if all matched
+                if (reach.toLong() * bestOverlap <= bestMatched.toLong() * overlap ||
+                    reach.toLong() * 100 < overlap.toLong() * minPercent
+                ) {
+                    abandoned = true
+                    break
+                }
             }
-            val score = matched.toFloat() / overlap
-            // Prefer the stronger match; on equal scores the larger overlap (smaller d) wins.
-            if (score > bestScore) { bestScore = score; bestOffset = d }
+            if (!abandoned) {
+                val score = matched.toFloat() / overlap
+                // Prefer the stronger match; on equal scores the larger overlap (smaller d) wins.
+                if (score > bestScore) {
+                    bestScore = score
+                    bestOffset = d
+                    bestMatched = matched
+                    bestOverlap = overlap
+                }
+            }
             d++
         }
         return if (bestOffset < 0) null else bestOffset to bestScore
     }
 
-    /** Exact row hashes and coarse row signatures, computed once per frame. */
+    /**
+     * Exact row hashes and coarse row signatures, computed once per frame.
+     *
+     * One pixel pass feeds both features. The luminance formula stays the old /1000 one: the
+     * 77/150/29 fixed-point approximation changes a bucket signature on real frames (the test
+     * compares both row arrays against the old implementation), and the fused pass already saves
+     * the second read of the row.
+     */
     internal fun rows(img: ArgbImage): Rows {
         val w = img.width
         val h = img.height
@@ -85,24 +122,35 @@ internal object RowMatch {
         val coarse = LongArray(h)
         for (y in 0 until h) {
             var hash = -0x340d631b7bdddcdbL // FNV-1a 64 offset basis
+            var sig = 0L
+            var bucket = 0
+            var left = 0
+            // End of the current bucket: the old loop's max(left + 1, w * (bucket + 1) / 16),
+            // clamped to the row; buckets past a short row only shift the signature.
+            var end = max(left + 1, w / 16).coerceAtMost(w)
+            var sum = 0
             var x = 0
             val row = y * w
             while (x < w) {
-                hash = (hash xor (px[row + x].toLong() and 0xffffffffL)) * 0x100000001b3L
+                val p = px[row + x]
+                hash = (hash xor (p.toLong() and 0xffffffffL)) * 0x100000001b3L
+                sum += lum(p)
                 x++
+                if (x == end) {
+                    val mean = sum / (x - left)
+                    sig = (sig shl 3) or (mean * 8L / 256).coerceIn(0, 7)
+                    bucket++
+                    left = x
+                    sum = 0
+                    if (bucket < 16) {
+                        end = max(left + 1, w * (bucket + 1) / 16).coerceAtMost(w)
+                    }
+                }
             }
+            // A row narrower than 16 pixels did not start every bucket; the old loop shifted the
+            // signature once per missing bucket.
+            if (bucket < 16) sig = sig shl (3 * (16 - bucket))
             exact[y] = hash
-            var sig = 0L
-            var left = 0
-            for (bucket in 0 until 16) {
-                if (left >= w) { sig = sig shl 3; continue }
-                val end = max(left + 1, w * (bucket + 1) / 16).coerceAtMost(w)
-                var sum = 0
-                for (k in left until end) sum += lum(px[row + k])
-                val mean = sum / (end - left)
-                sig = (sig shl 3) or (mean * 8L / 256).coerceIn(0, 7)
-                left = end
-            }
             coarse[y] = sig
         }
         return Rows(h, exact, coarse)

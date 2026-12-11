@@ -6,6 +6,9 @@
 #include <pthread.h>
 #include <unistd.h>
 
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 #include <cstring>
 #include <new>
 #include <set>
@@ -308,12 +311,12 @@ bool prepareInput(JNIEnv* env, Run& run, jfloatArray input, jint c, jint h, jint
         throwJava(env, "java/lang/IllegalStateException", "ncnn input mat has an unexpected stride");
         return false;
     }
-    // ncnn pads each channel to 16 bytes; zero the padding so packed SIMD reads never see
-    // whatever the allocator last held there (the old JNA path happened to get zeroed pages).
-    std::memset(dst, 0, static_cast<size_t>(c) * cstep * sizeof(float));
+    // ncnn pads each channel to 16 bytes; zero only that tail so packed SIMD reads never see
+    // whatever the allocator last held there. The planar copy overwrites the rest anyway.
     for (jint ch = 0; ch < c; ++ch) {
-        std::memcpy(dst + ch * cstep, src + static_cast<size_t>(ch) * plane,
-                    static_cast<size_t>(plane) * sizeof(float));
+        float* planeDst = dst + static_cast<size_t>(ch) * cstep;
+        std::memcpy(planeDst, src + static_cast<size_t>(ch) * plane, static_cast<size_t>(plane) * sizeof(float));
+        std::memset(planeDst + plane, 0, (cstep - static_cast<size_t>(plane)) * sizeof(float));
     }
     env->ReleaseFloatArrayElements(input, src, JNI_ABORT);
     return true;
@@ -370,6 +373,18 @@ jfloatArray readOutput(JNIEnv* env, ncnn_mat_t out, jint* shape) {
 }
 
 void argmaxRow(const float* row, int classes, jint* bestClass, jfloat* bestScore) {
+#if defined(__aarch64__)
+    // Same result as the loop below: the first maximum wins; a NaN after index 0 is ignored, a
+    // NaN at 0 wins, and -0.0/+0.0 are equal. FMAX's NaN result and short rows use the loop.
+    if (classes >= 4) {
+        float32x4_t v = vld1q_f32(row); uint32x4_t num = vceqq_f32(v, v);
+        for (int k = 4; k + 4 <= classes; k += 4) { const float32x4_t x = vld1q_f32(row + k); v = vmaxq_f32(v, x); num = vandq_u32(num, vceqq_f32(x, x)); }
+        float32x2_t h = vmax_f32(vget_low_f32(v), vget_high_f32(v)); float best = vget_lane_f32(vmax_f32(h, vext_f32(h, h, 1)), 0);
+        bool ok = vminvq_u32(num) == 0xffffffffu;
+        for (int k = classes & ~3; k < classes; ++k) { if (row[k] != row[k]) ok = false; else if (row[k] > best) best = row[k]; }
+        if (ok) { int at = 0; while (row[at] != best) ++at; *bestClass = at; *bestScore = best; return; }
+    }
+#endif
     int best = 0;
     float score = row[0];
     for (int k = 1; k < classes; ++k) {

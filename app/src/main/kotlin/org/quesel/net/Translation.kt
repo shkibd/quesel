@@ -52,7 +52,7 @@ object Translation {
         var err: Exception? = null
         for (translator in chain) {
             try {
-                return if (translator == Translator.LOCAL) Out(translateLocal(texts, langs, main, target, each), translator.id, main)
+                return if (translator == Translator.LOCAL) Out(translateLocal(texts, langs, main, target, cancelled, each), translator.id, main)
                 else Out(Engines.translateCloud(translator, texts, target, main, cancelled).also { r -> if (each != null) r.forEachIndexed(each) }, translator.id, main)
             } catch (e: CancellationException) {
                 throw e // the user's newer selection: a fallback engine must not run for it
@@ -63,7 +63,8 @@ object Translation {
 
     /** Each language group through its own route; text already in [target] stays as it is. */
     private fun translateLocal(texts: List<String>, langs: List<String?>, main: String?, target: String,
-                               each: ((Int, String) -> Unit)?): List<String> {
+                               cancelled: () -> Boolean, each: ((Int, String) -> Unit)?): List<String> {
+        if (cancelled()) throw CancellationException("translation cancelled")
         val out = texts.toMutableList()
         val groups = texts.indices.filter { langs[it] != target }.groupBy { langs[it] }
         // The main language first: its text is most of the screen.
@@ -83,11 +84,12 @@ object Translation {
                     java.util.Locale(it).displayLanguage, java.util.Locale(target).displayLanguage)
             } ?: App.instance.getString(R.string.net_no_offline_model_unknown, java.util.Locale(target).displayLanguage))
         for (lang in order) {
+            if (cancelled()) throw CancellationException("translation cancelled")
             // Short or similar-language text is often identified wrongly (Polish as Slovak or
             // Czech): without a model for its language, it goes the screen's main language's way.
             val route = routes[lang] ?: routes[main] ?: LocalMt.route(main, target) ?: continue
             val idx = groups.getValue(lang)
-            LocalMt.translate(idx.map { texts[it] }, route) { j, t -> out[idx[j]] = t; each?.invoke(idx[j], t) }
+            LocalMt.translate(idx.map { texts[it] }, route, cancelled) { j, t -> out[idx[j]] = t; each?.invoke(idx[j], t) }
         }
         return out
     }

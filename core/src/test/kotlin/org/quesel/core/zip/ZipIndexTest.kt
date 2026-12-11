@@ -78,6 +78,23 @@ class ZipIndexTest {
     }
 
     @Test
+    fun aNonAsciiEntryNameMatchesItsUtf8Bytes() {
+        // A ZIP name is measured in UTF-8 bytes; comparing it with Kotlin's char count misses it.
+        val name = "jni/arm64-v8a/日本語-либ.so"
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { z ->
+            z.putNextEntry(ZipEntry(name))
+            z.write(payload)
+            z.closeEntry()
+        }
+        val bytes = out.toByteArray()
+        val dir = checkNotNull(ZipIndex.directory(tail(bytes), bytes.size.toLong()))
+        val cd = bytes.copyOfRange(dir.offset.toInt(), (dir.offset + dir.size).toInt())
+        assertEquals(name, ZipIndex.entry(cd, name)?.name)
+        assertNull("a different name is not there", ZipIndex.entry(cd, name + "x"))
+    }
+
+    @Test
     fun anArchiveWithoutAnEndRecordHasNoDirectory() {
         assertNull(ZipIndex.directory(ByteArray(100), 100))
         assertNull("a tail shorter than the record", ZipIndex.directory(ByteArray(21), 21))

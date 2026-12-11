@@ -130,6 +130,15 @@ object LocalOcr {
         private set
     val mostlyUnreadable get() = unread >= 3 && unread * 4 >= readable
 
+    /**
+     * Replaces the last-run diagnostics with the sums of one tall read's tiles ([TallOcr]), so
+     * [mostlyUnreadable] judges the whole page instead of its last tile. Diagnostics only.
+     */
+    internal fun tallyTall(unreadSum: Int, readableSum: Int) {
+        unread = unreadSum
+        readable = readableSum
+    }
+
     /** Timings and reader calls of the last [run], for debug acceptance tests. */
     class RunStats(val detMs: Long, val readMs: Long, val totalMs: Long, val latinCalls: Int, val cyrillicCalls: Int,
                    val readers: List<String> = emptyList(), val gated: Boolean = false)
