@@ -7,23 +7,6 @@ import org.quesel.App
 import org.quesel.R
 import java.util.concurrent.CancellationException
 
-/** JNI entry points of libbergamot.so (tools/bergamot/api/bergamot_jni.cpp). */
-internal object BergamotJni {
-    @Volatile private var loaded = false
-
-    @Synchronized
-    fun ensureLoaded() {
-        if (loaded) return
-        System.loadLibrary("bergamot")
-        loaded = true
-    }
-
-    @JvmStatic external fun create(config: String, threads: Int): Long
-    @JvmStatic external fun translate(handle: Long, texts: Array<String>): Array<String>
-    @JvmStatic external fun destroy(handle: Long)
-    @JvmStatic external fun version(): String
-}
-
 /**
  * One Firefox Translations (Bergamot / Marian) model, translating on the CPU through
  * libbergamot.so, called through Quesel's JNI shim. Greedy decoding with the model's lexical
@@ -39,12 +22,11 @@ class BergamotModel(dir: File) : Closeable {
         val config = File(dir, "config.yml")
         val expected = configFor(dir)
         // An older configFor must not keep its options after the app updates.
-        if (!config.exists() || config.readText() != expected) config.writeText(expected)
-        BergamotJni.ensureLoaded()
+        if (!config.exists() || config.readText() != expected) config.storeDurably(expected.toByteArray())
+        if (!BergamotJni.load()) throw IOException(App.instance.getString(R.string.ml_could_not_load_model))
         handle = BergamotJni.create(config.path, 1)
         if (handle == 0L) throw IOException(App.instance.getString(R.string.ml_could_not_load_model))
     }
-
     /** Translates in chunks of eight, so [cancelled] stops a superseded job between them. */
     @Synchronized
     fun translate(texts: List<String>, cancelled: () -> Boolean = { false }): List<String> {
@@ -67,18 +49,9 @@ class BergamotModel(dir: File) : Closeable {
 
     companion object {
         private const val CHUNK = 8
-
-        /** Whether this phone's ABI has the engine; a missing library just means no local translation. */
-        val available: Boolean by lazy {
-            // A missing ABI is an expected, harmless failure: the UI then offers cloud translation.
-            try {
-                BergamotJni.ensureLoaded()
-                BergamotJni.version()
-                true
-            } catch (e: UnsatisfiedLinkError) {
-                false
-            }
-        }
+        /** Whether this phone's ABI has the engine (see [BergamotJni.isAvailable]). */
+        val available: Boolean
+            get() = BergamotJni.isAvailable(android.os.Looper.myLooper() == android.os.Looper.getMainLooper())
 
         /**
          * The model configuration Firefox uses (greedy, lexical shortlist, int8 matrices). Paths

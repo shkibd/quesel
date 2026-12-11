@@ -2,7 +2,6 @@ package org.quesel.ml
 
 import org.quesel.core.net.ContentRange
 import org.quesel.core.net.Feature
-import org.quesel.core.zip.ZipIndex
 import org.quesel.App
 import org.quesel.R
 import org.quesel.Sha256
@@ -16,8 +15,6 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Future
-import java.util.zip.Inflater
-import java.util.zip.InflaterInputStream
 
 /**
  * Explicit, user-initiated downloads of catalogue packs and the ONNX Runtime entry. One job per
@@ -25,7 +22,7 @@ import java.util.zip.InflaterInputStream
  * it becomes visible.
  */
 object ModelInstaller {
-    private class Job(val id: String) {
+    internal class Job(val id: String) {
         @Volatile var started = false
         /** A delete stopped the job: it reports no "cancelled" event of its own. */
         @Volatile var silent = false
@@ -116,7 +113,7 @@ object ModelInstaller {
                         if (jobs[id] !== job || id in cancelled || Thread.interrupted())
                             throw IOException(App.instance.getString(R.string.ml_download_cancelled))
                     }
-                    if (id == Models.RUNTIME) downloadRuntime(job) else downloadPack(job, Models.pack(id) ?: error(App.instance.getString(R.string.ml_unknown_pack, id)))
+                    if (id == Models.RUNTIME) RuntimeDownload.download(job) else downloadPack(job, Models.pack(id) ?: error(App.instance.getString(R.string.ml_unknown_pack, id)))
                 } catch (e: Throwable) {
                     failure = if (id in cancelled) App.instance.getString(R.string.ml_download_cancelled) else (e.message ?: e.javaClass.simpleName)
                 } finally {
@@ -150,7 +147,7 @@ object ModelInstaller {
             val dest = File(Models.dir(p.id), f.name)
             if (!Models.current(dest, f.sha256)) {
                 // A file from an older catalogue: replaced, not resumed.
-                if (dest.exists()) { Runtime.unloadAll(); dest.setWritable(true); dest.delete(); File(dest.path + ".part").delete() }
+                if (dest.exists()) { ModelStamps.forget(dest); Runtime.unloadAll(); dest.setWritable(true); dest.delete(); File(dest.path + ".part").delete() }
                 fetchFile(job, f, dest) { n -> Models.notifyChanged(p.id, base + n, total) }
             }
             base += f.size
@@ -212,132 +209,10 @@ object ModelInstaller {
     }
 
     /**
-     * Fetches only `jni/<abi>/libonnxruntime.so` out of the ~57 MB AAR using HTTP range requests
-     * on the zip (central directory -> local header -> deflated entry): ~13-16 MB on the wire.
-     */
-    private fun downloadRuntime(job: Job) {
-        val abi = Models.abi ?: throw IOException(App.instance.getString(R.string.ml_unsupported_abi, android.os.Build.SUPPORTED_ABIS.joinToString()))
-        val url = ModelCatalog.runtimeUrl
-        val entryName = ModelCatalog.runtimeEntry ?: throw IOException(App.instance.getString(R.string.ml_no_runtime_entry, abi))
-        val sha = ModelCatalog.runtimeSha ?: throw IOException(App.instance.getString(R.string.ml_no_runtime_hash, abi))
-        val size = ModelCatalog.runtimeSize
-        val pinnedCsize = ModelCatalog.runtimeCsize
-
-        val total = archiveSize(job, url)
-        val tail = range(job, url, maxOf(0, total - ZipIndex.MAX_END_RECORD), total - 1)
-        val dir = ZipIndex.directory(tail, total) ?: throw IOException(App.instance.getString(R.string.ml_bad_aar))
-        // Offsets and sizes come from the server: bound the directory before requesting it.
-        if (dir.size !in 46..(4L shl 20)) throw IOException(App.instance.getString(R.string.ml_bad_aar_directory))
-        val cd = range(job, url, dir.offset, dir.offset + dir.size - 1)
-        val entry = ZipIndex.entry(cd, entryName) ?: throw IOException(App.instance.getString(R.string.ml_aar_entry_missing, entryName))
-        // The catalogue pins the compressed size too: anything else is not the pinned library.
-        if (pinnedCsize <= 0 || entry.compressedSize != pinnedCsize || entry.method !in 0..8)
-            throw IOException(App.instance.getString(R.string.ml_aar_entry_size, entryName))
-        if (entry.localHeaderOffset + 30 > total) throw IOException(App.instance.getString(R.string.ml_aar_entry_size, entryName))
-        val lh = range(job, url, entry.localHeaderOffset, entry.localHeaderOffset + 29)
-        val dataOff = ZipIndex.dataOffset(lh, entry, total)
-            ?: throw IOException(App.instance.getString(R.string.ml_aar_entry_size, entryName))
-
-        val dest = Models.runtimeFile()
-        val parent = dest.parentFile ?: throw IOException(App.instance.getString(R.string.ml_no_parent_dir, dest.path))
-        parent.mkdirs()
-        val tmp = File(dest.path + ".part"); tmp.delete()
-        val md = MessageDigest.getInstance("SHA-256")
-        // A caller-supplied Inflater is not ended by InflaterInputStream.close(); end it here.
-        val inflater = if (entry.method == 8) Inflater(true) else null
-        try {
-            val c = openRange(job, url, dataOff, dataOff + entry.compressedSize - 1)
-            try {
-                val raw = c.inputStream
-                val input = if (inflater != null) InflaterInputStream(raw, inflater, 1 shl 16) else raw
-                input.use { inp -> tmp.outputStream().use { out ->
-                    try { pump(inp, out, md, 0, size, Models.RUNTIME, "Runtime", 512 shl 10, countReceived = false, progress = { w -> Models.notifyChanged(Models.RUNTIME, w, size) }) }
-                    catch (e: PinnedSizeException) { tmp.delete(); throw e }
-                } }
-                Net.received.addAndGet(entry.compressedSize)
-            } finally { unregister(job, c); c.disconnect() }
-        } finally {
-            inflater?.end()
-        }
-        store(tmp, dest, sha, Sha256.hex(md.digest()))
-    }
-
-    /** The archive length from a HEAD request, following up to five HTTPS redirects. */
-    private fun archiveSize(job: Job, url: String): Long {
-        var target = url
-        for (hop in 0..5) {
-            val c = Net.open(Feature.MODELS, target, "HEAD")
-            if (!register(job, c)) throw cancelledNow()
-            try {
-                val code = c.responseCode
-                if (code in 300..399) { target = redirectTarget(target, c.getHeaderField("Location")); continue }
-                if (code != 200) throw IOException(App.instance.getString(R.string.ml_http_status, code))
-                val total = c.contentLengthLong
-                if (total <= 0) throw IOException(App.instance.getString(R.string.ml_no_aar_size))
-                return total
-            } finally { unregister(job, c); c.disconnect() }
-        }
-        throw IOException(App.instance.getString(R.string.ml_no_usable_response, "Runtime"))
-    }
-
-    /** One range request, following up to five HTTPS redirects; exactly [from]..[to] or an error. */
-    private fun range(job: Job, url: String, from: Long, to: Long): ByteArray {
-        val want = (to - from + 1).toInt()
-        var target = url
-        for (hop in 0..5) {
-            val c = Net.open(Feature.MODELS, target, headers = mapOf("Range" to "bytes=$from-$to"))
-            if (!register(job, c)) throw cancelledNow()
-            try {
-                val code = c.responseCode
-                if (code in 300..399) { target = redirectTarget(target, c.getHeaderField("Location")); continue }
-                if (code != 206) throw IOException(App.instance.getString(R.string.ml_no_range_requests, code))
-                // Read the body only after the status: a redirect's HTML body is not this range.
-                val out = java.io.ByteArrayOutputStream(want)
-                val buf = ByteArray(16 shl 10)
-                c.inputStream.use { input ->
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        if (out.size() > want) throw IOException(App.instance.getString(R.string.ml_no_usable_response, "Runtime"))
-                    }
-                }
-                val bytes = out.toByteArray()
-                if (bytes.size != want) throw IOException(App.instance.getString(R.string.ml_bad_aar))
-                Net.received.addAndGet(bytes.size.toLong())
-                return bytes
-            } finally { unregister(job, c); c.disconnect() }
-        }
-        throw IOException(App.instance.getString(R.string.ml_no_usable_response, "Runtime"))
-    }
-
-    /** Opens one registered 206 range response; the caller unregisters and closes it. */
-    private fun openRange(job: Job, url: String, from: Long, to: Long): HttpURLConnection {
-        var target = url
-        for (hop in 0..5) {
-            val c = Net.open(Feature.MODELS, target, headers = mapOf("Range" to "bytes=$from-$to"))
-            c.readTimeout = 60_000
-            if (!register(job, c)) throw cancelledNow()
-            var keep = false
-            try {
-                val code = c.responseCode
-                when {
-                    code in 300..399 -> target = redirectTarget(target, c.getHeaderField("Location"))
-                    code == 206 -> { keep = true; return c }
-                    else -> throw IOException(App.instance.getString(R.string.ml_http_for_file, code, "Runtime"))
-                }
-            } finally {
-                if (!keep) { unregister(job, c); c.disconnect() }
-            }
-        }
-        throw IOException(App.instance.getString(R.string.ml_no_usable_response, "Runtime"))
-    }
-
-    /**
      * Publishes [c] as the job's open connection so a cancel can disconnect it. False (with the
      * connection closed) when the job was cancelled between opening the request and this call.
      */
-    private fun register(job: Job, c: HttpURLConnection): Boolean {
+    internal fun register(job: Job, c: HttpURLConnection): Boolean {
         var ok = false
         synchronized(jobs) {
             if (jobs[job.id] === job && job.id !in cancelled && !Thread.interrupted()) {
@@ -349,15 +224,15 @@ object ModelInstaller {
         return ok
     }
 
-    private fun unregister(job: Job, c: HttpURLConnection) {
+    internal fun unregister(job: Job, c: HttpURLConnection) {
         synchronized(jobs) { if (job.connection === c) job.connection = null }
     }
 
     /** The exception a cancelled download reports. */
-    private fun cancelledNow() = IOException(App.instance.getString(R.string.ml_download_cancelled))
+    internal fun cancelledNow() = IOException(App.instance.getString(R.string.ml_download_cancelled))
 
     /** The HTTPS target of a redirect; a 3xx without a Location is a broken response. */
-    private fun redirectTarget(from: String, location: String?): String {
+    internal fun redirectTarget(from: String, location: String?): String {
         if (location.isNullOrBlank()) throw IOException(App.instance.getString(R.string.ml_redirect_missing))
         return Net.requireHttpsRedirect(URL(URL(from), location).toString())
     }
@@ -366,7 +241,7 @@ object ModelInstaller {
      * The one copy loop: writes [input] into [out], hashes it, checks the pinned [limit],
      * cancels with the job and reports progress in [progressEvery] steps.
      */
-    private fun pump(input: InputStream, out: OutputStream, md: MessageDigest, start: Long, limit: Long,
+    internal fun pump(input: InputStream, out: OutputStream, md: MessageDigest, start: Long, limit: Long,
                      id: String, label: String, progressEvery: Long, countReceived: Boolean,
                      progress: (Long) -> Unit): Long {
         val buf = ByteArray(1 shl 16)
@@ -383,17 +258,25 @@ object ModelInstaller {
         }
     }
 
-    private fun store(part: File, dest: File, expected: String, got: String) {
+    internal fun store(part: File, dest: File, expected: String, got: String) {
         if (!got.equals(expected, true)) {
             part.delete()
             throw SecurityException(App.instance.getString(R.string.ml_checksum_mismatch, dest.name))
         }
-        if (dest.exists()) { dest.setWritable(true); dest.delete() }
-        if (!part.renameTo(dest)) throw IOException(App.instance.getString(R.string.ml_could_not_store, dest.name))
-        dest.setReadOnly()
+        // Publish the verified bytes read-only by rename: the old file disappears atomically and
+        // the runtime is never visible writable, not even between a chmod and the rename.
+        if (!part.setReadOnly() || part.canWrite()) {
+            part.delete()
+            if (dest.exists() && dest.canWrite()) dest.setReadOnly()
+            throw IOException(App.instance.getString(R.string.ml_could_not_store, dest.name))
+        }
+        if (!part.renameTo(dest)) {
+            if (dest.exists() && dest.canWrite()) dest.setReadOnly()
+            throw IOException(App.instance.getString(R.string.ml_could_not_store, dest.name))
+        }
         ModelStamps.stamp(dest, expected)
     }
 
     /** The host sent more than the catalogue's pinned size. */
-    private class PinnedSizeException(label: String) : IOException(App.instance.getString(R.string.ml_file_too_large, label))
+    internal class PinnedSizeException(label: String) : IOException(App.instance.getString(R.string.ml_file_too_large, label))
 }

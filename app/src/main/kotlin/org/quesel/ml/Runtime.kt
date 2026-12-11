@@ -58,7 +58,11 @@ object Runtime {
 
     /** Per-model parsed side data (dictionaries, tokenizers), dropped together with sessions. */
     @Suppress("UNCHECKED_CAST")
-    fun <T : Any> extra(key: String, make: () -> T): T = extras.get(key) { make() } as T
+    fun <T : Any> extra(key: String, make: () -> T): T {
+        check(busy > 0 || !BuildConfig.DEBUG) { "Runtime.extra outside Runtime.use" }
+        touch()
+        return extras.get(key) { make() } as T
+    }
     @Volatile private var busy = 0
     private var pendingUnload = false // a trim-memory unload arrived while a run was busy
 
