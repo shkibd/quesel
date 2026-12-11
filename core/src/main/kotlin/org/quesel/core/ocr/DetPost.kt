@@ -27,8 +27,20 @@ class PaddleDetector(private val det: OcrNet, private val post: DetPost = DetPos
     private var detProbabilities = FloatArray(0)
     private var detVisited = BooleanArray(0)
     private var detQueue = IntArray(0)
-    private var componentXs = IntArray(0)
-    private var componentYs = IntArray(0)
+    /** True while a scan has marked cells but has not reached the end-of-scan clearing loop. */
+    private var visitedDirty = false
+    /**
+     * Test hook run after a map has been scanned and before the visited cells are cleared: a
+     * throwing hook must leave [visitedDirty] set, so the next detect starts from a clean array.
+     */
+    internal var afterScan: (() -> Unit)? = null
+    /** Per-row x extremes of the component being traced, and the rows it touched (reset after). */
+    private var rowMin = IntArray(0)
+    private var rowMax = IntArray(0)
+    private var touchedRows = IntArray(0)
+    /** Row-extreme points handed to [Geometry.minAreaRect], reused across components. */
+    private var pointXs = IntArray(0)
+    private var pointYs = IntArray(0)
     /** Per-box geometry scratch, reused instead of allocating six arrays for every component. */
     private val hull = HullScratch()
 
@@ -65,9 +77,22 @@ class PaddleDetector(private val det: OcrNet, private val post: DetPost = DetPos
         if (detVisited.size < total) {
             detVisited = BooleanArray(total)
             detQueue = IntArray(total)
-        } else {
-            java.util.Arrays.fill(detVisited, 0, total, false)
+            visitedDirty = false
+        } else if (visitedDirty) {
+            // A previous scan threw after marking cells; clear the whole array, not just the
+            // current map's end, because it can still hold marks above a smaller map.
+            java.util.Arrays.fill(detVisited, false)
+            visitedDirty = false
         }
+        if (rowMin.size < probH) {
+            rowMin = IntArray(probH)
+            rowMax = IntArray(probH)
+            touchedRows = IntArray(probH)
+        }
+        // Touched rows are reset after every component; this covers the untouched rest and a
+        // previous scan that threw after marking rows.
+        java.util.Arrays.fill(rowMin, 0, probH, Int.MAX_VALUE)
+        visitedDirty = true
 
         val boxes = ArrayList<Quad>()
         val scaleX = srcW.toFloat() / probW
@@ -76,26 +101,40 @@ class PaddleDetector(private val det: OcrNet, private val post: DetPost = DetPos
         // is as wide as probW needs, so every map a FloatArray can hold is representable.
         val shift = Integer.SIZE - Integer.numberOfLeadingZeros(probW - 1)
         val mask = (1 shl shift) - 1
+        // The queue is one append-only log of every visited pixel across all components: a
+        // component's BFS consumes the entries it appends, so no pixel is enqueued twice and
+        // the visited cells can be cleared once, after the whole map has been scanned. Clearing
+        // them per component would let the outer scan revisit pixels ahead of its position.
+        var head = 0
+        var tail = 0
         for (y0 in 0 until probH) {
             val row0 = y0 * probW
             for (x0 in 0 until probW) {
                 val start = row0 + x0
                 if (detVisited[start] || detProbabilities[start] <= post.threshold) continue
-                var head = 0
-                var tail = 0
                 detQueue[tail++] = (y0 shl shift) or x0
                 detVisited[start] = true
                 var componentSize = 0
                 var probabilitySum = 0.0
+                var touched = 0
                 while (head < tail) {
                     val pixel = detQueue[head++]
                     val x = pixel and mask
                     val y = pixel ushr shift
-                    if (componentSize == componentXs.size) growComponentBuffers()
-                    componentXs[componentSize] = x
-                    componentYs[componentSize] = y
                     componentSize++
                     probabilitySum += detProbabilities[y * probW + x]
+                    // Only a row's lowest and highest x can be a hull vertex; the rectangle is
+                    // fitted on those endpoints instead of every interior pixel. The scan order
+                    // of the pixels, and with it the probability sum, is unchanged.
+                    if (rowMin[y] == Int.MAX_VALUE) {
+                        rowMin[y] = x
+                        rowMax[y] = x
+                        touchedRows[touched++] = y
+                    } else if (x < rowMin[y]) {
+                        rowMin[y] = x
+                    } else if (x > rowMax[y]) {
+                        rowMax[y] = x
+                    }
 
                     val xFrom = max(0, x - 1)
                     val xTo = min(probW - 1, x + 1)
@@ -116,8 +155,27 @@ class PaddleDetector(private val det: OcrNet, private val post: DetPost = DetPos
 
                 // The cheap mean-confidence reject comes before the geometry: a rejected
                 // component does not need its minimum-area rectangle fitted.
-                if (probabilitySum / componentSize < post.boxThreshold) continue
-                val rect = Geometry.minAreaRect(componentXs, componentYs, componentSize, hull)
+                val rejected = probabilitySum / componentSize < post.boxThreshold
+                var pointCount = 0
+                if (!rejected) {
+                    for (i in 0 until touched) {
+                        if (pointCount + 2 > pointXs.size) growPointBuffers()
+                        val y = touchedRows[i]
+                        val minX = rowMin[y]
+                        val maxX = rowMax[y]
+                        pointXs[pointCount] = minX
+                        pointYs[pointCount] = y
+                        pointCount++
+                        if (maxX != minX) {
+                            pointXs[pointCount] = maxX
+                            pointYs[pointCount] = y
+                            pointCount++
+                        }
+                    }
+                }
+                for (i in 0 until touched) rowMin[touchedRows[i]] = Int.MAX_VALUE
+                if (rejected) continue
+                val rect = Geometry.minAreaRect(pointXs, pointYs, pointCount, hull)
                 if (rect.minSide < MIN_COMPONENT_SIDE) continue
                 val unclipped = Geometry.unclip(rect, post.unclipRatio)
                 if (unclipped.minSide < MIN_UNCLIPPED_SIDE) continue
@@ -133,17 +191,28 @@ class PaddleDetector(private val det: OcrNet, private val post: DetPost = DetPos
                 boxes.add(Quad(xs, ys))
             }
         }
+        // Clear exactly what the scan set: a full-map fill per detect used to cost far more
+        // than the visited cells on a typical detector map.
+        afterScan?.invoke()
+        for (i in 0 until tail) {
+            val packed = detQueue[i]
+            detVisited[(packed ushr shift) * probW + (packed and mask)] = false
+        }
+        visitedDirty = false
         // Bounds once per box: the comparator used to allocate a FloatArray on every comparison.
         if (boxes.size < 2) return boxes
-        return boxes.map { q -> val b = q.bounds(); OrderedBox(q, (b[1] / 10.0f).toInt(), b[0]) }
+        return boxes.map { q ->
+            val b = q.bounds()
+            OrderedBox(q, (b[1] / 10.0f).toInt(), b[0])
+        }
             .sortedWith(compareBy<OrderedBox> { it.band }.thenBy { it.left })
             .map { it.quad }
     }
 
-    private fun growComponentBuffers() {
-        val newSize = max(4096, componentXs.size * 2)
-        componentXs = componentXs.copyOf(newSize)
-        componentYs = componentYs.copyOf(newSize)
+    private fun growPointBuffers() {
+        val newSize = max(4096, pointXs.size * 2)
+        pointXs = pointXs.copyOf(newSize)
+        pointYs = pointYs.copyOf(newSize)
     }
 
     /** A detected box with its sort keys, so sorting does not recompute bounds per comparison. */

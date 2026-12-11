@@ -19,6 +19,11 @@ class PaddleRecognizer(private val rec: OcrNet, private val dict: List<String>) 
     private val transform = DoubleArray(8)
     private val system = DoubleArray(72)
     private val shape = IntArray(4)
+    /** Crop column coordinates, one per recognizer input column, reused across lines. */
+    private var columnX = DoubleArray(0)
+    /** The decoded text and character centres are per-line scratch too; [copy] gives each worker its own. */
+    private val textScratch = StringBuilder()
+    private var positionScratch = FloatArray(0)
 
     val net: OcrNet get() = rec
     val dictForBench: List<String> get() = dict
@@ -50,6 +55,7 @@ class PaddleRecognizer(private val rec: OcrNet, private val dict: List<String>) 
 
         val tPrep = System.nanoTime()
         ImageOps.homography(quad, cropWidth.toDouble(), cropHeight.toDouble(), system, transform)
+        if (columnX.size < targetWidth) columnX = DoubleArray(targetWidth)
         ImageOps.cropToTensor(
             src = img,
             cropW = cropWidth,
@@ -59,6 +65,7 @@ class PaddleRecognizer(private val rec: OcrNet, private val dict: List<String>) 
             rotated = rotated,
             transform = transform,
             out = recTensor,
+            columnX = columnX,
         )
         prepNanos.addAndGet(System.nanoTime() - tPrep)
 
@@ -70,8 +77,10 @@ class PaddleRecognizer(private val rec: OcrNet, private val dict: List<String>) 
     }
 
     private fun decodeCtc(ids: IntArray, scores: FloatArray, steps: Int, quad: Quad): TextLine? {
-        val text = StringBuilder()
-        var positions = FloatArray(max(1, steps))
+        val text = textScratch
+        text.setLength(0)
+        if (positionScratch.size < max(1, steps)) positionScratch = FloatArray(max(1, steps))
+        var positions = positionScratch
         var characterCount = 0
         var emittedCharacters = 0
         var confidenceSum = 0.0
@@ -88,6 +97,7 @@ class PaddleRecognizer(private val rec: OcrNet, private val dict: List<String>) 
                 val required = characterCount + character.length
                 if (required > positions.size) {
                     positions = positions.copyOf(max(required, positions.size * 2))
+                    positionScratch = positions
                 }
                 for (i in 0 until character.length) positions[characterCount++] = position
                 emittedCharacters++

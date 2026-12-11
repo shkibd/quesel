@@ -1,8 +1,7 @@
 package org.quesel.core.vision
 
-import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.geom.Box
-import kotlin.math.abs
+import org.quesel.core.ocr.ArgbImage
 import kotlin.math.max
 import kotlin.math.min
 
@@ -19,49 +18,32 @@ import kotlin.math.min
 object RegionFinder {
 
     fun find(img: ArgbImage, tapX: Float, tapY: Float, maxSide: Int = min(img.width, img.height)): Box? {
-        val w = img.width; val h = img.height
+        val w = img.width
+        val h = img.height
         val side = minOf(maxSide, w, h)
         if (side < 64) return null
         val x0 = (tapX - side / 2f).coerceIn(0f, (w - side).toFloat()).toInt()
         val y0 = (tapY - side / 2f).coerceIn(0f, (h - side).toFloat()).toInt()
-        val rw = minOf(side, w - x0); val rh = minOf(side, h - y0)
-        val tx = (tapX - x0).toInt(); val ty = (tapY - y0).toInt()
+        val rw = minOf(side, w - x0)
+        val rh = minOf(side, h - y0)
+        val tx = (tapX - x0).toInt()
+        val ty = (tapY - y0).toInt()
 
         val colStep = max(1, rw / 220)
         val rowStep = max(1, rh / 160)
         val vp = FloatArray(rw)          // vertical edge strength at each x
         val vf = FloatArray(rw)          // fraction of sampled rows where it is an edge
-        var rows = 0
-        var y = 2
-        while (y < rh - 2) {
-            for (x in 2 until rw - 2) {
-                val g = abs(lum(img, x0 + x + 1, y0 + y) - lum(img, x0 + x - 1, y0 + y))
-                vp[x] += g
-                if (g > EDGE) vf[x] += 1f
-            }
-            rows++
-            y += rowStep
-        }
-        var vMax = 0f
-        for (x in 2 until rw - 2) {
-            if (rows > 0) { vp[x] /= rows; vf[x] /= rows; vMax = max(vMax, vp[x]) }
-        }
+        val vMax = RegionGradients.vertical(img, x0, y0, rw, rh, rowStep, vp, vf)
         val hp = FloatArray(rh)          // horizontal edge strength at each y
         val hf = FloatArray(rh)
-        var hMax = 0f
-        for (y in 2 until rh - 2) {
-            var sum = 0f; var n = 0; var strong = 0
-            var x = 2
-            while (x < rw - 2) {
-                val g = abs(lum(img, x0 + x, y0 + y + 1) - lum(img, x0 + x, y0 + y - 1))
-                sum += g; n++; if (g > EDGE) strong++
-                x += colStep
-            }
-            if (n > 0) { hp[y] = sum / n; hf[y] = strong.toFloat() / n; hMax = max(hMax, hp[y]) }
-        }
+        val hMax = RegionGradients.horizontal(img, x0, y0, rw, rh, colStep, hp, hf)
 
-        smooth(vp); smooth(vf); smooth(hp); smooth(hf)
-        val vThr = max(9f, vMax * 0.30f); val hThr = max(9f, hMax * 0.30f)
+        smooth(vp)
+        smooth(vf)
+        smooth(hp)
+        smooth(hf)
+        val vThr = max(9f, vMax * 0.30f)
+        val hThr = max(9f, hMax * 0.30f)
         val left = line(vp, vf, tx - 2, 2, vThr, -1) ?: return null
         val right = line(vp, vf, tx + 2, rw - 2, vThr, 1) ?: return null
         val top = line(hp, hf, ty - 2, 2, hThr, -1) ?: return null
@@ -89,14 +71,14 @@ object RegionFinder {
 
     private fun smooth(a: FloatArray) {
         if (a.size < 5) return
-        val copy = a.copyOf()
-        for (i in 1 until a.size - 1) a[i] = (copy[i - 1] + 2 * copy[i] + copy[i + 1]) / 4
+        // Rolling read of the original values: a copy of the array is not needed.
+        var previous = a[0]
+        var current = a[1]
+        for (i in 1 until a.size - 1) {
+            val next = a[i + 1]
+            a[i] = (previous + 2 * current + next) / 4
+            previous = current
+            current = next
+        }
     }
-
-    private fun lum(img: ArgbImage, x: Int, y: Int): Float {
-        val p = img.pixels[y * img.width + x]
-        return ((p ushr 16 and 0xFF) * 0.299f + (p ushr 8 and 0xFF) * 0.587f + (p and 0xFF) * 0.114f)
-    }
-
-    private const val EDGE = 14f
 }

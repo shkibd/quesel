@@ -3,7 +3,6 @@ package org.quesel.core.ocr
 import org.quesel.core.geom.Weights
 import org.quesel.core.geom.bilinear
 import kotlin.math.abs
-import kotlin.math.floor
 
 /** Bilinear image sampling and conversion to the normalised BGR CHW tensors used by Paddle. */
 internal object ImageOps {
@@ -14,7 +13,6 @@ internal object ImageOps {
     private const val B_OFFSET = -0.485f / 0.229f
     private const val G_OFFSET = -0.456f / 0.224f
     private const val R_OFFSET = -0.406f / 0.225f
-    private const val REC_SCALE = 1.0f / 127.5f
     /**
      * The fast path is taken only when the projective terms are exactly zero: the denominator is
      * then exactly 1.0, so dividing or not is the same double and the tensor is byte-identical
@@ -79,11 +77,19 @@ internal object ImageOps {
             val u = quad.xs[k].toDouble()
             val v = quad.ys[k].toDouble()
             val first = 2 * k * 9
-            matrix[first] = x; matrix[first + 1] = y; matrix[first + 2] = 1.0
-            matrix[first + 6] = -x * u; matrix[first + 7] = -y * u; matrix[first + 8] = u
+            matrix[first] = x
+            matrix[first + 1] = y
+            matrix[first + 2] = 1.0
+            matrix[first + 6] = -x * u
+            matrix[first + 7] = -y * u
+            matrix[first + 8] = u
             val second = (2 * k + 1) * 9
-            matrix[second + 3] = x; matrix[second + 4] = y; matrix[second + 5] = 1.0
-            matrix[second + 6] = -x * v; matrix[second + 7] = -y * v; matrix[second + 8] = v
+            matrix[second + 3] = x
+            matrix[second + 4] = y
+            matrix[second + 5] = 1.0
+            matrix[second + 6] = -x * v
+            matrix[second + 7] = -y * v
+            matrix[second + 8] = v
         }
         for (column in 0 until 8) {
             var pivot = column
@@ -133,82 +139,9 @@ internal object ImageOps {
         rotated: Boolean,
         transform: DoubleArray,
         out: FloatArray,
+        columnX: DoubleArray? = null,
     ) {
-        val plane = targetH * targetW
-        require(out.size >= 3 * plane) { "output tensor is too small" }
-        val scaleX = if (rotated) cropH.toDouble() / targetW else cropW.toDouble() / targetW
-        val scaleY = if (rotated) cropW.toDouble() / targetH else cropH.toDouble() / targetH
-        val pixels = src.pixels
-        val srcW = src.width
-        val maxX = srcW - 1
-        val maxY = src.height - 1
-        if (transform[6] == 0.0 && transform[7] == 0.0) {
-            for (ty in 0 until targetH) {
-                val cy = (ty + 0.5) * scaleY - 0.5
-                for (tx in 0 until targetW) {
-                    val cx = (tx + 0.5) * scaleX - 0.5
-                    val ox = if (rotated) cropW - 1.0 - cy else cx // np.rot90: crop (y, width - 1 - x)
-                    val oy = if (rotated) cx else cy
-                    sample(
-                        pixels, srcW, maxX, maxY,
-                        transform[0] * ox + transform[1] * oy + transform[2],
-                        transform[3] * ox + transform[4] * oy + transform[5],
-                        out, ty * targetW + tx, plane,
-                    )
-                }
-            }
-        } else {
-            for (ty in 0 until targetH) {
-                val cy = (ty + 0.5) * scaleY - 0.5
-                for (tx in 0 until targetW) {
-                    val cx = (tx + 0.5) * scaleX - 0.5
-                    val ox = if (rotated) cropW - 1.0 - cy else cx // np.rot90: crop (y, width - 1 - x)
-                    val oy = if (rotated) cx else cy
-                    val denominator = transform[6] * ox + transform[7] * oy + 1.0
-                    sample(
-                        pixels, srcW, maxX, maxY,
-                        (transform[0] * ox + transform[1] * oy + transform[2]) / denominator,
-                        (transform[3] * ox + transform[4] * oy + transform[5]) / denominator,
-                        out, ty * targetW + tx, plane,
-                    )
-                }
-            }
-        }
-    }
-
-    /** Clamps one source point, samples it and writes the three normalised channels. */
-    @Suppress("NOTHING_TO_INLINE")
-    private inline fun sample(
-        pixels: IntArray, srcW: Int, maxX: Int, maxY: Int,
-        sxIn: Double, syIn: Double, out: FloatArray, index: Int, plane: Int,
-    ) {
-        var sx = sxIn
-        var sy = syIn
-        if (sx < 0.0) sx = 0.0 else if (sx > maxX) sx = maxX.toDouble()
-        if (sy < 0.0) sy = 0.0 else if (sy > maxY) sy = maxY.toDouble()
-        val ix = floor(sx).toInt()
-        val iy = floor(sy).toInt()
-        val ix1 = if (ix < maxX) ix + 1 else maxX
-        val iy1 = if (iy < maxY) iy + 1 else maxY
-        val fx = (sx - ix).toFloat(); val fy = (sy - iy).toFloat()
-        val row0 = iy * srcW; val row1 = iy1 * srcW
-        val p00 = pixels[row0 + ix]
-        val p10 = pixels[row0 + ix1]
-        val p01 = pixels[row1 + ix]
-        val p11 = pixels[row1 + ix1]
-        var shift = 0
-        var o = index
-        while (shift <= 16) {
-            val c00 = (p00 ushr shift) and 0xFF
-            val c10 = (p10 ushr shift) and 0xFF
-            val c01 = (p01 ushr shift) and 0xFF
-            val c11 = (p11 ushr shift) and 0xFF
-            val top = c00 + (c10 - c00) * fx
-            val bottom = c01 + (c11 - c01) * fx
-            out[o] = (top + (bottom - top) * fy) * REC_SCALE - 1.0f
-            o += plane
-            shift += 8
-        }
+        CropSampler.cropToTensor(src, cropW, cropH, targetW, targetH, rotated, transform, out, columnX)
     }
 
     private fun affineFallback(quad: Quad, width: Double, height: Double, out: DoubleArray) {
