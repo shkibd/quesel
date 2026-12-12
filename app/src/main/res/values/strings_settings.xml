@@ -413,7 +413,7 @@
     <string name="set_imported_settings">Imported %1$d settings</string>
     <string name="set_imported_settings_skipped">Imported %1$d settings; skipped invalid values for: %2$s</string>
     <string name="set_reset_question">Reset all settings?</string>
-    <string name="set_reset_message">API keys, downloaded models and search history are kept.</string>
+    <string name="set_reset_message">Translation API keys, downloaded models and search history are kept. AI endpoints are removed with their keys.</string>
     <string name="set_reset">Reset</string>
 
     <!-- Blocklist -->

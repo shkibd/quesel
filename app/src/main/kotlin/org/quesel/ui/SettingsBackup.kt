@@ -101,6 +101,9 @@ internal class SettingsBackup(private val f: SectionFragment) {
             .setMessage(R.string.set_reset_message)
             .setPositiveButton(R.string.set_reset) { _, _ ->
                 Prefs.sp.edit().clear().apply()
+                // The reset empties the AI endpoint list: their keys would be left with no endpoint.
+                // The translation providers' keys stay, as the dialog says.
+                org.quesel.AiEndpoints.forgetAllKeys()
                 Blocklist.drop()
                 AppCompatDelegate.setDefaultNightMode(Theming.nightMode())
                 relaunch()

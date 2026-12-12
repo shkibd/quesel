@@ -36,7 +36,8 @@ object AiEndpoints {
 
     fun newId(): String = "e" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
 
-    fun keyName(id: String): String = "secret_ai_key_$id"
+    private const val KEY_PREFIX = "secret_ai_key_"
+    fun keyName(id: String): String = KEY_PREFIX + id
 
     fun key(id: String): String? = Vault.get(App.instance, keyName(id))
 
@@ -100,6 +101,14 @@ object AiEndpoints {
     fun delete(id: String) {
         store(all.filterNot { it.id == id })
         Vault.put(App.instance, keyName(id), null)
+    }
+
+    /**
+     * Removes the stored key of every endpoint: a settings reset clears the endpoint list, and a key
+     * whose endpoint is gone could never be used or deleted again.
+     */
+    fun forgetAllKeys() {
+        Vault.names(App.instance).filter { it.startsWith(KEY_PREFIX) }.forEach { Vault.put(App.instance, it, null) }
     }
 
     fun store(list: List<AiEndpoint>) {

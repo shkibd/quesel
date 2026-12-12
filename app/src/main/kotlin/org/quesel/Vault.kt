@@ -66,4 +66,7 @@ object Vault {
     private fun aad(name: String) = "quesel-vault:$name".toByteArray()
 
     fun has(c: Context, name: String) = prefs(c).contains(name)
+
+    /** The names of the stored secrets (no value is opened): for removing ones nothing refers to any more. */
+    fun names(c: Context): Set<String> = prefs(c).all.keys.toSet()
 }
