@@ -174,6 +174,7 @@ class ChromeController(private val activity: LensActivity) {
         activity.sheet.state = if (activity.sheet.isHideable) BottomSheetBehavior.STATE_HIDDEN else BottomSheetBehavior.STATE_COLLAPSED
         activity.sheet.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
             override fun onStateChanged(v: View, state: Int) {
+                keyboardLift.onState(state)
                 if (state != BottomSheetBehavior.STATE_SETTLING && state != BottomSheetBehavior.STATE_DRAGGING) {
                     activity.panel.onSheetSettled(state)
                     keyboardLift.fit()
@@ -186,6 +187,7 @@ class ChromeController(private val activity: LensActivity) {
                 val held = activity.panel.onSheetSlide()
                 if (held != null) v.translationY = held // held in place while the bar grows into it
                 else if (activity.selection.hasReveal()) activity.selection.follow()
+                keyboardLift.onSlide()
             }
         })
         // The floating bar covers the bottom of the screen: code chips placed before it appeared
