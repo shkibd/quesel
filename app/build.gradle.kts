@@ -16,8 +16,8 @@ android {
         applicationId = "org.quesel"
         minSdk = 30 // AccessibilityService.takeScreenshot() needs Android 11
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.1.2"
+        versionCode = 6
+        versionName = "0.1.3"
         // 64-bit only: also filters native libraries that dependencies ship for other ABIs.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
