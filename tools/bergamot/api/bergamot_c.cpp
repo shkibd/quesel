@@ -10,21 +10,25 @@
 // model config says (the Mozilla configs use greedy beam-size 1 + shortlist).
 
 #include <cstdlib>
-#include <cstring>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <string>
-#include <sys/stat.h>
 #include <vector>
 
+#include "bergamot_c_internal.h"
 #include "translator/parser.h"
 #include "translator/response.h"
 #include "translator/response_options.h"
 #include "translator/service.h"
 #include "translator/translation_model.h"
 #include "shared_service.h"
+
+using bt_internal::dupString;
+using bt_internal::isDirectory;
+using bt_internal::isRegularFile;
+using bt_internal::setError;
 
 #if defined(_WIN32)
 #define BT_EXPORT __declspec(dllexport)
@@ -44,30 +48,6 @@ struct BtHandle {
   std::shared_ptr<TranslationModel> model;
 };
 
-char *dupString(const std::string &s) {
-  char *p = static_cast<char *>(std::malloc(s.size() + 1));
-  if (p != nullptr) {
-    std::memcpy(p, s.c_str(), s.size() + 1);
-  }
-  return p;
-}
-
-void setError(char **error, const std::string &message) {
-  if (error != nullptr) {
-    *error = dupString(message);
-  }
-}
-
-bool isDirectory(const std::string &path) {
-  struct stat st {};
-  return ::stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
-}
-
-bool isRegularFile(const std::string &path) {
-  struct stat st {};
-  return ::stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode);
-}
-
 }  // namespace
 
 extern "C" {
@@ -77,6 +57,8 @@ BT_EXPORT const char *bt_version();
 BT_EXPORT void *bt_create(const char *model_dir_or_config_yaml, int threads, char **error);
 
 BT_EXPORT int bt_translate(void *handle, const char **texts, int n, char ***out);
+
+BT_EXPORT int bt_translate_ex(void *handle, const char **texts, int n, char ***out, char **error);
 
 BT_EXPORT void bt_free_strings(char **out, int n);
 
@@ -125,11 +107,16 @@ extern "C" BT_EXPORT void *bt_create(const char *model_dir_or_config_yaml, int t
   }
 }
 
-extern "C" BT_EXPORT int bt_translate(void *voidHandle, const char **texts, int n, char ***out) {
+extern "C" BT_EXPORT int bt_translate_ex(void *voidHandle, const char **texts, int n, char ***out,
+                                          char **error) {
   if (out != nullptr) {
     *out = nullptr;
   }
+  if (error != nullptr) {
+    *error = nullptr;
+  }
   if (voidHandle == nullptr || (n > 0 && texts == nullptr) || n < 0 || out == nullptr) {
+    setError(error, "invalid arguments");
     return -1;
   }
   if (n == 0) {
@@ -139,6 +126,7 @@ extern "C" BT_EXPORT int bt_translate(void *voidHandle, const char **texts, int 
 
   char **result = static_cast<char **>(std::calloc(static_cast<size_t>(n), sizeof(char *)));
   if (result == nullptr) {
+    setError(error, "out of memory");
     return -1;
   }
 
@@ -220,6 +208,10 @@ extern "C" BT_EXPORT int bt_translate(void *voidHandle, const char **texts, int 
 
   if (state.failed) {
     std::free(result);
+    // The engine's own text is the useful part of a failed translation; the caller decides
+    // how much of it to show. An empty message (a failure that threw no std::exception) still
+    // gets a generic one so the Java side never sees a null reason.
+    setError(error, state.error.empty() ? "translation failed" : state.error);
     return -2;
   }
 
@@ -227,11 +219,16 @@ extern "C" BT_EXPORT int bt_translate(void *voidHandle, const char **texts, int 
     result[i] = dupString(state.outputs[static_cast<size_t>(i)]);
     if (result[i] == nullptr) {
       bt_free_strings(result, i);
+      setError(error, "out of memory");
       return -3;
     }
   }
   *out = result;
   return 0;
+}
+
+extern "C" BT_EXPORT int bt_translate(void *handle, const char **texts, int n, char ***out) {
+  return bt_translate_ex(handle, texts, n, out, nullptr);
 }
 
 extern "C" BT_EXPORT void bt_free_strings(char **out, int n) {

@@ -26,7 +26,7 @@ object Ncnn {
 }
 
 /**
- * One network ([param] + [bin]) running on the CPU with [threads] threads.
+ * One network (`.param` text or file + `.bin` weights) running on the CPU with its thread count.
  *
  * Safe to call [run]/[runAll]/[classify] from several threads: each run has its own extractor,
  * and the only shared lock is the short one that points the network at the run's allocators.
@@ -34,7 +34,7 @@ object Ncnn {
  * when the last one returns, so a close can never pull the net out from under an extractor.
  * Closing twice is a no-op.
  */
-class NcnnNet(param: File, bin: File, private val threads: Int) : OcrNet, Closeable {
+class NcnnNet private constructor(created: Long) : OcrNet, Closeable {
     private val handle: Long
     /** Every output the network exposes, in ncnn's order (object detectors have one per head). */
     val outputs: List<String>
@@ -43,21 +43,28 @@ class NcnnNet(param: File, bin: File, private val threads: Int) : OcrNet, Closea
     private val destroyed = AtomicBoolean()
 
     init {
-        NcnnJni.ensureLoaded()
-        val created = NcnnJni.netCreate(param.path, bin.path, threads, fp16Arith, fp16Storage)
-        if (created == 0L) throw IOException("Could not load ${param.name}")
-        val loaded = try {
+        outputs = try {
             val names = NcnnJni.netOutputNames(created)
-            if (names.isEmpty()) throw IOException("${param.name} has no output")
+            if (names.isEmpty()) throw IOException("the network has no output")
             names.toList()
         } catch (t: Throwable) {
             // Anything after a successful native create must release the net, or the handle leaks.
             NcnnJni.netDestroy(created)
             throw t
         }
-        outputs = loaded
         handle = created
     }
+
+    /** A network from a `.param` file and its `.bin` weights file. */
+    constructor(param: File, bin: File, threads: Int) : this(create(param.path, bin.path, threads))
+
+    /**
+     * A network whose param text is already in memory (a bundled rewrite read from the APK),
+     * with the weights still in [bin]; no `.param` file is read or written.
+     */
+    constructor(param: ByteArray, bin: File, threads: Int) : this(
+        createFromMemory(param, bin.path, threads),
+    )
 
     /** Runs the network and reads its first output (the OCR models have exactly one). */
     override fun run(input: FloatArray, shape: IntArray): Pair<FloatArray, IntArray> =
@@ -170,6 +177,20 @@ class NcnnNet(param: File, bin: File, private val threads: Int) : OcrNet, Closea
         // Precision knobs (debug sweeps in Bench).
         @Volatile var fp16Arith = true
         @Volatile var fp16Storage = true
+
+        private fun create(param: String, bin: String, threads: Int): Long {
+            NcnnJni.ensureLoaded()
+            val created = NcnnJni.netCreate(param, bin, threads, fp16Arith, fp16Storage)
+            if (created == 0L) throw IOException("Could not load ${File(param).name}")
+            return created
+        }
+
+        private fun createFromMemory(param: ByteArray, bin: String, threads: Int): Long {
+            NcnnJni.ensureLoaded()
+            val created = NcnnJni.netCreateFromMemory(param, bin, threads, fp16Arith, fp16Storage)
+            if (created == 0L) throw IOException("Could not load the bundled .param")
+            return created
+        }
 
         /** Pins the calling thread (and ncnn's threads it starts) to 0 = all, 1 = little, 2 = big cores. */
         fun powersave(mode: Int) {

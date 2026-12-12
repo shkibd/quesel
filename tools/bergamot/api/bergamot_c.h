@@ -11,7 +11,12 @@ extern "C" {
 void *bt_create(const char *model_dir_or_config_yaml, int threads, char **error);
 
 /* Translate n UTF-8 strings.  On success returns 0 and sets *out to a calloc'ed
- * array of n malloc'ed strings.  Release it with bt_free_strings(). */
+ * array of n malloc'ed strings.  Release it with bt_free_strings().
+ *
+ * bt_translate_ex is the same, but on failure also sets *error (when error != NULL) to a
+ * malloc'ed description from the translation engine, or leaves it NULL when the engine gave
+ * none.  free() it.  bt_translate is the wrapper with no error out-parameter. */
+int bt_translate_ex(void *handle, const char **texts, int n, char ***out, char **error);
 int bt_translate(void *handle, const char **texts, int n, char ***out);
 
 void bt_free_strings(char **out, int n);

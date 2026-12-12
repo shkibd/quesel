@@ -6,10 +6,9 @@
 #include <pthread.h>
 #include <unistd.h>
 
-#if defined(__aarch64__)
-#include <arm_neon.h>
-#endif
+#include <cstdint>
 #include <cstring>
+#include <limits>
 #include <new>
 #include <set>
 
@@ -115,6 +114,7 @@ bool loadApi(JNIEnv* env, const char* path) {
     NEED(ncnn_net_destroy);
     NEED(ncnn_net_set_option);
     NEED(ncnn_net_load_param);
+    NEED(ncnn_net_load_param_memory);
     NEED(ncnn_net_load_model);
     NEED(ncnn_net_get_input_name);
     NEED(ncnn_net_get_output_count);
@@ -342,14 +342,16 @@ jfloatArray readOutput(JNIEnv* env, ncnn_mat_t out, jint* shape) {
     shape[2] = h;
     shape[3] = c;
     shape[4] = 0;
-    jsize length;
-    if (dims >= 3) {
-        length = c * h * w;
-    } else if (dims == 2) {
-        length = h * w;
-    } else {
-        length = w;
+    // Compute the element count in 64 bits: c*h*w of a wide recognizer output can pass 2^31 on
+    // paper, and the signed int product would wrap before NewFloatArray ever sees it.
+    const int64_t elements = dims >= 3
+        ? static_cast<int64_t>(c) * h * w
+        : dims == 2 ? static_cast<int64_t>(h) * w : static_cast<int64_t>(w);
+    if (elements < 0 || elements > static_cast<int64_t>(std::numeric_limits<jsize>::max())) {
+        throwJava(env, "java/lang/IllegalStateException", "ncnn output is too large");
+        return nullptr;
     }
+    const jsize length = static_cast<jsize>(elements);
     jfloatArray array = env->NewFloatArray(length);
     if (array == nullptr) return nullptr;
     const float* data = static_cast<const float*>(a.ncnn_mat_get_data(out));
@@ -370,31 +372,6 @@ jfloatArray readOutput(JNIEnv* env, ncnn_mat_t out, jint* shape) {
     }
     env->ReleaseFloatArrayElements(array, dst, 0);
     return array;
-}
-
-void argmaxRow(const float* row, int classes, jint* bestClass, jfloat* bestScore) {
-#if defined(__aarch64__)
-    // Same result as the loop below: the first maximum wins; a NaN after index 0 is ignored, a
-    // NaN at 0 wins, and -0.0/+0.0 are equal. FMAX's NaN result and short rows use the loop.
-    if (classes >= 4) {
-        float32x4_t v = vld1q_f32(row); uint32x4_t num = vceqq_f32(v, v);
-        for (int k = 4; k + 4 <= classes; k += 4) { const float32x4_t x = vld1q_f32(row + k); v = vmaxq_f32(v, x); num = vandq_u32(num, vceqq_f32(x, x)); }
-        float32x2_t h = vmax_f32(vget_low_f32(v), vget_high_f32(v)); float best = vget_lane_f32(vmax_f32(h, vext_f32(h, h, 1)), 0);
-        bool ok = vminvq_u32(num) == 0xffffffffu;
-        for (int k = classes & ~3; k < classes; ++k) { if (row[k] != row[k]) ok = false; else if (row[k] > best) best = row[k]; }
-        if (ok) { int at = 0; while (row[at] != best) ++at; *bestClass = at; *bestScore = best; return; }
-    }
-#endif
-    int best = 0;
-    float score = row[0];
-    for (int k = 1; k < classes; ++k) {
-        if (row[k] > score) {
-            score = row[k];
-            best = k;
-        }
-    }
-    *bestClass = best;
-    *bestScore = score;
 }
 
 }  // namespace qn

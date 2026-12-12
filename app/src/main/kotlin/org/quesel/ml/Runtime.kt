@@ -44,6 +44,21 @@ object Runtime {
             NcnnNet(param, bin, t)
         }
     }
+
+    /**
+     * A cached ncnn network whose `.param` text is already in memory (a bundled rewrite). [key]
+     * names it in the same [nets] cache as the file-backed networks, so idle unload closes it and
+     * purges ncnn memory like any other; it must not be a file path (the bundle uses
+     * "ncnn-lat:...", which is never absolute). [recognizer] as in the file overload.
+     */
+    fun ncnn(param: ByteArray, key: String, bin: File, threads: Int, recognizer: Boolean = true): NcnnNet {
+        check(busy > 0 || !BuildConfig.DEBUG) { "Runtime.ncnn outside Runtime.use" }
+        touch()
+        return nets.get(key) {
+            val t = if (recognizer) DebugOptions.recThreads ?: threads else threads
+            NcnnNet(param, bin, t)
+        }
+    }
     // Closing the networks (a translation model is ~250 MB) is slow and never on the UI thread: UI code calls unloadAsync().
     private val unload = Runnable { App.bg.execute { unloadAll() } }
     fun unloadAsync() { App.main.removeCallbacks(unload); App.bg.execute { unloadAll() } }

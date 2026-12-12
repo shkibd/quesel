@@ -15,11 +15,13 @@
 #include <cstring>
 #include <exception>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace quesel_jni {
 
-inline void appendUtf8(std::string& out, uint32_t cp) {
+template <typename Sink>
+inline void appendUtf8(Sink& out, uint32_t cp) {
     if (cp <= 0x7f) {
         out.push_back(static_cast<char>(cp));
     } else if (cp <= 0x7ff) {
@@ -37,14 +39,76 @@ inline void appendUtf8(std::string& out, uint32_t cp) {
     }
 }
 
+namespace detail {
+
+/** UTF-8 output that stays on the stack for short strings; spills into a std::string. */
+class Utf8Buffer {
+public:
+    explicit Utf8Buffer(size_t expected) {
+        if (expected > kStack) heap_.reserve(expected);
+    }
+    void push_back(char c) {
+        if (heap_.empty() && size_ < kStack) {
+            stack_[size_++] = c;
+            return;
+        }
+        if (heap_.empty()) heap_.assign(stack_, stack_ + size_);
+        heap_.push_back(c);
+    }
+    std::string take() {
+        if (heap_.empty()) return std::string(stack_, size_);
+        return std::move(heap_);
+    }
+
+private:
+    static constexpr size_t kStack = 256;
+    char stack_[kStack];
+    size_t size_ = 0;
+    std::string heap_;
+};
+
+/** UTF-16 output with the same stack-then-heap rule; NewString copies it into the JVM. */
+class Utf16Buffer {
+public:
+    explicit Utf16Buffer(size_t expected) {
+        if (expected > kStack) heap_.reserve(expected);
+    }
+    void push_back(char16_t c) {
+        if (heap_.empty() && size_ < kStack) {
+            stack_[size_++] = c;
+            return;
+        }
+        if (heap_.empty()) heap_.assign(stack_, stack_ + size_);
+        heap_.push_back(c);
+    }
+    const char16_t* data() const { return heap_.empty() ? stack_ : heap_.data(); }
+    size_t size() const { return heap_.empty() ? size_ : heap_.size(); }
+
+private:
+    static constexpr size_t kStack = 256;
+    char16_t stack_[kStack];
+    size_t size_ = 0;
+    std::u16string heap_;
+};
+
+}  // namespace detail
+
 /** UTF-16 Java string to UTF-8; unpaired surrogates become U+FFFD; null is the empty string. */
 inline std::string toUtf8(JNIEnv* env, jstring value) {
     if (value == nullptr) return std::string();
     const jsize length = env->GetStringLength(value);
-    std::vector<jchar> utf16(static_cast<size_t>(length));
-    env->GetStringRegion(value, 0, length, utf16.data());
-    std::string out;
-    out.reserve(static_cast<size_t>(length) * 3);
+    // Translation lines and model paths are mostly a few dozen characters: a stack buffer
+    // avoids the vector allocation per string, and length*3 bytes still fits for length <= 85.
+    constexpr jsize kStackChars = 256;
+    jchar stack[kStackChars];
+    std::vector<jchar> heap;
+    jchar* utf16 = stack;
+    if (length > kStackChars) {
+        heap.resize(static_cast<size_t>(length));
+        utf16 = heap.data();
+    }
+    env->GetStringRegion(value, 0, length, utf16);
+    detail::Utf8Buffer out(static_cast<size_t>(length) * 3);
     for (jsize i = 0; i < length; ++i) {
         uint32_t cp = utf16[static_cast<size_t>(i)];
         if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < length) {
@@ -60,13 +124,12 @@ inline std::string toUtf8(JNIEnv* env, jstring value) {
         }
         appendUtf8(out, cp);
     }
-    return out;
+    return out.take();
 }
 
 /** UTF-8 bytes to a Java string; invalid bytes become U+FFFD. Returns null on OOM. */
 inline jstring toJava(JNIEnv* env, const char* data, size_t length) {
-    std::u16string utf16;
-    utf16.reserve(length);
+    detail::Utf16Buffer utf16(length);
     size_t i = 0;
     while (i < length) {
         const unsigned char b0 = static_cast<unsigned char>(data[i]);

@@ -53,6 +53,14 @@ object NcnnJni {
         param: String, bin: String, threads: Int, fp16Arith: Boolean, fp16Storage: Boolean,
     ): Long
 
+    /**
+     * Creates a network from param text held in memory (no file is read or written) and a bin
+     * file; returns 0 when it could not be loaded.
+     */
+    @JvmStatic external fun netCreateFromMemory(
+        param: ByteArray, bin: String, threads: Int, fp16Arith: Boolean, fp16Storage: Boolean,
+    ): Long
+
     @JvmStatic external fun netOutputNames(handle: Long): Array<String>
 
     @JvmStatic external fun netDestroy(handle: Long)

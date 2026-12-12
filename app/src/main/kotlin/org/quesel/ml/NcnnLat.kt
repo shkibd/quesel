@@ -6,8 +6,10 @@ import org.quesel.App
 import org.quesel.BuildConfig
 import org.quesel.Sha256
 import org.quesel.core.ocr.NcnnNet
+import org.quesel.runSafely
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Fused-activation `.param` rewrites bundled for the OCR detector and the v5 script readers
@@ -37,8 +39,11 @@ object NcnnLat {
     /** Packs whose rewrite failed to load: the original `.param` is used for the rest of the session. */
     private val failed = HashSet<String>()
 
-    /** Rewrites already extracted and checked in this process: their hash is not read again. */
-    private val ready = HashMap<String, File>()
+    /** Rewrites already read and checked in this process: the asset is not hashed again. */
+    private val ready = HashMap<String, ByteArray>()
+
+    /** The old extracted copies are removed once per process. */
+    private val legacyCleaned = AtomicBoolean()
 
     /**
      * Loads [packId]'s network from its downloaded `.bin` and, when available, the bundled
@@ -47,10 +52,13 @@ object NcnnLat {
      */
     @Synchronized
     fun load(packId: String, paramName: String, bin: File, threads: Int, recognizer: Boolean = true): NcnnNet {
-        val lat = if (!measuredFaster || packId in failed) null else param(packId, paramName)
-        if (lat != null) {
+        cleanLegacyExtracts()
+        val param = if (!measuredFaster || packId in failed) null else param(packId, paramName)
+        if (param != null) {
             try {
-                return Runtime.ncnn(lat, bin, threads, recognizer)
+                // The network lives in Runtime's nets cache (keyed by a name that cannot be a
+                // file path), so idle unload closes it and purges ncnn memory like any other.
+                return Runtime.ncnn(param, "ncnn-lat:$packId/$paramName", bin, threads, recognizer)
             } catch (e: IOException) {
                 failed += packId
                 if (BuildConfig.DEBUG) Log.d("Quesel", "ncnn-lat $packId: ${e.message}; using the original .param")
@@ -59,39 +67,36 @@ object NcnnLat {
         return Runtime.ncnn(Models.file(packId, paramName), bin, threads, recognizer)
     }
 
-    /** The bundled rewrite for [packId]'s [paramName], extracted to no-backup storage, or null. */
-    private fun param(packId: String, paramName: String): File? {
+    /**
+     * Deletes the `.param` copies older builds extracted into no-backup storage; the rewrite is
+     * read from the APK now. [load] runs on a worker, so the walk is off the main thread, and the
+     * guard keeps it to one attempt per process.
+     */
+    private fun cleanLegacyExtracts() {
+        if (!legacyCleaned.compareAndSet(false, true)) return
+        // Best effort: a leftover copy only wastes a little storage, and an I/O failure here must
+        // never fail an OCR read; the next process tries again.
+        runSafely { File(App.instance.noBackupFilesDir, "ncnn-lat").deleteRecursively() }
+    }
+
+    /** The bundled rewrite for [packId]'s [paramName], checked against its pinned hash, or null. */
+    private fun param(packId: String, paramName: String): ByteArray? {
         val entry = index[packId] ?: return null
         val original = Models.pack(packId)?.files?.firstOrNull { it.name == paramName } ?: return null
         if (original.sha256 != entry.original) return null
         ready["$packId/$paramName"]?.let { return it }
-        val dest = File(File(App.instance.noBackupFilesDir, "ncnn-lat"), "${packId}-${paramName}")
         return try {
-            if (!dest.isFile || Sha256.of(dest) != entry.sha256) extract(entry, dest)
-            ready["$packId/$paramName"] = dest
-            dest
+            // Hash the asset bytes before ncnn sees them: an extracted copy could go stale or
+            // differ from the pinned asset, in memory there is nothing between hash and load.
+            val bytes = App.instance.assets.open("ncnn-lat/${entry.asset}").use { it.readBytes() }
+            if (Sha256.of(bytes) != entry.sha256) {
+                throw IOException("bundled ${entry.asset} does not match its pinned SHA-256")
+            }
+            ready["$packId/$paramName"] = bytes
+            bytes
         } catch (e: IOException) {
             // A missing or damaged rewrite only costs speed: load() falls back to the original .param.
             null
         }
-    }
-
-    /** Writes the asset next to [dest] and renames it into place, so a reader never sees half a file. */
-    private fun extract(entry: Entry, dest: File): File {
-        dest.parentFile.mkdirs()
-        val tmp = File(dest.parentFile, dest.name + ".part")
-        App.instance.assets.open("ncnn-lat/${entry.asset}").use { input ->
-            tmp.outputStream().use { input.copyTo(it) }
-        }
-        val got = Sha256.of(tmp)
-        if (got != entry.sha256) {
-            tmp.delete()
-            throw IOException("bundled ${entry.asset} does not match its pinned SHA-256")
-        }
-        if (!tmp.renameTo(dest)) {
-            tmp.delete()
-            throw IOException("could not move ${entry.asset} into place")
-        }
-        return dest
     }
 }

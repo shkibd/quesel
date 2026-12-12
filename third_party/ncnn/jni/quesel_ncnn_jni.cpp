@@ -16,6 +16,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <vector>
 
 using namespace qn;
 
@@ -31,6 +32,41 @@ bool require(JNIEnv* env, jobject value, const char* what) {
     if (value != nullptr) return true;
     throwJava(env, "java/lang/NullPointerException", what);
     return false;
+}
+
+/** Creates the ncnn net and the option kept on the handle; false means allocation failed. */
+bool createNet(NetHandle* h, jint threads, jboolean fp16Arith, jboolean fp16Storage) {
+    h->threads = threads > 0 ? threads : 1;
+    h->net = a.ncnn_net_create();
+    if (h->net == nullptr) return false;
+    ncnn_option_t opt = a.ncnn_option_create();
+    if (opt != nullptr) {
+        // Kept for the life of the handle: the safe option Net::clear sees at close. The fp16
+        // knobs must match the run options: ncnn packs the loaded weights according to them, and
+        // leaving the defaults (fp16 on) makes the fp32 fixture models compute differently.
+        h->base = opt;
+        a.ncnn_option_set_num_threads(opt, h->threads);
+        a.ncnn_option_set_use_fp16_arithmetic(opt, fp16Arith != JNI_FALSE ? 1 : 0);
+        a.ncnn_option_set_use_fp16_storage(opt, fp16Storage != JNI_FALSE ? 1 : 0);
+        a.ncnn_option_set_use_fp16_packed(opt, fp16Storage != JNI_FALSE ? 1 : 0);
+        a.ncnn_option_set_use_local_pool_allocator(opt, 0);
+        a.ncnn_net_set_option(h->net, opt);
+    }
+    return true;
+}
+
+/** Loads [binPath], records the input/output names and registers the handle. */
+bool loadModel(NetHandle* h, const std::string& binPath) {
+    if (a.ncnn_net_load_model(h->net, binPath.c_str()) != 0) return false;
+    const char* input = a.ncnn_net_get_input_name(h->net, 0);
+    h->input = input != nullptr ? input : "";
+    const int count = a.ncnn_net_get_output_count(h->net);
+    for (int i = 0; i < count; ++i) {
+        const char* name = a.ncnn_net_get_output_name(h->net, i);
+        h->outputs.emplace_back(name != nullptr ? name : "");
+    }
+    registerHandle(h);
+    return true;
 }
 
 }  // namespace
@@ -82,36 +118,46 @@ JNIEXPORT jlong JNICALL Java_org_quesel_core_ocr_NcnnJni_netCreate(JNIEnv* env, 
         throwJava(env, "java/lang/OutOfMemoryError", "ncnn net handle");
         return 0;
     }
-    h->threads = threads > 0 ? threads : 1;
-    h->net = a.ncnn_net_create();
-    if (h->net == nullptr) return 0;
-    ncnn_option_t opt = a.ncnn_option_create();
-    if (opt != nullptr) {
-        // Kept for the life of the handle: the safe option Net::clear sees at close. The fp16
-        // knobs must match the run options: ncnn packs the loaded weights according to them, and
-        // leaving the defaults (fp16 on) makes the fp32 fixture models compute differently.
-        h->base = opt;
-        a.ncnn_option_set_num_threads(opt, h->threads);
-        a.ncnn_option_set_use_fp16_arithmetic(opt, fp16Arith != JNI_FALSE ? 1 : 0);
-        a.ncnn_option_set_use_fp16_storage(opt, fp16Storage != JNI_FALSE ? 1 : 0);
-        a.ncnn_option_set_use_fp16_packed(opt, fp16Storage != JNI_FALSE ? 1 : 0);
-        a.ncnn_option_set_use_local_pool_allocator(opt, 0);
-        a.ncnn_net_set_option(h->net, opt);
-    }
+    if (!createNet(h.get(), threads, fp16Arith, fp16Storage)) return 0;
     const std::string paramPath = utf8(env, param);
     const std::string binPath = utf8(env, bin);
     if (a.ncnn_net_load_param(h->net, paramPath.c_str()) != 0 ||
-        a.ncnn_net_load_model(h->net, binPath.c_str()) != 0) {
+        !loadModel(h.get(), binPath)) {
         return 0;  // the unique_ptr destroys the half-loaded net and the base option
     }
-    const char* input = a.ncnn_net_get_input_name(h->net, 0);
-    h->input = input != nullptr ? input : "";
-    const int count = a.ncnn_net_get_output_count(h->net);
-    for (int i = 0; i < count; ++i) {
-        const char* name = a.ncnn_net_get_output_name(h->net, i);
-        h->outputs.emplace_back(name != nullptr ? name : "");
+    return static_cast<jlong>(reinterpret_cast<intptr_t>(h.release()));
+    QN_CATCH(env, 0L)
+}
+
+// Same as netCreate, but the param text comes from memory (the app's bundled rewrites are read
+// from the APK, hashed there and never written to storage). ncnn's memory reader requires a
+// null-terminated text, so the bytes get one extra zero; the bin stays a file.
+JNIEXPORT jlong JNICALL Java_org_quesel_core_ocr_NcnnJni_netCreateFromMemory(
+    JNIEnv* env, jclass, jbyteArray param, jstring bin, jint threads, jboolean fp16Arith,
+    jboolean fp16Storage) {
+    QN_TRY
+    if (!require(env, param, "model param bytes") || !require(env, bin, "model bin path")) return 0;
+    if (a.ncnn_net_create == nullptr) {
+        throwJava(env, "java/lang/UnsatisfiedLinkError", "ncnn is not loaded");
+        return 0;
     }
-    registerHandle(h.get());
+    std::unique_ptr<NetHandle> h(new (std::nothrow) NetHandle());
+    if (h == nullptr) {
+        throwJava(env, "java/lang/OutOfMemoryError", "ncnn net handle");
+        return 0;
+    }
+    if (!createNet(h.get(), threads, fp16Arith, fp16Storage)) return 0;
+    const jsize size = env->GetArrayLength(param);
+    std::vector<unsigned char> text(static_cast<size_t>(size) + 1, 0);
+    if (size > 0) {
+        env->GetByteArrayRegion(param, 0, size, reinterpret_cast<jbyte*>(text.data()));
+        if (env->ExceptionCheck()) return 0;
+    }
+    const std::string binPath = utf8(env, bin);
+    if (a.ncnn_net_load_param_memory(h->net, reinterpret_cast<const char*>(text.data())) != 0 ||
+        !loadModel(h.get(), binPath)) {
+        return 0;
+    }
     return static_cast<jlong>(reinterpret_cast<intptr_t>(h.release()));
     QN_CATCH(env, 0L)
 }

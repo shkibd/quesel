@@ -15,9 +15,14 @@
 #include "quesel_jni_strings.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <mutex>
 #include <string>
 #include <vector>
+
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 
 extern "C" {
 typedef struct __ncnn_allocator_t* ncnn_allocator_t;
@@ -48,6 +53,8 @@ struct Api {
     void (*ncnn_net_destroy)(ncnn_net_t);
     void (*ncnn_net_set_option)(ncnn_net_t, ncnn_option_t);
     int (*ncnn_net_load_param)(ncnn_net_t, const char*);
+    // The text must be null-terminated; the shim copies the asset bytes and adds the terminator.
+    int (*ncnn_net_load_param_memory)(ncnn_net_t, const char*);
     int (*ncnn_net_load_model)(ncnn_net_t, const char*);
     const char* (*ncnn_net_get_input_name)(const ncnn_net_t, int);
     int (*ncnn_net_get_output_count)(const ncnn_net_t);
@@ -157,8 +164,79 @@ NetHandle* unregisterHandle(jlong value);
 /** Drops the calling thread's recognition allocators and option (after a very large line). */
 void resetThreadScratch();
 
-/** Greedy argmax over one row, exactly the comparison the old Kotlin decoder used. */
-void argmaxRow(const float* row, int classes, jint* bestClass, jfloat* bestScore);
+namespace detail {
+
+/** Largest of [n] values and whether any was NaN. NEON on arm64, one scalar pass elsewhere. */
+inline float blockMax(const float* row, int n, bool* nan) {
+#if defined(__aarch64__)
+    if (n >= 4) {
+        float32x4_t v = vld1q_f32(row);
+        uint32x4_t num = vceqq_f32(v, v);
+        int k = 4;
+        for (; k + 4 <= n; k += 4) {
+            const float32x4_t x = vld1q_f32(row + k);
+            v = vmaxq_f32(v, x);
+            num = vandq_u32(num, vceqq_f32(x, x));
+        }
+        float32x2_t h = vmax_f32(vget_low_f32(v), vget_high_f32(v));
+        float best = vget_lane_f32(vmax_f32(h, vext_f32(h, h, 1)), 0);
+        if (vminvq_u32(num) != 0xffffffffu) *nan = true;
+        for (; k < n; ++k) {
+            if (row[k] != row[k]) *nan = true;
+            else if (row[k] > best) best = row[k];
+        }
+        return best;
+    }
+#endif
+    float best = row[0];
+    for (int k = 0; k < n; ++k) {
+        if (row[k] != row[k]) *nan = true;
+        else if (row[k] > best) best = row[k];
+    }
+    return best;
+}
+
+}  // namespace detail
+
+/**
+ * Greedy argmax over one row, exactly the comparison the old Kotlin decoder used: the first
+ * maximum wins. The row is read once in 64-value blocks; only the winning block is rescanned,
+ * for the first value equal to the maximum. The old NEON path rescanned the whole row from
+ * index 0, so this halves the traffic on a long recognizer row. A NaN anywhere falls back to
+ * the scalar comparison, which is the old behavior: a NaN at index 0 wins, later ones are
+ * ignored.
+ */
+inline void argmaxRow(const float* row, int classes, jint* bestClass, jfloat* bestScore) {
+    constexpr int kBlock = 64;
+    float best = row[0];
+    int bestStart = 0;
+    bool nan = false;
+    for (int start = 0; start < classes; start += kBlock) {
+        const int end = classes - start < kBlock ? classes : start + kBlock;
+        const float block = detail::blockMax(row + start, end - start, &nan);
+        if (start == 0 || block > best) {
+            best = block;
+            bestStart = start;
+        }
+    }
+    if (!nan) {
+        int at = bestStart;
+        while (row[at] != best) ++at;  // the block holds `best`, so this terminates
+        *bestClass = at;
+        *bestScore = row[at];  // the exact bits of the first maximum, like the scalar loop
+        return;
+    }
+    int at = 0;
+    float score = row[0];
+    for (int k = 1; k < classes; ++k) {
+        if (row[k] > score) {
+            score = row[k];
+            at = k;
+        }
+    }
+    *bestClass = at;
+    *bestScore = score;
+}
 
 }  // namespace qn
 
