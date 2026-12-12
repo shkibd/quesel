@@ -69,21 +69,26 @@ object Net {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
+    /**
+     * [url] parsed, or null when it holds a backslash or a control character: no valid address
+     * does, and parsers (java.net.URL, android.net.Uri, the WebView) read them differently, so
+     * the host checked here could differ from the one the WebView or a browser would contact.
+     */
+    private fun plainUrl(url: String): URL? =
+        if (url.any { it == '\\' || it < ' ' || it == '\u007f' }) null else runSafely { URL(url) }.getOrNull()
+
     /** Whether [url] may be loaded: HTTPS, or plain HTTP to a local-network host. */
-    fun isAllowedUrl(url: String): Boolean = runCatching {
-        val u = URL(url)
-        u.protocol == "https" || (u.protocol == "http" && isLocalHost(u.host))
-    }.getOrDefault(false)
+    fun isAllowedUrl(url: String): Boolean =
+        plainUrl(url)?.let { u -> u.protocol == "https" || (u.protocol == "http" && isLocalHost(u.host)) } ?: false
 
     /**
      * Whether a result page may load [url]: HTTPS, or plain HTTP only to the origin of a
      * self-hosted page the user configured (SearXNG, a custom search template). A page can
      * then not reach other devices on the local network.
      */
-    fun isAllowedPageUrl(url: String): Boolean = runCatching {
-        val u = URL(url)
+    fun isAllowedPageUrl(url: String): Boolean = plainUrl(url)?.let { u ->
         u.protocol == "https" || (u.protocol == "http" && isLocalHost(u.host) && origin(u) in selfHostedPages())
-    }.getOrDefault(false)
+    } ?: false
 
     private fun origin(u: URL) = u.host.lowercase() + ":" + (if (u.port >= 0) u.port else u.defaultPort)
 
@@ -105,7 +110,7 @@ object Net {
 
     fun open(feature: Feature, url: String, method: String = "GET", headers: Map<String, String> = emptyMap()): HttpURLConnection {
         check(feature)
-        val u = URL(url)
+        val u = plainUrl(url) ?: throw IOException(App.instance.getString(R.string.net_not_plain_url))
         require(u.protocol == "https" || (u.protocol == "http" && isLocalHost(u.host))) {
             App.instance.getString(R.string.net_only_https, u.host)
         }
@@ -136,6 +141,7 @@ object Net {
         body: ByteArray? = null, contentType: String? = null, maxBytes: Int = 4 shl 20,
     ): Response {
         val c = open(feature, url, method, headers)
+        var read = false
         try {
             if (body != null) {
                 c.doOutput = true
@@ -148,9 +154,12 @@ object Net {
             val stream = if (code >= 400) c.errorStream else c.inputStream
             val bytes = stream?.use { readCapped(it, maxBytes) } ?: ByteArray(0)
             received.addAndGet(bytes.size.toLong())
+            read = true
             return Response(code, c.headerFields.filterKeys { it != null }, bytes, url)
         } finally {
-            c.disconnect()
+            // A response read to its end leaves the connection reusable (keep-alive: no new TLS
+            // handshake for the next request to the same host); one cut short is closed.
+            if (!read) c.disconnect()
         }
     }
 

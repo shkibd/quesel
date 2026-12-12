@@ -67,6 +67,7 @@
     <string name="net_feature_disabled">Network for “%1$s” is disabled in settings</string>
     <string name="net_feature_unmetered_only">Network for “%1$s” is limited to unmetered networks in settings</string>
     <string name="net_redirect_not_https">Refused a redirect to a non-HTTPS address</string>
+    <string name="net_not_plain_url">Refused an address with a backslash or a control character in it</string>
     <string name="net_only_https">Only HTTPS (or plain HTTP to a local-network host) is allowed: %1$s</string>
     <string name="net_local_name_unresolved">%1$s could not be found on this network</string>
     <string name="net_local_name_not_local">%1$s points outside the local network, so plain HTTP to it is not allowed. Use HTTPS or the server\'s local address.</string>
