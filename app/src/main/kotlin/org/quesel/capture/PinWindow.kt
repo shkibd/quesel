@@ -66,7 +66,6 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
     /** Adds the pin's window; false when the window manager rejected it. */
     fun show(): Boolean {
         view.alpha = if (dimmed) 0.55f else 1f
-        applyState()
         added = logged("pin window") { wm.addView(view, lp) }.isSuccess
         applyState()
         return added
@@ -150,6 +149,8 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
         private var startImgW = 0
         private var pinchDistance = 0f
         private var moved = false
+        /** Read once: ACTION_MOVE looked it up twice for every move event. */
+        private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
         private val close = (LayoutInflater.from(context).inflate(R.layout.pin_close, this, false) as MaterialButton).apply {
             setOnClickListener { Pins.remove(this@Pin) }
@@ -211,7 +212,7 @@ internal class Pin(private val service: EdgeService, private val bitmap: Bitmap,
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX; val dy = e.rawY - downY
-                    if (abs(dx) > ViewConfiguration.get(context).scaledTouchSlop || abs(dy) > ViewConfiguration.get(context).scaledTouchSlop) moved = true
+                    if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
                     when {
                         mode == 3 && e.pointerCount >= 2 -> {
                             val dist = hypot(e.getRawX(0) - e.getRawX(1), e.getRawY(0) - e.getRawY(1))

@@ -49,7 +49,8 @@ object AiChat {
             val headers = bearer?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
             val r = Net.request(feature, "${endpoint.url}/chat/completions", "POST", headers,
                 body.toString().toByteArray(), "application/json", 2 shl 20)
-            if (r.code != 200) throw IOException(App.instance.getString(R.string.net_ai_http_error, r.code, r.text.take(200)))
+            // Only the start of an error body is shown: a huge page must not be decoded for it.
+            if (r.code != 200) throw IOException(App.instance.getString(R.string.net_ai_http_error, r.code, String(r.body, 0, minOf(r.body.size, 4096)).take(200)))
             // Reasoning models spend part of the token budget thinking; say so when the answer was cut.
             val choice = JSONObject(r.text).getJSONArray("choices").getJSONObject(0)
             val message = choice.getJSONObject("message")

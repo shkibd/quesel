@@ -9,6 +9,7 @@ import android.text.style.StyleSpan
 import android.text.style.TextAppearanceSpan
 import android.text.style.TypefaceSpan
 import org.quesel.core.text.MarkdownBlock
+import org.quesel.core.text.MarkdownInline
 import org.quesel.core.text.MarkdownParser
 import org.quesel.core.text.MarkdownTable
 
@@ -74,19 +75,17 @@ object Markdown {
     /** Appends [s] with **bold**, *italic* / _italic_ and `code` turned into spans. */
     private fun inline(out: SpannableStringBuilder, s: String) {
         var last = 0
-        for (m in TOKEN.findAll(s)) {
-            out.append(s, last, m.range.first)
+        for (token in MarkdownInline.tokens(s)) {
+            out.append(s, last, token.matchStart)
             val start = out.length
-            val (text, span) = when {
-                m.groups[1] != null -> m.groupValues[1] to bold()
-                m.groups[2] != null -> m.groupValues[2] to bold()
-                m.groups[3] != null -> m.groupValues[3] to TypefaceSpan("monospace") // code needs one font
-                m.groups[4] != null -> m.groupValues[4] to italic()
-                else -> m.groupValues[5] to italic()
+            out.append(s, token.start, token.end)
+            val span = when (token.kind) {
+                MarkdownInline.Kind.BOLD -> bold()
+                MarkdownInline.Kind.CODE -> TypefaceSpan("monospace") // code needs one font
+                MarkdownInline.Kind.ITALIC -> italic()
             }
-            out.append(text)
             out.setSpan(span, start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            last = m.range.last + 1
+            last = token.matchEnd
         }
         out.append(s, last, s.length)
     }
@@ -94,6 +93,4 @@ object Markdown {
     // One StyleSpan factory per weight: spans are not reusable objects.
     private fun bold() = StyleSpan(Typeface.BOLD)
     private fun italic() = StyleSpan(Typeface.ITALIC)
-
-    private val TOKEN = Regex("""\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])|(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)""")
 }

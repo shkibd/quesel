@@ -80,7 +80,9 @@ internal object SharePipe {
                     return
                 }
                 warn("share write timeout")
-                runSafely { ch.close() }
+                // Wake the blocked write from App.io: the share pool can have both threads
+                // blocked on stalled pipes, so a close queued there would never run.
+                runSafely { App.io.execute { runSafely { ch.close() } } }
             }
         }
         App.main.postDelayed(watchdog, CHECK_MS)

@@ -78,6 +78,13 @@ class HistoryAdapter(
     private val thumbs = object : android.util.LruCache<Long, Bitmap>(4 shl 20) {
         override fun sizeOf(key: Long, value: Bitmap) = value.byteCount
     }
+    /** One in-flight thumbnail read and the holders still waiting for it (touched on the UI thread). */
+    private class ThumbRead {
+        val holders = ArrayList<ItemHolder>()
+        @Volatile var cancelled = false
+    }
+    /** Thumbnail reads by entry id: a second bind waits for the running read instead of repeating it. */
+    private val inflight = HashMap<Long, ThumbRead>()
 
     fun submit(newRows: List<HistoryRow>) = differ.submitList(newRows)
 
@@ -121,19 +128,47 @@ class HistoryAdapter(
         if (entry.thumbnail.isEmpty()) return
         val cached = thumbs.get(entry.id)
         if (cached != null) { holder.thumb.setImageBitmap(cached); return }
+        // A DiffUtil change can bind the same entry to another holder while its read runs: that
+        // holder waits for the running read instead of starting another Keystore decrypt.
+        inflight[entry.id]?.let { read ->
+            if (holder !in read.holders) read.holders += holder
+            return
+        }
+        val read = ThumbRead()
+        read.holders += holder
+        inflight[entry.id] = read
         App.io.execute {
-            if (holder.rowId != entry.id) return@execute // already showing another row: no disk work
+            if (read.cancelled) return@execute // every holder that wanted the read was recycled
             // The JPEG is 320 px; the 52 dp view shows ~160 px at 3x. Reading and decrypting it
             // waits on the disk and the Keystore, so it runs on the I/O pool, never while scrolling.
             val jpeg = HistoryStore.thumbnailBytes(entry)
             val bitmap = jpeg?.let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = 2 }) }
             if (bitmap != null && isAlive()) thumbs.put(entry.id, bitmap)
             App.ui {
-                if (!isAlive() || holder.rowId != entry.id) return@ui
-                // The name looked like a thumbnail but the file is gone or invalid: no empty box.
-                if (bitmap == null) holder.thumb.visibility = View.GONE else holder.thumb.setImageBitmap(bitmap)
+                if (inflight[entry.id] !== read) return@ui // a later bind started a fresh read
+                inflight.remove(entry.id)
+                if (!isAlive()) return@ui
+                for (waiting in read.holders) {
+                    if (waiting.rowId != entry.id) continue
+                    // The name looked like a thumbnail but the file is gone or invalid: no empty box.
+                    if (bitmap == null) waiting.thumb.visibility = View.GONE else waiting.thumb.setImageBitmap(bitmap)
+                }
             }
         }
+    }
+
+    override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+        if (holder !is ItemHolder) return
+        // Remove only this holder: another holder may still be waiting for the same read.
+        val read = inflight[holder.rowId]
+        if (read != null) {
+            read.holders.remove(holder)
+            if (read.holders.isEmpty()) {
+                read.cancelled = true
+                inflight.remove(holder.rowId)
+            }
+        }
+        holder.rowId = 0
     }
 
     private fun iconFor(kind: HistoryKind) = when (kind) {

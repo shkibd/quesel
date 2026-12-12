@@ -48,8 +48,8 @@ class LongCapture(private val svc: EdgeService) {
     private val work = Work() // delayed steps: finishing, aborting or stopping removes them all
     /** Stitcher work in submission order: adds and the final compose never run concurrently. */
     private var chain: CompletableFuture<Void?> = CompletableFuture.completedFuture(null)
-    /** The streaming form of [LongShot.stitch]; the app has no stitching code of its own. */
-    private var stitcher = LongShot.stitch()
+    /** The streaming form of [LongShot.stitch], created in [begin]; null while no capture runs. */
+    private var stitcher: LongShot.Stitcher? = null
     @Volatile private var run = false // read from the serial worker too: a stop must not pay for a pixel copy
     private var frames = 0
     private var startPackage = ""
@@ -192,7 +192,7 @@ class LongCapture(private val svc: EdgeService) {
             bmp.recycle(); busy = false; finish(); return
         }
         // Captured on the main thread: the worker must not read a field another path can replace.
-        val st = stitcher
+        val st = requireNotNull(stitcher) { "a frame arrived before begin" }
         worker {
             // A stop while this frame waited in the chain must not pay for the pixel copy.
             if (!run) { bmp.recycle(); App.ui { busy = false }; return@worker }
@@ -215,7 +215,7 @@ class LongCapture(private val svc: EdgeService) {
             gesture()
             return
         }
-        frames = stitcher.frameCount
+        frames = step.count
         control?.setStatus(svc.getString(R.string.ov_long_status_frames, direction.label(svc), frames))
         if (step.offset == 0) { finish(); return } // the app stopped scrolling: two identical frames
         if (step.offset < 0 && direction == Direction.UP) { finish(); return } // left out: not more page
@@ -283,8 +283,8 @@ class LongCapture(private val svc: EdgeService) {
         run = false; dropFirstFrame()
         wait.cancel(); work.cancel()
         control?.destroy(); control = null
-        val st = stitcher
-        stitcher = LongShot.stitch()
+        val st = stitcher ?: return
+        stitcher = null
         worker {
             // One copy of the stitched rows (into the Bitmap); the frames are let go before it.
             val composed = runSafely { st.finishBands()?.toBitmap() }
@@ -309,7 +309,7 @@ class LongCapture(private val svc: EdgeService) {
         cancelled = true
         wait.cancel(); work.cancel()
         control?.destroy(); control = null
-        stitcher = LongShot.stitch()
+        stitcher = null
         Toast.makeText(svc, reason, Toast.LENGTH_SHORT).show()
         EdgeModes.longFinished(this)
     }
@@ -318,7 +318,7 @@ class LongCapture(private val svc: EdgeService) {
         cancelled = true; run = false; dropFirstFrame()
         wait.cancel(); work.cancel()
         control?.destroy(); control = null
-        stitcher = LongShot.stitch()
+        stitcher = null
         EdgeModes.longFinished(this)
     }
 

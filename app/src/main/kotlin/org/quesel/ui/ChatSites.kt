@@ -19,11 +19,11 @@ import org.quesel.Work
  * press to the user until the user has pressed it once there.
  *
  * The selectors are the pages' own (a name, a test id, an aria-label). When a site changes them,
- * the script reports what it could not find instead of guessing.
+ * the script reports what it could not find instead of guessing. Names resolve when shown.
  */
 object ChatSites {
     class Site(
-        val id: String, val name: String, val url: String, val host: String,
+        val id: String, @androidx.annotation.StringRes val nameRes: Int, val url: String, val host: String,
         val box: String, val file: String, val send: String,
         /** One element per attached picture, shown once the page has read it. */
         val attached: String,
@@ -31,14 +31,14 @@ object ChatSites {
         val terms: String?,
         /** Whether the upload field takes several pictures; otherwise the areas go as one picture. */
         val manyImages: Boolean,
-    )
+    ) { val name: String get() = App.instance.getString(nameRes) }
 
     val ALL = listOf(
-        Site("duckai", App.instance.getString(R.string.set_duck_ai), "https://duck.ai/", "duck.ai",
+        Site("duckai", R.string.set_duck_ai, "https://duck.ai/", "duck.ai",
             box = "textarea[name=\"user-prompt\"]", file = "input[type=\"file\"][name=\"upload\"]",
             send = "form[data-chat-footer] button[type=\"submit\"]", attached = "[data-testid=\"image-root\"]",
             terms = "[data-testid=\"duckai-tos-inline-disclaimer\"]", manyImages = true),
-        Site("brave", App.instance.getString(R.string.set_ask_brave), "https://search.brave.com/ask", "search.brave.com",
+        Site("brave", R.string.set_ask_brave, "https://search.brave.com/ask", "search.brave.com",
             box = "#tap-input-field", file = "input.tap-image-input",
             send = "button.tap-input-primary-button", attached = ".tap-input-attachment", terms = null, manyImages = false),
     )
@@ -123,7 +123,9 @@ object ChatSites {
               box = q(sel.box) || box;
               if (box.value === text) return;
               box.focus();
-              Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, text);
+              var proto = Object.getPrototypeOf(box);
+              var desc = Object.getOwnPropertyDescriptor(proto, 'value') || Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value') || Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+              desc.set.call(box, text);
               box.dispatchEvent(new Event('input', { bubbles: true }));
             }
             type();

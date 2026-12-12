@@ -69,7 +69,8 @@ object SettingsFile {
         // key is not on any screen any more.
         val storedTypes = HashMap(schema.types)
         for ((k, v) in Prefs.sp.all) {
-            if (k.startsWith("secret_")) continue
+            // Secrets and the counters/cached host counts never import; the schema drops them too.
+            if (k.startsWith("secret_") || k.startsWith("stat_") || k.startsWith("blocklist_hosts_")) continue
             v?.let(SettingsSchema::typeOf)?.let { storedTypes[k] = it }
         }
         val checked = SettingsImport.imported(values, storedTypes, schema.allowed, schema.ranges) { Net.isAllowedUrl(it) }

@@ -29,6 +29,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import org.quesel.core.ui.BlockOrder
+import org.quesel.core.ui.BoxIndex
 
 /**
  * Full-screen frozen frame with circle/scribble/tap selection, resizable selection corners,
@@ -277,8 +278,12 @@ class LensView(c: Context) : View(c) {
     private fun mixedWords(): List<Word> {
         val key = translatedWords to originalWords
         mixedOf?.let { if (it.first === key.first && it.second === key.second) return mixed }
+        // Index the translated boxes by screen row once, so a word is tested only against boxes
+        // that can contain it instead of every box. The filter keeps the words' order; its result
+        // and the merged list are the same as the full scan's ([BoxIndex] answers identically).
+        val index = BoxIndex(translatedWords.map { (r, _) -> floatArrayOf(r.left, r.top, r.right, r.bottom) }, 64f * d)
         val units = ArrayList(translatedWords)
-        originalWords.filter { w -> translatedWords.none { it.first.contains(w.rect.centerX(), w.rect.centerY()) } }
+        originalWords.filter { w -> !index.contains(w.rect.centerX(), w.rect.centerY()) }
             .groupBy { it.line }.values.forEach { ws -> units += RectF(ws[0].rect).apply { ws.forEach { union(it.rect) } } to ws }
         val out = ArrayList<Word>()
         var line = 0

@@ -10,6 +10,7 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.SerialQueue
 import org.quesel.Vault
+import org.quesel.runSafely
 
 /**
  * One ordered queue for every Vault read/write the settings screens do. A key store and a key
@@ -25,7 +26,7 @@ internal object SettingsVault {
     fun put(ctx: Context, name: String, secret: String?, done: (Throwable?) -> Unit = {}) {
         val app = ctx.applicationContext
         queue.submit {
-            val error = runCatching { Vault.put(app, name, secret) }.exceptionOrNull()
+            val error = runSafely { Vault.put(app, name, secret) }.exceptionOrNull()
             App.ui { done(error) }
         }
     }
@@ -63,7 +64,7 @@ internal fun SectionFragment.setupSecrets() {
         val app = requireContext().applicationContext
         SettingsVault.submit {
             if (!Vault.has(app, "libre_key") || AiEndpoints.sameServer(oldUrl, newUrl)) return@submit
-            val error = runCatching { Vault.put(app, "libre_key", null) }.exceptionOrNull()
+            val error = runSafely { Vault.put(app, "libre_key", null) }.exceptionOrNull()
             App.ui {
                 if (!isAdded) return@ui
                 findPreference<EditTextPreference>("secret_libre_key")?.let { it.summaryProvider = it.summaryProvider }

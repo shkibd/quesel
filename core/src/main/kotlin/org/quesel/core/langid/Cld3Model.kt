@@ -38,6 +38,8 @@ class Cld3Model private constructor(
     companion object {
         private const val MAGIC = 0x33444c43 // "CLD3" little-endian
         private const val VERSION = 1
+        /** The feature vector [Features] concatenates into; the hidden layer reads exactly this many values. */
+        private const val CONCAT_SIZE = 80
 
         /** Reads and validates the asset. The stream is left open; callers own it. */
         fun read(input: InputStream): Cld3Model {
@@ -45,9 +47,12 @@ class Cld3Model private constructor(
             if (reader.u32() != MAGIC) throw IOException("not a CLD3 asset")
             if (reader.u32() != VERSION) throw IOException("unsupported CLD3 asset version")
             val languageCount = reader.count(1024)
+            if (languageCount == 0) throw IOException("CLD3 asset names no languages")
             val languages = ArrayList<String>(languageCount)
             repeat(languageCount) { languages.add(reader.string()) }
             val embeddingCount = reader.count(16)
+            // Features indexes the six embeddings the upstream network always has.
+            if (embeddingCount < 6) throw IOException("CLD3 asset has $embeddingCount embeddings, need 6")
             val embeddings = ArrayList<Embedding>(embeddingCount)
             repeat(embeddingCount) {
                 val rows = reader.count(1 shl 16)
@@ -58,8 +63,10 @@ class Cld3Model private constructor(
                 val offset = reader.u32()
                 val quant = reader.u32()
                 val scales = reader.count(1 shl 16)
+                if (rows <= 0 || cols <= 0) throw IOException("CLD3 embedding has no values")
                 if (quant != 1 || scales != rows) throw IOException("unsupported CLD3 embedding")
                 if (rows.toLong() * cols > 32L shl 20) throw IOException("CLD3 embedding too large")
+                if (offset.toLong() + cols > CONCAT_SIZE) throw IOException("CLD3 embedding overflows the feature vector")
                 val weights = reader.bytes(rows * cols)
                 val scaleValues = FloatArray(scales) { Float.fromBits(reader.u16() shl 16) }
                 embeddings.add(Embedding(rows, cols, spaces, dim, domain, offset, weights, scaleValues))
@@ -78,9 +85,18 @@ class Cld3Model private constructor(
             }
             val softmax = reader.floats(softmaxRows * softmaxCols)
             val softmaxBias = reader.floats(reader.count(1 shl 16))
+            // The forward pass copies the biases and indexes the matrices by these sizes; a
+            // garbled asset would otherwise fail with an ArrayIndexOutOfBounds deep in inference.
+            if (hiddenRows != CONCAT_SIZE) throw IOException("CLD3 hidden layer has $hiddenRows rows, expected $CONCAT_SIZE")
+            if (hiddenCols != hiddenBias.size) throw IOException("CLD3 hidden layer and bias sizes disagree")
+            if (softmaxRows > hiddenCols) throw IOException("CLD3 softmax layer is wider than the hidden layer")
+            if (softmaxCols != softmaxBias.size) throw IOException("CLD3 softmax layer and bias sizes disagree")
             if (softmaxRows != hiddenBias.size || softmaxBias.size != languages.size) {
                 throw IOException("CLD3 layer sizes disagree")
             }
+            // Every byte must belong to a field: a truncated file is caught by the reads above,
+            // trailing bytes mean the header and the payload do not describe the same asset.
+            if (reader.remaining != 0) throw IOException("CLD3 asset has ${reader.remaining} trailing bytes")
             return Cld3Model(languages, embeddings, hiddenRows, hiddenCols, hidden, hiddenBias,
                 softmaxRows, softmaxCols, softmax, softmaxBias)
         }

@@ -57,12 +57,12 @@ object LongShot {
         // In reading order: an upward stitch reads every frame bottom row first.
         private val barFirst = if (upward) bottom else top
         private val barLast = if (upward) top else bottom
-        /** What one [add] did: [offset] as in [Match], [added] rows appended, [done] when capped. */
-        class Step(val offset: Int, val added: Int, val first: Boolean, val done: Boolean)
+        /** What one [add] did: [offset] as in [Match], [added] rows appended, [done] when capped;
+         *  [count] is [frameCount] at this step, carried so the caller need not read the stitcher. */
+        class Step(val offset: Int, val added: Int, val first: Boolean, val done: Boolean, val count: Int)
         private var width = 0
         private var height = 0
         private var first: ArgbImage? = null
-        private var prev: ArgbImage? = null
         private var prevRows: Rows? = null
         /** The stitched rows, [BAND_ROWS] at a time; a smaller last band at the pixel cap. */
         private var bands: MutableList<IntArray?> = ArrayList()
@@ -86,22 +86,20 @@ object LongShot {
                 width = frame.width
                 height = frame.height
                 first = frame
-                prev = frame
                 prevRows = rowsOf(frame)
                 last = frame
                 frames = 1
-                return Step(0, 0, first = true, done = false)
+                return Step(0, 0, first = true, done = false, count = 1)
             }
             require(frame.width == width && frame.height == height) { "frames must have the same size" }
             val nextRows = rowsOf(frame)
             val previousRows = requireNotNull(prevRows) { "state lost after finish" }
             val m = RowMatch.match(previousRows, nextRows, barFirst, barLast)
-            if (m.offset < 0 && !jumps) return Step(-1, 0, first = false, done = false)
-            prev = frame
+            if (m.offset < 0 && !jumps) return Step(-1, 0, first = false, done = false, count = frames)
             prevRows = nextRows
             last = frame
             frames++
-            if (m.offset == 0) return Step(0, 0, first = false, done = false)
+            if (m.offset == 0) return Step(0, 0, first = false, done = false, count = frames)
             if (bands.isEmpty()) {
                 // The first frame waited for the second one's fixed footer.
                 footer = m.footer
@@ -111,7 +109,7 @@ object LongShot {
             footer = m.footer
             val added = if (m.offset > 0) append(frame, height - m.footer - m.offset, height - m.footer)
             else append(frame, m.header, height - m.footer) // a jump (new page): no shared rows
-            return Step(m.offset, added, first = false, done = outHeight >= maxHeight)
+            return Step(m.offset, added, first = false, done = outHeight >= maxHeight, count = frames)
         }
         /**
          * The stitched image, or the first frame alone when every later frame was identical.
@@ -191,7 +189,7 @@ object LongShot {
             flipOutput()
             release()
         }
-        private fun release() { first = null; prev = null; prevRows = null; last = null }
+        private fun release() { first = null; prevRows = null; last = null }
         /** Row features in reading order: bottom row first for an [upward] stitch. */
         private fun rowsOf(frame: ArgbImage): Rows {
             val r = RowMatch.rows(frame)
