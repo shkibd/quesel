@@ -117,10 +117,8 @@ internal object ScrollProbe {
     /** The active app window (one half in split screen), from windows already read. */
     private fun appBounds(windows: List<AccessibilityWindowInfo>): Rect? {
         val r = Rect()
-        val apps = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-        val w = apps.firstOrNull { it.isActive } ?: apps.maxByOrNull { it.getBoundsInScreen(r); r.width().toLong() * r.height() }
-        if (w != null) { w.getBoundsInScreen(r); if (!r.isEmpty) return r }
-        return null
+        activeAppWindow(windows)?.getBoundsInScreen(r) ?: return null
+        return r.takeUnless { it.isEmpty }
     }
 
     private fun displayBounds(svc: AccessibilityService) =

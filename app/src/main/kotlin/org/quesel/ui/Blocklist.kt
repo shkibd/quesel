@@ -5,6 +5,7 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.BlocklistParser
+import org.quesel.core.io.syncDirectory
 import org.quesel.core.net.Feature
 import org.quesel.core.net.HostSet
 import org.quesel.net.Net
@@ -39,9 +40,10 @@ object Blocklist {
     /** Country domains log to the same paths: google.de or google.co.uk count as google.com. */
     private val GOOGLE_CC = Regex("""google\.([a-z]{2}|com\.[a-z]{2}|co\.[a-z]{2})""")
     private val YANDEX_CC = Regex("""yandex\.([a-z]{2}|com\.[a-z]{2})""")
+    // Asked for every host level of every page request: the prefix test spares the regex almost always.
     private fun pathKey(host: String) = when {
-        GOOGLE_CC.matches(host) -> "google.com"
-        YANDEX_CC.matches(host) -> "yandex.com"
+        host.startsWith("google.") && GOOGLE_CC.matches(host) -> "google.com"
+        host.startsWith("yandex.") && YANDEX_CC.matches(host) -> "yandex.com"
         else -> host
     }
     /** The downloaded lists and the free-text hosts, as compact immutable sets. */
@@ -174,6 +176,7 @@ object Blocklist {
                 out += ListInfo(url, hosts.size)
             }
             for ((tmp, f) in staged) if (!tmp.renameTo(f)) throw java.io.IOException(App.instance.getString(R.string.net_blocklist_store_failed, f.name))
+            dir.syncDirectory() // the renames, like the lists' contents, survive a power cut
             out.forEach { Prefs.put(countKey(it.url), it.hosts) }
         } finally {
             staged.forEach { it.first.delete() }
@@ -240,10 +243,19 @@ object Blocklist {
         }
     }
 
-    /** Writes [hosts] next to [f] for [update] to move into place. */
+    /**
+     * Writes [hosts] next to [f] for [update] to move into place, flushed to the storage: a list
+     * cut short by a power cut would block fewer hosts without any error. (The compiled cache
+     * needs no flush: it carries a checksum, and a torn one is rebuilt from the lists.)
+     */
     private fun stage(f: java.io.File, hosts: HostSet): java.io.File {
         dir.mkdirs()
-        return java.io.File(f.path + ".part").also { tmp -> tmp.bufferedWriter().use { hosts.writeHosts(it) } }
+        return java.io.File(f.path + ".part").also { tmp ->
+            java.io.FileOutputStream(tmp).use { out ->
+                out.bufferedWriter().let { w -> hosts.writeHosts(w); w.flush() }
+                out.fd.sync()
+            }
+        }
     }
 
     private fun fileFor(url: String): java.io.File {

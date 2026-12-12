@@ -64,4 +64,13 @@ class DurableFileTest {
         f.replaceDurably(bytes)
         assertArrayEquals(bytes, f.readBytes())
     }
+
+    @Test
+    fun theDirectoryIsSyncedAfterTheRename() {
+        // Linux file systems used for tests (ext4, tmpfs, btrfs) accept fsync on a directory.
+        assertTrue(dir.root.syncDirectory())
+        // A relative directory works too.
+        assertTrue(File(".").syncDirectory())
+        assertFalse(File(dir.root, "missing").syncDirectory())
+    }
 }

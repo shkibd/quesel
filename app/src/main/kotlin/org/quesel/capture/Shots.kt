@@ -92,6 +92,13 @@ fun EdgeService.takeShot(after: (Bitmap?, Int) -> Unit) {
  * limit and exclusion checks as [takeShot]; a window that blocks screenshots fails with
  * ERROR_TAKE_SCREENSHOT_SECURE_WINDOW.
  */
+/** The active app window, else the largest one (one half in split screen); from [windows] already read. */
+internal fun activeAppWindow(windows: List<android.view.accessibility.AccessibilityWindowInfo>): android.view.accessibility.AccessibilityWindowInfo? {
+    val apps = windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+    val r = android.graphics.Rect()
+    return apps.firstOrNull { it.isActive } ?: apps.maxByOrNull { it.getBoundsInScreen(r); r.width().toLong() * r.height() }
+}
+
 @androidx.annotation.RequiresApi(34)
 fun EdgeService.takeAppWindowShot(after: (Bitmap?, android.graphics.Rect?, Int) -> Unit) {
     EdgeService.instance?.let { if (it !== this) { it.takeAppWindowShot(after); return } }
@@ -103,10 +110,8 @@ fun EdgeService.takeAppWindowShot(after: (Bitmap?, android.graphics.Rect?, Int) 
     if (excludedOnScreen()) { after(null, null, Shots.EXCLUDED); return }
     // Unreadable while the service disconnects: then there is no window to shoot.
     val all = try { windows } catch (_: RuntimeException) { emptyList() }
-    val apps = all.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
     val bounds = android.graphics.Rect()
-    fun area(w: android.view.accessibility.AccessibilityWindowInfo) = bounds.also { w.getBoundsInScreen(it) }.let { it.width().toLong() * it.height() }
-    val w = apps.firstOrNull { it.isActive } ?: apps.maxByOrNull { area(it) }
+    val w = activeAppWindow(all)
     w?.getBoundsInScreen(bounds); val windowId = w?.id
     all.forEach(::recycle)
     if (windowId == null) { after(null, null, Shots.FAILED); return }
