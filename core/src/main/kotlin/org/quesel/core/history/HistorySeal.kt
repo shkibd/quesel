@@ -21,7 +21,11 @@ import javax.crypto.spec.SecretKeySpec
  * line or picture, as it skips a line that does not parse.
  */
 class HistorySeal(key: ByteArray) {
-    private val key = SecretKeySpec(key.copyOf().also { require(it.size == KEY_BYTES) { "history key must be 256 bits" } }, "AES")
+    // SecretKeySpec keeps its own copy, so no second copy is made here; the caller wipes [key].
+    private val key = run {
+        require(key.size == KEY_BYTES) { "history key must be 256 bits" }
+        SecretKeySpec(key, "AES")
+    }
 
     fun sealLine(plain: String): String =
         LINE_PREFIX + Base64.getEncoder().encodeToString(seal(plain.toByteArray(Charsets.UTF_8), LINE_AAD))
