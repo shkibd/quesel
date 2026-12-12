@@ -35,7 +35,13 @@ class BergamotModel(dir: File) : Closeable {
         if (h == 0L) throw IOException(App.instance.getString(R.string.ml_model_closed))
         return texts.chunked(CHUNK).flatMap { chunk ->
             if (cancelled()) throw CancellationException("translation cancelled")
-            val translated = BergamotJni.translate(h, chunk.toTypedArray())
+            val translated = try {
+                BergamotJni.translate(h, chunk.toTypedArray())
+            } catch (e: IOException) {
+                // The engine's reason is English and technical and may quote the input (screen
+                // text), so it is neither shown nor logged; it stays as the cause.
+                throw IOException(App.instance.getString(R.string.ml_translation_failed), e)
+            }
             if (translated.size != chunk.size) throw IOException(App.instance.getString(R.string.ml_translation_failed))
             translated.map { it.trim() }
         }
