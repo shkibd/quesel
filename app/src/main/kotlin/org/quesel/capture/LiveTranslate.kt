@@ -20,6 +20,7 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.ocr.ArgbImage
+import org.quesel.core.ocr.Ncnn
 import org.quesel.core.ocr.Paragraphs
 import org.quesel.core.ocr.ScreenSignature
 import org.quesel.ml.LocalOcr
@@ -254,12 +255,12 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     }
     private fun releaseScratch() { scaledFrame?.recycle(); scaledFrame = null; scaledPixels = null; canvas.setBitmap(null); sigRow = IntArray(0) }
 
-    /** OCR and translation off the main thread; blocks are drawn as each one arrives. */
+    /** OCR and translation off the main thread; blocks are drawn as they arrive, one redraw per frame. */
     private fun translate(img: ArgbImage, m: Mapping, my: Int, src: String?): List<LensView.Overlay> {
         // Status bar text (clock, carrier) is not translated; in view coordinates, so it also
         // holds for a window shot that starts below the status bar.
         val top = TOP_DP * svc.resources.displayMetrics.density
-        val lines = LocalOcr.run(img, OCR_MAX_SIDE, cancelled = { !run || my != gen }).filter { l ->
+        val lines = LocalOcr.run(img, OCR_MAX_SIDE, cancelled = { !run || my != gen }, purge = false).filter { l ->
             val b = l.quad.bounds()
             l.confidence >= 0.5f && l.text.count { it.isLetter() } >= 2 && b[1] * m.sy + m.dy >= top
         }
@@ -267,17 +268,11 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         val blocks = OverlayStyle.blocks(img, lines)
         val texts = blocks.map { Paragraphs.paragraph(it.lines) }
         val templates = blocks.map { screenOverlay(OverlayStyle.overlayFor(img, it, ""), "", m) }
-        val shown = arrayOfNulls<LensView.Overlay>(blocks.size)
-        fun publish(i: Int, text: String) {
-            val o = templates[i].withText(text)
-            App.ui {
-                if (run && my == gen) {
-                    shown[i] = o
-                    overlay?.blocks = shown.filterNotNull()
-                }
-            }
-        }
-        val out = Translation.translate(texts, engine = "local", source = src, cancelled = { !run || my != gen }, each = { i, text -> publish(i, text) })
+        val pub = LivePublisher(blocks.size, { run && my == gen }, { overlay?.postOnAnimation(it) }) { overlay?.blocks = it }
+        val out = try {
+            Translation.translate(texts, engine = "local", source = src, cancelled = { !run || my != gen },
+                each = { i, text -> pub.publish(i, templates[i].withText(text)) })
+        } finally { pub.finish() }
         if (out.engine == "none") return emptyList() // already in the target language
         return blocks.indices.map { templates[it].withText(out.texts[it]) }
     }
@@ -375,6 +370,8 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     fun stop(reason: String? = null) {
         if (!run) return
         run = false
+        // One purge for the whole session: a purge per frame would refault every live frame.
+        App.bg.execute { Ncnn.purge() }
         // Drop the cached translations with the windows: nothing of the old screen may show again.
         gen++; lastProcessed = null; lastBlocks = emptyList(); overlay?.blocks = emptyList()
         wait.cancel()

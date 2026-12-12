@@ -38,7 +38,7 @@ class SelectionTools(private val activity: LensActivity) {
         // wastes process memory, since the window draws it down at that size.
         val maxW = (screen.width() * 0.55f).toInt().coerceAtLeast(1)
         val maxH = (screen.height() * 0.5f).toInt().coerceAtLeast(1)
-        frames.onWorker {
+        frames.onWork {
             val pinned = frames.scaledCrop(f, Rect(left, top, right, bottom), maxW, maxH)
             App.ui {
                 if (activity.isDestroyed) { pinned.recycle(); return@ui }

@@ -4,6 +4,7 @@ import org.quesel.core.ml.PackKind
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.runSafely
 import org.quesel.core.settings.OcrSpeed
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.DetPost
@@ -195,7 +196,7 @@ object LocalOcr {
         if (!ready) return
         // A file can be removed between the check and the load; that is the same "download
         // needed" case the next run reports, so a failed warm-up is not user-visible.
-        App.bg.execute { runCatching { Runtime.use { engines(Prefs.ocrSpeed, Prefs.ocrScriptSet) } } }
+        App.bg.execute { runSafely { Runtime.use { engines(Prefs.ocrSpeed, Prefs.ocrScriptSet) } } }
     }
 
     /** Reads [quads] with [r]'s networks, spread over [Runtime.threads] workers. */
@@ -213,24 +214,27 @@ object LocalOcr {
      *
      * [skip]: boxes not worth reading, e.g. where the app's own text already is (checked after
      * detection, so a late answer still helps). [counts]: this run's diagnostics, if the caller
-     * wants them.
+     * wants them. [purge]: hand the native pages freed by this run back to the system; Live
+     * Translate turns it off per frame and purges once when it stops.
      */
     fun run(img: ArgbImage, maxSide: Int = 1280, skip: ((Quad) -> Boolean)? = null,
-            cancelled: () -> Boolean = { false }, counts: Counts? = null): List<TextLine> {
+            cancelled: () -> Boolean = { false }, counts: Counts? = null, purge: Boolean = true): List<TextLine> {
         if (cancelled()) return emptyList()
         val speed = Prefs.ocrSpeed
         val enabled = Prefs.ocrScriptSet
         if (required(speed, enabled).isNotEmpty())
             throw NeedsModelException(missing(speed, enabled), App.instance.getString(R.string.ml_ocr_needs_download))
-        // The user waits for this, but callers run it on App.bg at background priority. The
-        // priority is advisory: a ROM that refuses the change still reads correctly.
+        // The user waits for this, but sub-tasks such as a pre-read or Live Translate run it on a
+        // background-priority thread. The priority is advisory: a ROM that refuses the change
+        // still reads correctly.
         val tid = android.os.Process.myTid(); val priority = android.os.Process.getThreadPriority(tid)
-        if (priority > 0) runCatching { android.os.Process.setThreadPriority(0) }
-        try { return runAtPriority(img, maxSide, skip, cancelled, speed, enabled, counts) } finally { if (priority > 0) runCatching { android.os.Process.setThreadPriority(priority) } }
+        if (priority > 0) runSafely { android.os.Process.setThreadPriority(0) }
+        try { return runAtPriority(img, maxSide, skip, cancelled, speed, enabled, counts, purge) } finally { if (priority > 0) runSafely { android.os.Process.setThreadPriority(priority) } }
     }
 
     private fun runAtPriority(img: ArgbImage, maxSide: Int, skip: ((Quad) -> Boolean)?,
-                              cancelled: () -> Boolean, speed: OcrSpeed, enabled: Set<Script>, counts: Counts?): List<TextLine> {
+                              cancelled: () -> Boolean, speed: OcrSpeed, enabled: Set<Script>, counts: Counts?,
+                              purge: Boolean): List<TextLine> {
         return Runtime.use {
             // The pack can disappear between the gate and loading (removed in Settings while
             // Live Translation runs): report a download, not an unreadable model.
@@ -244,8 +248,8 @@ object LocalOcr {
             if (cancelled()) return@use emptyList()
             val t0 = android.os.SystemClock.elapsedRealtime()
             // No purge between detection and recognition: the pages the detector freed are the
-            // right size for the recognizer's tensors, so it reuses them. The purge after the
-            // recognition and the idle purge in Runtime still return memory (measure on a phone).
+            // right size for the recognizer's tensors, so it reuses them. [purge] returns them
+            // after the recognition; the idle purge in Runtime is the last resort.
             val found = engines.detector.detect(img, maxSide)
             if (cancelled()) return@use emptyList()
             val quads = if (skip == null) found else found.filterNot(skip)
@@ -284,13 +288,13 @@ object LocalOcr {
             if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "ocr ${img.width}x${img.height}: det ${t1 - t0} ms, rec ${quads.size}/${found.size} boxes x ${recs.size} ${t2 - t1} ms" +
                 (gated?.let { " · gate calls lat ${it.latinCalls} cyr ${it.cyrillicCalls}" } ?: "") +
                 " · det net ${(engines.detector.net as? NcnnNet)?.stats()} · rec net ${recs.joinToString { (it.second.net as? NcnnNet)?.stats() ?: "" }}" +
-                " · pool ${ReadPool.reads.getAndSet(0)} reads, wall ${ReadPool.wallNanos.getAndSet(0) / 1_000_000} ms, busy ${ReadPool.busyNanos.getAndSet(0) / 1_000_000} ms" +
+                " · pool ${ReadTiming.reads.getAndSet(0)} reads, wall ${ReadTiming.wallNanos.getAndSet(0) / 1_000_000} ms, busy ${ReadTiming.busyNanos.getAndSet(0) / 1_000_000} ms" +
                 " · prep ${PaddleRecognizer.prepNanos.getAndSet(0) / 1_000_000} ms, decode ${PaddleRecognizer.decodeNanos.getAndSet(0) / 1_000_000} ms")
             // Text-shaped boxes that no enabled model could read: usually a script whose pack is off.
             val unread = best.count { l -> val b = l.quad.bounds(); (b[2] - b[0]) > 3 * (b[3] - b[1]) && (b[3] - b[1]) > 14 &&
                 l.text.count { it.isLetterOrDigit() } < 2 }
             counts?.put(unread, best.size)
-            Ncnn.purge()
+            if (purge) Ncnn.purge()
             // Icons and textures produce short or ring-shaped low-confidence "text"; keep real
             // reads only. Pieces of one visual line (wide word spacing) become one line.
             rows(LineMerge.merge(best.filter { ReadFilter.keep(it.text, it.confidence) })).flatten()

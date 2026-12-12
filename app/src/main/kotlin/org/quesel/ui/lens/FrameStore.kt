@@ -51,9 +51,21 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
     fun onWorker(task: () -> Unit) = onWorker(task) {}
 
     /** Like [onWorker], but [always] runs even when the overlay was released before the task started. */
-    fun onWorker(task: () -> Unit, always: () -> Unit) {
+    fun onWorker(task: () -> Unit, always: () -> Unit) = onPool(App.bg, task, always)
+
+    /**
+     * Like [onWorker], for work the user is waiting for (a selection's read, a translation after
+     * a tap): it runs at default priority on [App.work] instead of behind [App.bg]'s background
+     * work. The frame lease and the recycling rules are the same.
+     */
+    fun onWork(task: () -> Unit) = onPool(App.work, task) {}
+
+    /** Like [onWork], but [always] runs even when the overlay was released before the task started. */
+    fun onWork(task: () -> Unit, always: () -> Unit) = onPool(App.work, task, always)
+
+    private fun onPool(pool: java.util.concurrent.ExecutorService, task: () -> Unit, always: () -> Unit) {
         users.incrementAndGet()
-        App.bg.execute {
+        pool.execute {
             try {
                 if (!finished) task()
             } catch (t: Exception) {
@@ -85,13 +97,15 @@ class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
     }
 
     /**
-     * A software copy of [r] of [f] that the caller owns and may recycle. Never the frame itself:
-     * for a rect covering the whole frame, createBitmap returns the frame unchanged.
+     * A software ARGB_8888 copy of [r] of [f] that the caller owns and may recycle. A crop that
+     * already is such a bitmap is handed over as it is; the frame itself never is (createBitmap
+     * returns it unchanged for a whole unscaled crop), and a hardware crop is copied once.
      */
     fun cropOf(f: Bitmap, r: Rect): Bitmap {
         val c = Bitmap.createBitmap(f, r.left, r.top, r.width(), r.height())
+        if (c !== f && c.config == Bitmap.Config.ARGB_8888) return c
         val copy = c.copy(Bitmap.Config.ARGB_8888, false)
-        if (c !== f && c !== copy) c.recycle()
+        if (c !== f) c.recycle()
         return copy
     }
 

@@ -10,8 +10,8 @@ import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
 
 /**
- * The overlay's one background-work helper: a task runs on the frame-pinned worker pool inside
- * the current [Generation], its result is delivered only while that generation is alive, and a
+ * The overlay's one background-work helper: a task runs on the frame-pinned user-waiting pool
+ * inside the current [Generation], its result is delivered only while that generation is alive, and a
  * replacement or teardown cannot let a stale answer change the screen. [busy] owns the progress
  * indicator and the reading light in the same place.
  */
@@ -26,7 +26,7 @@ class WorkController(private val activity: LensActivity) {
         val work = activity.gen.next()
         activity.busyAreas = watch
         busy(true, label)
-        activity.frames.onWorker {
+        activity.frames.onWork {
             val r = runSafely { task(work) }
             App.ui { if (!work.isCancelled && !activity.isDestroyed) { busy(false, null); done(r) } }
         }
@@ -43,7 +43,7 @@ class WorkController(private val activity: LensActivity) {
         val work = activity.gen.next()
         activity.busyAreas = watch
         busy(true, label)
-        activity.frames.onWorker {
+        activity.frames.onWork {
             runSafely { task(work) }.onSuccess { future ->
                 future.whenComplete { value, error ->
                     val result = when {
@@ -74,7 +74,7 @@ class WorkController(private val activity: LensActivity) {
         val work = activity.gen.next()
         activity.busyAreas = watch
         busy(true, label)
-        activity.frames.onWorker {
+        activity.frames.onWork {
             val r = runSafely { task { !work.isCancelled && !activity.frames.released } }
             App.ui { if (!work.isCancelled && !activity.isDestroyed) { busy(false, null); done(r) } }
         }

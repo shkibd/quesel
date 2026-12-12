@@ -186,7 +186,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             val base = region?.let { RectF(it) } ?: square
             show(base)
             if (region != null) { deliver(base) { prompt() }; return }
-            frames.onWorker {
+            frames.onWork {
                 val box = runSafely {
                     val side = minOf(800, f.width, f.height)
                     val left = (tapX - side / 2f).toInt().coerceIn(0, f.width - side)
@@ -218,7 +218,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
         val timeout = my.postDelayed(if (uploads) 1500 else 140) {
             if (!my.isCancelled && !activity.isDestroyed && lens.selection == square) { started = true; deliver(square) }
         }
-        frames.onWorker {
+        frames.onWork {
             val result = runSafely {
                 val side = minOf(800, f.width, f.height)
                 val left = (tapX - side / 2f).toInt().coerceIn(0, f.width - side)

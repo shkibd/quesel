@@ -53,7 +53,8 @@ class PaddleRecognizer(private val rec: OcrNet, private val dict: List<String>) 
         val plane = REC_HEIGHT * targetWidth
         if (recTensor.size < 3 * plane) recTensor = FloatArray(3 * plane)
 
-        val tPrep = System.nanoTime()
+        val timing = OcrTiming.enabled
+        val tPrep = if (timing) System.nanoTime() else 0L
         ImageOps.homography(quad, cropWidth.toDouble(), cropHeight.toDouble(), system, transform)
         if (columnX.size < targetWidth) columnX = DoubleArray(targetWidth)
         ImageOps.cropToTensor(
@@ -67,12 +68,12 @@ class PaddleRecognizer(private val rec: OcrNet, private val dict: List<String>) 
             out = recTensor,
             columnX = columnX,
         )
-        prepNanos.addAndGet(System.nanoTime() - tPrep)
+        if (timing) prepNanos.addAndGet(System.nanoTime() - tPrep)
 
-        val tDecode = System.nanoTime()
+        val tDecode = if (timing) System.nanoTime() else 0L
         val steps = rec.classify(recTensor, intArrayOf(1, 3, REC_HEIGHT, targetWidth), ctc)
         val line = decodeCtc(ctc.ids, ctc.scores, steps, quad)
-        decodeNanos.addAndGet(System.nanoTime() - tDecode)
+        if (timing) decodeNanos.addAndGet(System.nanoTime() - tDecode)
         return line
     }
 

@@ -8,6 +8,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityWindowInfo
 import org.quesel.App
+import org.quesel.runSafely
 
 /**
  * What the app on screen reports about the vertical scroller under the middle of the screen,
@@ -27,7 +28,7 @@ internal object ScrollProbe {
     fun probe(svc: AccessibilityService, up: Boolean, after: (Probe) -> Unit) {
         App.bg.execute {
             // A tree that changes under the walk reports nothing; the capture uses a plain swipe.
-            val p = runCatching {
+            val p = runSafely {
                 walk(svc) { chain, area -> Probe(if (chain.isEmpty()) null else chain.any { can(it.node, up) }, area) }
             }.getOrElse { Probe(null, displayBounds(svc)) }
             App.ui { after(p) }
@@ -37,7 +38,7 @@ internal object ScrollProbe {
     fun scrollTowardsTop(svc: AccessibilityService, after: (Boolean) -> Unit) {
         App.bg.execute {
             // A failed action is reported as "did not move", which ends the walk to the top.
-            val moved = runCatching {
+            val moved = runSafely {
                 walk(svc) { chain, _ ->
                     val node = chain.firstOrNull { can(it.node, up = true) }?.node ?: return@walk false
                     val action = if (AccessibilityAction.ACTION_SCROLL_UP.id in ids(node)) AccessibilityAction.ACTION_SCROLL_UP
@@ -52,12 +53,12 @@ internal object ScrollProbe {
 
     /** Runs [block] with the chain and area, recycling every node and window after it. */
     private inline fun <T> walk(svc: AccessibilityService, block: (List<Scroller>, Rect) -> T): T {
-        val windows = runCatching { svc.windows }.getOrNull().orEmpty() // no windows: whole display
+        val windows = runSafely { svc.windows }.getOrNull().orEmpty() // no windows: whole display
         val nodes = ArrayList<AccessibilityNodeInfo>()
         try {
             val area = appBounds(windows) ?: displayBounds(svc)
             // Unreadable window content reports no scroller; the caller falls back to swiping.
-            val root = runCatching { svc.rootInActiveWindow }.getOrNull() ?: return block(emptyList(), area)
+            val root = runSafely { svc.rootInActiveWindow }.getOrNull() ?: return block(emptyList(), area)
             nodes += root
             if (root.packageName?.toString() == svc.packageName) return block(emptyList(), area)
             val cx = area.centerX()
@@ -77,14 +78,14 @@ internal object ScrollProbe {
                 if (node.isScrollable && r.height() >= minHeight && !horizontal(node)) found += Scroller(node, depth)
                 for (i in 0 until node.childCount) {
                     // The tree can lose a child while it is read: that branch is simply skipped.
-                    runCatching { node.getChild(i) }.getOrNull()?.let { nodes += it; stack.addLast(Scroller(it, depth + 1)) }
+                    runSafely { node.getChild(i) }.getOrNull()?.let { nodes += it; stack.addLast(Scroller(it, depth + 1)) }
                 }
             }
             return block(found.sortedByDescending { it.depth }, area)
         } finally {
             if (Build.VERSION.SDK_INT < 33) {
-                nodes.forEach { runCatching { it.recycle() } }
-                windows.forEach { runCatching { it.recycle() } }
+                nodes.forEach { runSafely { it.recycle() } }
+                windows.forEach { runSafely { it.recycle() } }
             }
         }
     }
@@ -120,7 +121,4 @@ internal object ScrollProbe {
         activeAppWindow(windows)?.getBoundsInScreen(r) ?: return null
         return r.takeUnless { it.isEmpty }
     }
-
-    private fun displayBounds(svc: AccessibilityService) =
-        svc.resources.displayMetrics.let { Rect(0, 0, it.widthPixels, it.heightPixels) }
 }

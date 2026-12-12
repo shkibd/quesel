@@ -172,7 +172,7 @@ class HistoryActivity : AppCompatActivity() {
         HistoryStore.entries { list ->
             if (isDestroyed) return@entries
             // Sorting and the lowercase search fields are the heavy part: keep them off the UI thread.
-            App.bg.execute {
+            App.work.execute {
                 val sorted = list.sortedWith(compareByDescending<HistoryEntry> { it.time }.thenByDescending { it.id })
                 val hay = sorted.map { HistoryLog.haystack(it) }
                 App.ui { if (!isDestroyed && my == loadGen) { all = sorted; haystacks = hay; refresh() } }
@@ -187,13 +187,13 @@ class HistoryActivity : AppCompatActivity() {
         if (debounce) list.postDelayed(startFilter, 150) else filterNow()
     }
 
-    /** Filters on [App.bg] with the snapshot the query was made with; a newer query drops the result. */
+    /** Filters on [App.work] with the snapshot the query was made with; a newer query drops the result. */
     private fun filterNow() {
         val my = filterGen
         val entries = all
         val hay = haystacks
         val q = query
-        App.bg.execute {
+        App.work.execute {
             val found = HistoryLog.filter(entries, hay, q)
             App.ui { if (!isDestroyed && my == filterGen) showRows(found, q) }
         }

@@ -71,11 +71,11 @@ class ShareActions(private val activity: LensActivity) {
     }
 
     fun shareImage(rect: Rect?) {
-        frames.onWorker {
+        frames.onWork {
             // A crop that cannot be encoded is a real failure and gets a message, not silence.
             val jpeg = runSafely { frames.selectionJpeg(rect) }.getOrElse {
                 App.ui { if (!activity.isDestroyed) activity.notify(activity.getString(R.string.ov_could_not_share)) }
-                return@onWorker
+                return@onWork
             }
             val uri = ShareProvider.offer(activity.packageName, jpeg)
             App.ui {
@@ -96,12 +96,12 @@ class ShareActions(private val activity: LensActivity) {
      * Saves the selection (or the whole screen) at full resolution as PNG to Pictures/Quesel.
      * MediaStore insert of the app's own file: no storage permission needed.
      */
-    // The lambda runs on App.bg through FrameStore.onWorker; lint cannot see through the executor
+    // The lambda runs on App.work through FrameStore.onWork; lint cannot see through the executor
     // and assumes the UI thread, which is exactly what this method avoids.
     @android.annotation.SuppressLint("ThreadConstraint")
     fun saveImage(rect: Rect?) {
         val f = frames.frame ?: return
-        frames.onWorker {
+        frames.onWork {
             val r = runSafely {
                 val reg = rect ?: Rect(0, 0, f.width, f.height)
                 val bmp = frames.cropOf(f, reg)
@@ -183,10 +183,10 @@ class ShareActions(private val activity: LensActivity) {
     }
 
     /** A software copy of [frame]'s [rect], at most 320 px on the long side. */
-    private fun thumbnail(frame: android.graphics.Bitmap, rect: Rect): android.graphics.Bitmap? = runCatching {
-        if (frame.isRecycled) return@runCatching null
+    private fun thumbnail(frame: android.graphics.Bitmap, rect: Rect): android.graphics.Bitmap? = runSafely {
+        if (frame.isRecycled) return@runSafely null
         val r = Rect(rect)
-        if (!r.intersect(0, 0, frame.width, frame.height)) return@runCatching null
+        if (!r.intersect(0, 0, frame.width, frame.height)) return@runSafely null
         frames.scaledCrop(frame, r, 320, 320)
     }.getOrNull()
 }

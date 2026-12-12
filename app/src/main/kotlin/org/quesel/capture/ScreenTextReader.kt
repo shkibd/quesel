@@ -8,8 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.InputType
-import android.view.WindowInsets
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import org.quesel.Prefs
@@ -32,8 +30,9 @@ internal object ScreenTextReader {
         val bounds = Rect()
         val args = Bundle()
         val text = StringBuilder()
-        val centers = ArrayList<Float>()
+        var centers = FloatArray(64)
         val box = RectF()
+        val probe = Region()
         val visual = VisualLine()
         val boxes = BoxCounter()
     }
@@ -52,7 +51,9 @@ internal object ScreenTextReader {
         val appText = Prefs.appText
         val scratch = Scratch()
         val windows = runSafely { svc.windows }.getOrNull().orEmpty() // no windows: OCR covers the screen
-        val nodes = ArrayList<AccessibilityNodeInfo>()
+        // The platform no longer needs recycling on 33+, so the wrappers are not retained there.
+        val keepNodes = Build.VERSION.SDK_INT < 33
+        val nodes = if (keepNodes) ArrayList<AccessibilityNodeInfo>() else null
         val deadline = SystemClock.elapsedRealtime() + 600
         var budget = 5000
         val covered = Region() // windows are listed top first: text under a higher window is hidden
@@ -69,7 +70,7 @@ internal object ScreenTextReader {
                     (wb.bottom <= topBar || wb.top >= frameHeight - bottomBar)
                 // A window whose tree is unavailable is left to OCR.
                 val root = if (inBarWindow) null else runSafely { win.root }.getOrNull()
-                if (root != null) nodes += root
+                if (root != null && nodes != null) nodes += root
                 if (root != null && root.packageName?.toString() !in excluded) {
                     val stack = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
                     while (stack.isNotEmpty() && budget-- > 0 && SystemClock.elapsedRealtime() < deadline && current()) {
@@ -82,7 +83,7 @@ internal object ScreenTextReader {
                         }
                         for (i in n.childCount - 1 downTo 0) {
                             // The tree can lose a child while it is read: that branch is skipped.
-                            runSafely { n.getChild(i) }.getOrNull()?.let { nodes += it; stack.addLast(it) }
+                            runSafely { n.getChild(i) }.getOrNull()?.let { if (nodes != null) nodes += it; stack.addLast(it) }
                         }
                     }
                 }
@@ -94,20 +95,13 @@ internal object ScreenTextReader {
             return ScreenText.Read.of(ScreenText.Read.Walk(out, lineWindow.toIntArray(), found, imageWindow.toIntArray(), bounds))
         } finally {
             // Recycle failures are harmless: the platform may already have done it.
-            if (Build.VERSION.SDK_INT < 33) {
-                nodes.forEach { runSafely { it.recycle() } }
-                windows.forEach { runSafely { it.recycle() } }
-            }
+            nodes?.forEach { runSafely { it.recycle() } }
+            if (Build.VERSION.SDK_INT < 33) windows.forEach { runSafely { it.recycle() } }
         }
     }
 
     /** Status bar and navigation bar heights, in screen pixels; call on the main thread. */
-    internal fun bars(svc: AccessibilityService): Pair<Int, Int> = logged("screen bar insets") {
-        val wm = svc.getSystemService(WindowManager::class.java) ?: return@logged 0 to 0
-        val i = wm.maximumWindowMetrics.windowInsets.getInsetsIgnoringVisibility(
-            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-        i.top to i.bottom
-    }.getOrDefault(0 to 0)
+    internal fun bars(svc: AccessibilityService): Pair<Int, Int> = systemBarInsets(svc)
 
     /**
      * Whether a node holds a password: the platform's flag, or an input type with a password
@@ -155,6 +149,8 @@ internal object ScreenTextReader {
                       out: MutableList<TextLine>, s: Scratch) {
         val nb = s.bounds; n.getBoundsInScreen(nb)
         if (nb.isEmpty) return
+        // A node wholly under a higher window is never shown: skip its per-character refresh.
+        if (fullyCovered(covered, nb, s.probe)) return
         val len = minOf(text.length, 3000)
         var rects: Array<*>? = null
         // One read per node: the available-extra-data property builds its list on every call.
@@ -187,25 +183,30 @@ internal object ScreenTextReader {
             return
         }
         val sb = s.text
-        val centers = s.centers
+        var centers = s.centers
+        var centerCount = 0
         val box = s.box
         val visualLine = s.visual
         var lastRight = 0f
+        // A growable primitive array: one Float box per character centre was 3000 boxes per node.
+        fun addCenter(x: Float) {
+            if (centerCount == centers.size) centers = centers.copyOf(maxOf(16, centerCount * 2)).also { s.centers = it }
+            centers[centerCount++] = x
+        }
         sb.setLength(0)
-        centers.clear()
         box.setEmpty()
         visualLine.reset()
         fun flush() {
-            while (sb.isNotEmpty() && sb.last() == ' ') { sb.setLength(sb.length - 1); centers.removeAt(centers.size - 1) }
+            while (sb.isNotEmpty() && sb.last() == ' ') { sb.setLength(sb.length - 1); centerCount-- }
             if (sb.isNotBlank() && box.width() > 0 && box.height() > 0)
-                out += line(sb.toString(), RectF(box), FloatArray(centers.size) { (centers[it] - box.left) / box.width() })
-            sb.setLength(0); centers.clear(); box.setEmpty(); visualLine.reset()
+                out += line(sb.toString(), RectF(box), FloatArray(centerCount) { (centers[it] - box.left) / box.width() })
+            sb.setLength(0); centerCount = 0; box.setEmpty(); visualLine.reset()
         }
         for (i in 0 until len) {
             val ch = text[i]
             if (ch == '\n' || ch == '\r') { flush(); continue }
             val r = rects.getOrNull(i) as? RectF
-            if (ch.isWhitespace()) { if (sb.isNotEmpty()) { sb.append(' '); centers += r?.centerX() ?: lastRight } ; continue }
+            if (ch.isWhitespace()) { if (sb.isNotEmpty()) { sb.append(' '); addCenter(r?.centerX() ?: lastRight) } ; continue }
             if (r == null || r.isEmpty || !nb.contains(r.centerX().toInt(), r.centerY().toInt()) ||
                 covered.contains(r.centerX().toInt(), r.centerY().toInt())) { flush(); continue }
             // A character off the line's band, or a jump back against its script's direction,
@@ -222,10 +223,19 @@ internal object ScreenTextReader {
                 if (sb.isNotEmpty() && visualLine.startsNewLine(codePoint, box.top, box.bottom, r.left, r.top, r.right, r.bottom)) flush()
                 visualLine.remember(codePoint, r.left, r.right)
             }
-            sb.append(ch); centers += r.centerX(); lastRight = r.right
+            sb.append(ch); addCenter(r.centerX()); lastRight = r.right
             if (box.isEmpty) box.set(r) else box.union(r)
         }
         flush()
+    }
+
+    /** Whether [b] lies entirely inside the [covered] windows. */
+    private fun fullyCovered(covered: Region, b: Rect, probe: Region): Boolean {
+        // An empty region contains nothing (the first window is walked before anything is covered).
+        if (covered.isEmpty) return false
+        probe.set(covered)
+        probe.op(b, Region.Op.DIFFERENCE)
+        return probe.isEmpty
     }
 
     private fun line(text: String, b: RectF, pos: FloatArray) =

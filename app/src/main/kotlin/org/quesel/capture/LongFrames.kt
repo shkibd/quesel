@@ -1,20 +1,13 @@
 package org.quesel.capture
 
 import android.graphics.Bitmap
-import android.view.WindowInsets
-import android.view.WindowManager
 import org.quesel.core.ocr.LongShot
 
 /**
  * The status bar (with the cutout) and navigation bar heights in screen pixels: fixed rows of
  * every long-capture frame, even when the clock or an icon in them changes during the capture.
  */
-internal fun systemBars(svc: EdgeService): Pair<Int, Int> = runCatching { // unknown insets: stitch the whole frame
-    val insets = svc.getSystemService(WindowManager::class.java).maximumWindowMetrics.windowInsets
-    val type = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
-    val i = insets.getInsetsIgnoringVisibility(type)
-    i.top to i.bottom
-}.getOrDefault(0 to 0)
+internal fun systemBars(svc: EdgeService): Pair<Int, Int> = systemBarInsets(svc)
 
 /**
  * Copies the stitched rows band by band and drops each band after it is copied, so the full

@@ -16,7 +16,9 @@ inline fun <T> runSafely(block: () -> T): Result<T> =
 /**
  * A pool of up to [threads] daemon threads that all exit after [idleSeconds] without work, so the
  * always-running accessibility service keeps no idle threads (and their stacks) between uses.
- * Tasks beyond [threads] wait in the queue.
+ * Tasks beyond [threads] wait in the queue. [background] lowers every thread to
+ * THREAD_PRIORITY_BACKGROUND: use it only for work nobody is waiting for ([App.bg]); work the
+ * user waits for goes to [App.work] at default priority.
  */
 fun idlePool(name: String, threads: Int, idleSeconds: Long = 30, background: Boolean = false): ExecutorService =
     ThreadPoolExecutor(threads, threads, idleSeconds, TimeUnit.SECONDS, LinkedBlockingQueue()) { r ->

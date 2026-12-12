@@ -6,7 +6,6 @@ import org.quesel.core.ocr.PaddleRecognizer
 import org.quesel.core.ocr.Quad
 import org.quesel.core.ocr.TextLine
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Reads text lines on up to four worker threads. Workers take the next line from a shared queue,
@@ -14,17 +13,12 @@ import java.util.concurrent.atomic.AtomicLong
  * interleaved shares in release builds, with identical text.
  */
 object ReadPool {
-    /** Debug traces: wall time of [read] calls, the workers' busy time inside them, and the calls. */
-    val wallNanos = AtomicLong(); val busyNanos = AtomicLong(); val reads = AtomicInteger()
-
     private val pool by lazy { org.quesel.idlePool("ocr-rec", 4) } // gone after 30 s without a read
 
     /** Reads [quads] with [r]'s networks on [workers] threads; lines come back in [quads] order. */
     fun read(r: PaddleRecognizer, img: ArgbImage, quads: List<Quad>, workers: Int, powersave: Int,
-             cancelled: () -> Boolean = { false }): List<TextLine> {
-        val t0 = System.nanoTime(); reads.incrementAndGet()
-        try { return readTimed(r, img, quads, workers, powersave, cancelled) } finally { wallNanos.addAndGet(System.nanoTime() - t0) }
-    }
+             cancelled: () -> Boolean = { false }): List<TextLine> =
+        ReadTiming.timed { readTimed(r, img, quads, workers, powersave, cancelled) }
 
     private fun readTimed(r: PaddleRecognizer, img: ArgbImage, quads: List<Quad>, workers: Int, powersave: Int,
                           cancelled: () -> Boolean): List<TextLine> {
@@ -40,7 +34,7 @@ object ReadPool {
         val next = AtomicInteger(); val stop = java.util.concurrent.atomic.AtomicBoolean()
         val found = arrayOfNulls<TextLine>(quads.size)
         val futures = (0 until n).map { pool.submit {
-            val tb = System.nanoTime()
+            val tb = ReadTiming.start()
             // Only a real mode needs the affinity change: ncnn's set_cpu_powersave also starts an
             // OpenMP team per call, so 0 in each worker left four idle teams behind after every read.
             if (powersave != 0) NcnnNet.powersave(powersave)
@@ -53,7 +47,7 @@ object ReadPool {
                 val q = order[i]
                 found[q] = reader.recognize(img, quads[q])
             }
-            busyNanos.addAndGet(System.nanoTime() - tb)
+            ReadTiming.busy(tb)
         } }
         // If one reader throws, ask the others to stop but let every get() finish: they share the
         // caller's networks, so returning early would let Runtime.use end while they still read.

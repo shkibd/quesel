@@ -6,6 +6,17 @@ import ai.onnxruntime.OrtSession
 import java.nio.FloatBuffer
 
 /**
+ * Whether the OCR hot path collects timing counters (nanoTime calls and atomics). The app sets
+ * it once at start from BuildConfig.DEBUG, which core cannot see: release builds leave the
+ * counters at zero instead of paying for them on every line and every read. The debug log that
+ * prints the counters is unchanged.
+ */
+object OcrTiming {
+    /** Set once at start, before any read; only the debug log reads the counters afterwards. */
+    @JvmField @Volatile var enabled = false
+}
+
+/**
  * Per-worker scratch for [OcrNet.classify]: the greedy CTC argmax result of the last line.
  * The default holds a full-width line for every bundled reader (at most about 400 steps);
  * a larger output grows it, so a line is not normally inferred twice.

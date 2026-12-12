@@ -3,6 +3,7 @@ package org.quesel
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import org.quesel.core.ocr.OcrTiming
 import java.util.concurrent.ExecutorService
 
 /**
@@ -14,30 +15,16 @@ class App : Application() {
         super.onCreate()
         instance = this
         DebugStrict.install()
+        // Release builds must not pay for the OCR timing counters; core cannot see BuildConfig.
+        OcrTiming.enabled = BuildConfig.DEBUG
         Prefs.migrate()
         // Models installed before files were stamped with their hash are checked once.
         io.execute { verifyInstalledModelsOnStart() }
     }
 
-    /**
-     * Short of memory: free the models and their caches now instead of after the idle time, and a
-     * screenshot no overlay took. RUNNING_LOW/CRITICAL no longer arrive on API 34+ (the app is
-     * killed instead), but minSdk 30 still gets them. Not on UI_HIDDEN: closing the overlay must
-     * keep the models for a quick reopen.
-     */
-    @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_BACKGROUND || level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL) {
-            bg.execute {
-                org.quesel.ml.Runtime.unloadAll()
-                org.quesel.ml.LocalMt.clearCache()
-                org.quesel.ml.LangId.clearCache()
-                org.quesel.net.Net.clearCache()
-                org.quesel.net.CloudOcr.clearCache()
-            }
-            org.quesel.capture.Shot.dropStale()
-        }
+        trimMemory(level)
     }
 
     companion object {
@@ -46,7 +33,17 @@ class App : Application() {
 
         val main = Handler(Looper.getMainLooper())
 
-        /** CPU work (ML, parsing): two low-priority threads, gone after 30 s without work. */
+        /**
+         * Work the user is waiting for (a selection's OCR, a translation after a tap, the results
+         * panel's reads): default priority, two threads, so a tap's answer is not scheduled
+         * behind the background CPU work below. Tasks that only feed a later answer stay off it.
+         */
+        val work: ExecutorService = idlePool("quesel-work", 2)
+
+        /**
+         * CPU work nobody waits for (the pre-read, Live Translate, cache trims, model
+         * verification): two low-priority threads, gone after 30 s without work.
+         */
         val bg: ExecutorService = idlePool("quesel-bg", 2, background = true)
 
         /**

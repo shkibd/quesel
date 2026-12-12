@@ -12,6 +12,7 @@ import java.util.Currency
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import org.quesel.App
+import org.quesel.runSafely
 import org.quesel.R
 import org.quesel.core.net.WebLinks
 import org.quesel.core.text.CodeText
@@ -88,7 +89,7 @@ object EntityFinder {
             running[text]?.let { return it }
             val future = CompletableFuture<List<Action>>()
             running[text] = future
-            App.bg.execute {
+            App.work.execute {
                 // The three platform regexes are the UI-thread cost this pass exists to avoid.
                 val quick = if (synchronized(cache) { quickCache.containsKey(text) }) null else quick(text)
                 if (quick != null) synchronized(cache) {
@@ -98,7 +99,7 @@ object EntityFinder {
                     }
                 }
                 // A classifier pass that fails on this device still leaves the quick actions.
-                val result = runCatching { slowActions(text, my) }.getOrNull().orEmpty()
+                val result = runSafely { slowActions(text, my) }.getOrNull().orEmpty()
                 synchronized(running) { if (running[text] === future) running.remove(text) }
                 future.complete(result)
             }
@@ -232,7 +233,7 @@ object EntityFinder {
 
     private class Link(val start: Int, val end: Int, val type: String)
 
-    private fun classifyLinks(text: String): List<Link> = if (!org.quesel.Prefs.textClassifier) emptyList() else runCatching {
+    private fun classifyLinks(text: String): List<Link> = if (!org.quesel.Prefs.textClassifier) emptyList() else runSafely {
         val tc = App.instance.getSystemService(TextClassificationManager::class.java).textClassifier
         val request = TextLinks.Request.Builder(text)
             .setEntityConfig(TextClassifier.EntityConfig.Builder().setIncludedTypes(ENTITY_TYPES).build())
@@ -242,7 +243,7 @@ object EntityFinder {
         for (link in links.links) {
             for (j in 0 until link.entityCount) {
                 // A link type that cannot be read is no action, not a failed pass.
-                val type = runCatching { link.getEntity(j) }.getOrNull() ?: continue
+                val type = runSafely { link.getEntity(j) }.getOrNull() ?: continue
                 if (type in ENTITY_TYPES) out += Link(link.start, link.end, type)
             }
         }
@@ -263,14 +264,14 @@ object EntityFinder {
 
     private fun convert(m: FoundMoney): Action? {
         // The device's currency is optional: without it the conversion action is left out.
-        val local = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrNull() ?: return null
+        val local = runSafely { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrNull() ?: return null
         if (m.currency == local) return null
         val query = "${Money.decimal(m.amount, m.currency)} ${m.currency} to $local"
         return Action(App.instance.getString(R.string.set_convert_web, m.text.trim().take(24)), Intent(), query)
     }
 
     /** The device's date order, so "12/08/2026" means what the user's locale says it means. */
-    private fun dayFirst(): Boolean = runCatching {
+    private fun dayFirst(): Boolean = runSafely {
         DateFormat.getDateFormatOrder(App.instance).firstOrNull() == 'd'
     }.getOrDefault(true) // no date-format service: fall back to the more common day-first order
 
