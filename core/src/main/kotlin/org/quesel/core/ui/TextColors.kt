@@ -31,8 +31,19 @@ object TextColors {
     private const val DARK = 0xFF141414.toInt()
     private const val LIGHT = 0xFFF5F5F5.toInt()
     private const val MAX_SAMPLES = 4096
+    /** The outline samples: 25 columns above and below plus 9 rows left and right, two each. */
+    private const val RING_SAMPLES = 68
     /** RGB distance between inks of one paragraph's lines stays well under this. */
     private const val SAME_INK = 40.0
+
+    /**
+     * The sRGB linearisation of every 8-bit channel value. Each entry is computed with exactly
+     * the formula [luminance] used per channel, so the contrast decisions stay bit-identical.
+     */
+    private val LINEAR = DoubleArray(256) { value ->
+        val c = value / 255.0
+        if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+    }
 
     fun of(img: ArgbImage, box: TurnedBox): Colors {
         val c = cos(box.angle); val s = sin(box.angle)
@@ -42,61 +53,146 @@ object TextColors {
             return img.pixels[y * img.width + x]
         }
         val hw = box.width / 2; val hh = box.height / 2
-        val ring = ArrayList<Int>()
-        for (k in 0..24) { val u = -hw - 2 + (2 * hw + 4) * k / 24; ring += at(u, -hh - 2); ring += at(u, hh + 2) }
-        for (k in 0..8) { val v = -hh - 2 + (2 * hh + 4) * k / 8; ring += at(-hw - 2, v); ring += at(hw + 2, v) }
-        // A grid over the block, fine enough to land on strokes a few pixels wide.
+        val ring = IntArray(RING_SAMPLES)
+        var ringCount = 0
+        for (k in 0..24) { val u = -hw - 2 + (2 * hw + 4) * k / 24; ring[ringCount++] = at(u, -hh - 2); ring[ringCount++] = at(u, hh + 2) }
+        for (k in 0..8) { val v = -hh - 2 + (2 * hh + 4) * k / 8; ring[ringCount++] = at(-hw - 2, v); ring[ringCount++] = at(hw + 2, v) }
+        // A grid over the block, fine enough to land on strokes a few pixels wide. Two spare
+        // columns and rows cover the float step's rounding at the edges.
         val step = max(1f, sqrt(box.width * box.height / MAX_SAMPLES))
-        val inside = ArrayList<Int>()
+        val columns = (box.width / step).toInt().coerceAtLeast(1) + 2
+        val rows = (box.height / step).toInt().coerceAtLeast(1) + 2
+        val inside = IntArray(columns * rows)
+        var insideCount = 0
         var v = -hh + step / 2
         while (v < hh) {
             var u = -hw + step / 2
-            while (u < hw) { inside += at(u, v); u += step }
+            while (u < hw) { inside[insideCount++] = at(u, v); u += step }
             v += step
         }
-        return split(ring, inside)
+        return split(ring, ringCount, inside, insideCount)
     }
 
     /** The background and ink of a block from the pixels just outside it ([ring]) and inside it. */
-    fun split(ring: List<Int>, inside: List<Int>): Colors {
-        val outside = commonest(ring)
-        if (inside.isEmpty()) return Colors(outside, readableOn(outside))
-        var a = rgb(outside)
-        var b = rgb(inside.maxBy { dist(rgb(it), a) })
-        val group = BooleanArray(inside.size)
-        repeat(8) {
-            val sa = DoubleArray(3); val sb = DoubleArray(3); var na = 0; var nb = 0
-            for (i in inside.indices) {
-                val p = rgb(inside[i])
-                group[i] = dist(p, b) < dist(p, a)
-                val sum = if (group[i]) sb.also { nb++ } else sa.also { na++ }
-                for (k in 0..2) sum[k] += p[k]
-            }
-            if (na > 0) a = DoubleArray(3) { sa[it] / na }
-            if (nb > 0) b = DoubleArray(3) { sb[it] / nb }
+    fun split(ring: List<Int>, inside: List<Int>): Colors =
+        split(ring.toIntArray(), ring.size, inside.toIntArray(), inside.size)
+
+    private fun split(ring: IntArray, ringCount: Int, inside: IntArray, insideCount: Int): Colors {
+        val outside = commonest(ring, ringCount)
+        if (insideCount == 0) return Colors(outside, readableOn(outside))
+        var ar = channel(outside, 16); var ag = channel(outside, 8); var ab = channel(outside)
+        // The farthest pixel of the block from the outline seeds the second mean.
+        var br = 0.0; var bg = 0.0; var bb = 0.0
+        var farthest = -1.0
+        for (i in 0 until insideCount) {
+            val color = inside[i]
+            val r = channel(color, 16); val g = channel(color, 8); val b = channel(color)
+            val distance = squared(r - ar) + squared(g - ag) + squared(b - ab)
+            if (distance > farthest) { farthest = distance; br = r; bg = g; bb = b }
         }
-        val inB = group.count { it }
-        val bgGroup = inB > inside.size - inB
+        // Scalar accumulators, not a DoubleArray per pixel per iteration.
+        val group = BooleanArray(insideCount)
+        repeat(8) {
+            var sar = 0.0; var sag = 0.0; var sab = 0.0; var na = 0
+            var sbr = 0.0; var sbg = 0.0; var sbb = 0.0; var nb = 0
+            for (i in 0 until insideCount) {
+                val color = inside[i]
+                val r = channel(color, 16); val g = channel(color, 8); val b = channel(color)
+                val inB = squared(r - br) + squared(g - bg) + squared(b - bb) <
+                    squared(r - ar) + squared(g - ag) + squared(b - ab)
+                group[i] = inB
+                if (inB) { sbr += r; sbg += g; sbb += b; nb++ } else { sar += r; sag += g; sab += b; na++ }
+            }
+            if (na > 0) { ar = sar / na; ag = sag / na; ab = sab / na }
+            if (nb > 0) { br = sbr / nb; bg = sbg / nb; bb = sbb / nb }
+        }
+        var inB = 0
+        for (i in 0 until insideCount) if (group[i]) inB++
+        val bgGroup = inB > insideCount - inB
         // Medians, not means: the anti-aliased pixels between ink and background sit in both
         // groups' tails and would pull a mean towards the other colour.
-        val background = median(inside.indices.filter { group[it] == bgGroup }.map { rgb(inside[it]) })
-        val bg = rgb(background)
-        val ink = inside.indices.filter { group[it] != bgGroup }.map { rgb(inside[it]) }
-            .sortedByDescending { dist(it, bg) }.let { it.take(max(1, it.size / 2)) }
-        if (ink.isEmpty()) return Colors(background, readableOn(background))
-        val inkColor = median(ink)
+        val bgRed = IntArray(insideCount); val bgGreen = IntArray(insideCount); val bgBlue = IntArray(insideCount)
+        var bgCount = 0
+        for (i in 0 until insideCount) {
+            if (group[i] == bgGroup) {
+                val color = inside[i]
+                bgRed[bgCount] = (color shr 16) and 0xff
+                bgGreen[bgCount] = (color shr 8) and 0xff
+                bgBlue[bgCount] = color and 0xff
+                bgCount++
+            }
+        }
+        val background = pack(median(bgRed, bgCount), median(bgGreen, bgCount), median(bgBlue, bgCount))
+        val inkCount = insideCount - bgCount
+        if (inkCount == 0) return Colors(background, readableOn(background))
+        // The ink group's farthest half decides the ink, so the anti-aliased edge does not.
+        val inkColors = IntArray(inkCount)
+        val inkDistances = DoubleArray(inkCount)
+        val bgr = channel(background, 16); val bgg = channel(background, 8); val bgb = channel(background)
+        var inkAt = 0
+        for (i in 0 until insideCount) {
+            if (group[i] != bgGroup) {
+                val color = inside[i]
+                val r = channel(color, 16); val g = channel(color, 8); val b = channel(color)
+                inkColors[inkAt] = color
+                inkDistances[inkAt] = squared(r - bgr) + squared(g - bgg) + squared(b - bgb)
+                inkAt++
+            }
+        }
+        sortDescending(inkDistances, inkColors, inkCount)
+        val take = max(1, inkCount / 2)
+        val inkRed = IntArray(take); val inkGreen = IntArray(take); val inkBlue = IntArray(take)
+        for (i in 0 until take) {
+            val color = inkColors[i]
+            inkRed[i] = (color shr 16) and 0xff
+            inkGreen[i] = (color shr 8) and 0xff
+            inkBlue[i] = color and 0xff
+        }
+        val inkColor = pack(median(inkRed, take), median(inkGreen, take), median(inkBlue, take))
         return Colors(background, if (contrast(inkColor, background) >= MIN_CONTRAST) inkColor else readableOn(background))
     }
 
-    /** The per-channel median of [pixels]. */
-    private fun median(pixels: List<DoubleArray>): Int =
-        pack(DoubleArray(3) { k -> pixels.map { it[k] }.sorted()[pixels.size / 2] })
+    /** The per-channel median of the first [count] values: the same primitive sort, upper median. */
+    private fun median(values: IntArray, count: Int): Int {
+        val sorted = values.copyOf(count)
+        sorted.sort()
+        return sorted[count / 2]
+    }
 
-    /** The colour most of [pixels] share, to a 5-bit-per-channel bucket, as the mean of that bucket. */
-    private fun commonest(pixels: List<Int>): Int {
-        val buckets = pixels.groupBy { ((it shr 19) and 0x1f shl 10) or ((it shr 11) and 0x1f shl 5) or ((it shr 3) and 0x1f) }
-        val top = buckets.values.maxBy { it.size }
-        return pack(DoubleArray(3) { k -> top.sumOf { rgb(it)[k] } / top.size })
+    /** Stable descending sort, so equal distances keep their encounter order as `sortedByDescending` did. */
+    private fun sortDescending(keys: DoubleArray, values: IntArray, count: Int) {
+        if (count < 2) return
+        val tempKeys = DoubleArray(count)
+        val tempValues = IntArray(count)
+        mergeSort(keys, values, tempKeys, tempValues, 0, count)
+    }
+
+    private fun mergeSort(
+        keys: DoubleArray,
+        values: IntArray,
+        tempKeys: DoubleArray,
+        tempValues: IntArray,
+        from: Int,
+        to: Int,
+    ) {
+        if (to - from < 2) return
+        val middle = (from + to) ushr 1
+        mergeSort(keys, values, tempKeys, tempValues, from, middle)
+        mergeSort(keys, values, tempKeys, tempValues, middle, to)
+        var left = from; var right = middle; var output = from
+        while (left < middle && right < to) {
+            // Left wins ties: the input order was ascending pixel index.
+            if (keys[left] >= keys[right]) {
+                tempKeys[output] = keys[left]; tempValues[output] = values[left]; left++
+            } else {
+                tempKeys[output] = keys[right]; tempValues[output] = values[right]; right++
+            }
+            output++
+        }
+        while (left < middle) { tempKeys[output] = keys[left]; tempValues[output] = values[left]; left++; output++ }
+        while (right < to) { tempKeys[output] = keys[right]; tempValues[output] = values[right]; right++; output++ }
+        System.arraycopy(tempKeys, from, keys, from, to - from)
+        System.arraycopy(tempValues, from, values, from, to - from)
     }
 
     /**
@@ -114,18 +210,45 @@ object TextColors {
         return (max(lx, ly) + 0.05) / (min(lx, ly) + 0.05)
     }
 
-    private fun luminance(color: Int): Double {
-        fun channel(shift: Int): Double {
-            val c = ((color shr shift) and 0xff) / 255.0
-            return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+    private fun luminance(color: Int): Double =
+        0.2126 * LINEAR[(color shr 16) and 0xff] +
+            0.7152 * LINEAR[(color shr 8) and 0xff] +
+            0.0722 * LINEAR[color and 0xff]
+
+    /** The colour most of the first [count] [pixels] share, to a 5-bit-per-channel bucket, as the mean of that bucket. */
+    private fun commonest(pixels: IntArray, count: Int): Int {
+        require(count > 0) { "a block needs at least one outline pixel" }
+        // No groupBy maps: buckets are small and tie order must stay the first-seen bucket.
+        var topBucket = 0
+        var topCount = 0
+        for (i in 0 until count) {
+            val bucket = bucketOf(pixels[i])
+            var seen = 0
+            for (j in 0 until count) if (bucketOf(pixels[j]) == bucket) seen++
+            if (seen > topCount) { topCount = seen; topBucket = bucket }
         }
-        return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+        var red = 0.0; var green = 0.0; var blue = 0.0
+        for (i in 0 until count) {
+            val color = pixels[i]
+            if (bucketOf(color) == topBucket) {
+                red += channel(color, 16); green += channel(color, 8); blue += channel(color)
+            }
+        }
+        return pack((red / topCount).toInt(), (green / topCount).toInt(), (blue / topCount).toInt())
     }
 
-    private fun rgb(color: Int) = doubleArrayOf(((color shr 16) and 0xff).toDouble(), ((color shr 8) and 0xff).toDouble(), (color and 0xff).toDouble())
+    private fun bucketOf(color: Int) =
+        ((color shr 19) and 0x1f shl 10) or ((color shr 11) and 0x1f shl 5) or ((color shr 3) and 0x1f)
 
-    private fun dist(p: DoubleArray, q: DoubleArray) = (p[0] - q[0]).pow(2) + (p[1] - q[1]).pow(2) + (p[2] - q[2]).pow(2)
+    private fun channel(color: Int, shift: Int = 0) = ((color shr shift) and 0xff).toDouble()
 
-    private fun pack(p: DoubleArray): Int =
-        (0xff shl 24) or (p[0].toInt().coerceIn(0, 255) shl 16) or (p[1].toInt().coerceIn(0, 255) shl 8) or p[2].toInt().coerceIn(0, 255)
+    private fun squared(value: Double) = value * value
+
+    private fun rgb(color: Int) = doubleArrayOf(channel(color, 16), channel(color, 8), channel(color))
+
+    private fun dist(p: DoubleArray, q: DoubleArray) =
+        squared(p[0] - q[0]) + squared(p[1] - q[1]) + squared(p[2] - q[2])
+
+    private fun pack(red: Int, green: Int, blue: Int): Int =
+        (0xff shl 24) or (red.coerceIn(0, 255) shl 16) or (green.coerceIn(0, 255) shl 8) or blue.coerceIn(0, 255)
 }

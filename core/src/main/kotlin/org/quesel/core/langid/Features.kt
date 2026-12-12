@@ -3,16 +3,21 @@ package org.quesel.core.langid
 /** Feature extraction and the forward pass of CLD3's embedding network. */
 internal object Features {
     private const val CONCAT_SIZE = 80
+    /** Audit 2.1 called this a hang hazard; [TextSqueeze.select] caps the input near 705 bytes. */
     private const val COUNTER_CAPACITY = 4096
 
     fun scores(model: Cld3Model, text: ByteArray): FloatArray {
         val concat = FloatArray(CONCAT_SIZE)
-        addNgrams(model, model.embeddings[0], concat, text, size = 2, dimensions = 1000)
-        addNgrams(model, model.embeddings[1], concat, text, size = 4, dimensions = 5000)
+        // The character segmentation and transformed buffer do not depend on the n-gram size:
+        // build them once instead of once per embedding.
+        val chars = Chars(text)
+        val ngram = ByteArray(4 * 4 + 4)
+        addNgrams(model, model.embeddings[0], concat, chars, ngram, size = 2, dimensions = 1000)
+        addNgrams(model, model.embeddings[1], concat, chars, ngram, size = 4, dimensions = 5000)
         addRelevantScripts(model, model.embeddings[2], concat, text)
         addScript(model, model.embeddings[3], concat, text)
-        addNgrams(model, model.embeddings[4], concat, text, size = 3, dimensions = 5000)
-        addNgrams(model, model.embeddings[5], concat, text, size = 1, dimensions = 100)
+        addNgrams(model, model.embeddings[4], concat, chars, ngram, size = 3, dimensions = 5000)
+        addNgrams(model, model.embeddings[5], concat, chars, ngram, size = 1, dimensions = 100)
         return forward(model, concat)
     }
 
@@ -36,72 +41,87 @@ internal object Features {
         return scores
     }
 
+    /**
+     * The text's characters and its transformed form: a `^` before the text, `$ ^` for each
+     * space, a `$` after it. Built once in [scores] for every n-gram size.
+     */
+    private class Chars(text: ByteArray) {
+        val transformedStarts: IntArray
+        val transformedLengths: IntArray
+        val transformed: ByteArray
+        /** Entries in [transformed], not characters in the source text. */
+        val count: Int
+
+        init {
+            val starts = IntArray(text.size)
+            val lengths = IntArray(text.size)
+            var chars = 0
+            var position = 0
+            while (position < text.size) {
+                val length = Scripts.oneCharLen(text[position].toInt() and 0xFF)
+                if (position + length > text.size) break
+                starts[chars] = position
+                lengths[chars] = length
+                chars++
+                position += length
+            }
+            transformedStarts = IntArray(chars * 3 + 3)
+            transformedLengths = IntArray(chars * 3 + 3)
+            transformed = ByteArray(text.size * 3 + 8)
+            var used = 0
+            var added = 0
+            fun addChar(source: ByteArray, start: Int, length: Int) {
+                transformedStarts[added] = used
+                transformedLengths[added] = length
+                System.arraycopy(source, start, transformed, used, length)
+                used += length
+                added++
+            }
+            fun addByte(value: Byte) {
+                transformedStarts[added] = used
+                transformedLengths[added] = 1
+                transformed[used++] = value
+                added++
+            }
+            addByte('^'.code.toByte())
+            for (index in 0 until chars) {
+                if (lengths[index] == 1 && text[starts[index]] == ' '.code.toByte()) {
+                    addByte('$'.code.toByte())
+                    addByte(' '.code.toByte())
+                    addByte('^'.code.toByte())
+                } else {
+                    addChar(text, starts[index], lengths[index])
+                }
+            }
+            addByte('$'.code.toByte())
+            count = added
+        }
+    }
+
     private fun addNgrams(
         model: Cld3Model,
         embedding: Cld3Model.Embedding,
         concat: FloatArray,
-        text: ByteArray,
+        chars: Chars,
+        ngram: ByteArray,
         size: Int,
         dimensions: Int,
     ) {
         if (embedding.dim != embedding.cols) return
-        val starts = IntArray(text.size)
-        val lengths = IntArray(text.size)
-        var chars = 0
-        var position = 0
-        while (position < text.size) {
-            val length = Scripts.oneCharLen(text[position].toInt() and 0xFF)
-            if (position + length > text.size) break
-            starts[chars] = position
-            lengths[chars] = length
-            chars++
-            position += length
-        }
-        val transformedStarts = IntArray(chars * 3 + 3)
-        val transformedLengths = IntArray(chars * 3 + 3)
-        val transformed = ByteArray(text.size * 3 + 8)
-        var used = 0
-        var count = 0
-        fun addChar(source: ByteArray, start: Int, length: Int) {
-            transformedStarts[count] = used
-            transformedLengths[count] = length
-            System.arraycopy(source, start, transformed, used, length)
-            used += length
-            count++
-        }
-        fun addByte(value: Byte) {
-            transformedStarts[count] = used
-            transformedLengths[count] = 1
-            transformed[used++] = value
-            count++
-        }
-        addByte('^'.code.toByte())
-        for (index in 0 until chars) {
-            if (lengths[index] == 1 && text[starts[index]] == ' '.code.toByte()) {
-                addByte('$'.code.toByte())
-                addByte(' '.code.toByte())
-                addByte('^'.code.toByte())
-            } else {
-                addChar(text, starts[index], lengths[index])
-            }
-        }
-        addByte('$'.code.toByte())
-
         val counter = Counter(COUNTER_CAPACITY)
-        val ngram = ByteArray(4 * size + 4)
         var total = 0
-        for (start in 0..count - size) {
+        for (start in 0..chars.count - size) {
             var length = 0
             var okay = true
             for (offset in 0 until size) {
                 val index = start + offset
-                if (transformedLengths[index] == 1 && transformed[transformedStarts[index]] == ' '.code.toByte()) {
+                if (chars.transformedLengths[index] == 1 && chars.transformed[chars.transformedStarts[index]] == ' '.code.toByte()) {
                     okay = false
                     break
                 }
-                val charStart = transformedStarts[index]
-                val charLength = transformedLengths[index]
-                System.arraycopy(transformed, charStart, ngram, length, charLength)
+                val charStart = chars.transformedStarts[index]
+                val charLength = chars.transformedLengths[index]
+                System.arraycopy(chars.transformed, charStart, ngram, length, charLength)
                 length += charLength
             }
             if (!okay) continue

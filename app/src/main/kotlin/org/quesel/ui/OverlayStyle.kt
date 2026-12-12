@@ -5,6 +5,7 @@ import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.TextBlock
 import org.quesel.core.ocr.TextLayout
 import org.quesel.core.ocr.TextLine
+import org.quesel.core.ui.InkedLines
 import org.quesel.core.ui.TextColors
 import org.quesel.core.ui.TextMetrics
 
@@ -16,10 +17,11 @@ object OverlayStyle {
     /**
      * [lines] grouped into the blocks to translate: paragraphs by spacing, then cut where the ink
      * changes (a heading, a link), so each block is translated as its own text and drawn in its
-     * own colour.
+     * own colour. The per-line inks travel with the block for [overlayFor].
      */
     fun blocks(img: ArgbImage, lines: List<TextLine>): List<TextBlock> = TextLayout.groupBlocks(lines).flatMap { b ->
-        TextLayout.splitByInk(b, b.lines.map { TextColors.of(img, TextBlock(listOf(it)).box()).ink }, TextColors::sameInk)
+        val inks = b.lines.map { TextColors.of(img, TextBlock(listOf(it)).box()).ink }
+        TextLayout.splitByInk(TextBlock(InkedLines(img, b.lines, inks)), inks, TextColors::sameInk)
     }
 
     /**
@@ -32,13 +34,16 @@ object OverlayStyle {
         require(block.lines.isNotEmpty()) { "a translated block needs at least one line" }
         val box = block.box()
         val lineH = block.lines.map { it.quad.height() }.sorted()[block.lines.size / 2]
-        val colors = TextColors.of(img, box)
+        val background = TextColors.of(img, box).background
         // The ink comes from the longest line, whose box holds the least besides letters: a flag
-        // or an icon beside a short line would otherwise decide the block's text colour.
-        val longest = block.lines.map { TextBlock(listOf(it)).box() }.maxBy { it.width }
-        val ink = TextColors.of(img, longest).ink.takeIf { TextColors.contrast(it, colors.background) >= MIN_CONTRAST }
-            ?: TextColors.readableOn(colors.background)
+        // or an icon beside a short line would otherwise decide the block's text colour. The inks
+        // computed while cutting blocks are reused; a block from elsewhere is scanned here.
+        val longest = block.lines.indices.maxBy { TextBlock(listOf(block.lines[it])).box().width }
+        val lineInk = (block.lines as? InkedLines)?.inkAt(img, longest)
+            ?: TextColors.of(img, TextBlock(listOf(block.lines[longest])).box()).ink
+        val ink = lineInk.takeIf { TextColors.contrast(it, background) >= MIN_CONTRAST }
+            ?: TextColors.readableOn(background)
         val rect = RectF(box.cx - box.width / 2, box.cy - box.height / 2, box.cx + box.width / 2, box.cy + box.height / 2)
-        return LensView.Overlay(rect, text, colors.background, ink, lineH, Math.toDegrees(box.angle.toDouble()).toFloat(), TextMetrics.pitch(block))
+        return LensView.Overlay(rect, text, background, ink, lineH, Math.toDegrees(box.angle.toDouble()).toFloat(), TextMetrics.pitch(block))
     }
 }

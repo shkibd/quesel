@@ -73,9 +73,21 @@ class Cld3(private val model: Cld3Model) {
         }
         // exp() is monotone in the score and the old comparator ranked the softmax values, so
         // sorting the raw scores keeps the order; equal scores keep the lower language index.
-        val ranked = scores.indices.sortedWith(
-            compareByDescending<Int> { scores[it] }.thenBy { it })
-        val count = min(topN, ranked.size)
+        // A primitive insertion into an IntArray keeps the top N without boxing an index per
+        // language; indices arrive in ascending order, so equal scores stay in index order.
+        val count = min(topN, scores.size)
+        val ranked = IntArray(count)
+        var rankedSize = 0
+        for (index in scores.indices) {
+            if (rankedSize == count && scores[index].compareTo(scores[ranked[count - 1]]) <= 0) continue
+            var position = if (rankedSize < count) rankedSize else count - 1
+            while (position > 0 && scores[ranked[position - 1]].compareTo(scores[index]) < 0) {
+                ranked[position] = ranked[position - 1]
+                position--
+            }
+            ranked[position] = index
+            if (rankedSize < count) rankedSize++
+        }
         val guesses = ArrayList<Guess>(count)
         for (i in 0 until count) {
             val index = ranked[i]
