@@ -151,7 +151,8 @@ object Web {
         // wins), and with none open it is blocked. (Redirects of a page's resources cannot be
         // intercepted by Android at all; mixed content is off.)
         synchronized(open) { open[this] = feature }
-        android.webkit.ServiceWorkerController.getInstance().apply {
+        // One client for the process: it holds no state of its own and reads [open].
+        if (!workerClientSet) android.webkit.ServiceWorkerController.getInstance().apply {
             serviceWorkerWebSettings.allowContentAccess = false
             serviceWorkerWebSettings.allowFileAccess = false
             setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
@@ -165,8 +166,12 @@ object Web {
                     return if (Prefs.webBlock && Blocklist.blocks(req.url)) blocked() else null
                 }
             })
+            workerClientSet = true
         }
     }
+
+    /** Whether the service worker client is installed; main thread only, like [create]. */
+    private var workerClientSet = false
 
     /** The live result WebViews and their features (null: no page shown); see [release]. */
     private val open = java.util.WeakHashMap<WebView, () -> Feature?>()
@@ -180,8 +185,10 @@ object Web {
 
     private fun blocked() = WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
 
-    /** Opens [url] in the default browser as a Custom Tab, at half height where the browser supports it. */
-    /** False when nothing opened it (no browser, or not a web address): the caller tells the user. */
+    /**
+     * Opens [url] in the default browser as a Custom Tab, at half height where the browser supports
+     * it. False when nothing opened it (no browser, or not a web address): the caller tells the user.
+     */
     fun customTab(a: android.app.Activity, url: String, heightPx: Int): Boolean {
         if (!Net.isAllowedUrl(url)) return false // configured search URLs reach here too: web addresses only
         val i = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))
@@ -190,13 +197,13 @@ object Web {
             .putExtra("androidx.browser.customtabs.extra.INITIAL_ACTIVITY_HEIGHT_PX", heightPx)
             .putExtra("androidx.browser.customtabs.extra.TOOLBAR_CORNER_RADIUS_DP", 16)
             .putExtra("androidx.browser.customtabs.extra.SHARE_STATE", 2) // no share button
-        // Partial-height tabs need a session or startActivityForResult.
-        return runCatching { a.startActivityForResult(i, 7) }.isSuccess
+        // Partial-height tabs need a session or startActivityForResult. No browser at all fails here.
+        return runSafely { a.startActivityForResult(i, 7) }.isSuccess
     }
 
     /** Cookies for [url] as kept by the WebView, to send with a native upload to the same site. */
     fun cookies(url: String): String? = // no WebView installed or updating: the upload goes without cookies
-        runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+        runSafely { CookieManager.getInstance().getCookie(url) }.getOrNull()
     /** Keeps an upload's cookies for the result page; with no WebView installed they are dropped. */
     fun storeCookies(url: String, setCookie: List<String>?) {
         if (setCookie.isNullOrEmpty()) return
@@ -207,10 +214,14 @@ object Web {
         }.onFailure { if (org.quesel.BuildConfig.DEBUG) android.util.Log.w("Quesel", "cookies not stored: ${it.javaClass.simpleName}") }
     }
 
-    /** Cookies and site storage; with [view] also the HTTP cache (pages with the search in them). */
     /** Whether this process already cleared what an earlier one left; main thread only. */
     private var startCleared = false
 
+    /**
+     * Cookies and site storage; with [view] also the HTTP cache (pages with the search in them).
+     * Site storage includes [ChatSites]' "terms accepted here" flag: it goes with the chat site's
+     * own record of the acceptance, so the user accepts on the site again either way.
+     */
     fun clearData(view: WebView? = null) {
         view?.clearCache(true)
         // Removal is asynchronous: flushing before it finishes could write the old cookies back.
