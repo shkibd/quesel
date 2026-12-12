@@ -11,7 +11,7 @@ import org.quesel.runSafely
  * The screen going off and the user unlocking, for [EdgeService]. Pins and the bubble are
  * accessibility overlays, which Android draws above the lock screen: they leave with the screen
  * and come back only once the user has unlocked. What Quesel keeps in memory about the screen
- * leaves with it for good.
+ * leaves with it for good ([ScreenOffPurge]).
  */
 internal class LockWatch(private val svc: EdgeService) {
     var locked = false
@@ -38,17 +38,9 @@ internal class LockWatch(private val svc: EdgeService) {
 
     fun set(locked: Boolean) {
         this.locked = locked
-        if (locked) {
-            // The history key works only while unlocked; the parsed entries go with it.
-            org.quesel.history.HistoryKey.forget(); org.quesel.history.HistoryStore.release()
-            // So do the answers kept in memory (screen text, translations, AI replies) and the
-            // pictures of a pending chat hand-over: none of them outlives the screen going off.
-            org.quesel.net.Net.clearCache()
-            org.quesel.net.CloudOcr.clearCache()
-            org.quesel.ml.LocalMt.clearCache()
-            org.quesel.ml.LangId.clearCache()
-            org.quesel.ui.ChatHandoff.clear()
-        }
+        // What Quesel keeps about the screen leaves with it; see ScreenOffPurge, which also runs
+        // on its own for a screen-off while this service is not bound.
+        if (locked) ScreenOffPurge.purge()
         Pins.setLocked(locked)
         svc.bubble?.setLocked(locked)
     }

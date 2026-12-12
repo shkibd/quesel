@@ -104,6 +104,9 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         super.onDestroy()
     }
 
+    /** The screen went off during a hold: its frame is not kept, and a screenshot still on its way is dropped. */
+    internal fun dropHeld() { held?.recycle(); held = null; heldSource = ""; heldMode = null; droppedCapture = captureSeq }
+
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         when (e?.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> e.packageName?.let {
@@ -154,7 +157,9 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         }
     }
 
-    private fun detach() { handles.forEach { runSafely { wm.removeViewImmediate(it) } }; handles.clear(); heldStrip = null; stripsVisible = false }
+    /** Each strip's posted hold, warm-up and tap callbacks: a removed strip must not fire them. */
+    private val unposts = ArrayList<() -> Unit>()
+    private fun detach() { unposts.forEach { it() }; unposts.clear(); handles.forEach { runSafely { wm.removeViewImmediate(it) } }; handles.clear(); heldStrip = null; stripsVisible = false }
 
     private fun attach() {
         detach(); bubble?.attach()
@@ -196,7 +201,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         val doubleMs = ViewConfiguration.getDoubleTapTimeout().toLong()
         var downX = 0f; var downY = 0f; var downRawX = 0f; var downRawY = 0f; var fired = false; var moved = false
         var lastUp = 0L; var lastUpX = 0f; var lastUpY = 0f
-        val warm = Runnable { org.quesel.ml.LocalOcr.warm() }
+        val warm = Runnable { if (!destroyed && v.parent != null) org.quesel.ml.LocalOcr.warm() }
         val mode = t.captureMode.takeIf { it != CaptureMode.DEFAULT }
         fun open() {
             if (t.haptic) v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -269,6 +274,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
             true
         }
         wm.addView(v, lp); handles += v
+        unposts += { v.removeCallbacks(fire); v.removeCallbacks(warm); pendingTap?.let { v.removeCallbacks(it) }; pendingTap = null }
     }
 
     private fun release(open: Boolean) {
