@@ -52,8 +52,6 @@ class PanelController(
     val showingResults: Boolean get() = state is PanelState.Results
     /** The provider row's current layout, so a fallback that answered can be marked. */
     private var providerRow: ((String) -> Unit)? = null
-    private val views = android.util.SparseArray<View>() // found once: state changes repaint them
-    @Suppress("UNCHECKED_CAST") private fun <T : View> v(id: Int): T = (views.get(id) ?: activity.findViewById<View>(id).also { views.put(id, it) }) as T
     /** Set while a consent page is shown; the next real page load retries the upload. */
     var afterConsent: (() -> Unit)? = null
     /** The hand-over to an AI chat page shown in the panel, until it has sent or given up. */
@@ -210,13 +208,13 @@ class PanelController(
         val m = lens.modes
         // Paint the top toggle group from the one state model, without re-entering its listener.
         activity.syncingModes = true
-        v<MaterialButton>(R.id.mode_text).isChecked = m.text
-        v<MaterialButton>(R.id.mode_translate).isChecked = m.translate
+        activity.modes.findViewById<MaterialButton>(R.id.mode_text).isChecked = m.text
+        activity.modes.findViewById<MaterialButton>(R.id.mode_translate).isChecked = m.translate
         activity.syncingModes = false
-        v<MaterialButton>(R.id.float_text).isChecked = m.text
-        v<MaterialButton>(R.id.float_translate).isChecked = m.translate
-        val circle = v<MaterialButton>(R.id.float_circle); val transcribe = v<MaterialButton>(R.id.float_transcribe)
-        val live = v<View>(R.id.float_live)
+        activity.findViewById<MaterialButton>(R.id.float_text).isChecked = m.text
+        activity.findViewById<MaterialButton>(R.id.float_translate).isChecked = m.translate
+        val circle = activity.findViewById<MaterialButton>(R.id.float_circle); val transcribe = activity.findViewById<MaterialButton>(R.id.float_transcribe)
+        val live = activity.findViewById<View>(R.id.float_live)
         circle.isChecked = m.circle
         val wantCircle = m.translate && !m.text; val wantText = m.text
         val wantLive = m.translate && EdgeService.instance != null && !narrow()
@@ -243,18 +241,19 @@ class PanelController(
     /** In half height the panel runs past the screen bottom: end the page where the screen ends. */
     fun fitWeb() {
         if (!activity.sheetReady) return
-        val host = v<View>(R.id.web_host)
+        val host = activity.findViewById<View>(R.id.web_host)
         val off = if (!showingResults) 0 else maxOf(0, sheetView.bottom - (sheetView.parent as View).height)
         val lp = host.layoutParams as LinearLayout.LayoutParams
         if (lp.bottomMargin != off) { lp.bottomMargin = off; host.layoutParams = lp }
     }
 
+    private var hostRef: View? = null
     private val hostLoc = IntArray(2)
 
     /** Over the result page only the header drags the panel; the page itself scrolls. */
     fun updateDraggable(e: android.view.MotionEvent) {
         if (e.actionMasked != android.view.MotionEvent.ACTION_DOWN) return
-        val host: View? = v<View>(R.id.web_host)
+        val host: View? = hostRef?.takeIf { it.isAttachedToWindow } ?: activity.findViewById<View>(R.id.web_host).also { hostRef = it }
         sheet.isDraggable = host == null || !showingResults || !activity.sheetReady || run {
             host.getLocationOnScreen(hostLoc)
             e.rawY < hostLoc[1] || e.rawY >= hostLoc[1] + host.height
@@ -272,10 +271,10 @@ class PanelController(
         ensureSheet()
         state = PanelState.Results(kind)
         showProviders(providers, current, onPick)
-        v<View>(R.id.web_browser).visibility = View.VISIBLE
-        v<View>(R.id.scroll).visibility = View.GONE
-        v<View>(R.id.actions).parent.let { (it as View).visibility = View.GONE }
-        val host = v<ViewGroup>(R.id.web_host)
+        activity.findViewById<View>(R.id.web_browser).visibility = View.VISIBLE
+        activity.findViewById<View>(R.id.scroll).visibility = View.GONE
+        activity.findViewById<View>(R.id.actions).parent.let { (it as View).visibility = View.GONE }
+        val host = activity.findViewById<ViewGroup>(R.id.web_host)
         host.visibility = View.VISIBLE
         if (web == null) web = org.quesel.ui.Web.create(activity, feature = { webKind?.feature }, onExternal = { activity.open(it.toString()) },
             onLoaded = { url -> chatFill?.onLoaded(url) }, onGone = { gone -> if (web === gone) { web = null; cancelChatFill(); activity.snack(activity.getString(R.string.ov_page_gone)) } },
@@ -297,9 +296,9 @@ class PanelController(
 
     /** Shows a provider row; the caller decides whether a page or a result card sits under it. */
     fun showProviders(providers: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
-        providerRow = { cur -> v<ViewGroup>(R.id.providers).options(activity, providers.map { (id, name) -> Opt.Toggle(name, null, id == cur) { if (id != cur) onPick(id) } }) }
+        providerRow = { cur -> activity.findViewById<ViewGroup>(R.id.providers).options(activity, providers.map { (id, name) -> Opt.Toggle(name, null, id == cur) { if (id != cur) onPick(id) } }) }
         providerRow?.invoke(current)
-        v<View>(R.id.web_bar).visibility = View.VISIBLE
+        activity.findViewById<View>(R.id.web_bar).visibility = View.VISIBLE
     }
 
     /** Marks [id] as the provider shown (a fallback may have answered instead of the one tapped). */
@@ -318,7 +317,7 @@ class PanelController(
         // The page follows the panel in every theme: colours come from the theme roles and are
         // formatted into CSS (a literal would break the black and custom-background themes).
         val bg = MaterialColors.getColor(sheetView, com.google.android.material.R.attr.colorSurfaceContainerLow)
-        val fg = MaterialColors.getColor(v<View>(R.id.root), com.google.android.material.R.attr.colorOnSurfaceVariant)
+        val fg = MaterialColors.getColor(activity.findViewById(R.id.root), com.google.android.material.R.attr.colorOnSurfaceVariant)
         val bgCss = String.format(Locale.US, "#%06X", bg and 0xFFFFFF)
         val fgCss = String.format(Locale.US, "#%06X", fg and 0xFFFFFF)
         web?.setBackgroundColor(bg)
@@ -344,10 +343,10 @@ class PanelController(
         state = if (sheet.state == BottomSheetBehavior.STATE_HIDDEN) PanelState.Hidden else PanelState.Sheet(sheet.state)
         chatFill?.cancel(); chatFill = null
         blankWeb()
-        v<View>(R.id.web_bar).visibility = View.GONE
-        v<View>(R.id.web_host).visibility = View.GONE
-        v<View>(R.id.scroll).visibility = View.VISIBLE
-        v<View>(R.id.actions).parent.let { (it as View).visibility = View.VISIBLE }
+        activity.findViewById<View>(R.id.web_bar).visibility = View.GONE
+        activity.findViewById<View>(R.id.web_host).visibility = View.GONE
+        activity.findViewById<View>(R.id.scroll).visibility = View.VISIBLE
+        activity.findViewById<View>(R.id.actions).parent.let { (it as View).visibility = View.VISIBLE }
         sheet.isDraggable = true
         fitWeb()
         if (quiet) return
@@ -373,10 +372,10 @@ class PanelController(
         state = PanelState.Results(ResultKind.CHAT)
         setPage(ResultKind.CHAT, providers, current, "") { pick(it) }
         showProviders(providers, current, pick)
-        v<View>(R.id.web_browser).visibility = View.GONE
-        v<View>(R.id.web_host).visibility = View.GONE
-        v<View>(R.id.scroll).visibility = View.VISIBLE
-        v<View>(R.id.actions).parent.let { (it as View).visibility = View.GONE }
+        activity.findViewById<View>(R.id.web_browser).visibility = View.GONE
+        activity.findViewById<View>(R.id.web_host).visibility = View.GONE
+        activity.findViewById<View>(R.id.scroll).visibility = View.VISIBLE
+        activity.findViewById<View>(R.id.actions).parent.let { (it as View).visibility = View.GONE }
         show(BottomSheetBehavior.STATE_EXPANDED)
         fitWeb()
     }
@@ -395,6 +394,7 @@ class PanelController(
     fun release() {
         morphAnim?.cancel(); morphAnim = null
         releaseWeb(web); web = null
-        chatFill?.cancel(); chatFill = null; providerRow = null; afterConsent = null
+        hostRef = null; chatFill?.cancel(); chatFill = null; providerRow = null; afterConsent = null
     }
+
 }
