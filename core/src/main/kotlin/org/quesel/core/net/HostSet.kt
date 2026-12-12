@@ -66,7 +66,7 @@ class HostSet private constructor(
      */
     fun write(file: File, stamp: String) {
         val stampBytes = stamp.toByteArray(Charsets.UTF_8)
-        val checksum = checksum(starts, data)
+        val checksum = HostSetChecksum.compute(starts, data)
         DataOutputStream(BufferedOutputStream(FileOutputStream(file))).use { out ->
             out.writeInt(MAGIC)
             out.writeInt(VERSION)
@@ -327,21 +327,6 @@ class HostSet private constructor(
         /** The app's stamp is a few KB of file names at most; reject a corrupt header asking for more. */
         private const val MAX_STAMP = 1 shl 20
 
-        /** CRC32 over the offset table and host bytes exactly as stored, so corruption anywhere is caught. */
-        private fun checksum(starts: IntArray, data: ByteArray): Int {
-            val crc = java.util.zip.CRC32()
-            val bytes = ByteArray(4)
-            for (offset in starts) {
-                bytes[0] = (offset ushr 24).toByte()
-                bytes[1] = (offset ushr 16).toByte()
-                bytes[2] = (offset ushr 8).toByte()
-                bytes[3] = offset.toByte()
-                crc.update(bytes)
-            }
-            crc.update(data)
-            return crc.value.toInt()
-        }
-
         /** Builds the set from already normalized host names; duplicates and empty names are dropped. */
         fun of(hosts: Iterable<String>): HostSet {
             val builder = Builder()
@@ -387,7 +372,7 @@ class HostSet private constructor(
                     for (i in 1..count) if (starts[i] < starts[i - 1]) return null
                     val data = ByteArray(length)
                     input.readFully(data)
-                    if (checksum(starts, data) != checksum) return null
+                    if (HostSetChecksum.compute(starts, data) != checksum) return null
                     HostSet(data, starts)
                 }
             } catch (e: Exception) {

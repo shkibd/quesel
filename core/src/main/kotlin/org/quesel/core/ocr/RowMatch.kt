@@ -52,13 +52,149 @@ internal object RowMatch {
      * The best candidate offset in [top] until [bottom] by matching row features: the returned
      * pair is (offset, fraction of overlapping rows that match).
      *
-     * A candidate is abandoned as soon as even matching every row left could not beat the best
-     * score so far (a tie keeps the earlier, larger-overlap candidate) or could not reach
-     * [minPercent], which the caller requires anyway. The accepted offset and score are therefore
-     * the same as without the bound; a rejected below-ratio fallback may be returned earlier.
-     * Comparisons use cross multiplication: the old float multiply could round a candidate out.
+     * Every pair of equal rows votes for the offset between them, so all match counts are exact
+     * in one pass when the frames are not too repetitive. A below-[minPercent] result returns
+     * null (the caller discards it anyway), which the pruned fallback may also do. Exactly the
+     * same accepted offset and score as [prunedBest].
      */
     internal fun best(
+        a: Rows,
+        b: Rows,
+        top: Int,
+        bottom: Int,
+        minOverlap: Int,
+        minPercent: Int,
+        exact: Boolean,
+    ): Pair<Int, Float>? {
+        val length = bottom - top
+        val maxOffset = length - minOverlap
+        if (maxOffset >= 1 && length <= MAX_VOTE_ROWS) {
+            val fa = if (exact) a.exact else a.coarse
+            val fb = if (exact) b.exact else b.coarse
+            val counts = vote(fa, fb, top, length, maxOffset)
+            if (counts != null) {
+                var bestOffset = -1
+                var bestScore = 0f
+                for (d in 1..maxOffset) {
+                    val score = counts[d].toFloat() / (length - d)
+                    if (score > bestScore) {
+                        bestScore = score
+                        bestOffset = d
+                    }
+                }
+                return if (bestOffset < 0 || bestScore < minPercent / 100f) null else bestOffset to bestScore
+            }
+        }
+        return prunedBest(a, b, top, bottom, minOverlap, minPercent, exact)
+    }
+
+    /**
+     * Exact match counts per offset by voting: rows of b are indexed by their feature, and each
+     * equal a/b pair votes for its offset. Null when the pair count is too high for the vote to
+     * beat the pruned scan (many identical rows, e.g. blank margins); the caller then falls back,
+     * so the result is never affected.
+     */
+    private fun vote(fa: LongArray, fb: LongArray, top: Int, length: Int, maxOffset: Int): IntArray? {
+        val scratch = voteScratch.get()
+        scratch.ensure(length, maxOffset)
+        val mask = scratch.capacity - 1
+        val heads = scratch.heads
+        val keys = scratch.keys
+        val sizes = scratch.sizes
+        val next = scratch.next
+        for (j in 0 until length) {
+            val key = fb[top + j]
+            var slot = mix(key) and mask
+            while (heads[slot] >= 0 && keys[slot] != key) slot = (slot + 1) and mask
+            if (heads[slot] < 0) {
+                keys[slot] = key
+                sizes[slot] = 0
+            }
+            next[j] = heads[slot]
+            heads[slot] = j
+            sizes[slot]++
+        }
+        var pairs = 0L
+        for (i in 0 until length) {
+            val slot = find(scratch, fa[top + i], mask)
+            if (slot >= 0) {
+                pairs += sizes[slot]
+                if (pairs > MAX_VOTE_PAIRS) {
+                    scratch.clear()
+                    return null
+                }
+            }
+        }
+        val counts = scratch.counts
+        java.util.Arrays.fill(counts, 0, maxOffset + 1, 0)
+        for (i in 0 until length) {
+            val slot = find(scratch, fa[top + i], mask)
+            if (slot < 0) continue
+            var position = heads[slot]
+            while (position >= 0) {
+                val d = i - position
+                if (d in 1..maxOffset) counts[d]++
+                position = next[position]
+            }
+        }
+        scratch.clear()
+        return counts
+    }
+
+    private fun find(scratch: VoteScratch, key: Long, mask: Int): Int {
+        var slot = mix(key) and mask
+        while (scratch.heads[slot] >= 0) {
+            if (scratch.keys[slot] == key) return slot
+            slot = (slot + 1) and mask
+        }
+        return -1
+    }
+
+    private fun mix(key: Long): Int = (key xor (key ushr 32)).toInt()
+
+    /** One hash table per thread: the arrays are reused across frames instead of per call. */
+    private class VoteScratch {
+        var keys = LongArray(0)
+        var heads = IntArray(0)
+        var sizes = IntArray(0)
+        var next = IntArray(0)
+        var counts = IntArray(0)
+        var capacity = 0
+
+        /** Sizes the table for [rows] positions (load factor at most 2/3) and [offsets] candidates. */
+        fun ensure(rows: Int, offsets: Int) {
+            var wanted = 16
+            val load = rows + (rows shr 1)
+            while (wanted < load) wanted = wanted shl 1
+            if (wanted > capacity) {
+                capacity = wanted
+                keys = LongArray(wanted)
+                heads = IntArray(wanted) { -1 }
+                sizes = IntArray(wanted)
+            }
+            if (next.size < rows) next = IntArray(rows)
+            if (counts.size < offsets + 1) counts = IntArray(offsets + 1)
+        }
+
+        fun clear() {
+            java.util.Arrays.fill(heads, 0, capacity, -1)
+        }
+    }
+
+    private val voteScratch = ThreadLocal.withInitial { VoteScratch() }
+
+    /** Taller frames would make the per-thread table retain more memory than the vote saves. */
+    private const val MAX_VOTE_ROWS = 8192
+    /** More equal-row pairs than this and the pruned scan is the cheaper path. */
+    private const val MAX_VOTE_PAIRS = 1 shl 21
+
+    /**
+     * The pruned scan: a candidate is abandoned as soon as even matching every row left could
+     * not beat the best score so far (a tie keeps the earlier, larger-overlap candidate) or
+     * could not reach [minPercent]. The accepted offset and score are the same as without the
+     * bound; a rejected below-ratio fallback may differ.
+     */
+    private fun prunedBest(
         a: Rows,
         b: Rows,
         top: Int,

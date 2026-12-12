@@ -33,23 +33,33 @@ object LineMerge {
         sorted.sortWith(compareBy { it.bounds[0] })
         val out = ArrayList<TextLine>(lines.size)
         val band = BooleanArray(all.size)
-        while (sorted.isNotEmpty()) {
-            var cur = sorted.removeAt(0)
-            var i = 0
+        val diff = IntArray(LineMergeCorridor.width(all) + 1)
+        // Removed flags instead of removeAt: every removeAt shifted the rest of the list, so the
+        // outer loop copied O(N^2) elements. Pieces keep their sorted order; [head] is the first
+        // one not merged away, and a join restarts the scan where the old i = 0 did.
+        val removed = BooleanArray(sorted.size)
+        var head = 0
+        var remaining = sorted.size
+        while (remaining > 0) {
+            while (removed[head]) head++
+            var cur = sorted[head]
+            var i = head + 1
             while (i < sorted.size) {
-                val next = sorted[i]
-                if (joinable(cur, next, all, band)) {
-                    cur = join(cur, next)
-                    sorted.removeAt(i)
-                    i = 0
+                if (!removed[i] && joinable(cur, sorted[i], all, band, diff)) {
+                    cur = join(cur, sorted[i])
+                    removed[i] = true
+                    remaining--
+                    i = head + 1
                 } else i++
             }
+            removed[head] = true
+            remaining--
             out += cur.line
         }
         out += slanted
         return out
     }
-    private fun joinable(a: Piece, b: Piece, all: Array<FloatArray>, band: BooleanArray): Boolean {
+    private fun joinable(a: Piece, b: Piece, all: Array<FloatArray>, band: BooleanArray, diff: IntArray): Boolean {
         val p = a.bounds; val q = b.bounds
         val ha = p[3] - p[1]; val hb = q[3] - q[1]
         if (ha <= 0f || hb <= 0f) return false
@@ -58,36 +68,7 @@ object LineMerge {
         if (abs((p[1] + p[3]) / 2 - (q[1] + q[3]) / 2) > MAX_CENTRE_SHIFT * h) return false
         val gap = q[0] - p[2]
         // b starts after a ends (boxes overlap a little when an icon sits between words), within a word gap.
-        return gap > -0.6f * h && gap < MAX_GAP * h && !corridor(p, q, h, all, band)
-    }
-
-    /**
-     * Whether a whitespace corridor separates the pieces: within ±2.5 text heights around them,
-     * some stretch of the gap is crossed by at most one other line. Word gaps in a paragraph are
-     * crossed by the lines above and below; gaps between columns, table cells or a label and its
-     * value are not.
-     */
-    private fun corridor(p: FloatArray, q: FloatArray, h: Float, all: Array<FloatArray>, band: BooleanArray): Boolean {
-        if (all.size < 4) return false
-        val yc = ((p[1] + p[3]) / 2 + (q[1] + q[3]) / 2) / 2
-        var bandSize = 0
-        for (i in all.indices) {
-            val inBand = abs((all[i][1] + all[i][3]) / 2 - yc) <= 2.5f * h
-            band[i] = inBand
-            if (inBand) bandSize++
-        }
-        if (bandSize < 4) return false
-        val left = max(0, p[2].toInt()); val right = q[0].toInt()
-        if (right <= left) return false
-        var run = 0; var best = 0
-        for (x in left until right) {
-            var crossing = 0
-            for (i in all.indices) {
-                if (band[i] && x >= all[i][0].toInt() && x <= all[i][2].toInt()) crossing++
-            }
-            if (crossing <= 1) { run++; if (run > best) best = run } else run = 0
-        }
-        return best >= max(4f, 0.2f * h)
+        return gap > -0.6f * h && gap < MAX_GAP * h && !LineMergeCorridor.crossed(p, q, h, all, band, diff)
     }
 
     private fun join(a: Piece, bIn: Piece): Piece {

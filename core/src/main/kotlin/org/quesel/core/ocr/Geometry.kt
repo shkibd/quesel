@@ -252,7 +252,8 @@ internal object Geometry {
         var maxUIndex = 0; var minUIndex = 0; var maxVIndex = 0; var minVIndex = 0
 
         for (i in 0 until n) {
-            val j = (i + 1) % n
+            // The last edge wraps to 0: a branch is cheaper than integer division on ARM64.
+            val j = if (i + 1 == n) 0 else i + 1
             val ex = xs[j] - xs[i]; val ey = ys[j] - ys[i]
             val length = sqrt(ex * ex + ey * ey)
             if (length < 1e-12) continue
@@ -310,7 +311,7 @@ internal object Geometry {
         var index = current; var steps = 0
         var value = projection(xs, ys, i, index, ux, uy)
         while (steps < n) {
-            val next = (index + 1) % n
+            val next = if (index + 1 == n) 0 else index + 1
             val nextValue = projection(xs, ys, i, next, ux, uy)
             if (nextValue <= value + 1e-9) break
             index = next; value = nextValue; steps++
@@ -322,7 +323,7 @@ internal object Geometry {
         var index = current; var steps = 0
         var value = projection(xs, ys, i, index, ux, uy)
         while (steps < n) {
-            val next = (index + 1) % n
+            val next = if (index + 1 == n) 0 else index + 1
             val nextValue = projection(xs, ys, i, next, ux, uy)
             if (nextValue >= value - 1e-9) break
             index = next; value = nextValue; steps++

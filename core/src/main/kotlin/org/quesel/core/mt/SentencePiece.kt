@@ -52,9 +52,10 @@ class SentencePiece private constructor(
         if (normalized.isEmpty()) return emptyList()
 
         val result = ArrayList<String>()
+        val scratch = SentencePieceScratch()
         if (!hasUserPieces) {
             // No user-defined piece can split the text, so one segment covers the whole input.
-            encodeSegment(normalized, 0, normalized.length, result)
+            encodeSegment(normalized, 0, normalized.length, result, scratch)
             return result
         }
         var segmentStart = 0
@@ -63,7 +64,7 @@ class SentencePiece private constructor(
             val userPiece = longestPrefix(userDefinedTrie, normalized, index)
             if (userPiece >= 0) {
                 if (index > segmentStart) {
-                    encodeSegment(normalized, segmentStart, index, result)
+                    encodeSegment(normalized, segmentStart, index, result, scratch)
                 }
                 result.add(pieces[userPiece].text)
                 index += pieces[userPiece].text.length
@@ -73,17 +74,20 @@ class SentencePiece private constructor(
             }
         }
         if (segmentStart < normalized.length) {
-            encodeSegment(normalized, segmentStart, normalized.length, result)
+            encodeSegment(normalized, segmentStart, normalized.length, result, scratch)
         }
         return result
     }
 
-    private fun encodeSegment(text: String, from: Int, to: Int, out: MutableList<String>) {
+    private fun encodeSegment(text: String, from: Int, to: Int, out: MutableList<String>, scratch: SentencePieceScratch) {
         val length = to - from
         if (length == 0) return
-        val best = FloatArray(length + 1) { Float.NEGATIVE_INFINITY }
-        val previous = IntArray(length + 1)
-        val chosenPiece = IntArray(length + 1) { -1 }
+        // Arrays are reused across the segments of this call; best is the only one with a
+        // reachable/unreachable state, so reset() clears just that.
+        scratch.reset(length)
+        val best = scratch.best
+        val previous = scratch.previous
+        val chosenPiece = scratch.chosenPiece
         best[0] = 0f
 
         for (offset in 0 until length) {
@@ -123,9 +127,15 @@ class SentencePiece private constructor(
         }
 
         var end = length
+        // A segment can be unreachable when a truncated surrogate ends it; the old freshly
+        // allocated previous/chosenPiece pairs (0, -1) then made the backtrack emit one <unk>.
+        if (best[length] == Float.NEGATIVE_INFINITY) {
+            previous[length] = 0
+            chosenPiece[length] = -1
+        }
         // Each step moves at least one code unit back, so `length` slots always suffice; a
         // primitive array avoids boxing one Int per piece on every line.
-        val reversed = IntArray(length)
+        val reversed = scratch.reversed
         var count = 0
         while (end > 0) {
             reversed[count++] = chosenPiece[end]

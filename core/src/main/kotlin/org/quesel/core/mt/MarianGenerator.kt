@@ -26,14 +26,6 @@ internal class MarianGenerator(
     }.toIntArray()
 
     /**
-     * One logits row per generator, copied in bulk and scanned as primitives. The cached
-     * translator is shared by concurrent translations, so [logitsLock] guards the row itself
-     * instead of serialising the whole decode step.
-     */
-    private val logitsRow = FloatArray(vocab.size)
-    private val logitsLock = Any()
-
-    /**
      * Greedy decode with KV cache. [cancelled] is checked before the encode and before every
      * token; a superseded overlay stops instead of finishing the text. The default reads
      * [MarianCancellation], which lets the app carry the predicate through the translator's
@@ -42,6 +34,7 @@ internal class MarianGenerator(
     fun generate(inputIds: LongArray, maxNewTokens: Int = 256,
                  cancelled: () -> Boolean = { MarianCancellation.requested() }): IntArray {
         require(inputIds.isNotEmpty()) { "inputIds must not be empty" }
+        require(vocab.size > 0) { "logits must not be empty" }
         if (cancelled()) throw CancellationException("translation cancelled")
         val env = OrtEnvironment.getEnvironment()
         val sequence = inputIds.size.toLong()
@@ -79,13 +72,17 @@ internal class MarianGenerator(
                     val generated = IntArray(limit)
                     // The banned-trigram ids for one step; the largest possible run is limit - 2.
                     val banned = IntArray((limit - 2).coerceAtLeast(0))
+                    // Per-call scratch: the cached translator is shared by concurrent
+                    // translations, so neither array may live on the generator.
+                    val logitsChunk = FloatArray(minOf(vocab.size, LOGITS_CHUNK))
+                    val banBits = LongArray((vocab.size + 63) ushr 6)
                     var count = 0
                     while (count < limit) {
                         if (cancelled()) throw CancellationException("translation cancelled")
                         val result = state.step(current)
                         val logits = result.get(model.decoderLogitsName).get() as OnnxTensor
                         val bannedCount = bannedNext(generated, count, banned)
-                        val next = nextToken(logits, banned, bannedCount)
+                        val next = nextToken(logits, banned, bannedCount, logitsChunk, banBits)
                         if (next == config.eosId) break
                         generated[count++] = next
                         current = next
@@ -118,29 +115,34 @@ internal class MarianGenerator(
         private var useCache = false
         private var closed = false
 
-        // Reused every step: ORT reads a run's inputs only while it runs, so these arrays and the
-        // feeds map can be refilled instead of allocated once per token.
-        private val tokenValues = LongArray(1)
-        private val tokenBuffer = LongBuffer.wrap(tokenValues)
+        // Reused every step: ORT reads a run's inputs only while it runs, so the direct token
+        // buffer, its tensor, the constant use_cache tensor and the feeds map are made once.
         private val tokenShape = longArrayOf(1, 1)
-        private val useCacheValues = BooleanArray(1)
+        private val tokenBuffer = java.nio.ByteBuffer.allocateDirect(Long.SIZE_BYTES)
+            .order(java.nio.ByteOrder.nativeOrder()).asLongBuffer()
+        private val tokenTensor = OnnxTensor.createTensor(env, tokenBuffer, tokenShape)
+        private var cacheTensor: OnnxTensor? = null
         private val feeds = HashMap<String, OnnxTensor>(model.pastInputNames.size + 5)
 
         fun step(token: Int): OrtSession.Result {
             check(!closed) { "generation state is closed" }
-            tokenValues[0] = token.toLong()
-            tokenBuffer.clear()
-            useCacheValues[0] = useCache
-            val result = OnnxTensor.createTensor(env, tokenBuffer, tokenShape).use { tokenTensor ->
-                OnnxTensor.createTensor(env, useCacheValues).use { useCacheTensor ->
-                    feeds.clear()
-                    feeds[model.decoderInputIdsName] = tokenTensor
-                    feeds[model.decoderMaskName] = mask
-                    feeds[model.decoderHiddenName] = hidden
-                    feeds[model.decoderUseCacheName] = useCacheTensor
-                    addPast(feeds)
-                    decoder.run(feeds)
-                }
+            tokenBuffer.put(0, token.toLong())
+            // use_cache is false only for the first run; afterwards one true tensor is reused.
+            val useCacheTensor = if (useCache) {
+                cacheTensor ?: OnnxTensor.createTensor(env, booleanArrayOf(true)).also { cacheTensor = it }
+            } else {
+                OnnxTensor.createTensor(env, booleanArrayOf(false))
+            }
+            val result = try {
+                feeds.clear()
+                feeds[model.decoderInputIdsName] = tokenTensor
+                feeds[model.decoderMaskName] = mask
+                feeds[model.decoderHiddenName] = hidden
+                feeds[model.decoderUseCacheName] = useCacheTensor
+                addPast(feeds)
+                decoder.run(feeds)
+            } finally {
+                if (!useCache) useCacheTensor.close()
             }
 
             if (!useCache) {
@@ -185,19 +187,79 @@ internal class MarianGenerator(
             for (tensor in emptyPast.values) tensor.close()
             emptyPast.clear()
             feeds.clear()
+            cacheTensor?.close()
+            cacheTensor = null
+            tokenTensor.close()
         }
     }
 
-    /** Copies the last vocab-sized logits row and picks the next id under the current bans. */
-    private fun nextToken(logits: OnnxTensor, banned: IntArray, bannedCount: Int): Int {
+    /**
+     * Picks the next id from the last vocab-sized part of [logits], matching [greedyArgMax]
+     * exactly. The row is read in 16 KB chunks instead of being copied into a shared array, so
+     * concurrent translations need no lock; a ban needs a second pass only when it hides the
+     * highest score.
+     */
+    private fun nextToken(
+        logits: OnnxTensor,
+        banned: IntArray,
+        bannedCount: Int,
+        chunk: FloatArray,
+        banBits: LongArray,
+    ): Int {
         val buffer = logits.floatBuffer
         val total = buffer.remaining()
         if (total < vocab.size) throw IllegalStateException("unexpected logits shape")
-        buffer.position(total - vocab.size)
-        synchronized(logitsLock) {
-            buffer.get(logitsRow)
-            return greedyArgMax(logitsRow, banned, bannedCount, badWordIds)
+        val base = total - vocab.size
+        var bestId = 0
+        var bestScore = Float.NEGATIVE_INFINITY
+        var offset = 0
+        while (offset < vocab.size) {
+            val count = minOf(chunk.size, vocab.size - offset)
+            buffer.position(base + offset)
+            buffer.get(chunk, 0, count)
+            for (i in 0 until count) {
+                val score = chunk[i]
+                if (score > bestScore) {
+                    bestScore = score
+                    bestId = offset + i
+                }
+            }
+            offset += count
         }
+        if (!isBanned(bestId, banned, bannedCount)) return bestId
+        // The highest score is banned: rescan under a bit set of every banned id, which is the
+        // same as greedyArgMax setting those scores to -infinity.
+        java.util.Arrays.fill(banBits, 0L)
+        for (id in badWordIds) banBits[id ushr 6] = banBits[id ushr 6] or (1L shl id)
+        for (i in 0 until bannedCount) {
+            val id = banned[i]
+            banBits[id ushr 6] = banBits[id ushr 6] or (1L shl id)
+        }
+        bestId = 0
+        bestScore = Float.NEGATIVE_INFINITY
+        offset = 0
+        while (offset < vocab.size) {
+            val count = minOf(chunk.size, vocab.size - offset)
+            buffer.position(base + offset)
+            buffer.get(chunk, 0, count)
+            for (i in 0 until count) {
+                val id = offset + i
+                if ((banBits[id ushr 6] ushr id) and 1L != 0L) continue
+                val score = chunk[i]
+                if (score > bestScore) {
+                    bestScore = score
+                    bestId = id
+                }
+            }
+            offset += count
+        }
+        return bestId
+    }
+
+    private fun isBanned(id: Int, banned: IntArray, bannedCount: Int): Boolean {
+        for (i in 0 until bannedCount) if (banned[i] == id) return true
+        for (bad in badWordIds) if (bad == id) return true
+        return false
     }
 
     /**
@@ -213,6 +275,11 @@ internal class MarianGenerator(
             out[banned++] = generated[i + 2]
         }
         return banned
+    }
+
+    /** Floats read per bulk get: 16 KB stays in L1 while the row is never copied whole. */
+    private companion object {
+        const val LOGITS_CHUNK = 4096
     }
 }
 

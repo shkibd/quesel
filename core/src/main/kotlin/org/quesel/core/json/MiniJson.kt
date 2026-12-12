@@ -154,13 +154,27 @@ object MiniJson {
 
         private fun readNumber(): Any {
             val start = pos
-            if (peek() == '-') pos++
+            val negative = peek() == '-'
+            if (negative) pos++
             if (pos >= length) fail("truncated number")
+            // Integers are accumulated as a negative Long so Long.MIN_VALUE, a legal JSON
+            // integer, fits without a substring. Only an overflow or a fraction keeps the old
+            // substring + toDouble() path, so the parsed values stay exactly the same.
+            var value = 0L
+            var overflow = false
             if (text[pos] == '0') {
                 pos++
             } else if (text[pos] in '1'..'9') {
+                value = -(text[pos] - '0').toLong()
                 pos++
-                while (pos < length && text[pos] in '0'..'9') pos++
+                while (pos < length && text[pos] in '0'..'9') {
+                    val digit = (text[pos] - '0').toLong()
+                    if (!overflow) {
+                        if (value < (Long.MIN_VALUE + digit) / 10) overflow = true
+                        else value = value * 10 - digit
+                    }
+                    pos++
+                }
             } else {
                 fail("invalid number")
             }
@@ -178,10 +192,12 @@ object MiniJson {
                 if (pos >= length || text[pos] !in '0'..'9') fail("invalid exponent")
                 while (pos < length && text[pos] in '0'..'9') pos++
             }
-            val token = text.substring(start, pos)
-            if (!fractional) {
-                token.toLongOrNull()?.let { return it }
+            if (!fractional && !overflow) {
+                if (negative) return value
+                // A positive magnitude of 2^63 has no Long form; toLongOrNull() was null too.
+                if (value != Long.MIN_VALUE) return -value
             }
+            val token = text.substring(start, pos)
             return token.toDouble().also { if (!it.isFinite()) fail("number out of range") }
         }
 
