@@ -18,6 +18,9 @@ class App : Application() {
         // Release builds must not pay for the OCR timing counters; core cannot see BuildConfig.
         OcrTiming.enabled = BuildConfig.DEBUG
         Prefs.migrate()
+        // Screen text, answers and the history key leave memory when the screen goes off, also
+        // while the accessibility service is not bound (share and text-selection use the caches).
+        org.quesel.capture.ScreenOffPurge.register(this)
         // Models installed before files were stamped with their hash are checked once.
         io.execute { verifyInstalledModelsOnStart() }
     }
