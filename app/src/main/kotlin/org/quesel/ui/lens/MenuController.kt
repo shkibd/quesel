@@ -73,6 +73,7 @@ class MenuController(private val activity: LensActivity, private val lens: LensV
     fun showTextBar(text: String) {
         if (text.isBlank()) return
         activity.selText = text
+        activity.syncSearchHint()
         textBar?.let {
             it.invalidate(); it.invalidateContentRect(); it.hide(0)
             org.quesel.ui.EntityFinder.prefetch(text) { textBar?.invalidate() }

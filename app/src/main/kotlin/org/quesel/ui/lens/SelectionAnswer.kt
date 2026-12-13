@@ -67,6 +67,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
         // A result page belongs to the old rectangle/action: drop it before anything else runs.
         if (a.panel.page != null) { a.panel.page = null; if (panel.webKind != null) panel.closeWeb(quiet = true) }
         a.rectF = RectF(r); a.text = null; a.action = action; activity.selText = null
+        activity.syncSearchHint()
         // The old card, the Copy action that belongs to it and its text are the previous
         // rectangle's: the new generation starts from an empty panel, whatever the read returns.
         activity.results.removeAllViews()
@@ -172,6 +173,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             if (codes.isNotEmpty()) { renderer.showCodes(codes, false); activity.codeChips.add(codes, a) }
             if (!lines.isNullOrEmpty()) {
                 activity.selText = LocalOcr.rows(lines).joinToString("\n") { row -> row.joinToString("   ") { it.text } }; a.text = activity.selText
+                activity.syncSearchHint()
                 selection.setSelectionActions()
                 renderer.section(activity.getString(R.string.ov_text)); renderer.textCard(activity.selText.orEmpty())
                 selection.entityChips(activity.selText.orEmpty())

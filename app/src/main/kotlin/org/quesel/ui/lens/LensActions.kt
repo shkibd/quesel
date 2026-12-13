@@ -17,6 +17,7 @@ import org.quesel.capture.Shot
 import org.quesel.core.mt.MtLanguages
 import org.quesel.core.net.Feature
 import org.quesel.core.net.ImageProvider
+import org.quesel.core.net.SearchPlan
 import org.quesel.core.ocr.Paragraphs
 import org.quesel.core.net.ProviderOrder
 import org.quesel.core.net.TranslationPlan
@@ -285,14 +286,15 @@ class LensActions(private val activity: LensActivity) {
     fun textSearch(q: String, engine: String = Prefs.textEngine) {
         if (q.isBlank()) return
         if (!Net.allowed(Feature.SEARCH)) { activity.fail(BlockedException(activity.getString(R.string.ov_web_search_disabled))) {}; return }
-        if (Prefs.textInApp && Prefs.searxUrl.isNotEmpty()) {
+        val searx = Prefs.searxUrl // read once: the request and the history entry name the same server
+        if (Prefs.textInApp && searx.isNotEmpty()) {
             // The cards go into the results column; an open result page would hide them.
             panel.endResults(clearPage = true)
-            activity.work(activity.getString(R.string.ov_searching), { Engines.searxResults(q) }, watch = listOfNotNull(areas.current)) { r ->
+            activity.work(activity.getString(R.string.ov_searching), { Engines.searxResults(q, searx) }, watch = listOfNotNull(areas.current)) { r ->
                 r.onSuccess { list ->
                     val thumb = activity.selectionThumbRect()
                     activity.recordHistory(org.quesel.core.history.HistoryKind.TEXT, "searxng", q,
-                        url = Engines.textSearchUrl(q, "searxng"), thumb = thumb)
+                        url = Engines.searxPage(q, searx), thumb = thumb)
                     activity.results.removeAllViews(); renderer.section(activity.getString(R.string.ov_results_for, q.take(60)))
                     if (list.isEmpty()) renderer.note(activity.getString(R.string.ov_no_results))
                     list.forEach { renderer.webResult(it) }
@@ -309,33 +311,36 @@ class LensActions(private val activity: LensActivity) {
             if (Prefs.textCustomUrl.isNotEmpty()) add("custom" to activity.getString(R.string.ov_custom))
             if (none { it.first == engine }) add(0, engine to engine.replaceFirstChar { it.uppercase() })
         }
-        val page = Engines.textSearch(q, engine)
+        val page = activity.textSearchPage(q, engine) ?: return // not set up: said so, nothing sent
         val thumb = activity.selectionThumbRect()
         activity.recordHistory(org.quesel.core.history.HistoryKind.TEXT, page.provider.id, q,
             url = page.url, thumb = thumb)
         if (Prefs.resultsInBrowser) { browserTab(page.url); return }
-        // History, the page and the chip row all name the provider that really answers; a custom
-        // template without %s falls back to DuckDuckGo above.
+        // History, the page and the chip row all name the provider that really answers.
         panel.showWeb(ResultKind.TEXT, engines, page.provider.id) { e -> textSearch(q, e) }
         panel.setPage(ResultKind.TEXT, engines, page.provider.id, page.url) { e -> textSearch(q, e) }
         panel.loadWeb(page.url)
+    }
+
+    /** Sends the field's words or selected text through [searchPlan]. */
+    fun submitQuery() {
+        val query = activity.queryField
+        val q = query.text?.toString()?.trim().orEmpty()
+        (activity.getSystemService(InputMethodManager::class.java)).hideSoftInputFromWindow(query.windowToken, 0)
+        // The search field searches the web; AI actions take the selection from their own chips.
+        when (val plan = activity.searchPlan(q)) {
+            is SearchPlan.Image -> activity.selRect?.let { searchImage(it, plan.provider, q) }
+            is SearchPlan.Text -> textSearch(listOfNotNull(
+                activity.selText?.take(200)?.takeIf { plan.includesSelection }, q.takeIf { plan.includesWords },
+            ).joinToString(" "), plan.provider)
+            SearchPlan.None -> Unit
+        }
     }
 
     /** A result page in the default browser (Custom Tab), at the panel's half height where supported. */
     private fun browserTab(url: String) {
         val h = if (Prefs.resultsFull) 0 else (activity.resources.displayMetrics.heightPixels * 0.6f).toInt()
         if (!org.quesel.ui.Web.customTab(activity, url, h)) activity.notify(activity.getString(R.string.ov_no_browser_page))
-    }
-
-    fun submitQuery() {
-        val query = activity.queryField
-        val q = query.text?.toString()?.trim().orEmpty()
-        (activity.getSystemService(InputMethodManager::class.java)).hideSoftInputFromWindow(query.windowToken, 0)
-        // The search field searches the web; AI actions take the selection from their own chips.
-        // A region and words: search by the image, refined with the words (like the system lens).
-        if (activity.selRect != null && q.isNotEmpty() && Net.allowed(Feature.IMAGE)) searchImage(activity.selRect, q = q)
-        else if (q.isNotEmpty()) textSearch(listOfNotNull(activity.selText?.take(200)?.takeIf { activity.selRect != null }, q).joinToString(" "))
-        else activity.selText?.takeIf { activity.selRect != null && it.isNotBlank() }?.let { textSearch(it.take(200)) }
     }
 
     fun translateText(t: String, engine: String? = null) {

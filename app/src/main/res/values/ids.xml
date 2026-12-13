@@ -7,4 +7,6 @@
     <item name="action_move_down" type="id" />
     <item name="long_control_root" type="id" />
     <item name="more_menu" type="id" />
+    <!-- View tag key: the controls hidden for a moment, restored on the next tap. -->
+    <item name="controls_hide" type="id" />
 </resources>

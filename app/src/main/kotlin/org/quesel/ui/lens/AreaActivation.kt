@@ -83,6 +83,7 @@ internal fun SelectionController.removeArea(i: Int) {
 /** Restores the area's panel views, its result page and any interrupted-action notice. */
 private fun SelectionController.showResults(a: SelectionAreas.Area) {
     activity.selText = a.text; activity.quietAdds = true; val empty = a.panel.restore(activity.results); activity.quietAdds = false
+    activity.syncSearchHint()
     if (empty) activity.renderer.note(activity.getString(R.string.ov_choose_area, activity.areas.active + 1))
     if (a.state == SelectionAreas.AreaState.INTERRUPTED) {
         a.state = SelectionAreas.AreaState.FRESH

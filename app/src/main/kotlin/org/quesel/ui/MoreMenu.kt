@@ -23,6 +23,7 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.capture.EdgeModes
 import org.quesel.capture.EdgeService
+import org.quesel.ui.lens.hideControls
 
 /**
  * The "More" menu of the overlay's top row: actions on the whole screen that do not belong to a
@@ -132,6 +133,7 @@ internal fun LensActivity.showMoreMenu(anchor: View) {
         add(MoreMenu.Item(R.drawable.ic_save, getString(R.string.set_save)) { saveImage(null) })
         add(MoreMenu.Item(R.drawable.ic_share, getString(R.string.set_share)) { shareImage(null) })
         add(MoreMenu.Item(R.drawable.ic_history, getString(R.string.set_history)) { startActivity(Intent(this@showMoreMenu, HistoryActivity::class.java)) })
+        add(MoreMenu.Item(R.drawable.ic_hide_controls, getString(R.string.ov_hide_controls)) { hideControls() })
         add(MoreMenu.Item(R.drawable.ic_settings, getString(R.string.set_settings), divider = true) { openSettings() })
     }
     if (anchor.getTag(R.id.more_menu) != null) return

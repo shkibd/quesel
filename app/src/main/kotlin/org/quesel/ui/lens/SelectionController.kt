@@ -168,6 +168,7 @@ class SelectionController(internal val activity: LensActivity) {
         if (activity.sheetReady) activity.areaBar.visibility = if (areas.size > 1) View.VISIBLE else View.GONE
         if (activity.sheetReady && areas.size > 1) activity.areaTabs.render(areas, { switchArea(it) }, { removeArea(it) }, { showIdle() })
         activity.codeChips.sync()
+        activity.syncSearchHint()
     }
 
     /** Ends add-another-area mode; a tab tap or removal takes over the shown selection. */

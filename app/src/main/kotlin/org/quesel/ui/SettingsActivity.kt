@@ -67,6 +67,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         when (intent.getStringExtra("open")) {
             "models" -> open(ModelsFragment())
             "setup" -> open(QuickSetupFragment())
+            "search" -> if (!showingSection(SettingsPage.SEARCH)) open(SettingsPage.SEARCH.fragment(getString(R.string.set_search)))
             "activation" -> if (!showingSection(SettingsPage.ACTIVATION)) open(SettingsPage.ACTIVATION.fragment(getString(R.string.set_activation)))
             "history" -> open(SettingsPage.HISTORY.fragment(getString(R.string.set_history)))
         }

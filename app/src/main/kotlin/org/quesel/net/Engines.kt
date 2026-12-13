@@ -41,19 +41,18 @@ object Engines {
 
     // ---------------------------------------------------------------- text search
     /**
-     * The page a text query really opens: the requested provider, or DuckDuckGo when a SearXNG
-     * base is missing or a custom template has no %s. The history records the provider that
-     * answers, not the requested one.
+     * The page a text query really opens, or [TextSearchPage.NotConfigured] when the chosen
+     * SearXNG base or custom template is missing. A null or unknown engine is DuckDuckGo.
      */
     fun textSearch(q: String, engine: String = Prefs.textEngineKind.id): TextSearchPage =
         TextSearch.resolve(engine, Prefs.searxUrl, Prefs.textCustomUrl, q)
 
-    /** URL to open in the browser for a text query; an unknown engine searches with DuckDuckGo. */
-    fun textSearchUrl(q: String, engine: String = Prefs.textEngineKind.id): String = textSearch(q, engine).url
+    /** The SearXNG page for [q] on [base], the server an in-app search used. */
+    fun searxPage(q: String, base: String): String =
+        (TextSearch.resolve(TextEngine.SEARXNG.id, base, "", q) as? TextSearchPage.Page)?.url.orEmpty()
 
-    /** Structured results fetched in-app (SearXNG JSON API only: small, documented, self-hostable). */
-    fun searxResults(q: String): List<WebResult> {
-        val base = Prefs.searxUrl
+    /** Structured results fetched in-app from [base] (SearXNG JSON API only: small, documented, self-hostable). */
+    fun searxResults(q: String, base: String = Prefs.searxUrl): List<WebResult> {
         if (base.isEmpty()) throw IOException(App.instance.getString(R.string.net_no_searxng))
         val url = "$base/search?q=${enc(q)}&format=json&safesearch=1"
         return Net.cached("searx:$url") {

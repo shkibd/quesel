@@ -2,6 +2,7 @@ package org.quesel.ui.lens
 
 import android.graphics.Rect
 import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.Feature
@@ -25,17 +26,54 @@ class ChatActions(private val activity: LensActivity) {
     /** The current AI chat was asked about the whole screen (the screen button), not a selection. */
     private var chatWhole = false
 
+    /** The areas choice for the current multi-area chat: true all, false the active one; null not asked yet. */
+    private var chatAllAreas: Boolean? = null
+
     /** Opens the first provider in the AI chat order, or [id] when one was picked in the panel. */
     fun chat(id: String? = null, whole: Boolean? = null) {
         activity.ensureSheet()
+        // Asking about areas before the feature is allowed would promise a chat that cannot run.
+        if (!Net.allowed(Feature.AI)) { activity.fail(BlockedException(activity.getString(R.string.ov_ai_disabled))) {}; return }
         // A provider picked in the panel, or a retry, keeps what the first request sent.
         val all = whole ?: (id != null && chatWhole)
         chatWhole = all
-        val rects = if (all) listOfNotNull(frames.frame?.let { Rect(0, 0, it.width, it.height) })
-            else if (areas.size > 1) areas.areas.map { Rect(it.rect) } else listOfNotNull(activity.selRect)
+        if (all) {
+            send(id, listOfNotNull(frames.frame?.let { Rect(0, 0, it.width, it.height) }))
+            return
+        }
+        if (areas.size > 1) {
+            // A first request is not repeated: a retry or another provider keeps its areas choice.
+            val chosen = if (id != null) chatAllAreas else null
+            if (chosen == null) {
+                askAreas(id ?: ChatProviders.first()) { allAreas ->
+                    chatAllAreas = allAreas
+                    send(id, if (allAreas) areas.areas.map { Rect(it.rect) } else listOfNotNull(activity.selRect))
+                }
+                return
+            }
+            send(id, if (chosen) areas.areas.map { Rect(it.rect) } else listOfNotNull(activity.selRect))
+            return
+        }
+        send(id, listOfNotNull(activity.selRect))
+    }
+
+    /** Several areas would all go as separate images or in one: say how many and offer the active one. */
+    private fun askAreas(target: String, then: (Boolean) -> Unit) {
+        val count = areas.size
+        if (count <= 1) { then(true); return }
+        val provider = ChatProviders.label(target)
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(activity.resources.getQuantityString(R.plurals.ov_chat_areas_title, count, count, provider))
+            .setPositiveButton(activity.getString(R.string.ov_chat_send_all)) { _, _ -> then(true) }
+            .setNeutralButton(activity.getString(R.string.ov_chat_send_active)) { _, _ -> then(false) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** Sends [rects] to the provider [id] (default: the first in the chat order). */
+    private fun send(id: String?, rects: List<Rect>) {
         if (rects.isEmpty()) return
         val watch = if (rects.size > 1) areas.areas.toList() else listOfNotNull(areas.current)
-        if (!Net.allowed(Feature.AI)) { activity.fail(BlockedException(activity.getString(R.string.ov_ai_disabled))) {}; return }
         val target = id ?: ChatProviders.first()
         val endpoint = ChatProviders.endpoint(target)
         val q = activity.queryField.text?.toString()?.trim().orEmpty().ifBlank { Prefs.chatPrompt }

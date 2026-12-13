@@ -8,6 +8,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.textfield.TextInputEditText
 import org.quesel.Prefs
@@ -79,6 +80,8 @@ class ChromeController(private val activity: LensActivity) {
         activity.queryField.setOnFocusChangeListener { _, has ->
             if (has && activity.sheet.state == BottomSheetBehavior.STATE_HIDDEN) activity.panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
         }
+        activity.queryField.doAfterTextChanged { activity.syncSearchHint() }
+        activity.syncSearchHint()
         activity.findViewById<View>(R.id.web_close).setOnClickListener { activity.panel.closeWeb() }
         activity.findViewById<View>(R.id.web_browser).setOnClickListener { activity.panel.web?.url?.let { activity.share.open(it) } }
         if (activity.idlePending) { activity.idlePending = false; idleContent() }

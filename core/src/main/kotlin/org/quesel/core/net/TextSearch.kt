@@ -2,13 +2,19 @@ package org.quesel.core.net
 
 import java.net.URLEncoder
 
-/** A text search as it will really run: the provider that answers it and the URL to open. */
-data class TextSearchPage(val provider: TextEngine, val url: String)
+/** A text search as it will really run: a page to open, or the provider that is not set up. */
+sealed interface TextSearchPage {
+    /** The page the search opens and the provider that answers it. */
+    data class Page(val provider: TextEngine, val url: String) : TextSearchPage
+
+    /** [engine] was chosen but has no address or no %s placeholder: the search must not run. */
+    data class NotConfigured(val engine: TextEngine) : TextSearchPage
+}
 
 /**
  * Resolves a configured text search to the page it opens. A SearXNG base that is empty, or a
- * custom template without %s, falls back to DuckDuckGo: the returned provider is the one that
- * answers, not the one asked for.
+ * custom template without %s, is not set up: the caller tells the user instead of silently
+ * searching with another provider. A null or unknown engine is the default one, DuckDuckGo.
  */
 object TextSearch {
     /** The built-in providers' templates, keyed by the persisted engine id. */
@@ -33,7 +39,7 @@ object TextSearch {
             TextEngine.CUSTOM -> customUrl.takeIf { "%s" in it }?.let { TextEngine.CUSTOM to it }
             else -> TEMPLATES[wanted.id]?.let { wanted to it }
         }
-        val (provider, template) = resolved ?: (TextEngine.DUCKDUCKGO to TEMPLATES.getValue(TextEngine.DUCKDUCKGO.id))
-        return TextSearchPage(provider, template.replace("%s", URLEncoder.encode(query, "UTF-8")))
+        val (provider, template) = resolved ?: return TextSearchPage.NotConfigured(wanted)
+        return TextSearchPage.Page(provider, template.replace("%s", URLEncoder.encode(query, "UTF-8")))
     }
 }
