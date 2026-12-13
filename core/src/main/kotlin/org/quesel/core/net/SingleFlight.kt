@@ -1,6 +1,7 @@
 package org.quesel.core.net
 
 import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.Callable
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
@@ -55,6 +56,12 @@ class SingleFlight<K : Any> {
         throw e.cause ?: e
     }
 
+    /**
+     * The owner's own job ended, not the request. A [SocketTimeoutException] is an
+     * [InterruptedIOException] too, but it is the transport failing, possibly after the provider
+     * already received the body: every waiter shares it instead of sending the request again.
+     */
     private fun ownerGaveUp(t: Throwable) =
-        t is CancellationException || t is InterruptedException || t is InterruptedIOException
+        t is CancellationException || t is InterruptedException ||
+            (t is InterruptedIOException && t !is SocketTimeoutException)
 }

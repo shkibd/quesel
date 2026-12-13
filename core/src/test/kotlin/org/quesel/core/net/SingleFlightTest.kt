@@ -93,6 +93,36 @@ class SingleFlightTest {
     }
 
     @Test
+    fun aSocketTimeoutIsSharedAndNeverSentAgain() {
+        // The provider may already have the body when the read times out: a second send could
+        // bill or upload twice, so every waiter gets the timeout.
+        val flight = SingleFlight<String>()
+        val entered = CountDownLatch(1); val release = CountDownLatch(1)
+        val owner = ownerThatHolds(flight, entered, release) { throw java.net.SocketTimeoutException("read timed out") }.start()
+        entered.await()
+        val waiterRuns = AtomicInteger()
+        val waiters = (1..3).map { n -> Caller("waiter$n") { flight.run("k", { waiterRuns.incrementAndGet(); "own" }) }.start() }
+        waiters.forEach { awaitParked(it.thread) }
+        release.countDown()
+        assertTrue(owner.join() is java.net.SocketTimeoutException)
+        waiters.forEach { assertTrue(it.join() is java.net.SocketTimeoutException) }
+        assertEquals(0, waiterRuns.get())
+    }
+
+    @Test
+    fun anInterruptedOwnerStillHandsOverToItsWaiter() {
+        val flight = SingleFlight<String>()
+        val entered = CountDownLatch(1); val release = CountDownLatch(1)
+        val owner = ownerThatHolds(flight, entered, release) { throw java.io.InterruptedIOException("owner interrupted") }.start()
+        entered.await()
+        val waiter = Caller("waiter") { flight.run("k", { "waiter's own answer" }) }.start()
+        awaitParked(waiter.thread)
+        release.countDown()
+        owner.join()
+        assertEquals("waiter's own answer", waiter.join())
+    }
+
+    @Test
     fun aFinishedRequestIsNotShared() {
         val flight = SingleFlight<String>()
         assertEquals("one", flight.run("k", { "one" }))
