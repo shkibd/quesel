@@ -243,9 +243,11 @@ class ChromeController(private val activity: LensActivity) {
             val on = id == R.id.source_online
             if (on == activity.online) return@addOnButtonCheckedListener
             Prefs.online = on; activity.reader.reset()
+            // The switch is the later choice: an earlier chip pick no longer applies.
+            activity.translationRoute.sourceSwitched()
             // Re-run what is on screen with the other source.
             when {
-                activity.lens.modes.translate -> { activity.lens.overlays = emptyList(); activity.actions.enterTranslate(activity.engineOverride) }
+                activity.lens.modes.translate -> { activity.lens.overlays = emptyList(); activity.actions.enterTranslate() }
                 activity.lens.modes.text -> activity.selection.enterText()
                 else -> activity.selRectF?.let { activity.selection.onSelection(it, if (activity.selText != null) SelectionAction.TEXT else activity.areas.current?.action ?: SelectionAction.TEXT) }
             }
@@ -305,15 +307,15 @@ class ChromeController(private val activity: LensActivity) {
         activity.findViewById<View>(R.id.float_live).setOnClickListener { activity.actions.startLiveTranslate() }
         activity.findViewById<View>(R.id.float_transcribe).setOnClickListener { activity.selection.transcribeScreen() }
 
-        activity.lens.onSelect = { activity.selection.newSelection(it) }
-        activity.lens.onEdit = { activity.selection.editSelection(it) }
-        activity.lens.onTapSelect = { square, x, y -> activity.answers.smartSelection(square, x, y) }
+        activity.lens.onSelect = { activity.panel.consent.clear(); activity.selection.newSelection(it) }
+        activity.lens.onEdit = { activity.panel.consent.clear(); activity.selection.editSelection(it) }
+        activity.lens.onTapSelect = { square, x, y -> activity.panel.consent.clear(); activity.answers.smartSelection(square, x, y) }
         // Selected words stay above the panel: the screen moves up with it, as for a circled area.
-        activity.lens.onText = { t -> activity.menu.showTextBar(t); activity.lens.textSelectionBounds()?.let { activity.selection.reveal(android.graphics.RectF(it), activity.lens.textHandleHeight()) } }
+        activity.lens.onText = { t -> activity.panel.consent.clear(); activity.menu.showTextBar(t); activity.lens.textSelectionBounds()?.let { activity.selection.reveal(android.graphics.RectF(it), activity.lens.textHandleHeight()) } }
         activity.lens.onTextMoving = { activity.menu.hideTextBar() }
-        activity.lens.onTextCleared = { activity.menu.dismissTextBar(); if (activity.lens.modes.text) activity.selection.unreveal() }
-        activity.lens.onClearSelection = { activity.selection.showIdle() }
-        activity.lens.onCode = { activity.panel.endResults(clearPage = true); activity.renderer.showCodes(listOf(it), true) }
+        activity.lens.onTextCleared = { activity.panel.consent.clear(); activity.menu.dismissTextBar(); if (activity.lens.modes.text) activity.selection.unreveal() }
+        activity.lens.onClearSelection = { activity.panel.consent.clear(); activity.selection.showIdle() }
+        activity.lens.onCode = { activity.panel.consent.clear(); activity.panel.endResults(clearPage = true); activity.renderer.showCodes(listOf(it), true) }
 
         activity.onBackPressedDispatcher.addCallback(activity, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

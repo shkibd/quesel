@@ -12,6 +12,8 @@ import org.quesel.Vault
 import org.quesel.core.net.ImageProvider
 import org.quesel.core.net.ProviderOrder
 import org.quesel.core.net.TextEngine
+import org.quesel.core.net.TextSearch
+import org.quesel.core.net.TextSearchPage
 import org.quesel.core.net.Translator
 import org.quesel.core.settings.SettingsSchema
 import java.io.IOException
@@ -38,25 +40,16 @@ object Engines {
     internal fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     // ---------------------------------------------------------------- text search
-    val TEXT_TEMPLATES = mapOf(
-        TextEngine.GOOGLE.id to "https://www.google.com/search?q=%s",
-        TextEngine.BING.id to "https://www.bing.com/search?q=%s",
-        TextEngine.DUCKDUCKGO.id to "https://duckduckgo.com/?q=%s",
-        TextEngine.STARTPAGE.id to "https://www.startpage.com/do/search?q=%s",
-        TextEngine.BRAVE.id to "https://search.brave.com/search?q=%s",
-        TextEngine.ECOSIA.id to "https://www.ecosia.org/search?q=%s",
-        TextEngine.QWANT.id to "https://www.qwant.com/?q=%s",
-    )
+    /**
+     * The page a text query really opens: the requested provider, or DuckDuckGo when a SearXNG
+     * base is missing or a custom template has no %s. The history records the provider that
+     * answers, not the requested one.
+     */
+    fun textSearch(q: String, engine: String = Prefs.textEngineKind.id): TextSearchPage =
+        TextSearch.resolve(engine, Prefs.searxUrl, Prefs.textCustomUrl, q)
 
     /** URL to open in the browser for a text query; an unknown engine searches with DuckDuckGo. */
-    fun textSearchUrl(q: String, engine: String = Prefs.textEngineKind.id): String {
-        val tpl = when (val e = TextEngine.of(engine) ?: TextEngine.DUCKDUCKGO) {
-            TextEngine.SEARXNG -> Prefs.searxUrl.takeIf { it.isNotEmpty() }?.let { "$it/search?q=%s" }
-            TextEngine.CUSTOM -> Prefs.textCustomUrl.takeIf { "%s" in it }
-            else -> TEXT_TEMPLATES[e.id]
-        } ?: TEXT_TEMPLATES.getValue(TextEngine.DUCKDUCKGO.id)
-        return tpl.replace("%s", enc(q))
-    }
+    fun textSearchUrl(q: String, engine: String = Prefs.textEngineKind.id): String = textSearch(q, engine).url
 
     /** Structured results fetched in-app (SearXNG JSON API only: small, documented, self-hostable). */
     fun searxResults(q: String): List<WebResult> {

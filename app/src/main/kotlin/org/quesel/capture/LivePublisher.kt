@@ -1,6 +1,7 @@
 package org.quesel.capture
 
 import org.quesel.App
+import org.quesel.core.ui.OverlaySlots
 import org.quesel.ui.LensView
 
 /**
@@ -14,7 +15,7 @@ internal class LivePublisher(
     private val postFrame: (Runnable) -> Unit,
     private val show: (List<LensView.Overlay>) -> Unit,
 ) {
-    private val shown = arrayOfNulls<LensView.Overlay>(count)
+    private val shown = OverlaySlots<LensView.Overlay>(count)
     private var posted = false
     private var finished = false
 
@@ -22,16 +23,27 @@ internal class LivePublisher(
     fun publish(i: Int, block: LensView.Overlay) {
         App.ui {
             if (finished || !current()) return@ui
-            shown[i] = block
+            shown.put(i, block)
             if (posted) return@ui
             posted = true
             postFrame {
                 posted = false
-                if (!finished && current()) show(shown.filterNotNull())
+                if (!finished && current()) show(shown.snapshot())
             }
         }
     }
 
     /** Drops a pending partial redraw: the caller now applies the frame's final answer (or none). */
     fun finish() { App.ui { finished = true } }
+
+    /**
+     * Ends the partial redraws and shows the blocks collected so far once, if any: the final
+     * answer after the engine (or its fallback) has finished. A superseded run draws nothing.
+     */
+    fun finishAndShow() {
+        App.ui {
+            finished = true
+            if (current() && shown.any()) show(shown.snapshot())
+        }
+    }
 }

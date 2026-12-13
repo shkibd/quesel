@@ -12,12 +12,14 @@ import org.quesel.R
 import org.quesel.runSafely
 import org.quesel.capture.EdgeModes
 import org.quesel.capture.EdgeService
+import org.quesel.capture.LivePublisher
 import org.quesel.capture.Shot
 import org.quesel.core.mt.MtLanguages
 import org.quesel.core.net.Feature
 import org.quesel.core.net.ImageProvider
 import org.quesel.core.ocr.Paragraphs
 import org.quesel.core.net.ProviderOrder
+import org.quesel.core.net.TranslationRoute
 import org.quesel.ml.LocalMt
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Models
@@ -81,10 +83,22 @@ class LensActions(private val activity: LensActivity) {
     /** The translator the On device / Online switch selects (null: the settings' engine chain). */
     fun sourceTranslator(): String? {
         if (!Prefs.showSource) return null
-        if (!activity.online) return "local"
-        val pref = Prefs.translateEngine.takeIf { it != "local" && Engines.translatorReady(it) }
-        return pref ?: Engines.TRANSLATORS.firstOrNull { it != "local" && Engines.translatorReady(it) }
+        if (!activity.online) return TranslationRoute.LOCAL
+        val ready = Engines.TRANSLATORS.filter { Engines.translatorReady(it) }
+        return TranslationRoute.switch(true, true, Prefs.translateEngine, ready)
             ?: throw java.io.IOException(activity.getString(R.string.ov_no_online_translator))
+    }
+
+    /** The engine a run uses: the latest chip pick, or the switch (the settings' chain when hidden). */
+    private fun routeEngine(): String? {
+        val route = activity.translationRoute
+        if (route.picked != null) return route.picked
+        val ready = Engines.TRANSLATORS.filter { Engines.translatorReady(it) }
+        val engine = route.engine(Prefs.showSource, activity.online, Prefs.translateEngine, ready)
+        if (engine == null && Prefs.showSource && activity.online) {
+            throw java.io.IOException(activity.getString(R.string.ov_no_online_translator))
+        }
+        return engine
     }
 
     /** Whether translating a selection could reach an online translator (the same route [translateText] takes). */
@@ -96,7 +110,7 @@ class LensActions(private val activity: LensActivity) {
 
     fun enterTranslate(engine: String? = null) {
         panel.endResults(clearPage = true)
-        activity.engineOverride = engine
+        activity.translationRoute.pick(engine)
         activity.translateEngine = engine ?: runSafely { sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
         activity.gen.next(); activity.busy(false, null); lens.addMode = false
         activity.codeChips.clearAreas(); areas.clear(); activity.selection.syncAreas()
@@ -114,19 +128,23 @@ class LensActions(private val activity: LensActivity) {
                 val (blocks, ov) = frames.withPixels { img ->
                     OverlayStyle.blocks(img, lines).let { bs -> bs to bs.map { b -> OverlayStyle.overlayFor(img, b, "") } }
                 }
-                // One overlay per block: a fallback engine after a partial failure reports blocks again.
-                val shown = arrayOfNulls<LensView.Overlay>(blocks.size)
+                // Blocks that finish within one display frame share one overlay publish, and the
+                // run's final set (including a fallback engine's) is shown exactly once.
+                val shown = LivePublisher(blocks.size, { !w.isCancelled && !activity.isDestroyed },
+                    { lens.postOnAnimation(it) }) { list ->
+                    lens.overlays = list
+                    if (!lens.showOverlays) lens.showOverlays = true
+                }
                 val texts = blocks.map { Paragraphs.paragraph(it.lines) }
-                Translation.translate(texts, engine = engine ?: sourceTranslator(), source = activity.translateSource,
-                    cancelled = { w.isCancelled }) { i, text ->
-                    if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "block $i translated: ${texts[i].length} to ${text.length} chars")
-                    val o = ov[i].withText(text)
-                    org.quesel.App.ui {
-                        if (w.isCancelled || activity.isDestroyed) return@ui
-                        shown[i] = o; lens.overlays = shown.filterNotNull(); lens.showOverlays = true
+                val out = try {
+                    Translation.translate(texts, engine = routeEngine(), source = activity.translateSource,
+                        cancelled = { w.isCancelled }) { i, text ->
+                        if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "block $i translated: ${texts[i].length} to ${text.length} chars")
+                        shown.publish(i, ov[i].withText(text))
                         Shot.mark("block ${i + 1}/${blocks.size}")
                     }
-                }
+                } finally { shown.finishAndShow() }
+                out
             }) { r ->
                 r.onSuccess { out ->
                     val to = Locale(Prefs.targetLang).displayLanguage
@@ -150,7 +168,7 @@ class LensActions(private val activity: LensActivity) {
                         translatorChips(out.engine, { e -> lens.overlays = emptyList(); enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(null, "google", picked = true) }
                         renderer.textCard(out.texts.joinToString("\n\n"))
                     }
-                }.onFailure { e -> activity.fail(e) { enterTranslate(engine) }
+                }.onFailure { e -> activity.fail(e) { enterTranslate(activity.translationRoute.picked) }
                     translatorChips(engine, { x -> enterTranslate(x) }, activity.getString(R.string.ov_google_lens)) { searchImage(null, "google", picked = true) } }
             }
         }
@@ -162,6 +180,7 @@ class LensActions(private val activity: LensActivity) {
      * supports it.
      */
     fun searchImage(rect: Rect?, engine: String = Prefs.imageEngine, q: String = "", picked: Boolean = false, all: Boolean = false) {
+        panel.consent.clear()
         val rects = if (all) areas.areas.map { Rect(it.rect) } else listOfNotNull(rect)
         val many = rects.size > 1
         val owner = if (rect != null || all) areas.current else null
@@ -188,10 +207,12 @@ class LensActions(private val activity: LensActivity) {
                 else activity.getString(R.string.ov_searching_provider, Engines.IMAGE_NAMES[engine], what, q.take(40)), { isCurrent ->
             if (!isCurrent()) throw CancellationException("image search superseded")
             val jpeg = if (all) frames.selectionJpeg(null, rects) else frames.selectionJpeg(rect)
+            // What the providers really put on the wire: a cached answer sends nothing.
+            val sent0 = Net.sent.get()
             var last: Exception? = null
             for (e in tried) {
                 if (!isCurrent()) throw CancellationException("image search superseded")
-                try { return@workGuarded Triple(e, Engines.reverseImage(e, jpeg, org.quesel.ui.Web::cookies, org.quesel.ui.Web::storeCookies), jpeg.size) }
+                try { return@workGuarded Triple(e, Engines.reverseImage(e, jpeg, org.quesel.ui.Web::cookies, org.quesel.ui.Web::storeCookies), Net.sent.get() - sent0) }
                 catch (x: ConsentNeeded) { consentEngine = e; throw x }
                 catch (x: BlockedException) { throw x } catch (x: Exception) { last = x }
             }
@@ -205,8 +226,8 @@ class LensActions(private val activity: LensActivity) {
                     e, if (many && q.isBlank()) activity.resources.getQuantityString(R.plurals.ov_areas, rects.size, rects.size) else q,
                     url = Engines.withQuery(e, url, q), thumb = thumb)
                 activity.notify(if (q.isNotBlank() && !Engines.takesQuery(e))
-                        activity.getString(R.string.ov_sent_notice_no_words, Engines.IMAGE_NAMES[e], Formatter.formatShortFileSize(activity, size.toLong()), Engines.IMAGE_NAMES[e])
-                    else activity.getString(R.string.ov_sent_notice, Engines.IMAGE_NAMES[e], Formatter.formatShortFileSize(activity, size.toLong())))
+                        activity.getString(R.string.ov_sent_notice_no_words, Engines.IMAGE_NAMES[e], Formatter.formatShortFileSize(activity, size), Engines.IMAGE_NAMES[e])
+                    else activity.getString(R.string.ov_sent_notice, Engines.IMAGE_NAMES[e], Formatter.formatShortFileSize(activity, size)))
                 if (Prefs.resultsInBrowser) { panel.closeWeb(); browserTab(Engines.withQuery(e, url, q)) }
                 else {
                     // The pick closure reads the current areas when it is tapped, so resized or
@@ -221,8 +242,11 @@ class LensActions(private val activity: LensActivity) {
             }.onFailure { err ->
                 if (err is ConsentNeeded) {
                     // Show the provider's consent page; once the user has answered it and the page
-                    // moves on, upload again to the same provider with the choice they made.
-                    panel.afterConsent = { searchImage(rect, consentEngine ?: engine, q, picked = true, all = all) }
+                    // moves on, upload again to the same provider with the choice they made. The
+                    // ticket dies with another search, provider, selection or page.
+                    panel.consent.issue(consentEngine ?: engine, areas.current) {
+                        searchImage(rect, consentEngine ?: engine, q, picked = true, all = all)
+                    }
                     panel.loadWeb(err.url)
                 } else panel.webError(err) { searchImage(rect, engine, q, picked, all) }
             }
@@ -266,14 +290,14 @@ class LensActions(private val activity: LensActivity) {
             if (Prefs.textCustomUrl.isNotEmpty()) add("custom" to activity.getString(R.string.ov_custom))
             if (none { it.first == engine }) add(0, engine to engine.replaceFirstChar { it.uppercase() })
         }
+        val page = Engines.textSearch(q, engine)
         val thumb = activity.selectionThumbRect()
-        activity.recordHistory(org.quesel.core.history.HistoryKind.TEXT, engine, q,
-            url = Engines.textSearchUrl(q, engine), thumb = thumb)
-        if (Prefs.resultsInBrowser) { browserTab(Engines.textSearchUrl(q, engine)); return }
+        activity.recordHistory(org.quesel.core.history.HistoryKind.TEXT, page.provider.id, q,
+            url = page.url, thumb = thumb)
+        if (Prefs.resultsInBrowser) { browserTab(page.url); return }
         panel.showWeb(ResultKind.TEXT, engines, engine) { e -> textSearch(q, e) }
-        val page = Engines.textSearchUrl(q, engine)
-        panel.setPage(ResultKind.TEXT, engines, engine, page) { e -> textSearch(q, e) }
-        panel.loadWeb(page)
+        panel.setPage(ResultKind.TEXT, engines, engine, page.url) { e -> textSearch(q, e) }
+        panel.loadWeb(page.url)
     }
 
     /** A result page in the default browser (Custom Tab), at the panel's half height where supported. */
@@ -294,11 +318,11 @@ class LensActions(private val activity: LensActivity) {
     }
 
     fun translateText(t: String, engine: String? = null) {
-        activity.engineOverride = engine
+        activity.translationRoute.pick(engine)
         activity.translateEngine = engine ?: runSafely { sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
         val sent0 = Net.sent.get()
         activity.work(activity.getString(R.string.ov_translating), { w ->
-            Translation.translate(listOf(t), engine = engine ?: sourceTranslator(), source = activity.translateSource, cancelled = { w.isCancelled })
+            Translation.translate(listOf(t), engine = routeEngine(), source = activity.translateSource, cancelled = { w.isCancelled })
         },
             watch = listOfNotNull(areas.current)) { r ->
             r.onSuccess { out ->
@@ -311,16 +335,16 @@ class LensActions(private val activity: LensActivity) {
                 // The source and target selectors: changing either side runs the translation again.
                 LanguageSelector.horizontal(activity.results).bind(
                     activity.translateSource ?: out.source, Prefs.targetLang,
-                    onSource = { activity.menu.showLanguagePicker(initialTarget = false) { translateText(t, engine) } },
-                    onTarget = { activity.menu.showLanguagePicker(initialTarget = true) { translateText(t, engine) } },
+                    onSource = { activity.menu.showLanguagePicker(initialTarget = false) { translateText(t, activity.translationRoute.picked) } },
+                    onTarget = { activity.menu.showLanguagePicker(initialTarget = true) { translateText(t, activity.translationRoute.picked) } },
                 )
                 renderer.status(activity.getString(R.string.ov_sent_notice,
                     Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)))
                 renderer.textCard(out.texts[0])
                 translatorChips(out.engine, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }
                 activity.menu.syncLanguage()
-            }.onFailure { activity.fail(it) { translateText(t, engine) } }
-            if (r.isFailure) translatorChips(engine, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }
+            }.onFailure { activity.fail(it) { translateText(t, activity.translationRoute.picked) } }
+            if (r.isFailure) translatorChips(activity.translationRoute.picked, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }
         }
     }
 

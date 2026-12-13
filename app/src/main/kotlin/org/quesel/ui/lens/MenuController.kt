@@ -7,6 +7,7 @@ import android.view.MenuItem
 import android.view.View
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.runSafely
 import org.quesel.core.ui.LensLayout
 import org.quesel.ui.LanguagePicker
 import org.quesel.ui.LensActivity
@@ -45,7 +46,7 @@ class MenuController(private val activity: LensActivity, private val lens: LensV
 
     /** The language picker; the target is stored in Prefs, the source lives for this overlay only. */
     fun showLanguagePicker(initialTarget: Boolean = false, after: (() -> Unit)? = null) {
-        val engine = activity.translateEngine ?: runCatching { activity.sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
+        val engine = activity.translateEngine ?: runSafely { activity.sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
         LanguagePicker.show(activity, engine, activity.translateSource, initialTarget = initialTarget) { source, target ->
             var changed = false
             if (target != null && Prefs.targetLang != target) { Prefs.put("target_lang", target); changed = true }
@@ -58,8 +59,8 @@ class MenuController(private val activity: LensActivity, private val lens: LensV
     /** Re-runs the current translation after the source or target changed. */
     private fun retranslate() {
         when {
-            lens.modes.translate -> { lens.overlays = emptyList(); activity.enterTranslate(activity.engineOverride) }
-            activity.selText != null -> activity.translateText(activity.selText.orEmpty(), activity.engineOverride)
+            lens.modes.translate -> { lens.overlays = emptyList(); activity.enterTranslate(activity.translationRoute.picked) }
+            activity.selText != null -> activity.translateText(activity.selText.orEmpty(), activity.translationRoute.picked)
             activity.selRectF != null -> activity.selRectF?.let { activity.onSelection(it, SelectionAction.TRANSLATE) }
         }
     }

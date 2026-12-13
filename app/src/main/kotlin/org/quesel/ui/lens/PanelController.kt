@@ -1,7 +1,6 @@
 package org.quesel.ui.lens
 
 import android.graphics.RectF
-import android.net.Uri
 import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.view.View
@@ -52,8 +51,8 @@ class PanelController(
     val showingResults: Boolean get() = state is PanelState.Results
     /** The provider row's current layout, so a fallback that answered can be marked. */
     private var providerRow: ((String) -> Unit)? = null
-    /** Set while a consent page is shown; the next real page load retries the upload. */
-    var afterConsent: (() -> Unit)? = null
+    /** The one consent-page retry, bound to its provider and selection. */
+    internal val consent = ConsentGate()
     /** The hand-over to an AI chat page shown in the panel, until it has sent or given up. */
     var chatFill: org.quesel.ui.ChatSites.Fill? = null
         private set
@@ -268,6 +267,7 @@ class PanelController(
 
     /** Opens the result panel with a provider switcher; [onPick] runs when another provider is chosen. */
     fun showWeb(kind: ResultKind, providers: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
+        consent.clear()
         ensureSheet()
         state = PanelState.Results(kind)
         showProviders(providers, current, onPick)
@@ -277,14 +277,10 @@ class PanelController(
         val host = activity.findViewById<ViewGroup>(R.id.web_host)
         host.visibility = View.VISIBLE
         if (web == null) web = org.quesel.ui.Web.create(activity, feature = { webKind?.feature }, onExternal = { activity.open(it.toString()) },
-            onLoaded = { url -> chatFill?.onLoaded(url) }, onGone = { gone -> if (web === gone) { web = null; cancelChatFill(); activity.snack(activity.getString(R.string.ov_page_gone)) } },
+            onLoaded = { url -> chatFill?.onLoaded(url) }, onGone = { gone -> if (web === gone) { web = null; cancelChatFill(); consent.clear(); activity.snack(activity.getString(R.string.ov_page_gone)) } },
             pageColor = { if (Prefs.pageTheme) MaterialColors.getColor(sheetView, com.google.android.material.R.attr.colorSurfaceContainerLow) else null },
             onPage = { url ->
-            val host = url?.let { Uri.parse(it).host }
-            if (afterConsent != null && host != null && !host.startsWith("consent.")) {
-                val next = afterConsent; afterConsent = null
-                web?.stopLoading(); next?.invoke()
-            }
+            consent.pageStarted(url, activity.areas.current)?.let { next -> web?.stopLoading(); next() }
         }).also {
             host.addView(it, ViewGroup.LayoutParams(-1, -1))
         }
@@ -296,13 +292,14 @@ class PanelController(
 
     /** Shows a provider row; the caller decides whether a page or a result card sits under it. */
     fun showProviders(providers: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
+        consent.provider(current)
         providerRow = { cur -> activity.findViewById<ViewGroup>(R.id.providers).options(activity, providers.map { (id, name) -> Opt.Toggle(name, null, id == cur) { if (id != cur) onPick(id) } }) }
         providerRow?.invoke(current)
         activity.findViewById<View>(R.id.web_bar).visibility = View.VISIBLE
     }
 
     /** Marks [id] as the provider shown (a fallback may have answered instead of the one tapped). */
-    fun selectProvider(id: String) { providerRow?.invoke(id) }
+    fun selectProvider(id: String) { consent.provider(id); providerRow?.invoke(id) }
 
     fun loadWeb(url: String) {
         if (webKind == null) return
@@ -339,7 +336,7 @@ class PanelController(
     fun closeWeb(settled: Int? = null, quiet: Boolean = false) {
         if (webKind == null) return
         if (!quiet) activity.areas.current?.panel?.page = null
-        afterConsent = null; activity.cancelWork()
+        consent.clear(); activity.cancelWork()
         state = if (sheet.state == BottomSheetBehavior.STATE_HIDDEN) PanelState.Hidden else PanelState.Sheet(sheet.state)
         chatFill?.cancel(); chatFill = null
         blankWeb()
@@ -394,7 +391,7 @@ class PanelController(
     fun release() {
         morphAnim?.cancel(); morphAnim = null
         releaseWeb(web); web = null
-        hostRef = null; chatFill?.cancel(); chatFill = null; providerRow = null; afterConsent = null
+        hostRef = null; chatFill?.cancel(); chatFill = null; providerRow = null; consent.clear()
     }
 
 }

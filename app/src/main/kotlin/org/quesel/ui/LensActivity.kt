@@ -112,8 +112,8 @@ class LensActivity : AppCompatActivity() {
     internal var translateSource: String? = null
     /** The engine the last translation ran with, for the language list and re-runs. */
     internal var translateEngine: String? = null
-    /** An engine chosen from the "Translate with" chips; null follows the settings. */
-    internal var engineOverride: String? = null
+    /** The translation route: a chip pick, dropped by the On device / Online switch. */
+    internal val translationRoute = org.quesel.core.net.TranslationRoute()
     internal lateinit var selection: SelectionController
     internal lateinit var answers: SelectionAnswer
     internal lateinit var actions: LensActions
