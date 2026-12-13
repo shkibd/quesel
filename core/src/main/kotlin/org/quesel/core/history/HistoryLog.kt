@@ -3,7 +3,7 @@ package org.quesel.core.history
 import org.quesel.core.json.MiniJson
 import java.util.Locale
 
-/** The kinds of entry the overlay records; [wire] is the string in `history.jsonl`. */
+/** The kinds of entry the overlay records; [wire] is the string stored in the history log. */
 enum class HistoryKind(val wire: String) {
     TEXT("text"), // web search
     IMAGE("image"), // image search
