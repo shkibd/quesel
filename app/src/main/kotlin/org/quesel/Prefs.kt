@@ -182,13 +182,13 @@ object Prefs {
     /** Values of the target-language list; the resources array is read once. */
     val targetLanguages: Set<String> by lazy { App.instance.resources.getStringArray(R.array.lang_values).toSet() }
     /** The stored language when the list offers it, otherwise the device's or English. */
-    val targetLang get() = org.quesel.core.settings.SettingsSchema.repairTargetLanguage(
-        s("target_lang", ""), targetLanguages, Locale.getDefault().language)
+    val targetLang get() = org.quesel.core.settings.SettingsSchema.repairTargetLanguage(s("target_lang", ""), targetLanguages, Locale.getDefault().language)
     val translateEngine get() = s("translate_engine", "local")
     val translateFallback get() = s("translate_fallback", "none")
     val libreUrl get() = s("libre_url", "").trimEnd('/')
     val msRegion get() = s("ms_region", "")
     val webKeepCookies get() = b("web_keep_cookies", true)
+    val webPageDialogs get() = b("web_page_dialogs", false) // off: result pages' alert/confirm/prompt dialogs are dismissed unseen
 
     // AI (OpenAI-compatible)
     /** Action chips under a selection, in the user's order. */

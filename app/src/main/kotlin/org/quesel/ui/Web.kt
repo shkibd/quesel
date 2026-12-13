@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.CookieManager
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -92,6 +94,24 @@ object Web {
         CookieManager.getInstance().apply { setAcceptCookie(true); setAcceptThirdPartyCookies(view, false) }
         webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+            override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult) = pageDialog(result)
+            override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult) = pageDialog(result)
+            override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult) =
+                pageDialog(result)
+            // "Leave this page?": when silenced, the page is left, as the user asked.
+            override fun onJsBeforeUnload(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
+                if (Prefs.webPageDialogs) return false
+                result.confirm(); return true
+            }
+
+            /**
+             * A page's alert, confirm or prompt: the WebView's own dialog when the user allows page
+             * dialogs, otherwise answered as dismissed (confirm is false, prompt is null) unseen.
+             */
+            private fun pageDialog(result: JsResult): Boolean {
+                if (Prefs.webPageDialogs) return false
+                result.cancel(); return true
+            }
         }
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {

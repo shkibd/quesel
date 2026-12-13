@@ -183,6 +183,8 @@
     <string name="set_update_lists">Update lists</string>
     <string name="set_no_lists_yet">No lists downloaded yet</string>
     <string name="set_keep_cookies">Remember search site choices</string>
+    <string name="set_page_dialogs">Allow page dialogs</string>
+    <string name="set_page_dialogs_summary">Lets result pages show their own pop-up messages, questions and \"Leave this page?\" prompts. Off: they are dismissed without being shown</string>
     <string name="set_keep_cookies_summary">Keeps first-party cookies of the result pages shown in Quesel (e.g. your answer to Google\'s or Bing\'s consent page). Off: cleared every time the overlay closes</string>
     <string name="set_clear_site_data">Clear search site data</string>
     <string name="set_clear_site_data_summary">Deletes cookies and site storage of the in-app result pages</string>

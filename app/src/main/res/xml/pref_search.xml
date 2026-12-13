@@ -52,6 +52,9 @@
         <SwitchPreferenceCompat app:key="web_keep_cookies" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="@string/set_keep_cookies"
             app:summary="@string/set_keep_cookies_summary" />
+        <SwitchPreferenceCompat app:key="web_page_dialogs" app:defaultValue="false" app:iconSpaceReserved="false"
+            app:title="@string/set_page_dialogs"
+            app:summary="@string/set_page_dialogs_summary" />
         <Preference app:key="web_clear" app:iconSpaceReserved="false" app:title="@string/set_clear_site_data"
             app:summary="@string/set_clear_site_data_summary" />
     </PreferenceCategory>

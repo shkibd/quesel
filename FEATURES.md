@@ -327,7 +327,7 @@ In **Overlay**:
 - **Blocklists**: the configured list URLs are fetched only with **Update lists** or when a preset is added.
 
 - Network access uses HTTPS, or plain HTTP only for local-network hosts; it sends no cookies of its own and uses a generic browser User-Agent.
-- The in-app WebView disables file and content access, geolocation, camera and microphone grants, pop-up windows, third-party cookies and mixed content; it opts out of WebView metrics and Safe Browsing URL checks; first-party cookies are kept only when **Remember search site choices** is on.
+- The in-app WebView disables file and content access, geolocation, camera and microphone grants, pop-up windows, third-party cookies and mixed content; it opts out of WebView metrics and Safe Browsing URL checks; first-party cookies are kept only when **Remember search site choices** is on; page dialogs (alert, confirm, prompt, "Leave this page?") are dismissed unseen unless **Allow page dialogs** is on.
 - Links to other sites open in the default browser; **Clear search site data** deletes cookies and site storage; permissions are `INTERNET`, `ACCESS_NETWORK_STATE` and `POST_NOTIFICATIONS` for the optional Android bubble, the accessibility service and assistant role are special accesses, not normal permissions, and there is no `SYSTEM_ALERT_WINDOW` (the strips, overlay bubble and pins are accessibility overlay windows; the Android bubble uses a notification bubble).
 - Protected windows (banking apps, DRM video) capture as black.
 
