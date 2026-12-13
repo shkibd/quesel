@@ -52,11 +52,23 @@ class HistorySegments(private val dir: File, private val size: Int = SIZE) {
         for (s in old) replace(s, emptyList())
     }
 
-    /** Deletes every segment and temporary file; true when none is left. */
-    fun wipe(): Boolean = dir.listFiles()?.map { it.delete() }?.all { it } ?: true
+    /** Deletes every segment and temporary file; true when none is left (false when the folder cannot be listed). */
+    fun wipe(): Boolean {
+        if (!dir.exists()) return true
+        val files = dir.listFiles() ?: return false
+        return files.map { it.delete() }.all { it }
+    }
 
-    private fun seqs(): List<Long> =
-        dir.list()?.mapNotNull { n -> n.removeSuffix(".jsonl").takeIf { it != n }?.toLongOrNull() }?.sorted().orEmpty()
+    /**
+     * The segment numbers, oldest first. No folder is an empty history; a folder that cannot be
+     * listed (not a directory, no access) is an error, never an empty one: a history read as empty
+     * would be rewritten from nothing, and its thumbnails swept as orphans.
+     */
+    private fun seqs(): List<Long> {
+        if (!dir.exists()) return emptyList()
+        val names = dir.list() ?: throw IOException("cannot list ${dir.name}")
+        return names.mapNotNull { n -> n.removeSuffix(".jsonl").takeIf { it != n }?.toLongOrNull() }.sorted()
+    }
 
     private fun file(seq: Long) = File(dir, "$seq.jsonl")
 

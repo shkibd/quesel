@@ -63,6 +63,22 @@ class HistorySegmentsTest {
     }
 
     @Test
+    fun noFolderIsAnEmptyHistory() {
+        assertEquals(emptyList<Pair<Long, List<String>>>(), log().all())
+        assertTrue(log().wipe())
+    }
+
+    @Test
+    fun aFolderThatCannotBeListedIsAnErrorNotAnEmptyHistory() {
+        // A file where the folder should be: an empty read would let a prune rewrite the history
+        // from nothing and sweep its thumbnails.
+        File(tmp.root, "log").writeText("not a folder")
+        val failed = try { log().read(); false } catch (_: java.io.IOException) { true }
+        assertTrue("read must fail", failed)
+        assertEquals(false, log().wipe())
+    }
+
+    @Test
     fun onlySegmentsThatLoseAnEntryAreRewritten() {
         val layout = mapOf(1L to listOf(10L, 11L, 12L), 2L to listOf(13L, 14L), 3L to listOf(15L))
         // At the cap the oldest entry goes: one segment is rewritten, the rest stay.

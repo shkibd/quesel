@@ -56,9 +56,9 @@ internal class SealedThumbs(private val root: File) {
         dir.listFiles()?.forEach { f -> if (try { isSealed(f) } catch (_: IOException) { true }) f.delete() }
     }
 
-    /** Deletes every thumbnail and the marker; true when no thumbnail is left. */
+    /** Deletes every thumbnail and the marker; true when no thumbnail is left (false when the folder cannot be listed). */
     fun wipe(): Boolean {
-        val gone = dir.listFiles()?.map { it.delete() }?.all { it } ?: true
+        val gone = if (!dir.exists()) true else dir.listFiles()?.map { it.delete() }?.all { it } ?: false
         marker.delete()
         return gone
     }
