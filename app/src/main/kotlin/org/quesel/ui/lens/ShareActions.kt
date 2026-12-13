@@ -12,6 +12,7 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.capture.ShareProvider
 import org.quesel.core.history.HistoryKind
+import org.quesel.core.history.HistoryPicture
 import org.quesel.core.net.WebLinks
 import org.quesel.history.HistoryStore
 import org.quesel.ml.Code
@@ -184,7 +185,10 @@ class ShareActions(private val activity: LensActivity) {
         var stored = false
         frames.onWorker({
             val crop = if (Prefs.historyThumbs && thumb != null) {
-                frames.useFrame { f -> thumbnail(f, thumb) }
+                frames.useFrame { f ->
+                    // A whole-screen action keeps no picture (owner decision, review 5 B06b).
+                    if (HistoryPicture.keeps(thumb.left, thumb.top, thumb.right, thumb.bottom, f.width, f.height)) thumbnail(f, thumb) else null
+                }
             } else null
             try {
                 // The store crops/scales this software copy on this thread and copies it again;

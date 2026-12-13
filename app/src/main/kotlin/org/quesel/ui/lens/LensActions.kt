@@ -164,8 +164,7 @@ class LensActions(private val activity: LensActivity) {
                             Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, android.os.SystemClock.elapsedRealtime() - t0,
                             Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)))
                         activity.recordHistory(org.quesel.core.history.HistoryKind.TRANSLATE_SCREEN, out.engine,
-                            out.texts.joinToString("\n\n"), from = out.source.orEmpty(), to = Prefs.targetLang,
-                            thumb = frames.frame?.let { Rect(0, 0, it.width, it.height) })
+                            out.texts.joinToString("\n\n"), from = out.source.orEmpty(), to = Prefs.targetLang)
                         renderer.note(activity.getString(R.string.ov_tap_compare))
                         translatorChips(out.engine, { e -> lens.overlays = emptyList(); enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(null, "google", picked = true) }
                         renderer.textCard(out.texts.joinToString("\n\n"))

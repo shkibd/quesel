@@ -241,7 +241,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Delete history older than** | Never, 1 day, 7 days, 30 days, 90 days | 30 days |
 | **Clear history** | action | — |
 
-- **Keep history** records on this device only and asks whether to delete existing entries when turned off; **Save thumbnails of selections** keeps a small JPEG per entry, otherwise only text; screens from excluded apps are not recorded, and with an exclusion list, screens from unknown apps are not recorded either.
+- **Keep history** records on this device only and asks whether to delete existing entries when turned off; **Save thumbnails of selections** keeps a small JPEG of the selection per entry, never of the whole screen (screen translation and screen searches keep only text), otherwise only text; screens from excluded apps are not recorded, and with an exclusion list, screens from unknown apps are not recorded either.
 - **Delete history older than** removes older entries automatically, with Never disabling age-based deletion and an entry limit of 1000; **Clear history** deletes entries and thumbnails and clears the in-memory result and translation caches.
 
 ## Translation
