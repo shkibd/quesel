@@ -44,7 +44,7 @@ internal fun SectionFragment.setupBlocklist() {
         // A short-lived WebView only to reach the shared HTTP cache. A device without a WebView
         // still has cookies and site storage to clear, but the page cache cannot be reached.
         val v = runCatching { android.webkit.WebView(requireContext()) }.getOrNull()
-        Web.clearData(v); v?.destroy()
+        WebClear.clearData(v); v?.destroy()
         snack(if (v != null) getString(R.string.set_cleared) else getString(R.string.set_cleared_no_webview))
         true
     }

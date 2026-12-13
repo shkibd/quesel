@@ -77,4 +77,5 @@
     <string name="net_redirect_no_location">HTTP %1$d without a Location for %2$s</string>
     <string name="net_http_status_for">HTTP %1$d for %2$s</string>
     <string name="net_too_many_redirects">Too many redirects for %1$s</string>
+    <string name="net_clear_pending">Site data is still being cleared, so the page was not opened. Try again in a moment.</string>
 </resources>

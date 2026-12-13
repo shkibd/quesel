@@ -282,7 +282,7 @@ class HistoryActivity : AppCompatActivity() {
         webTitle.text = Uri.parse(url).host ?: getString(R.string.set_results)
         webPanel.visibility = View.VISIBLE
         backCallback.isEnabled = true
-        web?.loadUrl(url)
+        web?.let { Web.load(it, url) { e -> closeWeb(); snack(e.message.orEmpty()) } }
     }
 
     private fun closeWeb() {

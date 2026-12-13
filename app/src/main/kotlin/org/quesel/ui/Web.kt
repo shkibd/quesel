@@ -12,10 +12,11 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
-import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import org.quesel.App
 import org.quesel.Prefs
+import org.quesel.R
 import org.quesel.runSafely
 import org.quesel.core.net.Feature
 import org.quesel.net.Net
@@ -89,7 +90,7 @@ object Web {
         // there: the first page of a process starts from nothing when keeping cookies is off.
         if (!startCleared) {
             startCleared = true
-            if (!Prefs.webKeepCookies) runSafely { clearData(view) }
+            if (!Prefs.webKeepCookies) runSafely { WebClear.clearData(view) }
         }
         CookieManager.getInstance().apply { setAcceptCookie(true); setAcceptThirdPartyCookies(view, false) }
         webChromeClient = object : WebChromeClient() {
@@ -153,7 +154,7 @@ object Web {
             }
 
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
-                awaitClear()
+                if (!WebClear.await()) return blocked()
                 if (feature()?.let { Net.allowed(it) } != true || !Net.isAllowedPageUrl(req.url.toString())) return blocked()
                 if (req.url.scheme == "http" && !org.quesel.net.LocalPin.resolvesLocally(req.url.host.orEmpty())) return blocked()
                 // Form posts and scripted loads can skip shouldOverrideUrlLoading: no other site in the page frame.
@@ -179,7 +180,7 @@ object Web {
             serviceWorkerWebSettings.allowFileAccess = false
             setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
                 override fun shouldInterceptRequest(req: WebResourceRequest): WebResourceResponse? {
-                    awaitClear()
+                    if (!WebClear.await()) return blocked()
                     val features = synchronized(open) { open.values.toList() }
                     if (features.isEmpty() || features.any { f -> f()?.let { Net.allowed(it) } != true } ||
                         !Net.isAllowedPageUrl(req.url.toString())) return blocked()
@@ -245,7 +246,7 @@ object Web {
 
     /** Cookies for [url] as kept by the WebView, to send with a native upload to the same site. */
     fun cookies(url: String): String? = // no WebView installed or updating: the upload goes without cookies
-        runSafely { awaitClear(); CookieManager.getInstance().getCookie(url) }.getOrNull()
+        runSafely { if (WebClear.await()) CookieManager.getInstance().getCookie(url) else null }.getOrNull()
     /** Keeps an upload's cookies for the result page; with no WebView installed they are dropped. */
     fun storeCookies(url: String, setCookie: List<String>?) {
         if (setCookie.isNullOrEmpty()) return
@@ -260,34 +261,15 @@ object Web {
     private var startCleared = false
 
     /**
-     * Cookies and site storage; with [view] also the HTTP cache (pages with the search in them).
-     * Site storage includes [ChatSites]' "terms accepted here" flag: it goes with the chat site's
-     * own record of the acceptance, so the user accepts on the site again either way.
+     * Loads [url] in a view from [create]. The same view shows pages of different features (and a
+     * Wi-Fi-only rule can change with the network), so its network block is set again from the
+     * feature it shows now. While site data is still being cleared the load waits for it; if the
+     * removal does not report back in time, [failed] is told and nothing loads. Main thread.
      */
-    fun clearData(view: WebView? = null) {
-        view?.clearCache(true)
-        // Removal is asynchronous: flushing before it finishes could write the old cookies back,
-        // and a request made before it finishes could still carry them, so requests wait for it.
-        val done = java.util.concurrent.CountDownLatch(1)
-        CookieManager.getInstance().removeAllCookies { CookieManager.getInstance().flush(); done.countDown() }
-        clearing = done // after the call: if it threw, nothing waits for a removal that never started
-        WebStorage.getInstance().deleteAllData()
-    }
-
-    /** The cookie removal [clearData] started last; counted down when it has finished. */
-    @Volatile private var clearing: java.util.concurrent.CountDownLatch? = null
-
-    /**
-     * Waits (off the main thread only) until the last cookie removal has finished. Its callback
-     * runs on the main thread within milliseconds; the bound only keeps a WebView thread from
-     * hanging if it never comes.
-     */
-    private fun awaitClear() {
-        val l = clearing ?: return
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return
-        // An interrupted wait counts as finished: the request goes on rather than failing.
-        val finished = runSafely { l.await(2, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(true)
-        if (!finished && org.quesel.BuildConfig.DEBUG)
-            android.util.Log.w("Quesel", "cookie removal did not report back")
+    fun load(view: WebView, url: String, failed: (Throwable) -> Unit) {
+        synchronized(open) { open[view] }?.let { syncNetwork(view, it) }
+        fun live() = synchronized(open) { view in open } // not released (destroyed) meanwhile
+        WebClear.whenCleared({ if (live()) view.loadUrl(url) },
+            { if (live()) failed(java.io.IOException(App.instance.getString(R.string.net_clear_pending))) })
     }
 }

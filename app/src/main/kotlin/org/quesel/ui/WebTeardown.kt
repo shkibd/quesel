@@ -20,5 +20,5 @@ fun releaseWeb(view: WebView?) {
     }
     if (Prefs.webKeepCookies) return
     // Best effort at teardown: a failed clear leaves only the WebView's own cache, never the frame.
-    runSafely { Web.clearData() }
+    runSafely { WebClear.clearData() }
 }

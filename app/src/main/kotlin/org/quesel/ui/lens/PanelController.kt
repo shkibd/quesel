@@ -306,7 +306,7 @@ class PanelController(
         // Search URLs can come from settings (SearXNG, custom templates): never javascript: or
         // plain HTTP to the Internet.
         if (!Net.isAllowedPageUrl(url)) { webError(java.io.IOException(activity.getString(R.string.ov_https_only, url))) {}; return }
-        web?.loadUrl(url)
+        web?.let { org.quesel.ui.Web.load(it, url) { e -> webError(e) { loadWeb(url) } } }
     }
 
     fun webError(e: Throwable, retry: () -> Unit) {
