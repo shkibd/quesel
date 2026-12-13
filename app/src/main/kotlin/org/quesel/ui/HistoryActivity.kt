@@ -31,6 +31,7 @@ import org.quesel.R
 import org.quesel.core.history.HistoryEntry
 import org.quesel.core.history.HistoryKind
 import org.quesel.core.history.HistoryFit
+import org.quesel.core.net.TextSearch
 import org.quesel.core.history.HistoryLog
 import org.quesel.core.net.Feature
 import org.quesel.history.HistoryStore
@@ -227,8 +228,16 @@ class HistoryActivity : AppCompatActivity() {
     }
 
     private fun openEntry(entry: HistoryEntry) {
+        // A shortened entry is incomplete: nothing is opened or started from it (a cut code could
+        // dial or open something else), it is only copied, as its label says.
+        if (entry.shortened) {
+            if (entry.text.isEmpty()) { snack(getString(R.string.set_nothing_to_open)); return }
+            copyText(entry.text)
+            snack(getString(R.string.set_history_shortened_copied))
+            return
+        }
         // An address too long to keep is built again from the whole query (review 6 #9).
-        val url = entry.url.ifEmpty { if (!entry.shortened) rebuiltUrl(entry).orEmpty() else "" }
+        val url = entry.url.ifEmpty { rebuiltUrl(entry).orEmpty() }
         val uri = Uri.parse(url)
         // Uri keeps the scheme as written: an imported "HTTPS://" entry is a web address too.
         val scheme = uri.scheme?.lowercase()
@@ -257,14 +266,14 @@ class HistoryActivity : AppCompatActivity() {
         } else {
             if (entry.text.isEmpty()) { snack(getString(R.string.set_nothing_to_open)); return }
             copyText(entry.text)
-            if (entry.shortened) snack(getString(R.string.set_history_shortened_copied))
-            else if (android.os.Build.VERSION.SDK_INT < 33) snack(getString(R.string.set_copied))
+            if (android.os.Build.VERSION.SDK_INT < 33) snack(getString(R.string.set_copied))
         }
     }
 
     private fun rebuiltUrl(entry: HistoryEntry): String? = when {
         !HistoryFit.rebuildable(entry.kind, entry.provider) || entry.text.isEmpty() -> null
-        entry.kind == HistoryKind.TEXT -> Engines.textSearchUrl(entry.text, entry.provider)
+        // The built-in provider's own page, never the configured search's fallback.
+        entry.kind == HistoryKind.TEXT -> TextSearch.builtIn(entry.provider, entry.text)
         else -> Engines.translateWebUrl(entry.text, entry.to.ifEmpty { Prefs.targetLang })
     }
 

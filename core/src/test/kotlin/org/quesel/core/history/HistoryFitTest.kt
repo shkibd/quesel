@@ -24,10 +24,23 @@ class HistoryFitTest {
     }
 
     @Test
-    fun onlySearchesAndTheTranslatePageAreRebuilt() {
-        assertTrue(HistoryFit.rebuildable(HistoryKind.TEXT, "custom"))
+    fun onlyFixedAddressesAreRebuilt() {
+        assertTrue(HistoryFit.rebuildable(HistoryKind.TEXT, "google"))
+        assertTrue(HistoryFit.rebuildable(HistoryKind.TEXT, "duckduckgo"))
+        // Review 7 #2: their address is a setting that may have changed or been cleared since.
+        assertEquals(false, HistoryFit.rebuildable(HistoryKind.TEXT, "searxng"))
+        assertEquals(false, HistoryFit.rebuildable(HistoryKind.TEXT, "custom"))
+        assertEquals(false, HistoryFit.rebuildable(HistoryKind.TEXT, "unknown"))
         assertTrue(HistoryFit.rebuildable(HistoryKind.TRANSLATE, "gt"))
         assertEquals(false, HistoryFit.rebuildable(HistoryKind.TRANSLATE, "deepl"))
         assertEquals(false, HistoryFit.rebuildable(HistoryKind.IMAGE, "google"))
+    }
+
+    @Test
+    fun aRebuiltSearchUsesOnlyTheBuiltInTemplate() {
+        assertEquals("https://www.google.com/search?q=a+b", org.quesel.core.net.TextSearch.builtIn("google", "a b"))
+        // No DuckDuckGo fallback for a configurable provider: the saved query goes nowhere.
+        assertEquals(null, org.quesel.core.net.TextSearch.builtIn("searxng", "a b"))
+        assertEquals(null, org.quesel.core.net.TextSearch.builtIn("custom", "a b"))
     }
 }

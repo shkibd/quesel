@@ -22,6 +22,10 @@ object TextSearch {
         TextEngine.QWANT.id to "https://www.qwant.com/?q=%s",
     )
 
+    /** The page of a built-in provider ([TEMPLATES]) for [query], or null for any other engine: no fallback. */
+    fun builtIn(engine: String, query: String): String? =
+        TEMPLATES[engine]?.replace("%s", URLEncoder.encode(query, "UTF-8"))
+
     fun resolve(engine: String?, searxUrl: String, customUrl: String, query: String): TextSearchPage {
         val wanted = TextEngine.of(engine) ?: TextEngine.DUCKDUCKGO
         val resolved: Pair<TextEngine, String>? = when (wanted) {

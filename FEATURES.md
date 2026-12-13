@@ -233,7 +233,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 ## History
 - Local history of searches, translations, image searches, AI chats and opened codes; the **Search history** row opens it; it is grouped by day and stored app-private, excluded from Android backups and the settings export.
 - Toolbar search; tap to reopen a result page (overlay or browser, per settings) or copy a translation; long-press or swipe deletes; the toolbar has clear history and a settings shortcut.
-- A result address too long to keep is built again from the query when reopened (web searches, Google Translate's page); an entry whose text was cut, or whose page cannot be built again, shows **Shortened** and is copied instead.
+- A result address too long to keep is built again from the query when reopened (web searches with a built-in provider, Google Translate's page); an entry whose text was cut, or whose page cannot be built again (SearXNG, a custom search, uploads), shows **Shortened** and is only copied.
 ### History settings
 | Setting | Choices | Default |
 |---|---|---|
