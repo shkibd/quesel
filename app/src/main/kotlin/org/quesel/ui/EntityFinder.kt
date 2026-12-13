@@ -2,6 +2,7 @@ package org.quesel.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.CalendarContract
 import android.text.format.DateFormat
 import android.util.Patterns
@@ -10,7 +11,6 @@ import android.view.textclassifier.TextClassifier
 import android.view.textclassifier.TextLinks
 import java.util.Currency
 import java.util.Locale
-import java.util.concurrent.CompletableFuture
 import org.quesel.App
 import org.quesel.runSafely
 import org.quesel.R
@@ -25,87 +25,44 @@ import org.quesel.core.text.TextLineSpan
 
 /**
  * Smart actions for text found on screen: links, e-mail, phone numbers, dates, addresses and
- * currency amounts. The platform's on-device [TextClassifier] finds dates and addresses in the
- * forms a regex would miss; small regexes cover the frequent forms (and devices without the
- * classifier model) and prices everywhere. This file makes no network requests. The pure line
- * and title work lives in [EntityText].
- *
- * [find] only reads the cache, so it is safe on the UI thread. [findAsync] and [prefetch] do the
- * classifier work on the background pool; they never touch the classifier on the calling thread.
+ * currency amounts. The platform's optional [TextClassifier] covers date and address forms a
+ * regex misses; the quick regex pass runs on [App.work] and publishes by itself, while the
+ * classifier runs on [App.bg] as one call in flight with one replaceable request ([EntityJobs]),
+ * so a phone whose system classifier times out never holds an interactive worker or an outdated
+ * selection. This file makes no network requests; the pure line and title work lives in
+ * [EntityText].
  */
 object EntityFinder {
     /** One smart action: a label, the [Intent] to run, or a web [query] for the overlay's search path. */
     class Action(val label: String, val intent: Intent, val query: String? = null)
 
     private val ENTITY_TYPES = listOf(TextClassifier.TYPE_ADDRESS, TextClassifier.TYPE_DATE, TextClassifier.TYPE_DATE_TIME)
-
     /** The quick pass only scans this much: more is unusual and its cost would land on the UI thread. */
     private const val QUICK_LIMIT = 4096
-    /** The slow pass scans more than the quick one, but a stitched long screenshot must not make
-     *  the classifier and the address/date regexes walk hundreds of KB on the background pool. */
+    /** The slow pass scans more, but a stitched long screenshot must not make the classifier and
+     *  the address/date regexes walk hundreds of KB on the background pool. */
     private const val SLOW_LIMIT = 16 * 1024
     private val ISO_DAY = Regex("""^\d{4}-\d{2}-\d{2}$""")
 
-    /** Results of the slower pass, by text. Cleared when the overlay closes (see [clear]). */
-    private val cache = LinkedHashMap<String, List<Action>>()
-    private val quickCache = LinkedHashMap<String, List<Action>>()
-    private val running = HashMap<String, CompletableFuture<List<Action>>>()
-    private var session = 0
+    /** The classifier lane: bounded-sample caches, one call in flight and the timeout backoff. */
+    private val jobs = EntityJobs(
+        quickKey = { sampleOf(it, QUICK_LIMIT) },
+        slowKey = { sampleOf(it, SLOW_LIMIT) },
+        quick = { quick(it) },
+        slow = { sample, classify -> slowActions(sample, classify).let { it.actions to it.classifierMs } },
+    )
 
-    /** Cached links, e-mail addresses and phone numbers; never scans on the calling thread. */
-    fun find(text: String): List<Action> {
-        val slow = synchronized(cache) { cache[text] }.orEmpty()
-        return merge(quickFromCache(text), slow)
-    }
+    /** Cached links, e-mail addresses, phone numbers and classifier actions; never scans here. */
+    fun find(text: String): List<Action> = jobs.cached(text)
 
-    /** [find] plus the on-device classifier's dates and addresses, computed off the UI thread. */
-    fun findAsync(text: String, done: (List<Action>) -> Unit) {
-        val hit = synchronized(cache) { cache[text]?.takeIf { quickCache.containsKey(text) } }
-        if (hit != null) { App.ui { done(merge(quickFromCache(text), hit)) }; return }
-        val my = currentSession()
-        start(text, my).whenComplete { slow, _ ->
-            if (my == currentSession()) App.ui { done(merge(quickFromCache(text), slow.orEmpty())) }
-        }
-    }
+    /** The quick pass now, then the slow pass when it answers; [done] may run twice. */
+    fun findAsync(text: String, done: (List<Action>) -> Unit) = jobs.async(text, done)
 
-    /** Computes what [findAsync] would add and calls [done] on the UI thread when it is cached. */
-    fun prefetch(text: String, done: () -> Unit) {
-        if (synchronized(cache) { cache.containsKey(text) && quickCache.containsKey(text) }) return
-        val my = currentSession()
-        start(text, my).whenComplete { _, _ -> if (my == currentSession()) App.ui { done() } }
-    }
+    /** Computes what [findAsync] would add and calls [done] on the UI thread when it answers. */
+    fun prefetch(text: String, done: () -> Unit) = jobs.prefetch(text, done)
 
-    /** Drops cached selection text and invalidates any classifier pass still running. */
-    fun clear() {
-        synchronized(cache) { session++; cache.clear(); quickCache.clear() }
-        synchronized(running) { running.clear() }
-    }
-
-    private fun currentSession(): Int = synchronized(cache) { session }
-
-    /** One classifier pass per text: callers share the running future instead of queuing a copy. */
-    private fun start(text: String, my: Int): CompletableFuture<List<Action>> {
-        synchronized(running) {
-            running[text]?.let { return it }
-            val future = CompletableFuture<List<Action>>()
-            running[text] = future
-            App.work.execute {
-                // The three platform regexes are the UI-thread cost this pass exists to avoid.
-                val quick = if (synchronized(cache) { quickCache.containsKey(text) }) null else quick(text)
-                if (quick != null) synchronized(cache) {
-                    if (my == session) {
-                        quickCache[text] = quick
-                        while (quickCache.size > 24) quickCache.remove(quickCache.keys.first())
-                    }
-                }
-                // A classifier pass that fails on this device still leaves the quick actions.
-                val result = runSafely { slowActions(text, my) }.getOrNull().orEmpty()
-                synchronized(running) { if (running[text] === future) running.remove(text) }
-                future.complete(result)
-            }
-            return future
-        }
-    }
+    /** Drops cached selection text and the pending request; a pass already running publishes nothing. */
+    fun clear() = jobs.clear()
 
     /** Schemes a scanned code may hand to another app; file:, content:, intent:, javascript: are not among them. */
     private val CODE_SCHEMES = setOf("http", "https", "mailto", "tel", "sms", "smsto", "geo", "wifi")
@@ -136,20 +93,20 @@ object EntityFinder {
             t.startsWith("smsto:", true) -> listOf(Action(App.instance.getString(R.string.set_open), Intent(Intent.ACTION_SENDTO, Uri.parse(t))))
             t.startsWith("geo:", true) -> listOf(Action(App.instance.getString(R.string.set_open), Intent(Intent.ACTION_VIEW, Uri.parse(t))))
             t.startsWith("WIFI:", true) -> listOf(Action(App.instance.getString(R.string.set_wifi_settings), Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)))
-            else -> quick(t)
+            else -> quick(sampleOf(t, QUICK_LIMIT))
         }
     }
 
     // ------------------------------------------------------------------ quick pass
 
-    /** [text] cut at a word boundary near [limit]: the passes read the start of a long page. */
+    /** [text] cut at a word boundary near [limit]: both passes read the start of a long page. */
     private fun sampleOf(text: String, limit: Int): String = if (text.length <= limit) text else {
         val cut = text.lastIndexOfAny(charArrayOf(' ', '\n', '\t'), limit)
         text.substring(0, if (cut > 0) cut else limit)
     }
 
-    private fun quick(text: String): List<Action> {
-        val sample = sampleOf(text, QUICK_LIMIT)
+    /** Quesel's own patterns over [sample], already cut to [QUICK_LIMIT]. */
+    private fun quick(sample: String): List<Action> {
         val out = LinkedHashMap<String, Action>()
         fun add(key: String, a: Action) { if (out.size < 8) out.putIfAbsent(key, a) }
         Patterns.WEB_URL.matcher(sample).let { m ->
@@ -174,15 +131,12 @@ object EntityFinder {
         return out.values.toList()
     }
 
-    /** [quick] once per text (computed by [start]): the action bar re-reads it for every tap. */
-    private fun quickFromCache(text: String): List<Action> = synchronized(cache) { quickCache[text] }.orEmpty()
-
     // ------------------------------------------------------------------ slow pass
 
-    private fun slowActions(text: String, my: Int): List<Action>? {
-        val cached = synchronized(cache) { cache[text] }
-        if (cached != null) return cached
-        val sample = sampleOf(text, SLOW_LIMIT)
+    private class Slow(val actions: List<Action>, val classifierMs: Long)
+
+    /** Local patterns plus, unless the classifier is paused, its dates and addresses over [sample]. */
+    private fun slowActions(sample: String, classify: Boolean): Slow {
         val actions = LinkedHashMap<String, Action>()
         val addressed = ArrayList<IntRange>()
         val dated = ArrayList<IntRange>()
@@ -190,7 +144,8 @@ object EntityFinder {
 
         val parsed = Dates.find(sample, System.currentTimeMillis(), dayFirst = dayFirst())
         val lines by lazy { EntityText.splitLines(sample) }
-        for (link in classifyLinks(sample)) {
+        val classified = if (classify) classifyLinks(sample) else Classified(emptyList(), 0)
+        for (link in classified.links) {
             val value = sample.substring(link.start, link.end).trim()
             if (value.isEmpty()) continue
             when (link.type) {
@@ -222,33 +177,34 @@ object EntityFinder {
         }
         for (m in Money.find(sample)) convert(m)?.let { add("m:${m.currency}:${m.amount}:${m.start}", it) }
 
-        val result = actions.values.toList()
-        synchronized(cache) {
-            if (my != session) return null
-            cache[text] = result
-            while (cache.size > 24) cache.remove(cache.keys.first())
-        }
-        return result
+        return Slow(actions.values.toList(), classified.tookMs)
     }
 
     private class Link(val start: Int, val end: Int, val type: String)
+    private class Classified(val links: List<Link>, val tookMs: Long)
 
-    private fun classifyLinks(text: String): List<Link> = if (!org.quesel.Prefs.textClassifier) emptyList() else runSafely {
-        val tc = App.instance.getSystemService(TextClassificationManager::class.java).textClassifier
-        val request = TextLinks.Request.Builder(text)
-            .setEntityConfig(TextClassifier.EntityConfig.Builder().setIncludedTypes(ENTITY_TYPES).build())
-            .build()
-        val links = tc.generateLinks(request) ?: return emptyList()
-        val out = ArrayList<Link>()
-        for (link in links.links) {
-            for (j in 0 until link.entityCount) {
-                // A link type that cannot be read is no action, not a failed pass.
-                val type = runSafely { link.getEntity(j) }.getOrNull() ?: continue
-                if (type in ENTITY_TYPES) out += Link(link.start, link.end, type)
+    /** The platform classifier's links; [tookMs] lets the caller notice a device where it times out. */
+    private fun classifyLinks(text: String): Classified {
+        if (!org.quesel.Prefs.textClassifier) return Classified(emptyList(), 0)
+        val started = SystemClock.elapsedRealtime()
+        val links = runSafely {
+            val tc = App.instance.getSystemService(TextClassificationManager::class.java).textClassifier
+            val request = TextLinks.Request.Builder(text)
+                .setEntityConfig(TextClassifier.EntityConfig.Builder().setIncludedTypes(ENTITY_TYPES).build())
+                .build()
+            val found = tc.generateLinks(request) ?: return@runSafely emptyList<Link>()
+            val out = ArrayList<Link>()
+            for (link in found.links) {
+                for (j in 0 until link.entityCount) {
+                    // A link type that cannot be read is no action, not a failed pass.
+                    val type = runSafely { link.getEntity(j) }.getOrNull() ?: continue
+                    if (type in ENTITY_TYPES) out += Link(link.start, link.end, type)
+                }
             }
-        }
-        out
-    }.getOrDefault(emptyList()) // no classifier model on the device: the regex fallbacks answer
+            out
+        }.getOrDefault(emptyList()) // no classifier model on the device: the regex fallbacks answer
+        return Classified(links, SystemClock.elapsedRealtime() - started)
+    }
 
     private fun maps(address: String) = Action(App.instance.getString(R.string.set_open_in_maps), Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(address))))
 
@@ -276,8 +232,6 @@ object EntityFinder {
     }.getOrDefault(true) // no date-format service: fall back to the more common day-first order
 
     private infix fun IntRange.overlaps(o: IntRange) = first < o.last + 1 && o.first < last + 1
-
-    private fun merge(fast: List<Action>, slow: List<Action>): List<Action> = (fast + slow).take(12)
 
     /** Addresses with a house number, a capitalised street name and a common street suffix. */
     private val ADDRESS = Regex(

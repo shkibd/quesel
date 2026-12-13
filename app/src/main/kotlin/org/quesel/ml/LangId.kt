@@ -49,15 +49,22 @@ object LangId {
 
     /** Languages by text (it cannot change): screen text, so small; cleared with the models and the history. */
     private val cache = LruCache<String, List<Guess>>(300)
-    fun clearCache() = cache.clear()
+
+    /** Guards [cache] and [cacheGeneration] together, so a clear and a late insert cannot interleave. */
+    private val cacheLock = Any()
+    private var cacheGeneration = 0
+
+    fun clearCache() = synchronized(cacheLock) { cacheGeneration++; cache.clear() }
 
     private fun ranking(key: String): List<Guess>? {
         cache.get(key)?.let { return it }
+        val generation = synchronized(cacheLock) { cacheGeneration }
         val guesses = cld3()?.rank(key, TOP_GUESSES) ?: return null
         if (guesses.isEmpty()) return null
         // One immutable snapshot: the cached list is never changed after it is published.
         val snapshot = Collections.unmodifiableList(ArrayList(guesses))
-        cache.put(key, snapshot)
+        // A clear while the model ran owns the cache: a result computed before it must not return.
+        synchronized(cacheLock) { if (generation == cacheGeneration) cache.put(key, snapshot) }
         return snapshot
     }
 

@@ -102,7 +102,9 @@ class WorkController(private val activity: LensActivity) {
     }
 
     fun busy(on: Boolean, label: String?) {
-        if (on && label != null) { activity.results.removeAllViews(); activity.renderer.note(label) } // inflates the panel
+        // A new run never shows the previous answer: its card, the Copy action that belongs to
+        // it and its text would otherwise sit under the new rectangle while this run works.
+        if (on) { activity.results.removeAllViews(); if (label != null) activity.renderer.note(label) } // inflates the panel
         if (activity.sheetReady) activity.progress.visibility = if (on) android.view.View.VISIBLE else android.view.View.INVISIBLE
         activity.lens.busy = on; activity.busyNow = on; syncReading()
     }

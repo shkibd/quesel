@@ -8,6 +8,7 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.runSafely
+import org.quesel.core.net.AutomaticTranslation
 import org.quesel.core.net.Feature
 import org.quesel.core.net.TranslationPlan
 import org.quesel.core.ocr.OcrUploadPolicy
@@ -38,6 +39,9 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
     private val renderer get() = activity.renderer
     private val reader get() = activity.reader
 
+    /** The automatic translation of this selection: at most one remote action, on settled text. */
+    private val automatic = AutomaticTranslation()
+
     /**
      * A region was selected (or re-selected). [action] is what to do with it right away:
      * [SelectionAction.TEXT] reads it, [SelectionAction.TRANSLATE] reads and translates it,
@@ -47,15 +51,25 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
      * re-derived one. Without one, a fresh translation resolves the current route.
      */
     fun onSelection(r: RectF, action: SelectionAction = Prefs.afterSelection, after: (() -> Unit)? = null,
-                    plan: TranslationPlan? = null) {
+                    plan: TranslationPlan? = null) = answer(r, action, after, plan, again = false)
+
+    /** [onSelection], with [again] set for the same selection's settled re-answer. */
+    private fun answer(r: RectF, action: SelectionAction, after: (() -> Unit)?, plan: TranslationPlan?,
+                       again: Boolean) {
         val f = frames.frame ?: return
         val a = areas.current ?: return
+        // A new run's automatic translation is due; the same selection's re-answer keeps the one
+        // the first answer may already have committed.
+        if (!again) automatic.reset()
         // The plan belongs to a translation action: the route it will use after the read.
         val route = if (action == SelectionAction.TRANSLATE) plan ?: activity.actions.currentTranslationPlan() else null
         a.translationPlan = route
         // A result page belongs to the old rectangle/action: drop it before anything else runs.
         if (a.panel.page != null) { a.panel.page = null; if (panel.webKind != null) panel.closeWeb(quiet = true) }
         a.rectF = RectF(r); a.text = null; a.action = action; activity.selText = null
+        // The old card, the Copy action that belongs to it and its text are the previous
+        // rectangle's: the new generation starts from an empty panel, whatever the read returns.
+        activity.results.removeAllViews()
         val rect = a.rect
         selection.setSelectionActions()
         panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
@@ -90,9 +104,13 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             val tA = SystemClock.elapsedRealtime()
             val img = frames.pixelsFast(rect)
             val tB = SystemClock.elapsedRealtime()
+            // A superseded answer must not start a decoder: a scan already running cannot be
+            // stopped, so check before it starts.
+            if (w.isCancelled) throw CancellationException("selection superseded")
             // Codes are looked for alongside the text, not before it: a thorough scan of a large
             // region alone takes about as long as reading it. Large regions get the quick scan.
             val codesF = CompletableFuture.supplyAsync({
+                if (w.isCancelled) return@supplyAsync emptyList<Code>()
                 Qr.scan(img, 1f, rect.left.toFloat(), rect.top.toFloat(), thorough = img.width * img.height < 600_000)
             }, App.io)
             w.own(codesF)
@@ -115,8 +133,12 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
                         reader.inside(Net.countSent(sentBytes) { CloudOcr.run(jpeg, CloudCrop.backScale(rect.width(), rect.height()),
                             cancelled = { w.isCancelled }) }, rect, rect)
                     } else {
+                        if (w.isCancelled) throw CancellationException("selection superseded")
                         val m = activity.dp(14)
                         val padded = Rect(maxOf(0, rect.left - m), maxOf(0, rect.top - m), minOf(f.width, rect.right + m), minOf(f.height, rect.bottom + m))
+                        // The crop and the native inference are the expensive stages: a run
+                        // superseded while waiting for a worker stops before each of them.
+                        if (w.isCancelled) throw CancellationException("selection superseded")
                         reader.inside(LocalOcr.run(if (padded == rect) img else frames.pixelsFast(padded), 1280, cancelled = { w.isCancelled }, counts = selectionCounts), padded, rect)
                     }
                 }
@@ -159,17 +181,39 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             }
             if (lines != null && !cloud && readCounts?.mostlyUnreadable == true) activity.scriptHint()
             else if (codes.isEmpty() && lines.isNullOrEmpty() && lines != null) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_or_codes)) }
-            if (action == SelectionAction.TRANSLATE) activity.selText?.let { activity.actions.translateText(it, route?.engine) }
+            if (action == SelectionAction.TRANSLATE) {
+                val text = activity.selText
+                // Early app text is shown now, but the screen read may still replace it: the
+                // automatic translation belongs to the settled answer and runs once (the gate).
+                val pendingRead = appHit != null && (reader.isReading || reader.preReadDone())
+                if (text != null && automatic.take(settled = !pendingRead)) activity.actions.translateText(text, route?.engine)
+            }
             // Answered from the apps' own text: when the screen read ends and finds more in the
-            // selection (text in a picture), answer again with it. Registered after this answer
-            // (as before the scope change), so a re-answer cannot cancel the first done and drop
-            // its continuation.
+            // selection (text in a picture), answer again with it; the automatic translation
+            // waits for that settled text and runs once (the gate). The read is awaited in its
+            // own five-second slices, so a failed read still lets the early text translate and
+            // no worker holds the answer.
             if (appHit != null) {
-                // done runs only while this work is the current generation.
                 val work = activity.gen.current()
-                reader.thenPreRead { all ->
-                    if (reader.inside(all, full, rect).size > appHit.size) App.ui { if (!work.isCancelled && !activity.isDestroyed && activity.selRect == rect) onSelection(r, action) }
+                fun settle() {
+                    reader.linesWithin(work) { !work.isCancelled }.whenComplete { read, _ ->
+                        App.ui {
+                            if (work.isCancelled || activity.isDestroyed || areas.current !== a || activity.selRect != rect) return@ui
+                            // Still reading after the slice, or the timeout won a race with the
+                            // read's completion: look again instead of deciding on missing lines.
+                            if (read == null && (reader.isReading || reader.preReadDone())) { settle(); return@ui }
+                            val all = read?.lines
+                            if (all != null && reader.inside(all, full, rect).size > appHit.size) {
+                                answer(r, action, null, null, again = true)
+                            } else if (action == SelectionAction.TRANSLATE) {
+                                // The early text is final: commit the automatic action on it.
+                                val text = activity.selText
+                                if (text != null && automatic.take(settled = true)) activity.actions.translateText(text, route?.engine)
+                            }
+                        }
+                    }
                 }
+                settle()
             }
             after?.invoke()
         }
@@ -209,13 +253,17 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             show(base)
             if (region != null) { deliver(base) { prompt() }; return }
             frames.onWork {
+                if (my.isCancelled) return@onWork
                 val box = runSafely {
                     val side = minOf(800, f.width, f.height)
                     val left = (tapX - side / 2f).toInt().coerceIn(0, f.width - side)
                     val top = (tapY - side / 2f).toInt().coerceIn(0, f.height - side)
-                    val crop = frames.pixelsFast(Rect(left, top, left + side, top + side))
-                    org.quesel.core.vision.RegionFinder.find(crop, tapX - left, tapY - top)
-                        ?.let { RectF(it.left + left, it.top + top, it.right + left, it.bottom + top) }
+                    // A tap already replaced by a newer one stops before the crop and the finder.
+                    if (my.isCancelled) null else {
+                        val crop = frames.pixelsFast(Rect(left, top, left + side, top + side))
+                        if (my.isCancelled) null else org.quesel.core.vision.RegionFinder.find(crop, tapX - left, tapY - top)
+                            ?.let { RectF(it.left + left, it.top + top, it.right + left, it.bottom + top) }
+                    }
                 }.getOrNull()
                 App.ui {
                     if (my.isCancelled || activity.isDestroyed || lens.selection != square) return@ui
@@ -243,19 +291,26 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             if (!my.isCancelled && !activity.isDestroyed && lens.selection == square) { started = true; deliver(square) }
         }
         frames.onWork {
+            if (my.isCancelled) return@onWork
             val result = runSafely {
                 val side = minOf(800, f.width, f.height)
                 val left = (tapX - side / 2f).toInt().coerceIn(0, f.width - side)
                 val top = (tapY - side / 2f).toInt().coerceIn(0, f.height - side)
-                val crop = frames.pixelsFast(Rect(left, top, left + side, top + side))
-                val box = SmartSelect.select(crop, tapX - left, tapY - top,
-                    region?.let { RectF(it.left - left, it.top - top, it.right - left, it.bottom - top) })
-                val mapped = region?.let { RectF(it) }
-                when {
-                    // The detector found nothing smaller than the picture: the whole picture is the object.
-                    mapped != null && (box == null || box.width * box.height >= mapped.width() * mapped.height() * 0.92f) -> mapped
-                    box != null -> RectF(box.left + left, box.top + top, box.right + left, box.bottom + top)
-                    else -> null
+                // Ten rapid taps coalesce to the latest: an old one stops before the crop and the
+                // native inference, not only before publishing its box.
+                if (my.isCancelled) null else {
+                    val crop = frames.pixelsFast(Rect(left, top, left + side, top + side))
+                    if (my.isCancelled) null else {
+                        val box = SmartSelect.select(crop, tapX - left, tapY - top,
+                            region?.let { RectF(it.left - left, it.top - top, it.right - left, it.bottom - top) })
+                        val mapped = region?.let { RectF(it) }
+                        when {
+                            // The detector found nothing smaller than the picture: the whole picture is the object.
+                            mapped != null && (box == null || box.width * box.height >= mapped.width() * mapped.height() * 0.92f) -> mapped
+                            box != null -> RectF(box.left + left, box.top + top, box.right + left, box.bottom + top)
+                            else -> null
+                        }
+                    }
                 }
             }.getOrNull()
             App.ui {

@@ -22,15 +22,13 @@ class ShareProvider : ContentProvider() {
         /** The current share: its file name, bytes and expiry (elapsed time). An older URI gets nothing. */
         private class Share(val name: String, val bytes: ByteArray, val until: Long)
         @Volatile private var current: Share? = null
-        /** Which share the pending expiry belongs to; an older expiry must not clear a newer share. */
-        private var generation = 0
 
         fun offer(pkg: String, jpeg: ByteArray): Uri = synchronized(lock) {
             val n = "selection-${java.util.UUID.randomUUID()}.jpg"
-            current = Share(n, jpeg, android.os.SystemClock.elapsedRealtime() + LIFETIME_MS)
-            val mine = ++generation
-            // This frees the bytes; the deadline checked on each read ends the share, as a delay can run late.
-            App.main.postDelayed({ synchronized(lock) { if (generation == mine) current = null } }, LIFETIME_MS)
+            val share = Share(n, jpeg, android.os.SystemClock.elapsedRealtime() + LIFETIME_MS)
+            current = share
+            // Frees this share's bytes; the deadline checked on each read ends it, as a delay can run late.
+            App.main.postDelayed({ synchronized(lock) { if (current === share) current = null } }, LIFETIME_MS)
             Uri.parse("content://$pkg$AUTHORITY_SUFFIX/$n")
         }
 
