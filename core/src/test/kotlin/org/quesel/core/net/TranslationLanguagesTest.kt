@@ -1,19 +1,18 @@
 package org.quesel.core.net
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.quesel.core.langid.Cld3
 import org.quesel.core.langid.Cld3Model
+import org.quesel.core.ocr.Script
+import org.quesel.core.ocr.ScriptMerge
 import java.io.File
 
 /**
- * Review 6 B10: a short English label on a French page must keep its own language instead of
- * being sent to the translator as French, while a short foreign phrase is still translated.
+ * Short labels follow the page unless they are written in another script (review 7 #3, replacing
+ * review 6 B10's own guesses, which sent most English buttons of an English page to the translator).
  * The model-backed cases read the bundled CLD3 asset and skip when the build has no path to it.
  */
 class TranslationLanguagesTest {
@@ -40,6 +39,14 @@ class TranslationLanguagesTest {
         val guesses = cld3.rank(text, 32)
         val top = guesses.firstOrNull()?.probability ?: return false
         return guesses.any { it.language == language && it.probability >= share * top }
+    }
+
+    /** The app's rule: the block's dominant script against the page language's script. */
+    private fun assign(texts: List<String>, letters: List<Int>, own: List<String?>, main: String?, cld3: Cld3): List<String?> {
+        val page = main?.let(Script::forLanguage) ?: ScriptMerge.dominant(texts.joinToString(" "))
+        return TranslationLanguages.assign(letters, own, main,
+            plausible = { i -> main != null && plausible(cld3, texts[i], main) },
+            otherScript = { i -> ScriptMerge.dominant(texts[i]).let { it != null && page != null && it != page } })
     }
 
     private fun pageLanguage(cld3: Cld3, texts: List<String>, letters: List<Int>, own: List<String?>, target: String): String? {
@@ -71,103 +78,58 @@ class TranslationLanguagesTest {
 
     @Test
     fun aBlockWithoutAnAnswerTakesThePageLanguage() {
-        assertEquals(listOf("fr", "fr", "en"), TranslationLanguages.assign(listOf(null, null, "en"), "fr") { false })
+        assertEquals(listOf("fr", "fr", "en"),
+            TranslationLanguages.assign(listOf(20, 20, 20), listOf(null, null, "en"), "fr", { false }, { false }))
     }
 
     @Test
     fun aCloseLanguageMisreadStillGoesWithThePage() {
-        assertEquals(listOf("pl", "pl", "pl"), TranslationLanguages.assign(listOf("cs", "sk", "pl"), "pl") { true })
-        assertEquals(listOf("cs", "sk", "pl"), TranslationLanguages.assign(listOf("cs", "sk", "pl"), "pl") { false })
+        val letters = listOf(20, 20, 20)
+        assertEquals(listOf("pl", "pl", "pl"), TranslationLanguages.assign(letters, listOf("cs", "sk", "pl"), "pl", { true }, { false }))
+        assertEquals(listOf("cs", "sk", "pl"), TranslationLanguages.assign(letters, listOf("cs", "sk", "pl"), "pl", { false }, { false }))
     }
 
     @Test
-    fun aShortAnswerInTheTargetIsLeftOutOfTheTranslation() {
-        val own = listOf(TranslationLanguages.own(8, TranslationLanguages.Answer("en", 0.9f, false)))
-        assertEquals(listOf("en"), own)
-        assertEquals(emptyList<TranslationGroups.Group>(), TranslationGroups.split(own, "fr", "en"))
+    fun aShortLabelFollowsThePageUnlessItsScriptDiffers() {
+        val letters = listOf(40, 8, 8)
+        assertEquals(listOf("en", "en", "uk"),
+            TranslationLanguages.assign(letters, listOf("en", "ms", "uk"), "en", { false }, { it == 2 }))
     }
 
     @Test
-    fun theReviewPageKeepsItsEnglishLabelsOutOfFrench() {
+    fun anEnglishPageWithButtonsSendsNothing() {
+        // Review 7 #3's fixture: 28 of these 36 labels went to the online translator.
         val cld3 = model()
-        val texts = listOf(
-            "Le chat est sur la table et il regarde par la fenêtre.",
-            "Settings", "Save", "Cancel", "My account",
-        )
-        val (letters, own) = lettersAndAnswers(cld3, texts)
-        val main = pageLanguage(cld3, texts, letters, own, "en")
-        assertEquals("fr", main)
-        for (i in 1 until texts.size) {
-            assertNotNull("no own language for ${texts[i]}", own[i])
-            assertNotEquals("${texts[i]} was pulled into French", "fr", own[i])
-        }
-        val langs = TranslationLanguages.assign(own, main) { i -> main != null && plausible(cld3, texts[i], main) }
-        assertEquals(own, langs)
-        val groups = TranslationGroups.split(langs, main, "en")
-        assertEquals(listOf(TranslationGroups.Group("fr", listOf(0))), groups.filter { it.source == "fr" })
-        // The labels go to the provider to detect, not into the page's fixed-source request.
-        assertEquals(listOf(1, 2, 3, 4), groups.single { it.source == null }.indices)
-        // A provider that detects the labels as English, as they are, returns them unchanged.
-        val out = TranslationGroups.translate(texts, groups) { source, batch ->
-            if (source == null) batch else batch.map { "The cat is on the table and looks out of the window." }
-        }
-        for (i in 1 until texts.size) assertEquals(texts[i], out[i])
-        assertNotEquals(texts[0], out[0])
-    }
-
-    @Test
-    fun shortForeignPhrasesAreStillTranslated() {
-        val cld3 = model()
-        val texts = listOf(
-            "Le chat est sur la table et il regarde par la fenêtre.",
-            "Merci beaucoup", "Guten Morgen",
-        )
-        val (letters, own) = lettersAndAnswers(cld3, texts)
-        val main = pageLanguage(cld3, texts, letters, own, "en")
-        assertEquals("fr", main)
-        assertNotNull("no own language for Guten Morgen", own[2])
-        assertNotEquals("Guten Morgen was pulled into French", "fr", own[2])
-        val langs = TranslationLanguages.assign(own, main) { i -> main != null && plausible(cld3, texts[i], main) }
-        val groups = TranslationGroups.split(langs, main, "en")
-        val sent = groups.flatMap { it.indices }.toSet()
-        assertTrue("Merci beaucoup was not sent", 1 in sent)
-        assertTrue("Guten Morgen was not sent", 2 in sent)
-        val translated = mapOf("Merci beaucoup" to "Thank you very much", "Guten Morgen" to "Good morning")
-        val out = TranslationGroups.translate(texts, groups) { _, batch ->
-            batch.map { translated[it] ?: "The cat is on the table and looks out of the window." }
-        }
-        assertEquals("Thank you very much", out[1])
-        assertEquals("Good morning", out[2])
-    }
-
-    @Test
-    fun theSameLabelsAreTranslatedWhenTheTargetIsFrench() {
-        val cld3 = model()
-        val texts = listOf("Le chat est sur la table et il regarde par la fenêtre.", "Settings", "Save")
-        val (letters, own) = lettersAndAnswers(cld3, texts)
-        val main = pageLanguage(cld3, texts, letters, own, "fr")
-        assertEquals("fr", main)
-        val langs = TranslationLanguages.assign(own, main) { i -> main != null && plausible(cld3, texts[i], main) }
-        val groups = TranslationGroups.split(langs, main, "fr")
-        // The French sentence is already the target; the English labels are foreign and are sent.
-        assertTrue(groups.none { 0 in it.indices })
-        assertEquals(listOf(1, 2), groups.single { it.source == null }.indices)
-        val french = mapOf("Settings" to "Paramètres", "Save" to "Enregistrer")
-        val out = TranslationGroups.translate(texts, groups) { _, batch -> batch.map { french[it] ?: it } }
-        assertEquals("Paramètres", out[1])
-        assertEquals("Enregistrer", out[2])
-    }
-
-    @Test
-    fun aShortGermanPhraseOnAnEnglishPageIsSentForTranslation() {
-        val cld3 = model()
-        val texts = listOf("This is a long English sentence about the weather today.", "Guten Morgen")
+        val texts = listOf("This is an English page containing common action buttons and labels.") +
+            ("Settings,Save,Cancel,Edit,My account,Back,Clear,Close,Search,New,File,Home,Login,Copy,Next,Reset,Delete," +
+                "Help,Translate,Open,Share,Done,Continue,OK,Remove,Default,Previous,Reorder,Start,Clear all,Stop,Menu," +
+                "Sign in,Log out,Notifications,Privacy").split(",")
         val (letters, own) = lettersAndAnswers(cld3, texts)
         val main = pageLanguage(cld3, texts, letters, own, "en")
         assertEquals("en", main)
-        assertNotNull("no own language for Guten Morgen", own[1])
-        assertNotEquals("Guten Morgen was pulled into English", "en", own[1])
-        val langs = TranslationLanguages.assign(own, main) { i -> main != null && plausible(cld3, texts[i], main) }
-        assertEquals(listOf(TranslationGroups.Group(null, listOf(1))), TranslationGroups.split(langs, main, "en"))
+        val langs = assign(texts, letters, own, main, cld3)
+        assertEquals(emptyList<TranslationGroups.Group>(), TranslationGroups.split(langs, main, "en"))
+    }
+
+    @Test
+    fun labelsInAnotherScriptAreStillTranslated() {
+        val cld3 = model()
+        val texts = listOf("This is a long English sentence about the weather today.", "Настройки", "設定", "Settings")
+        val (letters, own) = lettersAndAnswers(cld3, texts)
+        val main = pageLanguage(cld3, texts, letters, own, "en")
+        assertEquals("en", main)
+        val sent = TranslationGroups.split(assign(texts, letters, own, main, cld3), main, "en").flatMap { it.indices }.toSet()
+        assertEquals(setOf(1, 2), sent)
+    }
+
+    @Test
+    fun englishLabelsOnAFrenchPageGoWithThePage() {
+        val cld3 = model()
+        val texts = listOf("Le chat est sur la table et il regarde par la fenêtre.", "Settings", "Save", "Guten Morgen")
+        val (letters, own) = lettersAndAnswers(cld3, texts)
+        val main = pageLanguage(cld3, texts, letters, own, "en")
+        assertEquals("fr", main)
+        // One request with the page's language: a translator returns a word it does not know as it is.
+        assertEquals(listOf("fr", "fr", "fr", "fr"), assign(texts, letters, own, main, cld3))
     }
 }

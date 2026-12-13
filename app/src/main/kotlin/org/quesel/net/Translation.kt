@@ -7,6 +7,8 @@ import org.quesel.core.net.Translator
 import org.quesel.core.net.TranslationAttempt
 import org.quesel.core.net.TranslationGroups
 import org.quesel.core.net.TranslationLanguages
+import org.quesel.core.ocr.Script
+import org.quesel.core.ocr.ScriptMerge
 import org.quesel.ml.LangId
 import org.quesel.ml.LocalMt
 import org.quesel.ml.Models
@@ -20,10 +22,10 @@ object Translation {
 
     /**
      * Language of each text. Screens mix languages (an English app bar over a German page), so
-     * each text is identified on its own; a short label keeps its own answer above the core
-     * threshold (an English "Settings" on a French page is not sent as French), while one the
-     * classifier is unsure about takes the screen's main language, which is the commonest one
-     * among the longer texts (or that of all the text together).
+     * each text is identified on its own. A short label follows the screen's main language (the
+     * commonest one among the longer texts, or that of all the text together) unless it is in
+     * another script than the screen: one or two words are not enough to tell languages of one
+     * script apart (see [TranslationLanguages]).
      */
     fun languages(texts: List<String>, target: String): Pair<List<String?>, String?> {
         val letters = texts.map { t -> t.count { it.isLetter() } }
@@ -31,9 +33,10 @@ object Translation {
         val main = TranslationLanguages.main(letters, own, target) ?: LangId.detect(texts.joinToString(" "))
         // A line of Polish on a Polish page read as Czech (or as the target language, and then
         // left untranslated) goes with the page when the page's language is a fair reading of it.
-        val langs = TranslationLanguages.assign(own, main) { i ->
-            main != null && LangId.plausible(texts[i], main)
-        }
+        val page = main?.let(Script::forLanguage) ?: ScriptMerge.dominant(texts.joinToString(" "))
+        val langs = TranslationLanguages.assign(letters, own, main,
+            plausible = { i -> main != null && LangId.plausible(texts[i], main) },
+            otherScript = { i -> ScriptMerge.dominant(texts[i]).let { it != null && page != null && it != page } })
         if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel",
             "languages: main $main, ${own.count { it != null }}/${own.size} texts identified, " +
                 "${langs.indices.count { own[it] != null && langs[it] != own[it] }} moved to main")
