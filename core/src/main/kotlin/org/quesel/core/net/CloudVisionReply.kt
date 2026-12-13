@@ -48,7 +48,8 @@ sealed class CloudVisionReply {
                         val words = paragraph as? Map<*, *> ?: return Malformed("a paragraph is not an object")
                         for (word in words["words"] as? List<*> ?: continue) {
                             val symbols = word as? Map<*, *> ?: return Malformed("a word is not an object")
-                            for (symbol in symbols["symbols"] as? List<*> ?: continue) {
+                            // A word without symbols still has its box read by the parser.
+                            for (symbol in symbols["symbols"] as? List<*> ?: emptyList<Any?>()) {
                                 if (symbol !is Map<*, *>) return Malformed("a symbol is not an object")
                             }
                             val vertices = ((word["boundingBox"] as? Map<*, *>)?.get("vertices") as? List<*>)

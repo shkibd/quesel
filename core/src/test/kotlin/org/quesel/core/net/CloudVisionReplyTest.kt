@@ -55,6 +55,9 @@ class CloudVisionReplyTest {
         assertTrue(CloudVisionReply.check(symbol) is CloudVisionReply.Malformed)
         val vertex = """{"responses":[{"fullTextAnnotation":{"pages":[{"blocks":[{"paragraphs":[{"words":[{"symbols":[{"text":"a"}],"boundingBox":{"vertices":["v",{}, {}, {}]}}]}]}]}]}}]}"""
         assertTrue(CloudVisionReply.check(vertex) is CloudVisionReply.Malformed)
+        // The parser reads a word's box even when the word has no symbols (verifier finding).
+        val noSymbols = """{"responses":[{"fullTextAnnotation":{"pages":[{"blocks":[{"paragraphs":[{"words":[{"boundingBox":{"vertices":[null,{}, {}, {}]}}]}]}]}]}}]}"""
+        assertTrue(CloudVisionReply.check(noSymbols) is CloudVisionReply.Malformed)
     }
 
     @Test
