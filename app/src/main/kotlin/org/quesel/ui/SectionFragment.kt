@@ -92,6 +92,11 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
             }
             "bubble_style" -> { refresh(); if (Prefs.bubbleOn) SystemBubble.show(requireContext()) }
             "web_block_urls", "web_block_extra" -> Blocklist.drop()
+            // "Keep results" set to 0: the kept answers and their screen text go now, not when
+            // the next search or sweep would drop them.
+            "cache_minutes" -> if (Prefs.cacheMinutes <= 0) App.bg.execute {
+                Net.clearCache(); org.quesel.net.CloudOcr.clearCache(); org.quesel.ml.LocalMt.clearCache()
+            }
         }
     }
 
