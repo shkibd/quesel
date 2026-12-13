@@ -23,7 +23,8 @@ internal fun SectionFragment.setupHistory() {
         true
     }
     findPreference<ListPreference>("history_days")?.setOnPreferenceChangeListener { _, _ ->
-        HistoryStore.prune(); true
+        // The new value is stored after this returns: prune once it is.
+        view?.post { HistoryStore.prune() }; true
     }
     findPreference<Preference>("history_clear")?.setOnPreferenceClickListener {
         MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.set_clear_history_question)

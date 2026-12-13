@@ -10,6 +10,7 @@ import org.quesel.core.history.HistoryKind
 import org.quesel.core.history.HistoryLog
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Recorded searches in app-private storage, encrypted at rest ([SealedHistory]), never backed up
@@ -34,19 +35,28 @@ object HistoryStore {
 
     private val files by lazy { SealedHistory(File(App.instance.noBackupFilesDir, "history")) }
     /**
+     * Counts [clear]s, bumped when the clear is asked for (not when its task runs): a result whose
+     * recording started before a clear must not be written after it, however late it arrives.
+     */
+    private val clears = AtomicInteger()
+
+    /** The clear count to pass to [record] when the recording starts on a later thread. */
+    fun clearCount(): Int = clears.get()
+    /**
      * Records one search from an overlay whose screenshot shows [source] (empty when unknown).
      * The thumbnail crop is taken now (the overlay may recycle the frame), the rest is background.
      */
     fun record(source: String, kind: HistoryKind, provider: String, text: String, url: String = "", from: String = "",
-               to: String = "", frame: Bitmap? = null, rect: Rect? = null) {
-        if (!Prefs.historyOn) return
+               to: String = "", frame: Bitmap? = null, rect: Rect? = null, clearsSeen: Int = clears.get()) {
+        if (!Prefs.historyOn || clears.get() != clearsSeen) return
         val excluded = Prefs.excludedApps
         if (source in excluded || (source.isEmpty() && excluded.isNotEmpty())) return
         // The caller keeps drawing the frame, so the crop cannot wait for the background:
         // createBitmap of a region is cheap, encoding and the file write are not.
-        val crop = if (Prefs.historyThumbs) frame?.let { thumbnail(it, rect) } else null
+        val crop = if (Prefs.historyThumbs) frame?.let { historyThumbnail(it, rect, THUMB_SIDE) } else null
         queue.submit {
             try {
+                if (clears.get() != clearsSeen) return@submit // cleared since the result was made
                 // Locked (the key works only unlocked): nothing is encoded or saved, never in plain.
                 val entries = loadOrNull() ?: return@submit
                 val now = System.currentTimeMillis()
@@ -83,14 +93,20 @@ object HistoryStore {
     }
 
     /** Deletes every entry, thumbnail and the key; [done] gets false when any of them survived. */
-    fun clear(done: (Boolean) -> Unit = {}) = queue.submit {
+    fun clear(done: (Boolean) -> Unit = {}) {
+        clears.incrementAndGet()
+        queue.submit { clearNow(done) }
+    }
+
+    private fun clearNow(done: (Boolean) -> Unit) {
         // The key goes first, so a copy of the deleted files left on the flash cannot be opened.
         val wiped = files.wipe()
         // Whatever survived is read from disk again: with the key gone, sealed leftovers open nothing.
         cache = null
         // The query caches go whatever the files did. These own their state and take their own
         // locks; this queue holds none during a task.
-        org.quesel.net.Net.clearCache(); org.quesel.ml.LocalMt.clearCache(); org.quesel.ml.LangId.clearCache()
+        org.quesel.net.Net.clearCache(); org.quesel.net.CloudOcr.clearCache()
+        org.quesel.ml.LocalMt.clearCache(); org.quesel.ml.LangId.clearCache()
         App.ui { done(wiped) }
     }
 
@@ -133,19 +149,4 @@ object HistoryStore {
     private fun deleteThumbnail(entry: HistoryEntry) {
         if (THUMB_NAME.matches(entry.thumbnail)) File(files.thumbs, entry.thumbnail).delete()
     }
-    // Null for a recycled, already gone frame or an encode-side failure: no thumbnail, no entry loss.
-    private fun thumbnail(frame: Bitmap, rect: Rect?): Bitmap? = runCatching {
-        if (frame.isRecycled) return@runCatching null
-        val r = Rect(rect ?: Rect(0, 0, frame.width, frame.height))
-        if (!r.intersect(0, 0, frame.width, frame.height)) return@runCatching null
-        val scale = minOf(1f, THUMB_SIDE / maxOf(r.width(), r.height()).toFloat())
-        val m = android.graphics.Matrix().apply { setScale(scale, scale) }
-        // From a hardware frame this is a hardware bitmap: copy it to one the encoder can read.
-        val cut = Bitmap.createBitmap(frame, r.left, r.top, r.width(), r.height(), m, true)
-        when {
-            cut === frame -> cut.copy(Bitmap.Config.ARGB_8888, false)
-            cut.config == Bitmap.Config.HARDWARE -> cut.copy(Bitmap.Config.ARGB_8888, false).also { cut.recycle() }
-            else -> cut
-        }
-    }.getOrNull()
 }
