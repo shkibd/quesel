@@ -78,7 +78,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
         val preDone = !cloud && reader.preReadDone()
         val appHit = if (wantText && known == null && !preDone) reader.appLines()?.let { reader.inside(it, full, rect) }?.takeIf { it.isNotEmpty() } else null
         val ocr = wantText && (cloud || LocalOcr.ready || appHit != null)
-        val t0 = SystemClock.elapsedRealtime(); val sent0 = Net.sent.get()
+        val t0 = SystemClock.elapsedRealtime(); val sentBytes = java.util.concurrent.atomic.AtomicLong() // this read's own uploads
         val quick = ocr && (known != null || preDone || appHit != null)
         var fromScreen = false
         var readCounts: LocalOcr.Counts? = null
@@ -111,8 +111,8 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
                         if (w.isCancelled) throw CancellationException("selection superseded")
                         val jpeg = frames.jpegOf(f, rect, CloudCrop.MAX_SIDE, 90)
                         if (w.isCancelled) throw CancellationException("selection superseded")
-                        reader.inside(CloudOcr.run(jpeg, CloudCrop.backScale(rect.width(), rect.height()),
-                            cancelled = { w.isCancelled }), rect, rect)
+                        reader.inside(Net.countSent(sentBytes) { CloudOcr.run(jpeg, CloudCrop.backScale(rect.width(), rect.height()),
+                            cancelled = { w.isCancelled }) }, rect, rect)
                     } else {
                         val m = activity.dp(14)
                         val padded = Rect(maxOf(0, rect.left - m), maxOf(0, rect.top - m), minOf(f.width, rect.right + m), minOf(f.height, rect.bottom + m))
@@ -139,7 +139,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             val (codes, lines) = res.getOrThrow()
             selection.setSelectionActions()
             val engine = activity.getString(if (cloud && ocr && !fromScreen) R.string.ov_google_cloud_vision else R.string.ov_on_device_result)
-            val sent = android.text.format.Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)
+            val sent = android.text.format.Formatter.formatShortFileSize(activity, sentBytes.get())
             renderer.status(activity.getString(
                 when {
                     appHit != null -> R.string.ov_selection_status_app_text

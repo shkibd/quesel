@@ -143,8 +143,8 @@ class LensActions(private val activity: LensActivity) {
             if (lines.isEmpty()) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_found)); panel.raise(); return@withScreenText }
             val f = frames.frame ?: return@withScreenText
             val t0 = android.os.SystemClock.elapsedRealtime()
-            val sent0 = Net.sent.get()
-            activity.work(activity.getString(R.string.ov_translating), { w ->
+            val sentBytes = java.util.concurrent.atomic.AtomicLong() // this translation's own uploads
+            activity.work(activity.getString(R.string.ov_translating), { w -> Net.countSent(sentBytes) {
                 val (blocks, ov) = frames.withPixels { img ->
                     OverlayStyle.blocks(img, lines).let { bs -> bs to bs.map { b -> OverlayStyle.overlayFor(img, b, "") } }
                 }
@@ -165,7 +165,7 @@ class LensActions(private val activity: LensActivity) {
                     }
                 } finally { shown.finishAndShow() }
                 out
-            }) { r ->
+            } }) { r ->
                 r.onSuccess { out ->
                     val to = Locale(Prefs.targetLang).displayLanguage
                     activity.results.removeAllViews()
@@ -180,7 +180,7 @@ class LensActions(private val activity: LensActivity) {
                             onTarget = { activity.menu.showLanguagePicker(initialTarget = true) })
                         renderer.status(activity.getString(R.string.ov_translation_screen_status,
                             Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, android.os.SystemClock.elapsedRealtime() - t0,
-                            Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)))
+                            Formatter.formatShortFileSize(activity, sentBytes.get())))
                         activity.recordHistory(org.quesel.core.history.HistoryKind.TRANSLATE_SCREEN, out.engine,
                             out.texts.joinToString("\n\n"), from = out.source.orEmpty(), to = Prefs.targetLang)
                         renderer.note(activity.getString(R.string.ov_tap_compare))
@@ -227,11 +227,11 @@ class LensActions(private val activity: LensActivity) {
             if (!isCurrent()) throw CancellationException("image search superseded")
             val jpeg = if (all) frames.selectionJpeg(null, rects) else frames.selectionJpeg(rect)
             // What the providers really put on the wire: a cached answer sends nothing.
-            val sent0 = Net.sent.get()
+            val sent0 = Net.sentByThisThread()
             var last: Exception? = null
             for (e in tried) {
                 if (!isCurrent()) throw CancellationException("image search superseded")
-                try { return@workGuarded Triple(e, Engines.reverseImage(e, jpeg, org.quesel.ui.Web::cookies, org.quesel.ui.Web::storeCookies), Net.sent.get() - sent0) }
+                try { return@workGuarded Triple(e, Engines.reverseImage(e, jpeg, org.quesel.ui.Web::cookies, org.quesel.ui.Web::storeCookies), Net.sentByThisThread() - sent0) }
                 catch (x: ConsentNeeded) { consentEngine = e; throw x }
                 catch (x: BlockedException) { throw x } catch (x: Exception) { last = x }
             }
@@ -343,9 +343,9 @@ class LensActions(private val activity: LensActivity) {
         activity.translateEngine = engine ?: runSafely { sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
         // Remember the route this run takes, so an interruption can decide whether it may resume.
         areas.current?.translationPlan = currentTranslationPlan()
-        val sent0 = Net.sent.get()
+        val sentBytes = java.util.concurrent.atomic.AtomicLong() // this translation's own uploads
         activity.work(activity.getString(R.string.ov_translating), { w ->
-            Translation.translate(listOf(t), engine = routeEngine(), source = activity.translateSource, cancelled = { w.isCancelled })
+            Net.countSent(sentBytes) { Translation.translate(listOf(t), engine = routeEngine(), source = activity.translateSource, cancelled = { w.isCancelled }) }
         },
             watch = listOfNotNull(areas.current)) { r ->
             r.onSuccess { out ->
@@ -362,7 +362,7 @@ class LensActions(private val activity: LensActivity) {
                     onTarget = { activity.menu.showLanguagePicker(initialTarget = true) { translateText(t, activity.translationRoute.picked) } },
                 )
                 renderer.status(activity.getString(R.string.ov_sent_notice,
-                    Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)))
+                    Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, Formatter.formatShortFileSize(activity, sentBytes.get())))
                 renderer.textCard(out.texts[0])
                 translatorChips(out.engine, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }
                 activity.menu.syncLanguage()

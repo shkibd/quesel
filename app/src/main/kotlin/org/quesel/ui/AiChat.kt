@@ -59,8 +59,8 @@ class AiChat(
             // Separate areas go as separate images in one request.
             val jpegs = rects.map(encode)
             if (!current()) throw CancellationException("AI request superseded")
-            val s0 = Net.sentByThisThread() // the key below is read only on a cache miss
-            try { Engines.ask(endpoint, { AiEndpoints.key(endpoint) }, prompt, jpegs) } finally { sentBytes.set(Net.sentByThisThread() - s0) }
+            // The key is read only on a cache miss, after the cache key took the key revision.
+            Net.countSent(sentBytes) { Engines.ask(endpoint, { AiEndpoints.key(endpoint) }, prompt, jpegs) }
         }, watch) { r ->
             r.onSuccess { answer ->
                 renderer.clear()

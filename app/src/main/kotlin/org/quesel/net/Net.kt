@@ -41,6 +41,12 @@ object Net {
     /** Bytes this thread has sent through [request]; a notice takes the difference around its work. */
     fun sentByThisThread(): Long = threadSent.get()?.get(0) ?: 0L
 
+    /** Runs [block], putting into [sent] the bytes it sent on this thread (other requests at the same time do not count). */
+    inline fun <T> countSent(sent: java.util.concurrent.atomic.AtomicLong, block: () -> T): T {
+        val s0 = sentByThisThread()
+        try { return block() } finally { sent.set(sentByThisThread() - s0) }
+    }
+
     init {
         // Never let the JDK store cookies for us.
         java.net.CookieHandler.setDefault(null)
@@ -190,7 +196,7 @@ object Net {
     /**
      * Data used: everything this app sent and received, from Android's per-app counters, so the
      * result pages (WebView), their service workers and the downloads count with the app's own
-     * requests ([sent]/[received] only see the latter and serve the per-action notices). Those
+     * requests ([sent]/[received] only see the latter; notices use [countSent]). Those
      * counters restart at boot: the stored totals add what they grew since the last reading, in
      * this boot. One lock for the read-add-write: two callers must not lose a sum.
      */
