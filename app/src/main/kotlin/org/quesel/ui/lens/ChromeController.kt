@@ -246,6 +246,8 @@ class ChromeController(private val activity: LensActivity) {
             Prefs.online = on; activity.reader.reset()
             // The switch is the later choice: an earlier chip pick no longer applies.
             activity.translationRoute.sourceSwitched()
+            // Every area's stored plan named the source just left; none may come back with a resize.
+            activity.selection.sourceSwitched()
             // Re-run what is on screen with the other source.
             when {
                 activity.lens.modes.translate -> { activity.lens.overlays = emptyList(); activity.actions.enterTranslate() }

@@ -8,12 +8,8 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.capture.Shot
-import org.quesel.core.net.Feature
-import org.quesel.core.net.RetryDecision
-import org.quesel.core.net.SelectionRetry
 import org.quesel.core.net.TranslationPlan
 import org.quesel.core.ocr.TextLine
-import org.quesel.net.CloudOcr
 import org.quesel.ml.Code
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Qr
@@ -23,11 +19,9 @@ import org.quesel.core.ui.SheetEdge
 import org.quesel.ui.SelectionActions
 import org.quesel.ui.emphasizedEasing
 import org.quesel.ui.motionDuration
-import org.quesel.net.Net
 import org.quesel.ui.LensActivity
 import org.quesel.ui.LensView
 import org.quesel.ui.Opt
-import org.quesel.ui.SelectionAreas
 import org.quesel.ui.SelectionMenu
 import org.quesel.ui.dp
 import org.quesel.ui.ScreenTranscription
@@ -40,7 +34,7 @@ import java.util.concurrent.CompletableFuture
  * tabs, the reveal slide and the answer for one selection. A new selection or mode ends the old
  * result page through PanelController.endResults before anything else runs.
  */
-class SelectionController(private val activity: LensActivity) {
+class SelectionController(internal val activity: LensActivity) {
     /** The selection the frozen screen is moved up for, so the panel does not cover it. */
     private var revealed: RectF? = null
     private var revealBelow = 0
@@ -156,7 +150,9 @@ class SelectionController(private val activity: LensActivity) {
         activity.gen.next(); activity.busy(false, null)
         activity.codeChips.drop(a)
         a.rectF = RectF(r)
-        syncAreas(); onSelection(r, retryPlan = a.translationPlan)
+        // A resize is a new selection: it resolves the route as it is now, never the area's stored
+        // plan, so an On device switch made while another area was active cannot bring DeepL back.
+        syncAreas(); onSelection(r)
     }
 
     /** "Add another area": the next circle, scribble or tap makes a new area, up to the cap. */
@@ -174,93 +170,8 @@ class SelectionController(private val activity: LensActivity) {
         activity.codeChips.sync()
     }
 
-    /**
-     * Marks an area whose running action was cancelled by a switch. A local read may run again
-     * by itself; an online action only runs again when the user taps "Run again".
-     */
-    private fun markInterrupted(a: SelectionAreas.Area?) {
-        a ?: return
-        a.state = if (retryDecision(a) == RetryDecision.AUTOMATIC) SelectionAreas.AreaState.NEEDS_RERUN else SelectionAreas.AreaState.INTERRUPTED
-    }
-
-    /** Whether [a] may repeat its action by itself now; its stored plan and the current route decide. */
-    private fun retryDecision(a: SelectionAreas.Area): RetryDecision = SelectionRetry.afterInterruption(a.action, a.translationPlan,
-        activity.actions.currentTranslationPlan(), activity.online && CloudOcr.ready && Net.allowed(Feature.OCR))
-
-    /** Switches the panel and the screen outline to another area, saving the one being left. */
-    private fun switchArea(i: Int) {
-        val to = areas.areas.getOrNull(i) ?: return
-        if (i == areas.active) return
-        adding = false; lens.addMode = false
-        val from = areas.current
-        val wasBusy = activity.busyNow
-        if (panel.webKind != null) panel.closeWeb(quiet = true)
-        if (wasBusy) markInterrupted(from)
-        // A pending smart selection belongs to the area it started in, even if the next one has
-        // exactly the same bounds.
-        activity.gen.next(); activity.smartGen.next(); activity.busy(false, null)
-        from?.panel?.stash(activity.results)
-        areas.active = i; activity.selText = to.text
-        lens.setSelection(RectF(to.rectF)); syncAreas(); reveal(to.rectF)
-        setSelectionActions(); panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
-        // The stored plan decides again now: a provider or source change while away turns the
-        // automatic retry back into the user's "Run again".
-        val retry = to.state == SelectionAreas.AreaState.NEEDS_RERUN && retryDecision(to) == RetryDecision.AUTOMATIC
-        if (retry) { to.state = SelectionAreas.AreaState.FRESH; onSelection(RectF(to.rectF), to.action, retryPlan = to.translationPlan) }
-        else { if (to.state == SelectionAreas.AreaState.NEEDS_RERUN) to.state = SelectionAreas.AreaState.INTERRUPTED; showResults(to) }
-    }
-
-    /** Removes one area from its tab's close icon; removing the last one clears the selection. */
-    private fun removeArea(i: Int) {
-        adding = false; lens.addMode = false
-        val gone = areas.areas.getOrNull(i) ?: return
-        val wasActive = i == areas.active
-        // Only work that uses the removed area (its own, or an upload of all areas) is cancelled;
-        // another area's running read or upload is left alone.
-        val affected = wasActive || (activity.busyNow && gone in activity.busyAreas)
-        if (affected) { activity.gen.next(); activity.busy(false, null) }
-        if (wasActive) activity.smartGen.next()
-        if (wasActive && panel.webKind != null) panel.closeWeb(quiet = true)
-        areas.remove(i)
-        activity.codeChips.drop(gone)
-        if (areas.size == 0) { showIdle(); return }
-        syncAreas()
-        if (!wasActive) {
-            if (affected) {
-                // The active area's all-areas page was stopped; its own views are still in the
-                // panel, so just drop the page and say why nothing arrives.
-                if (panel.webKind != null) panel.closeWeb()
-                activity.results.removeAllViews()
-                renderer.note(activity.getString(R.string.ov_all_areas_interrupted))
-            }
-            setSelectionActions(); return
-        }
-        val a = areas.current ?: return
-        activity.selText = a.text
-        lens.setSelection(RectF(a.rectF)); setSelectionActions(); reveal(a.rectF); showResults(a)
-    }
-
-    /** Restores the area's panel views, its result page and any interrupted-action notice. */
-    private fun showResults(a: SelectionAreas.Area) {
-        activity.selText = a.text; activity.quietAdds = true; val empty = a.panel.restore(activity.results); activity.quietAdds = false
-        if (empty) renderer.note(activity.getString(R.string.ov_choose_area, areas.active + 1))
-        if (a.state == SelectionAreas.AreaState.INTERRUPTED) {
-            a.state = SelectionAreas.AreaState.FRESH
-            val text = when (a.action) {
-                SelectionAction.IMAGE -> R.string.ov_interrupted_image_search
-                SelectionAction.TRANSLATE -> R.string.ov_interrupted_translation
-                else -> R.string.ov_interrupted_text_read
-            }
-            renderer.card(activity.getString(text), activity.getString(R.string.ov_run_again)) {
-                if (areas.current === a) onSelection(a.rectF, a.action)
-            }
-        }
-        a.panel.page?.let { p ->
-            // A custom endpoint has no page: show its provider row above the restored answer card.
-            if (p.kind == ResultKind.CHAT && p.url.isEmpty()) panel.chatPanel(p.current, p.providers, p.pick)
-            else { panel.showWeb(p.kind, p.providers, p.current, p.pick); panel.loadWeb(p.url) }
-        }
-    }
+    /** Ends add-another-area mode; a tab tap or removal takes over the shown selection. */
+    internal fun stopAdding() { adding = false; lens.addMode = false }
 
     /**
      * Slides the frozen screen up so the selection stays visible above the opening panel; [below]
@@ -309,8 +220,8 @@ class SelectionController(private val activity: LensActivity) {
     /** The answer path lives next door; it owns the selection's read and the smart-selection tap. */
     internal lateinit var answers: SelectionAnswer
 
-    fun onSelection(r: RectF, action: SelectionAction = Prefs.afterSelection, after: (() -> Unit)? = null, retryPlan: TranslationPlan? = null) =
-        answers.onSelection(r, action, after, retryPlan)
+    fun onSelection(r: RectF, action: SelectionAction = Prefs.afterSelection, after: (() -> Unit)? = null, plan: TranslationPlan? = null) =
+        answers.onSelection(r, action, after, plan)
 
     internal fun takeAddMode(): Boolean { val v = adding; adding = false; return v }
 

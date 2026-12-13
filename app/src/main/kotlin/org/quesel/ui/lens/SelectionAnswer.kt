@@ -42,16 +42,17 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
      * A region was selected (or re-selected). [action] is what to do with it right away:
      * [SelectionAction.TEXT] reads it, [SelectionAction.TRANSLATE] reads and translates it,
      * [SelectionAction.IMAGE] searches it, [SelectionAction.NONE] only offers the actions.
-     * QR codes are looked for in every case except [SelectionAction.NONE]. [retryPlan] is the
-     * translation plan an automatic retry carries unchanged; a fresh action resolves its own.
+     * QR codes are looked for in every case except [SelectionAction.NONE]. [plan] is the route
+     * the caller already resolved: an automatic retry carries its stored plan, a resize its
+     * re-derived one. Without one, a fresh translation resolves the current route.
      */
     fun onSelection(r: RectF, action: SelectionAction = Prefs.afterSelection, after: (() -> Unit)? = null,
-                    retryPlan: TranslationPlan? = null) {
+                    plan: TranslationPlan? = null) {
         val f = frames.frame ?: return
         val a = areas.current ?: return
         // The plan belongs to a translation action: the route it will use after the read.
-        val plan = if (action == SelectionAction.TRANSLATE) retryPlan ?: activity.actions.currentTranslationPlan() else null
-        a.translationPlan = plan
+        val route = if (action == SelectionAction.TRANSLATE) plan ?: activity.actions.currentTranslationPlan() else null
+        a.translationPlan = route
         // A result page belongs to the old rectangle/action: drop it before anything else runs.
         if (a.panel.page != null) { a.panel.page = null; if (panel.webKind != null) panel.closeWeb(quiet = true) }
         a.rectF = RectF(r); a.text = null; a.action = action; activity.selText = null
@@ -158,7 +159,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             }
             if (lines != null && !cloud && readCounts?.mostlyUnreadable == true) activity.scriptHint()
             else if (codes.isEmpty() && lines.isNullOrEmpty() && lines != null) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_or_codes)) }
-            if (action == SelectionAction.TRANSLATE) activity.selText?.let { activity.actions.translateText(it, plan?.engine) }
+            if (action == SelectionAction.TRANSLATE) activity.selText?.let { activity.actions.translateText(it, route?.engine) }
             // Answered from the apps' own text: when the screen read ends and finds more in the
             // selection (text in a picture), answer again with it. Registered after this answer
             // (as before the scope change), so a re-answer cannot cancel the first done and drop
