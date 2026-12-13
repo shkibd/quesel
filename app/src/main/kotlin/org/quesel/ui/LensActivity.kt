@@ -77,6 +77,8 @@ class LensActivity : AppCompatActivity() {
     /** The screenshot and every crop of it; workers lease the frame through it. */
     internal lateinit var frames: FrameStore
     internal val areas = SelectionAreas(); private val area get() = areas.current
+    /** History's clear count when this overlay opened: a clear since then drops its entries (review 6 R09). */
+    internal val historyClears = org.quesel.history.HistoryStore.clearCount()
     internal val selRect: Rect? get() = area?.rect
     internal val selRectF: RectF? get() = area?.rectF
     internal val online get() = Prefs.showSource && Prefs.online

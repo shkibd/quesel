@@ -177,9 +177,9 @@ class ShareActions(private val activity: LensActivity) {
     fun record(kind: HistoryKind, provider: String, text: String, url: String = "", from: String = "",
                to: String = "", thumb: Rect?) {
         if (!Prefs.historyOn) return
-        // A Clear history tapped while the thumbnail is made must win: the store drops an entry
-        // whose result came before the latest clear.
-        val clears = HistoryStore.clearCount()
+        // A Clear history since this overlay opened (every action of it started after that) drops
+        // the entry, however late the result or its thumbnail arrives (review 6 R09).
+        val clears = activity.historyClears
         // The task is skipped once the overlay is released; `always` then writes the text entry
         // without a thumbnail, so a result recorded just before a close is never lost.
         var stored = false
@@ -190,24 +190,19 @@ class ShareActions(private val activity: LensActivity) {
                     if (HistoryPicture.keeps(thumb.left, thumb.top, thumb.right, thumb.bottom, f.width, f.height)) thumbnail(f, thumb) else null
                 }
             } else null
-            try {
-                // The store crops/scales this software copy on this thread and copies it again;
-                // our copy stays ours and is recycled after the synchronous part returned.
-                HistoryStore.record(activity.sourceName, kind, provider, text, url, from, to, frame = crop, clearsSeen = clears)
-                stored = true
-            } finally {
-                crop?.recycle()
-            }
+            // The store owns the copy from here, and recycles it.
+            HistoryStore.record(activity.sourceName, kind, provider, text, url, from, to, thumb = crop, clearsSeen = clears)
+            stored = true
         }, always = {
             if (!stored) HistoryStore.record(activity.sourceName, kind, provider, text, url, from, to, clearsSeen = clears)
         })
     }
 
-    /** A software copy of [frame]'s [rect], at most 320 px on the long side. */
+    /** A software copy of [frame]'s [rect], at most [HistoryStore.THUMB_SIDE] px on the long side. */
     private fun thumbnail(frame: android.graphics.Bitmap, rect: Rect): android.graphics.Bitmap? = runSafely {
         if (frame.isRecycled) return@runSafely null
         val r = Rect(rect)
         if (!r.intersect(0, 0, frame.width, frame.height)) return@runSafely null
-        frames.scaledCrop(frame, r, 320, 320)
+        frames.scaledCrop(frame, r, HistoryStore.THUMB_SIDE, HistoryStore.THUMB_SIDE)
     }.getOrNull()
 }

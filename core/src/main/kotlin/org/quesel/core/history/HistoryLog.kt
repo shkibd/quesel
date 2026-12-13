@@ -22,7 +22,8 @@ enum class HistoryKind(val wire: String) {
  * One recorded search: what the overlay sent and when. [time] and [id] are epoch milliseconds.
  * [text] is the query, the translated text, the AI question or the code's content. [from] and
  * [to] are a translation's language pair (ISO codes). [thumbnail] is the file name of a small
- * JPEG in the app's private history directory, or empty.
+ * JPEG in the app's private history directory, or empty. [shortened]: [text] was cut to fit, or
+ * the result address was too long to keep; the entry can then only be copied, never reopened.
  */
 data class HistoryEntry(
     val id: Long,
@@ -35,6 +36,7 @@ data class HistoryEntry(
     val from: String = "",
     val to: String = "",
     val thumbnail: String = "",
+    val shortened: Boolean = false,
 )
 
 /** Entries kept by [HistoryLog.prune], and the entries it dropped (their thumbnails can go too). */
@@ -61,6 +63,7 @@ object HistoryLog {
         appendField("l", entry.from)
         appendField("g", entry.to)
         appendField("th", entry.thumbnail)
+        if (entry.shortened) append(",\"s\":1")
         append('}')
     }
 
@@ -71,7 +74,7 @@ object HistoryLog {
         val time = o["t"] as? Long ?: return null
         val kind = HistoryKind.of(o["k"] as? String) ?: return null
         fun s(key: String) = (o[key] as? String).orEmpty()
-        return HistoryEntry(id, time, kind, s("p"), s("q"), s("a"), s("u"), s("l"), s("g"), s("th"))
+        return HistoryEntry(id, time, kind, s("p"), s("q"), s("a"), s("u"), s("l"), s("g"), s("th"), o["s"] == 1L)
     }
 
     /**

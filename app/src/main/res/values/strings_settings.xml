@@ -463,6 +463,8 @@
     <string name="set_no_browser_page">No browser to open the page</string>
     <string name="set_nothing_to_open">Nothing to open</string>
     <string name="set_copied">Copied</string>
+    <string name="set_history_shortened">Shortened</string>
+    <string name="set_history_shortened_copied">Copied. This entry was too long to keep whole, so it cannot be reopened</string>
     <string name="set_code_copied">No app can open this code; its text was copied</string>
     <string name="set_result_not_allowed">This result cannot be opened in the app</string>
     <string name="set_page_gone">The page stopped, probably for lack of memory. Open the entry again to reload it.</string>

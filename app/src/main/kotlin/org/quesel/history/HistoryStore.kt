@@ -1,12 +1,12 @@
 package org.quesel.history
 
 import android.graphics.Bitmap
-import android.graphics.Rect
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.SerialQueue
 import org.quesel.core.history.HistoryEntry
 import org.quesel.core.history.HistoryKind
+import org.quesel.core.history.HistoryFit
 import org.quesel.core.history.HistoryLog
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -21,7 +21,8 @@ import java.util.concurrent.atomic.AtomicInteger
 object HistoryStore {
     private const val MAX_TEXT = 2000
     private const val MAX_URL = 8192
-    private const val THUMB_SIDE = 320
+    /** The long side, in px, of the thumbnail copy callers make for [record]. */
+    const val THUMB_SIDE = 320
     private const val THUMB_QUALITY = 70
 
     /** File names are the ids this object wrote, never a path from the history file. */
@@ -44,35 +45,38 @@ object HistoryStore {
     fun clearCount(): Int = clears.get()
     /**
      * Records one search from an overlay whose screenshot shows [source] (empty when unknown).
-     * The thumbnail crop is taken now (the overlay may recycle the frame), the rest is background.
+     * [thumb] is a software copy made for this entry (see [THUMB_SIDE]); the store owns it from
+     * here and recycles it. [clearsSeen] is the clear count when the action started: a clear
+     * since then drops the entry, however late the result arrives.
      */
     fun record(source: String, kind: HistoryKind, provider: String, text: String, url: String = "", from: String = "",
-               to: String = "", frame: Bitmap? = null, rect: Rect? = null, clearsSeen: Int = clears.get()) {
-        if (!Prefs.historyOn || clears.get() != clearsSeen) return
+               to: String = "", thumb: Bitmap? = null, clearsSeen: Int = clears.get()) {
         val excluded = Prefs.excludedApps
-        if (source in excluded || (source.isEmpty() && excluded.isNotEmpty())) return
-        // The caller keeps drawing the frame, so the crop cannot wait for the background:
-        // createBitmap of a region is cheap, encoding and the file write are not.
-        val crop = if (Prefs.historyThumbs) frame?.let { historyThumbnail(it, rect, THUMB_SIDE) } else null
+        if (!Prefs.historyOn || clears.get() != clearsSeen || source in excluded || (source.isEmpty() && excluded.isNotEmpty())) {
+            thumb?.recycle(); return
+        }
         queue.submit {
             try {
-                if (clears.get() != clearsSeen) return@submit // cleared since the result was made
+                // Checked again when the write runs: a clear, or history or pictures turned off
+                // since, stops what was queued before.
+                if (clears.get() != clearsSeen || !Prefs.historyOn) return@submit
                 // Locked (the key works only unlocked): nothing is encoded or saved, never in plain.
                 val entries = loadOrNull() ?: return@submit
                 val now = System.currentTimeMillis()
                 val id = maxOf(now, lastId + 1).also { lastId = it }
-                val name = crop?.let { b ->
+                val name = thumb?.takeIf { Prefs.historyThumbs }?.let { b ->
                     // A thumbnail that cannot be encoded or sealed is lost; the entry stays.
                     val out = ByteArrayOutputStream()
                     if (b.compress(Bitmap.CompressFormat.JPEG, THUMB_QUALITY, out) && files.writeThumb("$id.jpg", out.toByteArray())) "$id.jpg" else null
                 }.orEmpty()
-                val entry = HistoryEntry(id, now, kind, provider, text.take(MAX_TEXT), source, url.take(MAX_URL), from, to, name)
+                val fit = HistoryFit.fit(text, url, HistoryFit.rebuildable(kind, provider), MAX_TEXT, MAX_URL)
+                val entry = HistoryEntry(id, now, kind, provider, fit.text, source, fit.url, from, to, name, fit.shortened)
                 // Full volume: the entry is not saved, nor is its thumbnail kept.
                 if (files.append(entry)) cache = entries + entry
                 else if (name.isNotEmpty()) File(files.thumbs, name).delete()
                 pruneNow(now, sweep = false)
             } finally {
-                crop?.recycle()
+                thumb?.recycle()
             }
         }
     }

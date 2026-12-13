@@ -118,6 +118,7 @@ class HistoryAdapter(
             append(providerLabel(holder.itemView.context, entry))
             if (entry.from.isNotEmpty() && entry.to.isNotEmpty()) append(" · ").append(entry.from).append(" → ").append(entry.to)
             append(" · ").append(timeLabel(entry.time))
+            if (entry.shortened) append(" · ").append(holder.itemView.context.getString(R.string.set_history_shortened))
         }
         holder.thumb.setImageDrawable(null)
         // Tag before the I/O starts: a scroll that rebinds this holder makes the task a no-op.

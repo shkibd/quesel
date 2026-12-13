@@ -87,4 +87,11 @@ class HistoryLogTest {
         assertEquals(HistoryLog.filter(all, "  "), HistoryLog.filter(all, hay, "  "))
         assertTrue(HistoryLog.filter(all, hay, "nothing").isEmpty())
     }
+
+    @Test
+    fun aShortenedEntryRoundTrips() {
+        val e = HistoryEntry(7, 8, HistoryKind.TEXT, text = "q", shortened = true)
+        assertEquals(e, HistoryLog.decode(HistoryLog.encode(e)))
+        assertEquals(false, HistoryLog.decode(HistoryLog.encode(e.copy(shortened = false)))?.shortened)
+    }
 }
