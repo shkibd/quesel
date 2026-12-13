@@ -189,6 +189,12 @@ object Net {
             .apply()
     }
 
+    /** Zeroes the totals: the stored ones and the bytes not yet stored, under the same lock as [persistCounters]. */
+    @Synchronized fun resetCounters() {
+        sent.set(0); received.set(0)
+        Prefs.sp.edit().remove("stat_sent").remove("stat_received").apply()
+    }
+
     /** Generic UA: the app never sends a unique or app-identifying User-Agent. */
     const val UA = "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
     const val UA_FIREFOX = "Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0"

@@ -107,7 +107,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         setupHistory()
         settingsBackup.setup()
         findPreference<Preference>("traffic")?.setOnPreferenceClickListener {
-            Prefs.sp.edit().remove("stat_sent").remove("stat_received").apply(); refresh(); true
+            Net.resetCounters(); refresh(); true
         }
         findPreference<Preference>("about")?.let { it.summary = "${it.summary}\n" + getString(R.string.set_version, org.quesel.BuildConfig.VERSION_NAME) }
         visibility()
