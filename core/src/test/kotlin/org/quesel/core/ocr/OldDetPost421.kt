@@ -5,16 +5,17 @@ import kotlin.math.min
 import kotlin.math.round
 
 /**
- * DB post-processing of a detector: pixel threshold, mean box score and unclip ratio. Each
- * detector generation is trained for its own values (its `inference.yml`); they are not
- * interchangeable.
+ * Copy of `DetPost` from 421d694, renamed so it cannot shadow the production class of the same
+ * package on the test classpath (Q2). DB post-processing of a detector: pixel threshold, mean
+ * box score and unclip ratio. Each detector generation is trained for its own values (its
+ * `inference.yml`); they are not interchangeable.
  */
-class DetPost(val threshold: Float, val boxThreshold: Double, val unclipRatio: Double) {
+class OldDetPost(val threshold: Float, val boxThreshold: Double, val unclipRatio: Double) {
     companion object {
         /** PP-OCRv5 mobile: 0.3 / 0.6 / 1.5 upstream; 0.35 cuts faint bridges between lines (parameter sweep). */
-        val V5 = DetPost(0.35f, 0.6, 1.5)
+        val V5 = OldDetPost(0.35f, 0.6, 1.5)
         /** PP-OCRv6 tiny/small/medium, as their `inference.yml` ships. */
-        val V6 = DetPost(0.2f, 0.45, 1.4)
+        val V6 = OldDetPost(0.2f, 0.45, 1.4)
     }
 }
 
@@ -22,7 +23,7 @@ class DetPost(val threshold: Float, val boxThreshold: Double, val unclipRatio: D
  * Text detection: the recognizer's input boxes from a detector network's probability map. Holds
  * the buffers of one detector call, so a copy is needed per thread that runs it.
  */
-class OldDetPost421PaddleDetector(private val det: OcrNet, private val post: DetPost = DetPost.V5) {
+class OldDetPost421PaddleDetector(private val det: OcrNet, private val post: OldDetPost = OldDetPost.V5) {
     private var detTensor = FloatArray(0)
     private var detProbabilities = FloatArray(0)
     private var detVisited = BooleanArray(0)
@@ -47,7 +48,7 @@ class OldDetPost421PaddleDetector(private val det: OcrNet, private val post: Det
     val net: OcrNet get() = det
 
     /** The same network with fresh working buffers, for detecting on another thread. */
-    fun copy() = PaddleDetector(det, post)
+    fun copy() = OldDetPost421PaddleDetector(det, post)
 
     fun detect(img: ArgbImage, maxSide: Int = 960): List<Quad> {
         require(maxSide > 0) { "maxSide must be positive" }

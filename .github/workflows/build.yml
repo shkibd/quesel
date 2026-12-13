@@ -20,9 +20,9 @@ jobs:
           path: |
             app/build/ncnn
             app/build/bergamot
-          key: native-${{ hashFiles('third_party/ncnn/**', 'tools/bergamot/**', 'app/native.gradle.kts') }}
+          key: native-${{ hashFiles('third_party/ncnn/**', 'tools/bergamot/**', 'tools/jni/**', 'app/native.gradle.kts', '.github/native-tools.txt') }}
       - name: Test core (with pinned model fixtures)
-        run: ./tools/fetch_test_models.sh && ./tools/fetch_vision_fixtures.sh && ./tools/ncnn_jni_host.sh && ./gradlew --no-daemon :core:test
+        run: ./tools/fetch_test_models.sh && ./tools/fetch_vision_fixtures.sh && ./gradlew --no-daemon :core:test
         env: { ANDROID_NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/30.0.16248370" }
       - name: Build release APKs (unsigned)
         run: ./gradlew --no-daemon :app:assembleRelease

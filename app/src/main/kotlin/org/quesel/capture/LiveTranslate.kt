@@ -20,6 +20,7 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.ocr.ArgbImage
+import org.quesel.core.ocr.ImageBlock
 import org.quesel.core.ocr.Ncnn
 import org.quesel.core.ocr.Paragraphs
 import org.quesel.core.ocr.ScreenSignature
@@ -27,7 +28,6 @@ import org.quesel.ml.LocalOcr
 import org.quesel.ml.NeedsModelException
 import org.quesel.net.Translation
 import org.quesel.runSafely
-import org.quesel.ui.LensActivity
 import org.quesel.ui.LensView
 import org.quesel.ui.OverlayStyle
 import kotlin.math.roundToInt
@@ -61,7 +61,8 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     private var lastShotAt = 0L
     /** Read from [App.bg] to compare the next frame; written on the main thread. */
     @Volatile private var lastProcessed: IntArray? = null
-    /** The boxes of [lastProcessed], put back when a scroll cleared them but nothing moved. */
+    /** The boxes of [lastProcessed] as fractions of the OCR image: put back when a scroll cleared
+     * them but nothing moved, placed by the current frame's offset and screen size. */
     private var lastBlocks: List<LensView.Overlay> = emptyList()
     /** The downscaled frame and its pixels, reused: a live frame arrives every 1.5 s. */
     private var scaledFrame: Bitmap? = null; private var scaledPixels: IntArray? = null; private val scalePaint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -202,7 +203,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
                     App.ui {
                         unchanged++
                         // A scroll cleared the boxes but the picture came back the same: they fit again.
-                        if (run && overlay?.blocks.isNullOrEmpty()) overlay?.blocks = lastBlocks
+                        if (run && my == gen && overlay?.blocks.isNullOrEmpty()) overlay?.blocks = lastBlocks.map { screenOverlay(it, it.text, Mapping(dx, dy, screenW.toFloat(), screenH.toFloat())) }
                         processing = false; if (!run) releaseScratch(); schedule()
                     }
                     return@execute
@@ -216,10 +217,10 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
                 val result = runSafely { translate(img, map, my, src) }
                 App.ui {
                     if (run && my == gen) {
-                        result.onSuccess { blocks ->
+                        result.onSuccess { (cached, shown) ->
                             lastProcessed = sig
-                            lastBlocks = blocks
-                            overlay?.blocks = blocks
+                            lastBlocks = cached
+                            overlay?.blocks = shown
                         }.onFailure { e ->
                             // A language without an installed model must not end the mode: leave
                             // this frame untranslated, say so once, and wait for the screen to change.
@@ -256,7 +257,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     private fun releaseScratch() { scaledFrame?.recycle(); scaledFrame = null; scaledPixels = null; canvas.setBitmap(null); sigRow = IntArray(0) }
 
     /** OCR and translation off the main thread; blocks are drawn as they arrive, one redraw per frame. */
-    private fun translate(img: ArgbImage, m: Mapping, my: Int, src: String?): List<LensView.Overlay> {
+    private fun translate(img: ArgbImage, m: Mapping, my: Int, src: String?): Pair<List<LensView.Overlay>, List<LensView.Overlay>> {
         // Status bar text (clock, carrier) is not translated; in view coordinates, so it also
         // holds for a window shot that starts below the status bar.
         val top = TOP_DP * svc.resources.displayMetrics.density
@@ -264,22 +265,24 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             val b = l.quad.bounds()
             l.confidence >= 0.5f && l.text.count { it.isLetter() } >= 2 && b[1] * m.sy + m.dy >= top
         }
-        if (lines.isEmpty() || !run || my != gen) return emptyList()
+        if (lines.isEmpty() || !run || my != gen) return emptyList<LensView.Overlay>() to emptyList()
         val blocks = OverlayStyle.blocks(img, lines)
         val texts = blocks.map { Paragraphs.paragraph(it.lines) }
-        val templates = blocks.map { screenOverlay(OverlayStyle.overlayFor(img, it, ""), "", m) }
+        val image = blocks.map { OverlayStyle.overlayFor(img, it, "") }
+        val templates = image.map { screenOverlay(it, "", m) }
+        val cached = image.map { screenOverlay(it, it.text, Mapping(0f, 0f, 1f / img.width, 1f / img.height)) }
         val pub = LivePublisher(blocks.size, { run && my == gen }, { overlay?.postOnAnimation(it) }) { overlay?.blocks = it }
         val out = try {
             Translation.translate(texts, engine = "local", source = src, cancelled = { !run || my != gen },
                 each = { i, text -> pub.publish(i, templates[i].withText(text)) })
         } finally { pub.finish() }
-        if (out.engine == "none") return emptyList() // already in the target language
-        return blocks.indices.map { templates[it].withText(out.texts[it]) }
+        if (out.engine == "none") return emptyList<LensView.Overlay>() to emptyList() // already in the target language
+        val shown = templates.mapIndexed { i, b -> b.withText(out.texts[i]) }
+        return cached.mapIndexed { i, b -> b.withText(out.texts[i]) } to shown
     }
     private fun screenOverlay(o: LensView.Overlay, text: String, m: Mapping): LensView.Overlay {
-        val r = o.rect
-        return LensView.Overlay(RectF(r.left * m.sx + m.dx, r.top * m.sy + m.dy, r.right * m.sx + m.dx, r.bottom * m.sy + m.dy),
-            text, o.bg, o.fg, o.lineH * m.sy, o.angle, o.pitch * m.sy)
+        val p = ImageBlock(o.rect.left, o.rect.top, o.rect.right, o.rect.bottom, o.lineH, o.pitch).place(m.dx, m.dy, m.sx, m.sy)
+        return LensView.Overlay(RectF(p.left, p.top, p.right, p.bottom), text, o.bg, o.fg, p.lineH, o.angle, p.pitch)
     }
 
     /**

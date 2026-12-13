@@ -77,7 +77,7 @@ class FeaturesEquivalenceTest {
         }
     }
 
-    private fun assertSameGuesses(text: String, topN: Int, before: List<Guess>, after: List<Guess>) {
+    private fun assertSameGuesses(text: String, topN: Int, before: List<OldGuess>, after: List<Guess>) {
         assertEquals("$topN guesses for '${text.take(40)}'", before.size, after.size)
         for (index in before.indices) {
             assertEquals("$topN language[$index] for '${text.take(40)}'", before[index].language, after[index].language)

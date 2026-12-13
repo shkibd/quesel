@@ -30,8 +30,10 @@ class DetPostHotPathTest {
     private fun newDetector(map: FloatArray, w: Int, h: Int, post: DetPost) =
         PaddleDetector(OcrNet { _, _ -> map to intArrayOf(1, 1, h, w) }, post)
 
-    private fun oldDetector(map: FloatArray, w: Int, h: Int, post: DetPost) =
-        OldDetPost421PaddleDetector(OcrNet { _, _ -> map to intArrayOf(1, 1, h, w) }, post)
+    private fun oldDetector(map: FloatArray, w: Int, h: Int, post: DetPost) = OldDetPost421PaddleDetector(
+        OcrNet { _, _ -> map to intArrayOf(1, 1, h, w) }, oldPost(post))
+
+    private fun oldPost(p: DetPost) = OldDetPost(p.threshold, p.boxThreshold, p.unclipRatio)
 
     private fun check(label: String, map: FloatArray, probW: Int, probH: Int, srcW: Int, srcH: Int, post: DetPost) {
         val before = map.copyOf()
@@ -94,7 +96,7 @@ class DetPostHotPathTest {
         val session = ai.onnxruntime.OrtEnvironment.getEnvironment().createSession(det.absolutePath)
         try {
             val net = OrtNet(session)
-            val old = OldDetPost421PaddleDetector(net, DetPost.V5)
+            val old = OldDetPost421PaddleDetector(net, oldPost(DetPost.V5))
             val now = PaddleDetector(net, DetPost.V5)
             for (file in images) {
                 val img = Fixtures.loadImage("ocr/images/${file.name}")

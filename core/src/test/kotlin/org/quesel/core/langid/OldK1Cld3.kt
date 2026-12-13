@@ -4,8 +4,11 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.min
 
-/** One language guess: an upstream CLD3 code and its probability. */
-data class Guess(val language: String, val probability: Float, val reliable: Boolean)
+/**
+ * One language guess: an upstream CLD3 code and its probability. Copy of `Guess` from 421d694,
+ * renamed so it cannot shadow the production class of the same package on the test classpath (Q2).
+ */
+data class OldGuess(val language: String, val probability: Float, val reliable: Boolean)
 
 /**
  * CLD3 language identification over an immutable [Cld3Model].
@@ -18,7 +21,7 @@ data class Guess(val language: String, val probability: Float, val reliable: Boo
 // OldK1Features, so this is the whole old pipeline for the old-vs-new comparison.
 class OldK1Cld3(private val model: Cld3Model) {
     /** Upstream `FindTopNMostFreqLangs` with min/max bytes 0/700, as the reference fixture. */
-    fun identify(text: String, topN: Int = 3): List<Guess> {
+    fun identify(text: String, topN: Int = 3): List<OldGuess> {
         if (topN <= 0) return emptyList()
         val bytes = text.toByteArray(Charsets.UTF_8)
         val valid = Scripts.validPrefix(bytes, min(bytes.size, MAX_INPUT))
@@ -41,19 +44,19 @@ class OldK1Cld3(private val model: Cld3Model) {
 
         val sorted = stats.entries.sortedWith(
             compareByDescending<Map.Entry<String, Stats>> { it.value.byteSum }.thenBy { it.key })
-        val guesses = ArrayList<Guess>(topN)
+        val guesses = ArrayList<OldGuess>(topN)
         for (entry in sorted) {
             if (guesses.size >= topN) break
             val statsForLanguage = entry.value
             val probability = statsForLanguage.probabilitySum / statsForLanguage.byteSum.toFloat()
-            guesses.add(Guess(entry.key, probability, reliable(entry.key, probability)))
+            guesses.add(OldGuess(entry.key, probability, reliable(entry.key, probability)))
         }
         while (guesses.size < topN) guesses.add(UNKNOWN)
         return guesses
     }
 
     /** Upstream `FindLanguage`'s whole-text distribution, sorted by probability. */
-    fun rank(text: String, topN: Int = 3): List<Guess> {
+    fun rank(text: String, topN: Int = 3): List<OldGuess> {
         if (topN <= 0) return emptyList()
         val scores = findLanguageScores(text.toByteArray(Charsets.UTF_8))
         var best = 0
@@ -71,20 +74,20 @@ class OldK1Cld3(private val model: Cld3Model) {
         val topProbability = 1.0f / sum
         if (topN == 1) {
             val language = model.languages[best]
-            return listOf(Guess(language, topProbability, reliable(language, topProbability)))
+            return listOf(OldGuess(language, topProbability, reliable(language, topProbability)))
         }
         // exp() is monotone in the score and the old comparator ranked the softmax values, so
         // sorting the raw scores keeps the order; equal scores keep the lower language index.
         val ranked = scores.indices.sortedWith(
             compareByDescending<Int> { scores[it] }.thenBy { it })
         val count = min(topN, ranked.size)
-        val guesses = ArrayList<Guess>(count)
+        val guesses = ArrayList<OldGuess>(count)
         for (i in 0 until count) {
             val index = ranked[i]
             val probability = if (index == best) topProbability
             else exp((scores[index] - max).toDouble()).toFloat() / sum
             val language = model.languages[index]
-            guesses.add(Guess(language, probability, reliable(language, probability)))
+            guesses.add(OldGuess(language, probability, reliable(language, probability)))
         }
         return guesses
     }
@@ -130,7 +133,7 @@ class OldK1Cld3(private val model: Cld3Model) {
     private fun reliable(language: String, probability: Float): Boolean =
         probability >= if (language == "hr" || language == "bs") 0.5f else 0.7f
 
-    private fun padding(size: Int): List<Guess> = List(size) { UNKNOWN }
+    private fun padding(size: Int): List<OldGuess> = List(size) { UNKNOWN }
 
     private class Stats {
         var byteSum = 0
@@ -142,6 +145,6 @@ class OldK1Cld3(private val model: Cld3Model) {
 
     private companion object {
         const val MAX_INPUT = 10000
-        val UNKNOWN = Guess("und", 0f, false)
+        val UNKNOWN = OldGuess("und", 0f, false)
     }
 }

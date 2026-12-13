@@ -20,6 +20,9 @@ tasks.test {
     // Some tests check the app's resources (preference defaults, list values): without them as
     // inputs, a changed default would reuse a cached passing result.
     inputs.dir(rootProject.file("app/src/main/res")).withPropertyName("appRes").withPathSensitivity(PathSensitivity.RELATIVE)
+    // Fixtures are test inputs: a run after fetching or changing one must not be UP-TO-DATE.
+    inputs.dir(rootProject.file("core/fixtures"))
+        .withPropertyName("fixtures").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(rootProject.file("app/src/main/assets/langid/cld3.bin"))
         .withPropertyName("langidAsset").withPathSensitivity(PathSensitivity.RELATIVE)
     // The ground-truth evaluation is opt-in: -Dquesel.ocrEval=true. Otherwise its tests are
