@@ -430,6 +430,8 @@
     <string name="set_update_failed">Update failed: %1$s</string>
     <string name="set_cleared">Cleared</string>
     <string name="set_cleared_no_webview">Cookies and site data cleared; the page cache needs a WebView</string>
+    <string name="set_clear_site_data_slow">Still clearing site data. Result pages wait until it has finished</string>
+    <string name="set_clear_site_data_failed">Could not clear site data</string>
     <string name="set_preset_added_blocked">Added; downloads are blocked by the network settings</string>
     <string name="set_preset_blocked_snack">Added %1$s; downloads are blocked</string>
     <string name="set_preset_refresh">Already in the list; refreshing…</string>

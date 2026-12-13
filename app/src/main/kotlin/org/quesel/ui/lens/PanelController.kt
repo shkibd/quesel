@@ -56,7 +56,8 @@ class PanelController(
     /** The hand-over to an AI chat page shown in the panel, until it has sent or given up. */
     var chatFill: org.quesel.ui.ChatSites.Fill? = null
         private set
-    var state: PanelState = PanelState.Hidden
+    // Volatile: the result page's request checks read [webKind] from WebView threads.
+    @Volatile var state: PanelState = PanelState.Hidden
         private set
 
     /**

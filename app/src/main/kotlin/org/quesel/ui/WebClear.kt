@@ -19,24 +19,42 @@ internal object WebClear {
 
     private const val WAIT_MS = 2_000L
 
+    /** Guards [generation] against a cookie write from an upload; see [Web.storeCookies]. */
+    val siteDataLock = Any()
+    /**
+     * Counts site-data clears. An upload notes it when it reads the cookies and may store the
+     * answer's cookies only if no clear started since: a late answer cannot bring them back.
+     */
+    @Volatile var generation = 0
+        private set
+
     private fun finished() = (clearing?.count ?: 0L) == 0L
 
     /**
      * Cookies and site storage; with [view] also the HTTP cache (pages with the search in them).
      * Site storage includes [ChatSites]' "terms accepted here" flag: it goes with the chat site's
-     * own record of the acceptance, so the user accepts on the site again either way.
+     * own record of the acceptance, so the user accepts on the site again either way. [done] runs
+     * once on the main thread: true when Android reported the cookies removed, false when it has
+     * not after [WAIT_MS] (requests stay refused until it does).
      */
-    fun clearData(view: WebView? = null) {
+    fun clearData(view: WebView? = null, done: ((Boolean) -> Unit)? = null) {
+        synchronized(siteDataLock) { generation++ }
         view?.clearCache(true)
-        // Removal is asynchronous: flushing before it finishes could write the old cookies back.
-        val done = java.util.concurrent.CountDownLatch(1)
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var reported = false
+        val report = { ok: Boolean -> if (!reported) { reported = true; done?.invoke(ok) } }
         CookieManager.getInstance().removeAllCookies {
-            CookieManager.getInstance().flush(); done.countDown()
+            latch.countDown()
+            // Removal is asynchronous: a flush before it finishes could write the old cookies back.
+            // After it, the flush is disk work, so it goes to the I/O pool.
+            App.io.execute { runSafely { CookieManager.getInstance().flush() } }
             // On the main thread. A newer removal still running keeps the loads waiting for it.
             if (finished()) waiting.toList().also { waiting.clear() }.forEach { it() }
+            report(true)
         }
-        clearing = done // after the call: if it threw, nothing waits for a removal that never started
+        clearing = latch // after the call: if it threw, nothing waits for a removal that never started
         WebStorage.getInstance().deleteAllData()
+        if (done != null) App.main.postDelayed({ report(false) }, WAIT_MS)
     }
 
     /**

@@ -162,7 +162,8 @@ object Web {
                 // The pictures an AI chat page fetches for its hand-over come from memory, not the site.
                 ChatHandoff.serve(req)?.let { return it }
                 if (req.isForMainFrame || !Prefs.webBlock || !Blocklist.blocks(req.url)) return null
-                if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "blocked ${req.url.host}${req.url.path}")
+                // The host only: a path can carry identifiers.
+                if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "blocked a request to ${req.url.host}")
                 return WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
             }
         }
@@ -244,16 +245,30 @@ object Web {
         return runSafely { a.startActivityForResult(i, 7) }.isSuccess
     }
 
+    /** The site-data generation an upload on this thread saw when it read its cookies. */
+    private val uploadGeneration = ThreadLocal<Int>()
+
     /** Cookies for [url] as kept by the WebView, to send with a native upload to the same site. */
-    fun cookies(url: String): String? = // no WebView installed or updating: the upload goes without cookies
-        runSafely { if (WebClear.await()) CookieManager.getInstance().getCookie(url) else null }.getOrNull()
-    /** Keeps an upload's cookies for the result page; with no WebView installed they are dropped. */
+    fun cookies(url: String): String? { // no WebView installed or updating: the upload goes without cookies
+        uploadGeneration.set(WebClear.generation)
+        return runSafely { if (WebClear.await()) CookieManager.getInstance().getCookie(url) else null }.getOrNull()
+    }
+
+    /**
+     * Keeps an upload's cookies for the result page; with no WebView installed they are dropped.
+     * Only for the upload that read [cookies] on this thread, and only if site data was not
+     * cleared since: an answer arriving after a clear must not restore what the clear removed.
+     */
     fun storeCookies(url: String, setCookie: List<String>?) {
-        if (setCookie.isNullOrEmpty()) return
+        val seen = uploadGeneration.get()
+        uploadGeneration.remove()
+        if (setCookie.isNullOrEmpty() || seen == null) return
         org.quesel.runSafely {
             val cm = CookieManager.getInstance()
-            setCookie.forEach { cm.setCookie(url, it) }
-            cm.flush()
+            val stored = synchronized(WebClear.siteDataLock) {
+                (seen == WebClear.generation).also { fresh -> if (fresh) setCookie.forEach { cm.setCookie(url, it) } }
+            }
+            if (stored) cm.flush()
         }.onFailure { if (org.quesel.BuildConfig.DEBUG) android.util.Log.w("Quesel", "cookies not stored: ${it.javaClass.simpleName}") }
     }
 
