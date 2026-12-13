@@ -20,8 +20,8 @@ tasks.test {
     // Some tests check the app's resources (preference defaults, list values): without them as
     // inputs, a changed default would reuse a cached passing result.
     inputs.dir(rootProject.file("app/src/main/res")).withPropertyName("appRes").withPathSensitivity(PathSensitivity.RELATIVE)
-    // The same holds for the app sources SafePrefixesTest reads.
-    inputs.files(listOf("Prefs.kt", "capture/Triggers.kt", "AiEndpoints.kt").map { rootProject.file("app/src/main/kotlin/org/quesel/$it") })
+    // The same holds for the app sources and manifest some tests read (SafePrefixesTest, ManifestPrivacyTest).
+    inputs.files(listOf("kotlin/org/quesel/Prefs.kt", "kotlin/org/quesel/capture/Triggers.kt", "kotlin/org/quesel/AiEndpoints.kt", "AndroidManifest.xml").map { rootProject.file("app/src/main/$it") })
         .withPropertyName("appSources").withPathSensitivity(PathSensitivity.RELATIVE)
     // Fixtures are test inputs: a run after fetching or changing one must not be UP-TO-DATE.
     inputs.dir(rootProject.file("core/fixtures"))
