@@ -38,7 +38,7 @@ object TallOcr {
                 if (top > 0 && (b[1] + b[3]) / 2 < top + overlap / 2) continue // already read above
                 // A line cut by this tile's bottom edge is read whole by the next tile.
                 if (bottom < img.height && b[3] >= bottom - 2) continue
-                val line = TextLine(l.text, q, l.confidence, l.charPos)
+                val line = TextLine(l.text, q, l.confidence, l.charPos, l.paragraph)
                 if (!duplicate(out, line)) out += line
             }
             if (bottom >= img.height) break

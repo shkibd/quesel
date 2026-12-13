@@ -24,18 +24,26 @@ object TextLayout {
 
     /**
      * Groups lines into paragraphs/blocks for translation overlays. Lines must be in reading
-     * order; the result preserves that order.
+     * order; the result preserves that order. A line the recognizer already placed in a paragraph
+     * ([TextLine.paragraph], Cloud Vision) joins exactly the other lines of that paragraph: its
+     * grouping sees the whole page and beats spacing rules tuned for on-device boxes. Lines
+     * without one are grouped by geometry among themselves.
      */
     fun groupBlocks(lines: List<TextLine>): List<TextBlock> {
         if (lines.isEmpty()) return emptyList()
         val ordered = if (lines.size < 2) lines else readingOrder(lines)
         val blocks = ArrayList<MutableBlock>()
         for (line in ordered) {
-            // The next line's keys do not depend on the candidate block: compute them once.
-            val nextAngle = line.quad.angle(); val nextBounds0 = line.quad.bounds()
-            val target = blocks.lastOrNull {
-                !it.closedQuote() && canFollow(it.lastAngle, it.lastBounds, it.lastBulleted, line.quad, nextAngle, nextBounds0)
-            } ?: MutableBlock().also { blocks.add(it) }
+            val target = if (line.paragraph != TextLine.NO_PARAGRAPH) {
+                blocks.lastOrNull { it.paragraph == line.paragraph }
+            } else {
+                // The next line's keys do not depend on the candidate block: compute them once.
+                val nextAngle = line.quad.angle(); val nextBounds0 = line.quad.bounds()
+                blocks.lastOrNull {
+                    it.paragraph == TextLine.NO_PARAGRAPH && !it.closedQuote() &&
+                        canFollow(it.lastAngle, it.lastBounds, it.lastBulleted, line.quad, nextAngle, nextBounds0)
+                }
+            } ?: MutableBlock(line.paragraph).also { blocks.add(it) }
             target.append(line)
         }
         return blocks.map { TextBlock(inRows(it.lines)) }
@@ -61,7 +69,7 @@ object TextLayout {
         return out
     }
 
-    private class MutableBlock {
+    private class MutableBlock(val paragraph: Int) {
         val lines = ArrayList<TextLine>()
         /** See [closedQuote]; recomputed only when a line is appended, not for every candidate. */
         private var closed = false

@@ -41,6 +41,7 @@ sealed class CloudVisionRead {
             val pages = (response["fullTextAnnotation"] as? Map<*, *>)?.get("pages") as? List<*>
                 ?: return Text(emptyList())
             val lines = ArrayList<TextLine>()
+            var paragraphs = 0
             for (page in pages) {
                 val pageFields = page as? Map<*, *> ?: return Malformed("a page is not an object")
                 for (block in pageFields["blocks"] as? List<*> ?: continue) {
@@ -66,7 +67,7 @@ sealed class CloudVisionRead {
                             val box = box(vertices) ?: continue
                             words += CloudVisionWord(text.toString(), breakAfter(symbols), box.xs, box.ys)
                         }
-                        lines += CloudVisionLines.join(words)
+                        lines += CloudVisionLines.join(words, paragraphs++)
                     }
                 }
             }

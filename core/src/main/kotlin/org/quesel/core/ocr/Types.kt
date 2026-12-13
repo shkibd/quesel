@@ -20,7 +20,16 @@ class TextLine(
     val confidence: Float,
     /** Centre of each emitted character along the line, as a fraction of its length. */
     val charPos: FloatArray,
-)
+    /**
+     * The paragraph the recognizer itself put this line in (Cloud Vision does), unique within one
+     * read, or [NO_PARAGRAPH] when paragraphs are left to [TextLayout.groupBlocks]' geometry.
+     */
+    val paragraph: Int = NO_PARAGRAPH,
+) {
+    companion object {
+        const val NO_PARAGRAPH = -1
+    }
+}
 
 class TextBlock(val lines: List<TextLine>) {
     val text: String = lines.joinToString("\n") { it.text }

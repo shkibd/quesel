@@ -17,35 +17,36 @@ enum class CloudVisionBreak { NONE, SPACE, LINE, HYPHEN }
 class CloudVisionWord(val text: String, val next: CloudVisionBreak, val xs: FloatArray, val ys: FloatArray)
 
 /**
- * Joins the words of one paragraph into the [TextLine]s the reader expects. The words carry the
+ * Joins the words of one paragraph into the [TextLine]s the reader expects, each tagged with
+ * [paragraph] so the overlay keeps Vision's own grouping. The words carry the
  * breaks Vision detected, so the text, the line quad and the per-character positions are built
  * in one pass and stay consistent: a space only after a spacing break, a new line after a line
  * break, and nothing at all where Vision detected no break.
  */
 object CloudVisionLines {
-    fun join(words: List<CloudVisionWord>): List<TextLine> {
+    fun join(words: List<CloudVisionWord>, paragraph: Int = TextLine.NO_PARAGRAPH): List<TextLine> {
         val out = ArrayList<TextLine>()
         var current = ArrayList<CloudVisionWord>()
         for (word in words) {
             current += word
             when (word.next) {
                 CloudVisionBreak.LINE -> {
-                    line(current, hyphen = false)?.let(out::add)
+                    line(current, hyphen = false, paragraph)?.let(out::add)
                     current = ArrayList()
                 }
                 CloudVisionBreak.HYPHEN -> {
-                    line(current, hyphen = true)?.let(out::add)
+                    line(current, hyphen = true, paragraph)?.let(out::add)
                     current = ArrayList()
                 }
                 CloudVisionBreak.NONE, CloudVisionBreak.SPACE -> {}
             }
         }
-        line(current, hyphen = false)?.let(out::add)
+        line(current, hyphen = false, paragraph)?.let(out::add)
         return out
     }
 
     /** Words of one visual line: quad from the first word's left edge to the last word's right edge. */
-    private fun line(words: List<CloudVisionWord>, hyphen: Boolean): TextLine? {
+    private fun line(words: List<CloudVisionWord>, hyphen: Boolean, paragraph: Int): TextLine? {
         if (words.isEmpty()) return null
         val first = words.first()
         val last = words.last()
@@ -73,6 +74,6 @@ object CloudVisionLines {
             text.append('-')
             positions += 1f
         }
-        return TextLine(text.toString(), Quad(xs, ys), 1f, positions.toFloatArray())
+        return TextLine(text.toString(), Quad(xs, ys), 1f, positions.toFloatArray(), paragraph)
     }
 }

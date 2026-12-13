@@ -27,6 +27,20 @@ class CloudVisionReadTest {
     private fun lines(vararg words: String): List<String> = parsed(*words).lines.map { it.text }
 
     @Test
+    fun eachParagraphOfTheAnswerKeepsItsOwnId() {
+        val heading = word("Wetter", 0, 60, "LINE_BREAK")
+        val first = word("Am", 0, 20, "SPACE") + "," + word("Samstag", 25, 90, "LINE_BREAK")
+        val second = word("regnet", 0, 60, "SPACE") + "," + word("es.", 65, 90)
+        val json = """{"responses":[{"fullTextAnnotation":{"pages":[{"blocks":[
+            {"paragraphs":[{"words":[$heading]}]},
+            {"paragraphs":[{"words":[$first,$second]},{"words":[$heading]}]}]}]}}]}"""
+        val read = CloudVisionRead.parse(json) as CloudVisionRead.Text
+        assertEquals(listOf("Wetter", "Am Samstag", "regnet es.", "Wetter"), read.lines.map { it.text })
+        // Lines of one paragraph share its id; another paragraph, in the same block or not, has its own.
+        assertEquals(listOf(0, 1, 1, 2), read.lines.map { it.paragraph })
+    }
+
+    @Test
     fun cjkWithoutBreaksStaysTogether() {
         assertEquals(listOf("你好！"), lines(word("你", 0, 30), word("好", 30, 60), word("！", 60, 100)))
     }

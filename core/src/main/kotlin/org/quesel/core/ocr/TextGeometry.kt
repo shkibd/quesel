@@ -22,7 +22,7 @@ object TextGeometry {
         }
         while (keep.isNotEmpty() && keep.last() == ' ') { keep.setLength(keep.length - 1); kept.removeAt(kept.size - 1) }
         if (keep.isEmpty()) return null
-        return if (keep.length == text.length) line else TextLine(keep.toString(), line.quad, line.confidence, kept.toFloatArray())
+        return if (keep.length == text.length) line else TextLine(keep.toString(), line.quad, line.confidence, kept.toFloatArray(), line.paragraph)
     }
 
     /**

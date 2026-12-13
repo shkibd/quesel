@@ -32,7 +32,7 @@ internal object CloudVisionParser {
         return lines.map { line ->
             val xs = FloatArray(4) { dx + line.quad.xs[it] * scale }
             val ys = FloatArray(4) { dy + line.quad.ys[it] * scale }
-            TextLine(line.text, Quad(xs, ys), line.confidence, line.charPos)
+            TextLine(line.text, Quad(xs, ys), line.confidence, line.charPos, line.paragraph)
         }
     }
 }
