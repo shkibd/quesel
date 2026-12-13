@@ -32,6 +32,8 @@ object CloudOcr {
     /** [cancelled] is checked on a cache miss, just before the request: superseded work sends nothing. */
     fun run(jpeg: ByteArray, scale: Float, dx: Float = 0f, dy: Float = 0f, cancelled: () -> Boolean = { false }): List<TextLine> {
         val lines = if (Prefs.cacheMinutes <= 0) {
+            // Caching was turned off since the last answer: its parsed screen goes now.
+            parsed.clear()
             // No answer cache: this still deduplicates identical requests in flight, and the
             // answer is decoded and parsed once for them. A distinct key: this path caches a
             // line set, while the cached path keeps the answer text under its own key.
