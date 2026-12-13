@@ -158,11 +158,11 @@ class LensActions(private val activity: LensActivity) {
                 val texts = blocks.map { Paragraphs.paragraph(it.lines) }
                 val out = try {
                     Translation.translate(texts, engine = routeEngine(), source = activity.translateSource,
-                        cancelled = { w.isCancelled }) { i, text ->
+                        cancelled = { w.isCancelled }, retract = shown::reset, each = { i, text ->
                         if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "block $i translated: ${texts[i].length} to ${text.length} chars")
                         shown.publish(i, ov[i].withText(text))
                         Shot.mark("block ${i + 1}/${blocks.size}")
-                    }
+                    })
                 } finally { shown.finishAndShow() }
                 out
             } }) { r ->

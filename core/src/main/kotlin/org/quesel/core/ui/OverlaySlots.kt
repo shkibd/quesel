@@ -12,6 +12,9 @@ class OverlaySlots<T : Any>(private val count: Int) {
     /** Stores [block] at [index]; a repeated index replaces the earlier block. */
     fun put(index: Int, block: T) { slots[index] = block }
 
+    /** Empties every slot: the blocks of a failed attempt are taken back. */
+    fun clear() = slots.fill(null)
+
     /** Whether any block has arrived yet. */
     fun any(): Boolean = slots.any { it != null }
 

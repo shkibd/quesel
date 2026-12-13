@@ -33,6 +33,17 @@ internal class LivePublisher(
         }
     }
 
+    /**
+     * Takes back every block published so far (their engine failed; a fallback may follow) and
+     * clears the overlay at once. Queued after the publishes it follows, on the same thread.
+     */
+    fun reset() {
+        App.ui {
+            shown.clear()
+            if (!finished && current()) show(emptyList())
+        }
+    }
+
     /** Drops a pending partial redraw: the caller now applies the frame's final answer (or none). */
     fun finish() { App.ui { finished = true } }
 

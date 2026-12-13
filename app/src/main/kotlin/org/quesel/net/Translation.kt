@@ -45,23 +45,22 @@ object Translation {
      * the overlay); no fallback then. [source] is a fixed source language (chosen in the
      * overlay); null identifies each text. [cancelled] is checked before each request and
      * before every fallback engine, so a superseded job stops instead of finishing the screen.
-     * [each] sees the answers of the engine that succeeded, once, after it finished; a failed
-     * engine's blocks never reach it, so a fallback that skips a block cannot leave the earlier
-     * engine's text on screen.
+     * [each] gets each block as soon as an engine answers it; when an engine that answered some
+     * blocks fails, [retract] runs before the fallback, so the caller clears them and a fallback
+     * that skips a block cannot leave the failed engine's text on screen.
      */
     fun translate(texts: List<String>, target: String = Prefs.targetLang, engine: String? = null,
                   source: String? = null, cancelled: () -> Boolean = { false },
-                  each: ((Int, String) -> Unit)? = null): Out {
+                  each: ((Int, String) -> Unit)? = null, retract: (() -> Unit)? = null): Out {
         val (langs, main) = if (source == null) languages(texts, target) else texts.map { source } to source
         if (langs.all { it == target }) return Out(texts, "none", main)
         val chain = if (engine != null) listOf(Translator.of(engine) ?: throw IOException(App.instance.getString(R.string.net_unknown_translation_engine, engine)))
         else listOfNotNull(Prefs.translatorKind, Prefs.translatorFallbackKind).distinct()
         if (chain.isEmpty()) throw IOException(App.instance.getString(R.string.net_no_translation_engine))
         // The fallback loop lives in core: it checks cancellation before each engine, and an
-        // engine's own cancellation ends the chain instead of falling back. Answers are held per
-        // attempt: only the winning engine's set is published, so no failed cloud group can be
-        // left on screen by a local fallback that has no route for that block.
-        return TranslationAttempt.first(chain, cancelled, each) { translator, report ->
+        // engine's own cancellation ends the chain instead of falling back. A failed engine's
+        // blocks are retracted before the next one runs.
+        return TranslationAttempt.first(chain, cancelled, each, retract) { translator, report ->
             if (translator == Translator.LOCAL) Out(translateLocal(texts, langs, main, target, cancelled, report), translator.id, main)
             else Out(translateCloud(translator, texts, langs, main, target, cancelled, report), translator.id, main)
         }
