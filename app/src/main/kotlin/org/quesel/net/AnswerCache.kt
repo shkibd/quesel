@@ -32,6 +32,26 @@ internal object AnswerCache {
         while ((cache.size > 48 || cachedBytes > CACHE_BYTES) && it.hasNext()) { cachedBytes -= it.next().value.bytes; it.remove() }
     }
     private const val CACHE_BYTES = 16L shl 20
+    /** Drops expired answers while the app is idle, not only on the next request. */
+    val sweep = org.quesel.ExpirySweep(::dropExpired)
+
+    /** Removes expired answers; returns when the next one expires, or null when none is left. */
+    private fun dropExpired(): Long? {
+        val ttl = Prefs.cacheMinutes * 60_000L
+        return synchronized(cache) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            cache.values.removeAll { e -> (now - e.at >= ttl).also { if (it) cachedBytes -= e.bytes } }
+            cache.values.minOfOrNull { it.at }?.plus(ttl)
+        }
+    }
+
+    /**
+     * When the answer stored under [key] expires, if it is still [value] itself; null when it is
+     * gone. Lets a result derived from it (a parsed Vision answer) end with it.
+     */
+    fun deadline(key: String, value: Any): Long? = synchronized(cache) {
+        cache[key]?.takeIf { it.value === value }?.let { it.at + Prefs.cacheMinutes * 60_000L }
+    }
     private val inflight = SingleFlight<String>()
     /** Bumped by [clear]: a request that started before a clear does not store its answer. */
     private var cacheGen = 0
@@ -53,7 +73,8 @@ internal object AnswerCache {
         return inflight.run("$gen\u0000$key", compute) { v ->
             if (ttl > 0) {
                 val e = Entry(android.os.SystemClock.elapsedRealtime(), v, estimate(v))
-                synchronized(cache) { if (gen == cacheGen) put(key, e) }
+                val stored = synchronized(cache) { (gen == cacheGen).also { if (it) put(key, e) } }
+                if (stored) sweep.arm(e.at + ttl)
             }
         }
     }

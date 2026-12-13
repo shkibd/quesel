@@ -16,4 +16,6 @@ class LruCache<K, V>(private val maxEntries: Int) {
     fun clear() = synchronized(map) { map.clear() }
     /** Drops every entry whose value matches [expired]; returns how many are left. */
     fun removeIf(expired: (V) -> Boolean): Int = synchronized(map) { map.values.removeAll(expired); map.size }
+    /** The smallest [selector] value among the entries (the next expiry, say); null when empty. */
+    fun minOfOrNull(selector: (V) -> Long): Long? = synchronized(map) { map.values.minOfOrNull(selector) }
 }

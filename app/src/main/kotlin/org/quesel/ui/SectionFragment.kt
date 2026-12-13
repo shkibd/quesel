@@ -96,6 +96,9 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
             // the next search or sweep would drop them.
             "cache_minutes" -> if (Prefs.cacheMinutes <= 0) App.bg.execute {
                 Net.clearCache(); org.quesel.net.CloudOcr.clearCache(); org.quesel.ml.LocalMt.clearCache()
+            } else {
+                // A shorter time applies to what is kept already: expired entries go now.
+                Net.sweepCache(); org.quesel.ml.LocalMt.sweepCache()
             }
         }
     }

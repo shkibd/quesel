@@ -62,4 +62,14 @@ class LruCacheTest {
         assertEquals(2, c.get(2))
         assertEquals(4, c.get(4))
     }
+
+    @Test
+    fun minOfOrNullFindsTheNextExpiry() {
+        val c = LruCache<Int, Long>(4)
+        assertNull(c.minOfOrNull { it })
+        c.put(1, 30L); c.put(2, 10L); c.put(3, 20L)
+        assertEquals(10L, c.minOfOrNull { it })
+        c.removeIf { it < 15L }
+        assertEquals(20L, c.minOfOrNull { it })
+    }
 }

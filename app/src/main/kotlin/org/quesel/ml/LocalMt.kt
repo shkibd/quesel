@@ -100,20 +100,18 @@ object LocalMt {
     /**
      * Expired entries are also dropped by a sweep, not only when the same text is read again:
      * screen text must not stay in memory past the "Keep results in memory" time while the
-     * overlay is idle. One sweep is pending at a time; it re-arms while entries are left.
+     * overlay is idle. The sweep runs when the oldest entry expires.
      */
-    private val sweepPending = java.util.concurrent.atomic.AtomicBoolean()
-    private fun scheduleSweep() {
-        if (!sweepPending.compareAndSet(false, true)) return
-        App.main.postDelayed({ App.bg.execute(::sweep) }, Prefs.cacheMinutes * 60_000L + 1_000L)
-    }
-    private fun sweep() {
-        sweepPending.set(false)
+    private val sweep = org.quesel.ExpirySweep {
         val ttl = Prefs.cacheMinutes * 60_000L
         val now = SystemClock.elapsedRealtime()
-        val left = synchronized(cacheLock) { cache.removeIf { now - it.at >= ttl } }
-        if (left > 0 && ttl > 0) scheduleSweep()
+        synchronized(cacheLock) {
+            cache.removeIf { now - it.at >= ttl }
+            cache.minOfOrNull { it.at }?.plus(ttl)
+        }
     }
+    /** Drops expired translations now: the cache time was shortened. */
+    fun sweepCache() = sweep.now()
     private fun cached(k: String): String? = cache.get(k)?.takeIf { SystemClock.elapsedRealtime() - it.at < Prefs.cacheMinutes * 60_000L }?.text
         ?: run { cache.remove(k); null }
 
@@ -158,7 +156,7 @@ object LocalMt {
                     synchronized(cacheLock) {
                         if (cacheGen.get() == gen) part.forEachIndexed { j, i -> cache.put(key + texts[i], Hit(now, cur[j])) }
                     }
-                    scheduleSweep()
+                    sweep.arm(now + Prefs.cacheMinutes * 60_000L)
                 }
                 part.forEachIndexed { j, i -> out[i] = cur[j]; each?.invoke(i, cur[j]) }
                 k += part.size; n = 16 // first lines early, then bigger batches
