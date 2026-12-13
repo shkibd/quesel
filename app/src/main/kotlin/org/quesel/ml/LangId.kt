@@ -9,6 +9,7 @@ import org.quesel.core.langid.ChineseScript
 import org.quesel.core.ml.LruCache
 import org.quesel.core.langid.Guess
 import org.quesel.core.mt.MtLanguages
+import org.quesel.core.net.TranslationLanguages
 import org.quesel.core.ocr.Script
 import org.quesel.core.ocr.ScriptMerge
 import java.util.Collections
@@ -60,11 +61,20 @@ object LangId {
         return snapshot
     }
 
-    fun detect(text: String): String? {
+    /**
+     * The classifier's first answer for [text], however short, or null when it has no answer or
+     * its language has no catalogue code. The probability is not filtered: the length-aware rule
+     * in [TranslationLanguages.own] decides whether an answer is good enough.
+     */
+    fun answer(text: String): TranslationLanguages.Answer? {
         val key = text.take(MAX_TEXT)
         val guess = ranking(key)?.firstOrNull() ?: return null
-        return if (!guess.reliable || guess.probability < 0.3f) null else code(guess.language, key)
+        val language = code(guess.language, key) ?: return null
+        return TranslationLanguages.Answer(language, guess.probability, guess.reliable)
     }
+
+    /** The language of [text] under the same length-aware rule the screen translation uses. */
+    fun detect(text: String): String? = TranslationLanguages.own(text.count { it.isLetter() }, answer(text))
 
     /**
      * Whether [language] is a fair reading of [text] beside the classifier's own first answer:

@@ -4,8 +4,9 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.Translator
-import org.quesel.core.net.TranslationFallback
+import org.quesel.core.net.TranslationAttempt
 import org.quesel.core.net.TranslationGroups
+import org.quesel.core.net.TranslationLanguages
 import org.quesel.ml.LangId
 import org.quesel.ml.LocalMt
 import org.quesel.ml.Models
@@ -19,18 +20,19 @@ object Translation {
 
     /**
      * Language of each text. Screens mix languages (an English app bar over a German page), so
-     * each text is identified on its own; texts too short to tell take the screen's main
-     * language, which is the commonest one among the others (or that of all the text together).
+     * each text is identified on its own; a short label keeps its own answer above the core
+     * threshold (an English "Settings" on a French page is not sent as French), while one the
+     * classifier is unsure about takes the screen's main language, which is the commonest one
+     * among the longer texts (or that of all the text together).
      */
     fun languages(texts: List<String>, target: String): Pair<List<String?>, String?> {
-        val own = texts.map { t -> if (t.count { it.isLetter() } >= 12) LangId.detect(t) else null }
-        val main = own.filterNotNull().filter { it != target }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-            ?: LangId.detect(texts.joinToString(" "))
+        val letters = texts.map { t -> t.count { it.isLetter() } }
+        val own = texts.indices.map { i -> TranslationLanguages.own(letters[i], LangId.answer(texts[i])) }
+        val main = TranslationLanguages.main(letters, own, target) ?: LangId.detect(texts.joinToString(" "))
         // A line of Polish on a Polish page read as Czech (or as the target language, and then
         // left untranslated) goes with the page when the page's language is a fair reading of it.
-        val langs = texts.indices.map { i ->
-            val l = own[i]
-            if (l == null || (main != null && l != main && LangId.plausible(texts[i], main))) main else l
+        val langs = TranslationLanguages.assign(own, main) { i ->
+            main != null && LangId.plausible(texts[i], main)
         }
         if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel",
             "languages: main $main, ${own.count { it != null }}/${own.size} texts identified, " +
@@ -43,6 +45,9 @@ object Translation {
      * the overlay); no fallback then. [source] is a fixed source language (chosen in the
      * overlay); null identifies each text. [cancelled] is checked before each request and
      * before every fallback engine, so a superseded job stops instead of finishing the screen.
+     * [each] sees the answers of the engine that succeeded, once, after it finished; a failed
+     * engine's blocks never reach it, so a fallback that skips a block cannot leave the earlier
+     * engine's text on screen.
      */
     fun translate(texts: List<String>, target: String = Prefs.targetLang, engine: String? = null,
                   source: String? = null, cancelled: () -> Boolean = { false },
@@ -53,10 +58,12 @@ object Translation {
         else listOfNotNull(Prefs.translatorKind, Prefs.translatorFallbackKind).distinct()
         if (chain.isEmpty()) throw IOException(App.instance.getString(R.string.net_no_translation_engine))
         // The fallback loop lives in core: it checks cancellation before each engine, and an
-        // engine's own cancellation ends the chain instead of falling back.
-        return TranslationFallback.first(chain, cancelled) { translator ->
-            if (translator == Translator.LOCAL) Out(translateLocal(texts, langs, main, target, cancelled, each), translator.id, main)
-            else Out(translateCloud(translator, texts, langs, main, target, cancelled, each), translator.id, main)
+        // engine's own cancellation ends the chain instead of falling back. Answers are held per
+        // attempt: only the winning engine's set is published, so no failed cloud group can be
+        // left on screen by a local fallback that has no route for that block.
+        return TranslationAttempt.first(chain, cancelled, each) { translator, report ->
+            if (translator == Translator.LOCAL) Out(translateLocal(texts, langs, main, target, cancelled, report), translator.id, main)
+            else Out(translateCloud(translator, texts, langs, main, target, cancelled, report), translator.id, main)
         }
     }
 
