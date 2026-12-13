@@ -233,6 +233,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 ## History
 - Local history of searches, translations, image searches, AI chats and opened codes; the **Search history** row opens it; it is grouped by day and stored app-private, excluded from Android backups and the settings export.
 - Toolbar search; tap to reopen a result page (overlay or browser, per settings) or copy a translation; long-press or swipe deletes; the toolbar has clear history and a settings shortcut.
+- A result address too long to keep is built again from the query when reopened (web searches, Google Translate's page); an entry whose text was cut, or whose page cannot be built again, shows **Shortened** and is copied instead.
 ### History settings
 | Setting | Choices | Default |
 |---|---|---|
@@ -242,7 +243,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Clear history** | action | — |
 
 - **Keep history** records on this device only and asks whether to delete existing entries when turned off; **Save thumbnails of selections** keeps a small JPEG of the selection per entry, never of the whole screen (screen translation and screen searches keep only text), otherwise only text; screens from excluded apps are not recorded, and with an exclusion list, screens from unknown apps are not recorded either.
-- **Delete history older than** removes older entries automatically, with Never disabling age-based deletion and an entry limit of 1000; **Clear history** deletes entries and thumbnails and clears the in-memory result and translation caches.
+- **Delete history older than** removes older entries automatically, with Never disabling age-based deletion and an entry limit of 1000; **Clear history** deletes entries and thumbnails and clears the in-memory result and translation caches; results of an overlay opened before the clear are not recorded.
 
 ## Translation
 - Translates a selection, a text selection, the whole screen, or live over other apps; on-device translation uses Firefox Translations (57 languages to and from English, other pairs through English) and the optional Opus-MT model for any language to English.
