@@ -5,7 +5,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.quesel.core.net.Feature
 import org.quesel.AiEndpoint
-import org.quesel.AiEndpoints
 import org.quesel.App
 import org.quesel.R
 import java.io.IOException
@@ -30,7 +29,7 @@ object AiChat {
         // and key revision keep two entries for the same server and model (two accounts) apart,
         // and an answer made with an older key from being replayed after the key changed.
         val cacheKey = buildString {
-            append("ai:").append(endpoint.id).append(':').append(AiEndpoints.keyRevision()).append(':')
+            append("ai:").append(endpoint.id).append(':').append(org.quesel.ApiKeys.revision()).append(':')
             append(endpoint.url).append(':').append(endpoint.model).append(':').append(feature)
             append(':').append(prompt.length)
             for (jpeg in jpegs) append(':').append(jpeg.size)

@@ -101,7 +101,7 @@ private object LibreTranslate : CloudTranslator {
         val base = Prefs.libreUrl.takeIf { it.isNotEmpty() } ?: throw IOException(App.instance.getString(R.string.net_no_libre_url))
         // Only a key stored for this server: an address changed by an import or a racing edit
         // must not receive the key typed for the old one.
-        val key = AiEndpoints.boundKey("libre_key", base)?.takeIf { it.isNotBlank() }
+        val key = org.quesel.ApiKeys.bound("libre_key", base)?.takeIf { it.isNotBlank() }
         // A key never travels unencrypted, whatever an imported settings file says.
         if (key != null && !base.startsWith("https://", ignoreCase = true))
             throw IOException(App.instance.getString(R.string.net_libre_plain_http))

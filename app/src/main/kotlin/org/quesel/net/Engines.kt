@@ -125,7 +125,7 @@ object Engines {
         val server = when (engine) {
             Translator.LIBRETRANSLATE -> Prefs.libreUrl
             // The id and key revision too: two accounts on one server and model answer apart.
-            Translator.AI -> AiEndpoints.firstInChatOrder()?.let { "${it.id}|${AiEndpoints.keyRevision()}|${it.url}|${it.model}" }.orEmpty()
+            Translator.AI -> AiEndpoints.firstInChatOrder()?.let { "${it.id}|${org.quesel.ApiKeys.revision()}|${it.url}|${it.model}" }.orEmpty()
             Translator.MICROSOFT -> Prefs.msRegion
             else -> ""
         }
