@@ -46,7 +46,6 @@ class SelectionController(private val activity: LensActivity) {
     private val lens get() = activity.lens
     private val panel get() = activity.panel
     private val areas get() = activity.areas
-    private val frames get() = activity.frames
     private val renderer get() = activity.renderer
     private val reader get() = activity.reader
 
@@ -150,8 +149,9 @@ class SelectionController(private val activity: LensActivity) {
 
     fun editSelection(r: RectF) {
         val a = areas.current ?: return
-        // A changed region cancels any read, upload or answer still in flight for the old region.
+        // A changed region cancels old reads and answers; its codes and chips go with the old shape.
         activity.gen.next(); activity.busy(false, null)
+        activity.codeChips.drop(a)
         a.rectF = RectF(r)
         syncAreas(); onSelection(r)
     }

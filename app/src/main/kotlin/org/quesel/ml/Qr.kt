@@ -29,6 +29,17 @@ class Code(val text: String, val format: String, val points: List<PointF>) {
         out.inset(-(grow + 8f), -(grow + 8f))
         return true
     }
+
+    /**
+     * [bounds] clipped to a [width] x [height] frame in whole frame pixels: the history thumbnail
+     * of the code alone. Null when there are no reliable bounds or they miss the frame entirely.
+     */
+    fun thumbRect(width: Int, height: Int): android.graphics.Rect? {
+        val b = android.graphics.RectF()
+        if (!bounds(b)) return null
+        val r = org.quesel.core.geom.thumbnailRect(b.left, b.top, b.right, b.bottom, width, height) ?: return null
+        return android.graphics.Rect(r.left, r.top, r.right, r.bottom)
+    }
 }
 
 object Qr {

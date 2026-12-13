@@ -56,8 +56,11 @@ class ShareActions(private val activity: LensActivity) {
             activity.notify(activity.getString(R.string.ov_code_copied))
             return
         }
-        activity.recordHistory(HistoryKind.CODE, c.format.lowercase(Locale.US), c.text, url = intent.data?.toString().orEmpty(),
-            thumb = frames.frame?.let { Rect(0, 0, it.width, it.height) })
+        // The thumbnail shows the code itself; without reliable bounds (or with the code off the
+        // frame) none is stored rather than the whole screen.
+        val thumb = frames.frame?.let { f -> c.thumbRect(f.width, f.height) }
+        activity.recordHistory(HistoryKind.CODE, c.format.lowercase(Locale.US), c.text,
+            url = intent.data?.toString().orEmpty(), thumb = thumb)
     }
 
     fun copy(t: String) {
@@ -105,24 +108,35 @@ class ShareActions(private val activity: LensActivity) {
             val r = runSafely {
                 val reg = rect ?: Rect(0, 0, f.width, f.height)
                 val bmp = frames.cropOf(f, reg)
-                // Milliseconds keep two saves from the same second apart.
-                val name = "Quesel_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(java.util.Date()) + ".png"
-                val values = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
-                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Quesel")
-                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
-                }
-                val cr = activity.contentResolver
-                val uri = cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error(activity.getString(R.string.ov_error_create_file))
-                val stream = cr.openOutputStream(uri) ?: error(activity.getString(R.string.ov_error_open_file))
                 try {
-                    val written = stream.use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                    check(written) { activity.getString(R.string.ov_error_encode_image) }
-                    val published = cr.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-                    check(published == 1) { activity.getString(R.string.ov_error_publish_file) }
-                } catch (e: Exception) { cr.delete(uri, null, null); throw e } finally { bmp.recycle() }
-                name
+                    // Milliseconds keep two saves from the same second apart.
+                    val name = "Quesel_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(java.util.Date()) + ".png"
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                        put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Quesel")
+                        put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val cr = activity.contentResolver
+                    val uri = cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error(activity.getString(R.string.ov_error_create_file))
+                    try {
+                        val stream = cr.openOutputStream(uri) ?: error(activity.getString(R.string.ov_error_open_file))
+                        val written = stream.use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                        check(written) { activity.getString(R.string.ov_error_encode_image) }
+                        val published = cr.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+                        check(published == 1) { activity.getString(R.string.ov_error_publish_file) }
+                        name
+                    } catch (e: Exception) {
+                        // The row is pending and invisible, so any later failure must roll it back;
+                        // a failed delete (the volume itself is failing) must not replace the
+                        // exception that stopped the save.
+                        runSafely { cr.delete(uri, null, null) }
+                        throw e
+                    }
+                } finally {
+                    // cropOf hands over its own copy, but the frame itself is never recycled here.
+                    if (bmp !== f) bmp.recycle()
+                }
             }
             App.ui { if (!activity.isDestroyed) activity.notify(r.fold(
                 { activity.getString(R.string.ov_saved_to_pictures) },

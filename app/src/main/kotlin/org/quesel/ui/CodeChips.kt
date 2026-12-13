@@ -31,7 +31,6 @@ class CodeChips(
     private val showCodes: (List<Code>, Boolean) -> Unit,
     private val openCode: (Code, Intent) -> Unit,
 ) {
-    private val ctx: Context = context
     private val auto = ArrayList<Pair<Code, View>>()
     private val autoCodes = ArrayList<Code>()
     /** Chips that have faded in once; the others still start their fade when first placed. */
@@ -69,8 +68,9 @@ class CodeChips(
         placeAll() // another area's chips may now share the screen with the automatic ones
     }
 
-    /** Removes the chips of an area that is being dropped. */
+    /** Removes [area]'s codes and chips: its shape changed, or the area is being dropped. */
     fun drop(area: SelectionAreas.Area) {
+        area.codes.clear()
         area.panel.chipViews.forEach { (_, v) -> (v.parent as? ViewGroup)?.removeView(v); shown -= v }
         area.panel.chipViews.clear()
         sync()
@@ -93,7 +93,7 @@ class CodeChips(
      */
     private fun placeAll() {
         if (host.width == 0) return
-        val m = ctx.dp(8)
+        val m = context.dp(8)
         val (top, bottom) = visibleBand(host, m)
         // Size, not isLaidOut: a view is flagged laid out only after its own layout listeners ran.
         val visible = (auto + (model.current?.panel?.chipViews ?: emptyList()))
@@ -108,9 +108,9 @@ class CodeChips(
     private fun show(chip: View, x: Float, y: Float) {
         chip.x = x
         if (!shown.add(chip)) { chip.animate().cancel(); chip.alpha = 1f; chip.y = y; return }
-        chip.y = if (Prefs.animations) y - ctx.dp(6) else y
-        val duration = if (Prefs.animations) ctx.motionDuration(com.google.android.material.R.attr.motionDurationMedium2, 300) else 0L
-        val easing = ctx.emphasizedEasing()
+        chip.y = if (Prefs.animations) y - context.dp(6) else y
+        val duration = if (Prefs.animations) context.motionDuration(com.google.android.material.R.attr.motionDurationMedium2, 300) else 0L
+        val easing = context.emphasizedEasing()
         chip.animate().alpha(1f).y(y).setDuration(duration).setInterpolator(easing).start()
     }
 
@@ -121,7 +121,7 @@ class CodeChips(
         val label = chip.findViewById<TextView>(R.id.code_chip_text)
         icon.setImageResource(if (action != null) R.drawable.ic_open else R.drawable.ic_qr)
         label.text = c.text.lineSequence().first().removePrefix("https://").removePrefix("http://").take(80)
-        label.maxWidth = (ctx.resources.displayMetrics.widthPixels * 0.55f).toInt()
+        label.maxWidth = (context.resources.displayMetrics.widthPixels * 0.55f).toInt()
         chip.contentDescription = c.text
         chip.findViewById<MaterialButton>(R.id.code_chip_copy).setOnClickListener { copy(c.text) }
         chip.setOnClickListener {
