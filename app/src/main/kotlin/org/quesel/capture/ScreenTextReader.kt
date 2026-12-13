@@ -233,8 +233,10 @@ internal object ScreenTextReader {
     private fun fullyCovered(covered: Region, b: Rect, probe: Region): Boolean {
         // An empty region contains nothing (the first window is walked before anything is covered).
         if (covered.isEmpty) return false
-        probe.set(covered)
-        probe.op(b, Region.Op.DIFFERENCE)
+        // The node minus the windows above it: nothing left means nothing of it shows. (The other
+        // order, windows minus node, skipped a large text node under a small keyboard or dialog.)
+        probe.set(b)
+        probe.op(covered, Region.Op.DIFFERENCE)
         return probe.isEmpty
     }
 
