@@ -103,7 +103,9 @@ class LensActions(private val activity: LensActivity) {
 
     /** Whether translating a selection could reach an online translator (the same route [translateText] takes). */
     fun translationMayUpload(): Boolean {
-        val chosen = runSafely { sourceTranslator() }.getOrElse { return false } // no translator set up: nothing is sent
+        // A chip pick wins over the switch, as in [routeEngine]: a picked online engine uploads.
+        val chosen = activity.translationRoute.picked
+            ?: runSafely { sourceTranslator() }.getOrElse { return false } // no translator set up: nothing is sent
         return if (chosen != null) chosen != "local"
         else listOf(Prefs.translateEngine, Prefs.translateFallback).any { it != "local" && it != "none" }
     }
