@@ -58,7 +58,7 @@ class AiChat(
             // Separate areas go as separate images in one request.
             val jpegs = rects.map(encode)
             if (!current()) throw CancellationException("AI request superseded")
-            Engines.ask(endpoint, AiEndpoints.key(endpoint.id), prompt, jpegs)
+            Engines.ask(endpoint, AiEndpoints.key(endpoint), prompt, jpegs)
         }, watch) { r ->
             r.onSuccess { answer ->
                 renderer.clear()

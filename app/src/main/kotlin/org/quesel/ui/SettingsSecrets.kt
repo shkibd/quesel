@@ -10,6 +10,7 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.SerialQueue
 import org.quesel.Vault
+import org.quesel.core.net.BoundKey
 import org.quesel.runSafely
 
 /**
@@ -46,7 +47,10 @@ internal fun SectionFragment.setupSecrets() {
         }
         setOnPreferenceChangeListener { p, v ->
             // Keystore cipher and file write: on the ordered queue, and a failure is reported.
-            SettingsVault.put(requireContext(), name, v as String) { error ->
+            // The LibreTranslate key is stored bound to its server, so a later address change
+            // cannot send it elsewhere even before the queued removal below has run.
+            val secret = (v as String).let { if (name == "libre_key" && it.isNotBlank()) BoundKey.bind(Prefs.libreUrl, it) else it }
+            SettingsVault.put(requireContext(), name, secret) { error ->
                 if (!isAdded) return@put
                 // force summary refresh; the plaintext is never written to preferences
                 p.summaryProvider = p.summaryProvider

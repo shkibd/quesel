@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.quesel.core.net.AiChatOrder
 import org.quesel.core.net.AiEndpointMigration
+import org.quesel.core.net.BoundKey
 
 /** One OpenAI-compatible endpoint. [url] is the base URL that [org.quesel.net.Engines] extends with /chat/completions. */
 data class AiEndpoint(val id: String, val name: String, val url: String, val model: String)
@@ -17,7 +18,7 @@ object AiEndpoints {
     private const val KEY = "ai_endpoints"
 
     /** The saved endpoints in their own order; a malformed entry is skipped, not repaired. */
-    val all: List<AiEndpoint> get() = parse(runCatching { Prefs.sp.getString(KEY, null) }.getOrNull())
+    val all: List<AiEndpoint> get() = parse(runSafely { Prefs.sp.getString(KEY, null) }.getOrNull()) // a value of another type reads as no list
 
     /** The endpoints a request can use: a model is needed to ask anything. */
     val usable: List<AiEndpoint> get() = all.filter { it.model.isNotEmpty() }
@@ -39,7 +40,40 @@ object AiEndpoints {
     private const val KEY_PREFIX = "secret_ai_key_"
     fun keyName(id: String): String = KEY_PREFIX + id
 
-    fun key(id: String): String? = Vault.get(App.instance, keyName(id))
+    /** [endpoint]'s key, only when [endpoint]'s address (the one the request uses) is the server it was stored for. */
+    fun key(endpoint: AiEndpoint): String? = boundKey(keyName(endpoint.id), endpoint.url)
+
+    /**
+     * The Vault secret [name] for a request to [server], or null when it was stored for another
+     * server ([BoundKey]). A key from an older version, or typed before its server address, is
+     * bound to the server it is first used with.
+     */
+    fun boundKey(name: String, server: String): String? {
+        val stored = Vault.get(App.instance, name) ?: return null
+        return when (val r = BoundKey.read(stored, server)) {
+            is BoundKey.Read.Match -> r.key
+            is BoundKey.Read.Unbound -> {
+                if (server.isNotBlank()) runSafely { Vault.put(App.instance, name, BoundKey.bind(server, r.key)) }
+                    .onFailure { if (BuildConfig.DEBUG) android.util.Log.w("Quesel", "key not bound: ${it.javaClass.simpleName}") }
+                r.key
+            }
+            BoundKey.Read.Elsewhere -> null
+        }
+    }
+
+    /**
+     * Changes whenever an endpoint key is stored or removed. Cached answers are keyed with it (and
+     * the endpoint id), so an answer made with one key or account is not replayed for another.
+     * It lives in memory like the answers it separates.
+     */
+    private val keyRevision = java.util.concurrent.atomic.AtomicInteger()
+    fun keyRevision(): Int = keyRevision.get()
+
+    private fun putKey(name: String, value: String?) {
+        keyRevision.incrementAndGet()
+        Vault.put(App.instance, name, value)
+        keyRevision.incrementAndGet() // also after: a request that read the old key meanwhile must not cache under the new revision
+    }
 
     /** The first custom endpoint in the AI chat order; null when there is none. */
     fun firstInChatOrder(): AiEndpoint? {
@@ -67,22 +101,17 @@ object AiEndpoints {
         val moved = existing != null && !sameServer(list[existing].url, endpoint.url)
         if (existing == null) list += endpoint else list[existing] = endpoint
         store(list)
-        val ctx = App.instance
+        // The key is stored bound to this address, so even if this write fails after the list was
+        // stored, an older key is never sent to the new address ([key] checks the binding).
         when {
-            removeKey || (moved && key.isNullOrBlank()) -> Vault.put(ctx, keyName(endpoint.id), null)
-            !key.isNullOrBlank() -> Vault.put(ctx, keyName(endpoint.id), key)
+            removeKey || (moved && key.isNullOrBlank()) -> putKey(keyName(endpoint.id), null)
+            !key.isNullOrBlank() -> putKey(keyName(endpoint.id), BoundKey.bind(endpoint.url, key))
         }
         return endpoint
     }
 
     /** Whether two endpoint addresses reach the same server (scheme, host and port). */
-    fun sameServer(a: String, b: String): Boolean {
-        fun origin(u: String) = runCatching {
-            val x = java.net.URI(u.trim())
-            Triple(x.scheme?.lowercase(), x.host?.lowercase(), if (x.port >= 0) x.port else if (x.scheme.equals("http", true)) 80 else 443)
-        }.getOrNull()
-        return origin(a)?.let { it.second != null && it == origin(b) } == true
-    }
+    fun sameServer(a: String, b: String): Boolean = BoundKey.sameServer(a, b)
 
     /**
      * After a settings import replaced the endpoint list: the keys of endpoints that are gone, or
@@ -93,14 +122,14 @@ object AiEndpoints {
         val now = all.associateBy { it.id }
         for (old in before) {
             val new = now[old.id]
-            if (new == null || !sameServer(old.url, new.url)) Vault.put(App.instance, keyName(old.id), null)
+            if (new == null || !sameServer(old.url, new.url)) putKey(keyName(old.id), null)
         }
     }
 
     /** Deletes an endpoint and the API key it stored. */
     fun delete(id: String) {
         store(all.filterNot { it.id == id })
-        Vault.put(App.instance, keyName(id), null)
+        putKey(keyName(id), null)
     }
 
     /**
@@ -108,7 +137,7 @@ object AiEndpoints {
      * whose endpoint is gone could never be used or deleted again.
      */
     fun forgetAllKeys() {
-        Vault.names(App.instance).filter { it.startsWith(KEY_PREFIX) }.forEach { Vault.put(App.instance, it, null) }
+        Vault.names(App.instance).filter { it.startsWith(KEY_PREFIX) }.forEach { putKey(it, null) }
     }
 
     fun store(list: List<AiEndpoint>) {
@@ -119,7 +148,7 @@ object AiEndpoints {
 
     private fun parse(raw: String?): List<AiEndpoint> {
         if (raw.isNullOrBlank()) return emptyList()
-        return runCatching {
+        return runSafely {
             val arr = JSONArray(raw)
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -145,7 +174,7 @@ object AiEndpoints {
         if (legacy != null) {
             val endpoint = AiEndpoint(newId(), legacy.name, legacy.url, legacy.model)
             store(stored + endpoint)
-            Vault.get(App.instance, "ai_key")?.let { Vault.put(App.instance, keyName(endpoint.id), it) }
+            Vault.get(App.instance, "ai_key")?.let { putKey(keyName(endpoint.id), BoundKey.bind(endpoint.url, it)) }
             Vault.put(App.instance, "ai_key", null)
         }
         if (sp.contains("ai_url") || sp.contains("ai_model")) sp.edit().remove("ai_url").remove("ai_model").apply()
