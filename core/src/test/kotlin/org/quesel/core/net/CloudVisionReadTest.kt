@@ -1,0 +1,84 @@
+package org.quesel.core.net
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CloudVisionReadTest {
+    private fun word(text: String, left: Int, right: Int, detectedBreak: String? = null): String {
+        val symbols = text.mapIndexed { index, c ->
+            val property = if (index == text.lastIndex && detectedBreak != null)
+                ""","property":{"detectedBreak":{"type":"$detectedBreak"}}""" else ""
+            """{"text":"$c"$property}"""
+        }.joinToString(",")
+        return """{"symbols":[$symbols],"boundingBox":{"vertices":[
+            {"x":$left,"y":0},{"x":$right,"y":0},{"x":$right,"y":10},{"x":$left,"y":10}]}}"""
+    }
+
+    private fun answer(vararg words: String): String =
+        """{"responses":[{"fullTextAnnotation":{"pages":[{"blocks":[{"paragraphs":[{"words":[${words.joinToString(",")}]}]}]}]}}]}"""
+
+    private fun parsed(vararg words: String): CloudVisionRead.Text {
+        val read = CloudVisionRead.parse(answer(*words))
+        assertTrue("expected text, got $read", read is CloudVisionRead.Text)
+        return read as CloudVisionRead.Text
+    }
+
+    private fun lines(vararg words: String): List<String> = parsed(*words).lines.map { it.text }
+
+    @Test
+    fun cjkWithoutBreaksStaysTogether() {
+        assertEquals(listOf("你好！"), lines(word("你", 0, 30), word("好", 30, 60), word("！", 60, 100)))
+    }
+
+    @Test
+    fun latinSpacesComeFromTheDetectedBreak() {
+        assertEquals(listOf("Hello world"), lines(word("Hello", 0, 40, "SPACE"), word("world", 50, 100)))
+    }
+
+    @Test
+    fun sureSpaceAlsoSeparates() {
+        assertEquals(listOf("one two"), lines(word("one", 0, 40, "SURE_SPACE"), word("two", 50, 100)))
+    }
+
+    @Test
+    fun unknownBreakJoinsWithoutASpace() {
+        assertEquals(listOf("你好"), lines(word("你", 0, 30, "UNKNOWN"), word("好", 30, 60)))
+    }
+
+    @Test
+    fun punctuationWithoutABreakStaysAttached() {
+        assertEquals(
+            listOf("Hello world!"),
+            lines(word("Hello", 0, 40, "SPACE"), word("world", 50, 90), word("!", 90, 100)),
+        )
+    }
+
+    @Test
+    fun lineBreakStartsANewLine() {
+        assertEquals(listOf("one", "two"), lines(word("one", 0, 40, "LINE_BREAK"), word("two", 0, 50)))
+    }
+
+    @Test
+    fun eolSureSpaceStartsANewLine() {
+        assertEquals(listOf("one", "two"), lines(word("one", 0, 40, "EOL_SURE_SPACE"), word("two", 0, 50)))
+    }
+
+    @Test
+    fun hyphenEndsTheLine() {
+        assertEquals(listOf("co-", "operate"), lines(word("co", 0, 40, "HYPHEN"), word("operate", 0, 60)))
+    }
+
+    @Test
+    fun characterPositionsMatchTheJoinedText() {
+        val lines = parsed(
+            word("你", 0, 20),
+            word("好", 20, 40, "SPACE"),
+            word("Hello", 50, 100, "SPACE"),
+            word("world", 100, 150, "LINE_BREAK"),
+            word("next", 0, 40),
+        ).lines
+        assertEquals(listOf("你好 Hello world", "next"), lines.map { it.text })
+        for (line in lines) assertEquals(line.text.length, line.charPos.size)
+    }
+}

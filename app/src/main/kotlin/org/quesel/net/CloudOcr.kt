@@ -4,6 +4,7 @@ import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import org.quesel.App
+import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.Vault
 import org.quesel.core.net.Feature
@@ -28,31 +29,45 @@ object CloudOcr {
     fun clearCache() = parsed.clear()
 
     /** [scale] maps image pixels back to frame pixels; [dx]/[dy] offset a cropped region. */
+    /** [cancelled] is checked on a cache miss, just before the request: superseded work sends nothing. */
     fun run(jpeg: ByteArray, scale: Float, dx: Float = 0f, dy: Float = 0f, cancelled: () -> Boolean = { false }): List<TextLine> {
-        // The key is the image alone, so it is built before the Keystore read and the multi-MB
-        // Base64 body: a repeated search answers from Net's cache without either.
-        val generation = parsed.generation()
-        val json = Net.cached("ocr:" + Net.sha256(jpeg)) {
-            // Only on a cache miss: the work that encoded the picture may have been superseded
-            // while the cache was checked, and the request would send it after all.
-            if (cancelled()) throw java.util.concurrent.CancellationException("cloud OCR superseded")
-            val key = Vault.get(App.instance, "google_key")
-                ?: throw IOException(App.instance.getString(R.string.net_cloud_ocr_key))
-            val body = JSONObject().put("requests", JSONArray().put(JSONObject()
-                .put("image", JSONObject().put("content", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
-                .put("features", JSONArray().put(JSONObject().put("type", "TEXT_DETECTION")))))
-            val r = Net.request(Feature.OCR, "https://vision.googleapis.com/v1/images:annotate", "POST",
-                mapOf("X-Goog-Api-Key" to key), body.toString().toByteArray(), "application/json", 8 shl 20)
-            if (r.code != 200) throw HttpException(r.code, r.body)
-            // Validate inside the cached computation: only an answer the parser can read is
-            // cached. A per-image error or malformed JSON is requested again on the next try;
-            // a legitimate empty answer passes and is cached like any other.
-            CloudVisionParser.validate(r.text)
-            r.text
+        val lines = if (Prefs.cacheMinutes <= 0) {
+            // No answer cache: this still deduplicates identical requests in flight, and the
+            // answer is decoded and parsed once for them. A distinct key: this path caches a
+            // line set, while the cached path keeps the answer text under its own key.
+            Net.cached("ocr-uncached:" + Net.sha256(jpeg)) { CloudVisionParser.read(fetch(jpeg, cancelled)) }
+        } else {
+            // The key is the image alone, so it is built before the Keystore read and the multi-MB
+            // Base64 body: a repeated search answers from Net's cache without either.
+            val generation = parsed.generation()
+            val json = Net.cached("ocr:" + Net.sha256(jpeg)) {
+                // One decode, one MiniJson walk: the parser validates and keeps the image-space
+                // lines, so another crop of this image only transforms them.
+                val text = fetch(jpeg, cancelled)
+                val lines = CloudVisionParser.read(text)
+                parsed.put(text, lines, generation)
+                text
+            }
+            // A Net cache hit skips the computation above; the lines parsed with that answer are
+            // here. A clear between the two caches can miss once: parse then, as the fetch did.
+            parsed.get(json) ?: CloudVisionParser.read(json).also { parsed.put(json, it, generation) }
         }
-        parsed.get(json, scale, dx, dy)?.let { return it }
-        val lines = CloudVisionParser.parse(json, scale, dx, dy)
-        parsed.put(json, scale, dx, dy, lines, generation)
-        return lines
+        return CloudVisionParser.toFrame(lines, scale, dx, dy)
+    }
+
+    /** The answer text of one request. Decoded once, after the status check. */
+    private fun fetch(jpeg: ByteArray, cancelled: () -> Boolean): String {
+        // Only on a cache miss: the work that encoded the picture may have been superseded
+        // while the cache was checked, and the request would send it after all.
+        if (cancelled()) throw java.util.concurrent.CancellationException("cloud OCR superseded")
+        val key = Vault.get(App.instance, "google_key")
+            ?: throw IOException(App.instance.getString(R.string.net_cloud_ocr_key))
+        val body = JSONObject().put("requests", JSONArray().put(JSONObject()
+            .put("image", JSONObject().put("content", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
+            .put("features", JSONArray().put(JSONObject().put("type", "TEXT_DETECTION")))))
+        val r = Net.request(Feature.OCR, "https://vision.googleapis.com/v1/images:annotate", "POST",
+            mapOf("X-Goog-Api-Key" to key), body.toString().toByteArray(), "application/json", 8 shl 20)
+        if (r.code != 200) throw HttpException(r.code, r.body)
+        return r.text
     }
 }

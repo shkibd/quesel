@@ -160,7 +160,7 @@ internal object ScreenTextReader {
             args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX, 0)
             args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH, len)
             if (n.refreshWithExtraData(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY, args))
-                @Suppress("DEPRECATION") rects = n.extras.getParcelableArray(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY)
+                rects = characterLocations(n)
         }
         // Some apps (Chrome's web content) report the whole block's box for every character:
         // that places nothing, so such text is left to OCR like a picture.
@@ -228,6 +228,11 @@ internal object ScreenTextReader {
         }
         flush()
     }
+
+    /** The per-character boxes of a node, exposed through the deprecated extras API on API 30-32. */
+    @Suppress("DEPRECATION")
+    private fun characterLocations(n: AccessibilityNodeInfo): Array<*>? =
+        n.extras.getParcelableArray(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY)
 
     /** Whether [b] lies entirely inside the [covered] windows. */
     private fun fullyCovered(covered: Region, b: Rect, probe: Region): Boolean {
