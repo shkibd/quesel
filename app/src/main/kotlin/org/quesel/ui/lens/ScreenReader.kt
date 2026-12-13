@@ -197,7 +197,11 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
             if (cloud) {
                 val jpeg = frames.jpegOf(f, null, CloudCrop.MAX_SIDE, 90)
                 if (w.isCancelled) throw CancellationException("screen read superseded")
-                val cloudLines = Net.countSent(sentBytes) { CloudOcr.run(jpeg, CloudCrop.backScale(f.width, f.height)) }
+                // A whole-screen read that is superseded while the body is prepared must not
+                // wait for, or send, an upload nobody will use.
+                val cloudLines = Net.countSent(sentBytes) {
+                    CloudOcr.run(jpeg, CloudCrop.backScale(f.width, f.height), cancelled = { w.isCancelled })
+                }
                 CompletableFuture.completedFuture(Read(withAppText(cloudLines), LocalOcr.Counts()))
             } else linesWithin(w) { !w.isCancelled }.thenApply { read -> read ?: run {
                 // The read failed or timed out: read the frame again, on the pool thread this

@@ -5,10 +5,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudVisionReadTest {
-    private fun word(text: String, left: Int, right: Int, detectedBreak: String? = null): String {
+    /** A word with [detectedBreak] on its last symbol, or on its first when [prefix]. */
+    private fun word(text: String, left: Int, right: Int, detectedBreak: String? = null, prefix: Boolean = false): String {
+        val breakAt = if (prefix) 0 else text.lastIndex
         val symbols = text.mapIndexed { index, c ->
-            val property = if (index == text.lastIndex && detectedBreak != null)
-                ""","property":{"detectedBreak":{"type":"$detectedBreak"}}""" else ""
+            val isPrefix = if (prefix) ""","isPrefix":true""" else ""
+            val property = if (index == breakAt && detectedBreak != null)
+                ""","property":{"detectedBreak":{"type":"$detectedBreak"$isPrefix}}""" else ""
             """{"text":"$c"$property}"""
         }.joinToString(",")
         return """{"symbols":[$symbols],"boundingBox":{"vertices":[
@@ -56,6 +59,45 @@ class CloudVisionReadTest {
     }
 
     @Test
+    fun prefixSpaceBeforeTheSecondWordJoinsWithOneSpace() {
+        assertEquals(
+            listOf("Hello world"),
+            lines(word("Hello", 0, 40), word("world", 50, 100, "SPACE", prefix = true)),
+        )
+    }
+
+    @Test
+    fun prefixSpaceOnTheFirstSymbolOfAMultiSymbolWord() {
+        assertEquals(
+            listOf("to do list"),
+            lines(
+                word("to", 0, 20),
+                word("do", 25, 45, "SPACE", prefix = true),
+                word("list", 50, 80, "SPACE", prefix = true),
+            ),
+        )
+    }
+
+    @Test
+    fun prefixLineBreakStartsANewLine() {
+        assertEquals(
+            listOf("one", "two"),
+            lines(word("one", 0, 40), word("two", 0, 50, "LINE_BREAK", prefix = true)),
+        )
+    }
+
+    @Test
+    fun aBoundaryReportedBothAsSuffixAndPrefixGivesOneSpace() {
+        assertEquals(
+            listOf("Hello world"),
+            lines(
+                word("Hello", 0, 40, "SPACE"),
+                word("world", 50, 100, "SPACE", prefix = true),
+            ),
+        )
+    }
+
+    @Test
     fun unknownBreakJoinsWithoutASpace() {
         assertEquals(listOf("你好"), lines(word("你", 0, 30, "UNKNOWN"), word("好", 30, 60)))
     }
@@ -94,5 +136,18 @@ class CloudVisionReadTest {
         ).lines
         assertEquals(listOf("你好 Hello world", "next"), lines.map { it.text })
         for (line in lines) assertEquals(line.text.length, line.charPos.size)
+    }
+
+    @Test
+    fun characterPositionsMatchTheJoinedTextWithPrefixBreaks() {
+        val lines = parsed(
+            word("Hello", 0, 40),
+            word("world", 50, 100, "SPACE", prefix = true),
+            word("next", 0, 40, "LINE_BREAK", prefix = true),
+            word("line", 0, 40),
+        ).lines
+        assertEquals(listOf("Hello world", "nextline"), lines.map { it.text })
+        for (line in lines) assertEquals(line.text.length, line.charPos.size)
+        assertTrue(lines.flatMap { it.charPos.toList() }.all { it in 0f..1f })
     }
 }

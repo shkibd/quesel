@@ -48,14 +48,25 @@ sealed class CloudVisionRead {
                     val blockFields = block as? Map<*, *> ?: return Malformed("a block is not an object")
                     for (paragraph in blockFields["paragraphs"] as? List<*> ?: continue) {
                         val paragraphFields = paragraph as? Map<*, *> ?: return Malformed("a paragraph is not an object")
-                        val words = ArrayList<CloudVisionWord>()
+                        val ranges = ArrayList<IntRange>()
+                        val boxes = ArrayList<Box?>()
+                        val symbols = ArrayList<Symbol>()
                         for (word in paragraphFields["words"] as? List<*> ?: continue) {
                             val wordFields = word as? Map<*, *> ?: return Malformed("a word is not an object")
-                            val symbols = wordFields["symbols"] as? List<*> ?: emptyList<Any?>()
-                            val text = StringBuilder()
-                            for (symbol in symbols) {
+                            val wordSymbols = wordFields["symbols"] as? List<*> ?: emptyList<Any?>()
+                            val start = symbols.size
+                            for (symbol in wordSymbols) {
                                 val symbolFields = symbol as? Map<*, *> ?: return Malformed("a symbol is not an object")
-                                text.append(symbolFields["text"]?.toString().orEmpty())
+                                val property = symbolFields["property"] as? Map<*, *>
+                                val detected = property?.get("detectedBreak") as? Map<*, *>
+                                val type = breakType(detected)
+                                // A prefix mark sits before its symbol, a suffix mark after it.
+                                val prefix = detected != null && detected["isPrefix"] == true
+                                symbols += Symbol(
+                                    symbolFields["text"]?.toString().orEmpty(),
+                                    if (prefix) type else CloudVisionBreak.NONE,
+                                    if (prefix) CloudVisionBreak.NONE else type,
+                                )
                             }
                             val vertices = (wordFields["boundingBox"] as? Map<*, *>)?.get("vertices") as? List<*>
                             if (vertices != null && vertices.size == 4) {
@@ -63,11 +74,12 @@ sealed class CloudVisionRead {
                                     if (vertex !is Map<*, *>) return Malformed("a vertex is not an object")
                                 }
                             }
-                            // A word without a usable box cannot be placed; the previous parser skipped it too.
-                            val box = box(vertices) ?: continue
-                            words += CloudVisionWord(text.toString(), breakAfter(symbols), box.xs, box.ys)
+                            ranges += start until symbols.size
+                            // A word without a usable box cannot be placed; its breaks still
+                            // separate the words around it.
+                            boxes += box(vertices)
                         }
-                        lines += CloudVisionLines.join(words, paragraphs++)
+                        lines += CloudVisionLines.join(placedWords(symbols, ranges, boxes), paragraphs++)
                     }
                 }
             }
@@ -75,20 +87,89 @@ sealed class CloudVisionRead {
         }
 
         /**
-         * The break after a word is on its last symbol. A missing or unknown type joins without
-         * a space: Vision leaves the property out where it detected no break.
+         * The break before every symbol: its own prefix mark merged with the suffix mark of the
+         * symbol before it, so a boundary Vision reported on both sides counts once. Boundary 0
+         * is the start of the paragraph and has nothing to separate.
          */
-        private fun breakAfter(symbols: List<*>): CloudVisionBreak {
-            val last = symbols.lastOrNull() as? Map<*, *> ?: return CloudVisionBreak.NONE
-            val property = last["property"] as? Map<*, *> ?: return CloudVisionBreak.NONE
-            val detected = property["detectedBreak"] as? Map<*, *> ?: return CloudVisionBreak.NONE
-            return when (detected["type"]?.toString()) {
-                "SPACE", "SURE_SPACE" -> CloudVisionBreak.SPACE
-                "EOL_SURE_SPACE", "LINE_BREAK" -> CloudVisionBreak.LINE
-                "HYPHEN" -> CloudVisionBreak.HYPHEN
-                else -> CloudVisionBreak.NONE
+        private fun boundaries(symbols: List<Symbol>): Array<CloudVisionBreak> =
+            Array(symbols.size) { i ->
+                if (i == 0) CloudVisionBreak.NONE else merge(symbols[i - 1].suffix, symbols[i].prefix)
             }
+
+        /**
+         * The paragraph's placed words, with prefix and suffix marks turned into the [CloudVisionWord.next]
+         * breaks the line joiner consumes. A break inside a word splits it, so no boundary is lost.
+         * A word without a box contributes no text, but its breaks still separate its neighbours.
+         */
+        private fun placedWords(symbols: List<Symbol>, ranges: List<IntRange>, boxes: List<Box?>): List<CloudVisionWord> {
+            if (symbols.isEmpty()) return emptyList()
+            val boundaries = boundaries(symbols)
+            val placed = BooleanArray(symbols.size)
+            for (w in ranges.indices) {
+                if (boxes[w] != null && joinedText(symbols, ranges[w]) != null) {
+                    for (i in ranges[w]) placed[i] = true
+                }
+            }
+            val out = ArrayList<CloudVisionWord>()
+            for (w in ranges.indices) {
+                val box = boxes[w] ?: continue
+                val range = ranges[w]
+                if (range.isEmpty()) continue
+                joinedText(symbols, range) ?: continue
+                var start = range.first
+                for (i in range.first + 1..range.last) {
+                    val breakHere = boundaries[i]
+                    if (breakHere != CloudVisionBreak.NONE) {
+                        joinedText(symbols, start until i)?.let { out += CloudVisionWord(it, breakHere, box.xs, box.ys) }
+                        start = i
+                    }
+                }
+                val next = gapAfter(boundaries, placed, range.last + 1)
+                joinedText(symbols, start..range.last)?.let { out += CloudVisionWord(it, next, box.xs, box.ys) }
+            }
+            return out
         }
+
+        /** The text of symbols [range], or null when there is nothing that can be placed. */
+        private fun joinedText(symbols: List<Symbol>, range: IntRange): String? {
+            if (range.isEmpty()) return null
+            val text = StringBuilder()
+            for (i in range) text.append(symbols[i].text)
+            return if (text.isEmpty()) null else text.toString()
+        }
+
+        /**
+         * The break between a piece ending before [from] and the next placed symbol, merging every
+         * boundary in between: breaks of unplaced words must still separate the placed ones.
+         */
+        private fun gapAfter(boundaries: Array<CloudVisionBreak>, placed: BooleanArray, from: Int): CloudVisionBreak {
+            var breakHere = CloudVisionBreak.NONE
+            var i = from
+            while (i < boundaries.size) {
+                breakHere = merge(breakHere, boundaries[i])
+                if (placed[i]) break
+                i++
+            }
+            return breakHere
+        }
+
+        /** One boundary reported twice is one break; line and hyphen breaks beat a plain space. */
+        private fun merge(a: CloudVisionBreak, b: CloudVisionBreak): CloudVisionBreak = when {
+            a == CloudVisionBreak.HYPHEN || b == CloudVisionBreak.HYPHEN -> CloudVisionBreak.HYPHEN
+            a == CloudVisionBreak.LINE || b == CloudVisionBreak.LINE -> CloudVisionBreak.LINE
+            a == CloudVisionBreak.SPACE || b == CloudVisionBreak.SPACE -> CloudVisionBreak.SPACE
+            else -> CloudVisionBreak.NONE
+        }
+
+        /** A missing or unknown type joins without a space: Vision leaves it out where it detected no break. */
+        private fun breakType(detected: Map<*, *>?): CloudVisionBreak = when (detected?.get("type")?.toString()) {
+            "SPACE", "SURE_SPACE" -> CloudVisionBreak.SPACE
+            "EOL_SURE_SPACE", "LINE_BREAK" -> CloudVisionBreak.LINE
+            "HYPHEN" -> CloudVisionBreak.HYPHEN
+            else -> CloudVisionBreak.NONE
+        }
+
+        private class Symbol(val text: String, val prefix: CloudVisionBreak, val suffix: CloudVisionBreak)
 
         private class Box(val xs: FloatArray, val ys: FloatArray)
 

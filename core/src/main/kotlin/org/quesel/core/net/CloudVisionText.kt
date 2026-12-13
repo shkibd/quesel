@@ -4,7 +4,8 @@ import org.quesel.core.geom.Quad
 import org.quesel.core.ocr.TextLine
 
 /**
- * How a Cloud Vision word continues on the page: the `detectedBreak` of its last symbol.
+ * How a Cloud Vision word continues on the page: the `detectedBreak` Vision reported after it
+ * (or before the next word).
  *
  * Vision marks word gaps itself, so the joining rule must use its marks rather than insert a
  * space between every pair of words: a script that does not space its words (Chinese, Japanese)
@@ -18,8 +19,9 @@ class CloudVisionWord(val text: String, val next: CloudVisionBreak, val xs: Floa
 
 /**
  * Joins the words of one paragraph into the [TextLine]s the reader expects, each tagged with
- * [paragraph] so the overlay keeps Vision's own grouping. The words carry the
- * breaks Vision detected, so the text, the line quad and the per-character positions are built
+ * [paragraph] so the overlay keeps Vision's own grouping. The words carry the breaks Vision
+ * detected (the parser has already turned prefix and suffix marks into one break on the word
+ * before the boundary), so the text, the line quad and the per-character positions are built
  * in one pass and stay consistent: a space only after a spacing break, a new line after a line
  * break, and nothing at all where Vision detected no break.
  */

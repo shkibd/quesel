@@ -34,6 +34,21 @@ class RecognizerParagraphsTest {
     }
 
     @Test
+    fun anIndependentLineBetweenParagraphLinesSplitsTheBlock() {
+        // The apps' own text replaces the middle cloud line: joining the outer cloud lines
+        // across it would make their block cover the independent line.
+        val lines = listOf(
+            inParagraph(0, "alpha", 0f, 0f, 100f, 10f),
+            line("beta", 0f, 13f, 100f, 23f),
+            inParagraph(0, "gamma", 0f, 26f, 100f, 36f),
+        )
+        assertEquals(
+            listOf(listOf("alpha"), listOf("beta"), listOf("gamma")),
+            texts(lines),
+        )
+    }
+
+    @Test
     fun linesWithoutAParagraphNeverJoinOneFromTheRecognizer() {
         // An app's own text read beside a Cloud Vision answer: grouped among itself only.
         val lines = listOf(

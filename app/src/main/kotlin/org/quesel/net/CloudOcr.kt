@@ -65,6 +65,9 @@ object CloudOcr {
         val body = JSONObject().put("requests", JSONArray().put(JSONObject()
             .put("image", JSONObject().put("content", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
             .put("features", JSONArray().put(JSONObject().put("type", "TEXT_DETECTION")))))
+        // The key read and the body build happen after the first check: the work may have been
+        // superseded since, and the request must not send a picture nobody waits for.
+        if (cancelled()) throw java.util.concurrent.CancellationException("cloud OCR superseded")
         val r = Net.request(Feature.OCR, "https://vision.googleapis.com/v1/images:annotate", "POST",
             mapOf("X-Goog-Api-Key" to key), body.toString().toByteArray(), "application/json", 8 shl 20)
         if (r.code != 200) throw HttpException(r.code, r.body)

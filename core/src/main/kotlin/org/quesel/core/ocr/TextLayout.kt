@@ -25,17 +25,22 @@ object TextLayout {
     /**
      * Groups lines into paragraphs/blocks for translation overlays. Lines must be in reading
      * order; the result preserves that order. A line the recognizer already placed in a paragraph
-     * ([TextLine.paragraph], Cloud Vision) joins exactly the other lines of that paragraph: its
-     * grouping sees the whole page and beats spacing rules tuned for on-device boxes. Lines
-     * without one are grouped by geometry among themselves.
+     * ([TextLine.paragraph], Cloud Vision) joins the other lines of that paragraph: its grouping
+     * sees the whole page and beats spacing rules tuned for on-device boxes. A line without a
+     * paragraph id between two of its lines (the apps' own text) interrupts the paragraph, so a
+     * block never covers a line that belongs to someone else. Lines without an id are grouped by
+     * geometry among themselves.
      */
     fun groupBlocks(lines: List<TextLine>): List<TextBlock> {
         if (lines.isEmpty()) return emptyList()
         val ordered = if (lines.size < 2) lines else readingOrder(lines)
         val blocks = ArrayList<MutableBlock>()
-        for (line in ordered) {
+        var lastIndependent = -1
+        for ((index, line) in ordered.withIndex()) {
             val target = if (line.paragraph != TextLine.NO_PARAGRAPH) {
-                blocks.lastOrNull { it.paragraph == line.paragraph }
+                // A paragraph line only continues its block while no independent line has come
+                // between them: joining across one would stretch the block over its box.
+                blocks.lastOrNull { it.paragraph == line.paragraph && it.lastOrdinal > lastIndependent }
             } else {
                 // The next line's keys do not depend on the candidate block: compute them once.
                 val nextAngle = line.quad.angle(); val nextBounds0 = line.quad.bounds()
@@ -44,7 +49,8 @@ object TextLayout {
                         canFollow(it.lastAngle, it.lastBounds, it.lastBulleted, line.quad, nextAngle, nextBounds0)
                 }
             } ?: MutableBlock(line.paragraph).also { blocks.add(it) }
-            target.append(line)
+            target.append(line, index)
+            if (line.paragraph == TextLine.NO_PARAGRAPH) lastIndependent = index
         }
         return blocks.map { TextBlock(inRows(it.lines)) }
     }
@@ -71,6 +77,8 @@ object TextLayout {
 
     private class MutableBlock(val paragraph: Int) {
         val lines = ArrayList<TextLine>()
+        /** Reading-order index of the last appended line; see [groupBlocks]. */
+        var lastOrdinal = -1; private set
         /** See [closedQuote]; recomputed only when a line is appended, not for every candidate. */
         private var closed = false
         /** The last line's angle and bounds in its own frame, reused by [canFollow]. */
@@ -79,8 +87,8 @@ object TextLayout {
         /** The last line starts with a bullet or a number: its wrap is indented to the item's text. */
         var lastBulleted = false; private set
 
-        fun append(line: TextLine) {
-            lines.add(line); closed = computeClosedQuote()
+        fun append(line: TextLine, ordinal: Int) {
+            lines.add(line); lastOrdinal = ordinal; closed = computeClosedQuote()
             lastBulleted = BULLET.containsMatchIn(line.text)
             val quad = line.quad; lastAngle = quad.angle()
             lastBounds = quad.boundsIn(if (abs(lastAngle) < TextBlock.UPRIGHT) 0f else lastAngle)
