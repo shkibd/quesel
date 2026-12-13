@@ -6,6 +6,7 @@ import org.quesel.runSafely
 import org.quesel.core.langid.Cld3
 import org.quesel.core.langid.Cld3Model
 import org.quesel.core.langid.ChineseScript
+import org.quesel.core.ml.LruCache
 import org.quesel.core.langid.Guess
 import org.quesel.core.mt.MtLanguages
 import org.quesel.core.ocr.Script

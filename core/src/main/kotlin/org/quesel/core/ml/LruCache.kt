@@ -1,11 +1,11 @@
-package org.quesel.ml
+package org.quesel.core.ml
 
 /**
- * Small access-order LRU map with one lock. It replaces the hand-written caches in [LangId]
- * and [LocalMt]: the eviction bound and the locking live in one place, and callers cannot
+ * Small access-order LRU map with one lock. It replaces the hand-written caches in the app's LangId
+ * and LocalMt: the eviction bound and the locking live in one place, and callers cannot
  * forget the `remove` on a stale entry.
  */
-internal class LruCache<K, V>(private val maxEntries: Int) {
+class LruCache<K, V>(private val maxEntries: Int) {
     private val map = object : LinkedHashMap<K, V>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>) = size > maxEntries
     }

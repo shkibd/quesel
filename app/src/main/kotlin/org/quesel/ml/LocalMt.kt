@@ -1,6 +1,7 @@
 package org.quesel.ml
 
 import android.os.SystemClock
+import org.quesel.core.ml.LruCache
 import org.quesel.core.ml.PackKind
 import org.quesel.App
 import org.quesel.Prefs
@@ -11,6 +12,7 @@ import org.quesel.core.mt.MarianConfig
 import org.quesel.core.mt.MarianTranslator
 import org.quesel.core.mt.MarianVocab
 import org.quesel.core.mt.SentencePiece
+import org.quesel.core.text.Untranslatable
 import java.util.concurrent.CancellationException
 
 /** On-device translation: routes between language pairs, loads the models and caches results. */
@@ -115,14 +117,6 @@ object LocalMt {
     private fun cached(k: String): String? = cache.get(k)?.takeIf { SystemClock.elapsedRealtime() - it.at < Prefs.cacheMinutes * 60_000L }?.text
         ?: run { cache.remove(k); null }
 
-    /**
-     * Nothing to translate: numbers, prices, times, links, e-mail addresses, symbols. A link
-     * includes a bare host with a port or path, as a browser's address bar shows it.
-     */
-    // Possessive quantifiers and at most 16 labels: a 10 kB OCR line of dots and dashes must not
-    // recurse the regex engine, and no real host name has that many labels.
-    private val link = Regex("""\s*(https?://\S+|www\.\S+|\S+@\S+\.\S+|[\w-]++(?:\.[\w-]++){1,16}+(?::\d++)?/\S*|[\w-]++(?:\.[\w-]++){1,16}+:\d++)\s*""")
-    private fun asIs(t: String) = t.none { it.isLetter() } || link.matches(t)
 
     /**
      * Translates each text in order; [each] receives results as they finish (progressive
@@ -138,7 +132,7 @@ object LocalMt {
         val gen = cacheGen.get()
         val out = arrayOfNulls<String>(texts.size)
         val todo = ArrayList<Int>()
-        texts.forEachIndexed { i, t -> (if (asIs(t)) t else cached(key + t))?.let { out[i] = it } ?: todo.add(i) }
+        texts.forEachIndexed { i, t -> (if (Untranslatable.keep(t)) t else cached(key + t))?.let { out[i] = it } ?: todo.add(i) }
         out.forEachIndexed { i, r -> if (r != null) each?.invoke(i, r) }
         if (todo.isEmpty()) return out.map { requireNotNull(it) { App.instance.getString(R.string.ml_untranslated_text) } }
         return Runtime.use {
