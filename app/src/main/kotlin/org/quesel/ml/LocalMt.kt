@@ -89,7 +89,29 @@ object LocalMt {
      */
     private class Hit(val at: Long, val text: String)
     private val cache = LruCache<String, Hit>(2000)
-    fun clearCache() = cache.clear()
+    /** Counts clears, so a translation that started before one cannot store its result after it. */
+    private val cacheGen = java.util.concurrent.atomic.AtomicInteger()
+    /** Guards the generation check and the stores that follow it against a clear in between. */
+    private val cacheLock = Any()
+    fun clearCache() = synchronized(cacheLock) { cacheGen.incrementAndGet(); cache.clear() }
+
+    /**
+     * Expired entries are also dropped by a sweep, not only when the same text is read again:
+     * screen text must not stay in memory past the "Keep results in memory" time while the
+     * overlay is idle. One sweep is pending at a time; it re-arms while entries are left.
+     */
+    private val sweepPending = java.util.concurrent.atomic.AtomicBoolean()
+    private fun scheduleSweep() {
+        if (!sweepPending.compareAndSet(false, true)) return
+        App.main.postDelayed({ App.bg.execute(::sweep) }, Prefs.cacheMinutes * 60_000L + 1_000L)
+    }
+    private fun sweep() {
+        sweepPending.set(false)
+        val ttl = Prefs.cacheMinutes * 60_000L
+        val now = SystemClock.elapsedRealtime()
+        val left = synchronized(cacheLock) { cache.removeIf { now - it.at >= ttl } }
+        if (left > 0 && ttl > 0) scheduleSweep()
+    }
     private fun cached(k: String): String? = cache.get(k)?.takeIf { SystemClock.elapsedRealtime() - it.at < Prefs.cacheMinutes * 60_000L }?.text
         ?: run { cache.remove(k); null }
 
@@ -113,6 +135,7 @@ object LocalMt {
         if (cancelled()) throw CancellationException("translation cancelled")
         if (needsRuntime(route) && !Models.runtimeInstalled) throw NeedsModelException(listOf(Models.RUNTIME), App.instance.getString(R.string.ml_runtime_not_downloaded))
         val key = route.joinToString(">") + "\u0000"
+        val gen = cacheGen.get()
         val out = arrayOfNulls<String>(texts.size)
         val todo = ArrayList<Int>()
         texts.forEachIndexed { i, t -> (if (asIs(t)) t else cached(key + t))?.let { out[i] = it } ?: todo.add(i) }
@@ -137,7 +160,12 @@ object LocalMt {
                 }
                 cur = cur.mapIndexed { j, t -> prepared[j].restore(t, targetLocale) }
                 val now = SystemClock.elapsedRealtime()
-                if (Prefs.cacheMinutes > 0) part.forEachIndexed { j, i -> cache.put(key + texts[i], Hit(now, cur[j])) }
+                if (Prefs.cacheMinutes > 0) {
+                    synchronized(cacheLock) {
+                        if (cacheGen.get() == gen) part.forEachIndexed { j, i -> cache.put(key + texts[i], Hit(now, cur[j])) }
+                    }
+                    scheduleSweep()
+                }
                 part.forEachIndexed { j, i -> out[i] = cur[j]; each?.invoke(i, cur[j]) }
                 k += part.size; n = 16 // first lines early, then bigger batches
             }
