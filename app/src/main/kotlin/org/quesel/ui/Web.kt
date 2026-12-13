@@ -133,6 +133,7 @@ object Web {
             }
 
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
+                awaitClear()
                 if (feature()?.let { Net.allowed(it) } != true || !Net.isAllowedPageUrl(req.url.toString())) return blocked()
                 if (req.url.scheme == "http" && !org.quesel.net.LocalPin.resolvesLocally(req.url.host.orEmpty())) return blocked()
                 // Form posts and scripted loads can skip shouldOverrideUrlLoading: no other site in the page frame.
@@ -157,6 +158,7 @@ object Web {
             serviceWorkerWebSettings.allowFileAccess = false
             setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
                 override fun shouldInterceptRequest(req: WebResourceRequest): WebResourceResponse? {
+                    awaitClear()
                     val features = synchronized(open) { open.values.toList() }
                     if (features.isEmpty() || features.any { f -> f()?.let { Net.allowed(it) } != true } ||
                         !Net.isAllowedPageUrl(req.url.toString())) return blocked()
@@ -203,7 +205,7 @@ object Web {
 
     /** Cookies for [url] as kept by the WebView, to send with a native upload to the same site. */
     fun cookies(url: String): String? = // no WebView installed or updating: the upload goes without cookies
-        runSafely { CookieManager.getInstance().getCookie(url) }.getOrNull()
+        runSafely { awaitClear(); CookieManager.getInstance().getCookie(url) }.getOrNull()
     /** Keeps an upload's cookies for the result page; with no WebView installed they are dropped. */
     fun storeCookies(url: String, setCookie: List<String>?) {
         if (setCookie.isNullOrEmpty()) return
@@ -224,8 +226,28 @@ object Web {
      */
     fun clearData(view: WebView? = null) {
         view?.clearCache(true)
-        // Removal is asynchronous: flushing before it finishes could write the old cookies back.
-        CookieManager.getInstance().removeAllCookies { CookieManager.getInstance().flush() }
+        // Removal is asynchronous: flushing before it finishes could write the old cookies back,
+        // and a request made before it finishes could still carry them, so requests wait for it.
+        val done = java.util.concurrent.CountDownLatch(1)
+        CookieManager.getInstance().removeAllCookies { CookieManager.getInstance().flush(); done.countDown() }
+        clearing = done // after the call: if it threw, nothing waits for a removal that never started
         WebStorage.getInstance().deleteAllData()
+    }
+
+    /** The cookie removal [clearData] started last; counted down when it has finished. */
+    @Volatile private var clearing: java.util.concurrent.CountDownLatch? = null
+
+    /**
+     * Waits (off the main thread only) until the last cookie removal has finished. Its callback
+     * runs on the main thread within milliseconds; the bound only keeps a WebView thread from
+     * hanging if it never comes.
+     */
+    private fun awaitClear() {
+        val l = clearing ?: return
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return
+        // An interrupted wait counts as finished: the request goes on rather than failing.
+        val finished = runSafely { l.await(2, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(true)
+        if (!finished && org.quesel.BuildConfig.DEBUG)
+            android.util.Log.w("Quesel", "cookie removal did not report back")
     }
 }
