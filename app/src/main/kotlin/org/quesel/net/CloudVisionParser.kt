@@ -4,12 +4,27 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.quesel.App
 import org.quesel.R
+import org.quesel.core.net.CloudVisionReply
 import org.quesel.core.ocr.Quad
 import org.quesel.core.ocr.TextLine
 import java.io.IOException
 
 /** Parses a Cloud Vision `TEXT_DETECTION` answer into the screen reader's [TextLine]s. */
 internal object CloudVisionParser {
+    /**
+     * Throws for an answer that must be requested again: a per-image error, a missing or empty
+     * `responses` list, or JSON the parser cannot walk. A valid answer without text passes and
+     * stays cacheable. Runs inside CloudOcr's cached computation, before the answer is published.
+     */
+    fun validate(json: String) {
+        when (val reply = CloudVisionReply.check(json)) {
+            CloudVisionReply.Valid -> {}
+            CloudVisionReply.Empty -> throw IOException(App.instance.getString(R.string.ov_cloud_vision_empty))
+            is CloudVisionReply.Malformed -> throw IOException(App.instance.getString(R.string.net_cloud_vision_error, reply.reason))
+            is CloudVisionReply.ImageError -> throw IOException(App.instance.getString(R.string.net_cloud_vision_error, reply.message))
+        }
+    }
+
     fun parse(json: String, scale: Float, dx: Float, dy: Float): List<TextLine> {
         val responses = JSONObject(json).optJSONArray("responses")
         if (responses == null || responses.length() == 0) {

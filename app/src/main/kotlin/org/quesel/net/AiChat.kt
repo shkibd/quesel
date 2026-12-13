@@ -17,9 +17,12 @@ object AiChat {
 
     /**
      * [key] is read only on a cache miss: a repeated prompt or image is answered from Net's RAM
-     * cache without a Keystore call or the multi-MB Base64/JSON body.
+     * cache without a Keystore call or the multi-MB Base64/JSON body. [validate] runs inside the
+     * cached computation: a reply it rejects throws and is not stored, so the next try asks the
+     * endpoint again instead of replaying it.
      */
-    fun ask(endpoint: AiEndpoint, key: () -> String?, prompt: String, jpegs: List<ByteArray>, feature: Feature = Feature.AI): String {
+    fun ask(endpoint: AiEndpoint, key: () -> String?, prompt: String, jpegs: List<ByteArray>,
+            feature: Feature = Feature.AI, validate: ((String) -> Unit)? = null): String {
         if (endpoint.url.isEmpty() || endpoint.model.isEmpty()) throw IOException(App.instance.getString(R.string.net_no_ai_endpoint))
         // The key covers the same inputs as the request body (endpoint, model, feature, prompt,
         // image bytes) but is built from the raw parts, never from the Base64 body.
@@ -64,7 +67,11 @@ object AiChat {
                     else App.instance.getString(R.string.net_ai_no_answer, finish)
                 })
             }
-            if (choice.optString("finish_reason") == "length") App.instance.getString(R.string.net_ai_cut_off, text) else text
+            val answer = if (choice.optString("finish_reason") == "length") App.instance.getString(R.string.net_ai_cut_off, text) else text
+            // A checker such as the AI translator's reply shape runs before the value is stored:
+            // a rejected answer must not stay in the cache and be replayed on a retry.
+            validate?.invoke(answer)
+            answer
         }
     }
 

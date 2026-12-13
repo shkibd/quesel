@@ -22,6 +22,14 @@ object AiTranslationReply {
         return null
     }
 
+    /**
+     * The array form, or the legacy numbered form when no usable array is there. This is what
+     * the AI translator accepts: anything else is not a translation reply and must not be
+     * cached as one.
+     */
+    fun parseEither(reply: String, count: Int): List<String>? =
+        parse(reply, count) ?: parseNumbered(reply, count)
+
     /** The translation list of a parsed array or of the object wrapping it, when it has [count] strings. */
     private fun translations(value: Any?, count: Int): List<String>? {
         val items = when (value) {

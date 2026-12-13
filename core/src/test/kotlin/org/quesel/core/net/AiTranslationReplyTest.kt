@@ -61,4 +61,22 @@ class AiTranslationReplyTest {
         assertNull(AiTranslationReply.parseNumbered("[1] eins", 2))
         assertNull(AiTranslationReply.parseNumbered("[1] eins\n[2] zwei\n[3] drei", 2))
     }
+
+    @Test
+    fun theAcceptedReplyIsTheArrayOrTheNumberedForm() {
+        assertEquals(listOf("Hallo", "Welt"), AiTranslationReply.parseEither("""["Hallo", "Welt"]""", 2))
+        assertEquals(listOf("eins", "zwei"), AiTranslationReply.parseEither("[0] eins\n[1] zwei", 2))
+        assertNull(AiTranslationReply.parseEither("no json here", 2))
+    }
+
+    @Test
+    fun validJsonThatIsNoTranslationArrayIsRejected() {
+        // The shape the AI translator must not cache: a well-formed answer that says something
+        // other than "one translation per segment".
+        assertNull(AiTranslationReply.parseEither("""{"message":"I cannot translate that"}""", 2))
+        assertNull(AiTranslationReply.parseEither("""{"segments":"not an array"}""", 2))
+        assertNull(AiTranslationReply.parseEither("""[1, 2]""", 2))
+        assertNull(AiTranslationReply.parseEither("\"Hallo\"", 2))
+        assertNull(AiTranslationReply.parseEither("""["nur eins"]""", 2))
+    }
 }

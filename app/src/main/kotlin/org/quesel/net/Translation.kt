@@ -4,6 +4,8 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.Translator
+import org.quesel.core.net.TranslationFallback
+import org.quesel.core.net.TranslationGroups
 import org.quesel.ml.LangId
 import org.quesel.ml.LocalMt
 import org.quesel.ml.Models
@@ -39,8 +41,8 @@ object Translation {
     /**
      * Translates [texts] into [target]. [engine] overrides the configured translator (chosen in
      * the overlay); no fallback then. [source] is a fixed source language (chosen in the
-     * overlay); null identifies each text. [cancelled] is checked before each request of a
-     * per-text fallback, so a superseded job stops instead of finishing the screen.
+     * overlay); null identifies each text. [cancelled] is checked before each request and
+     * before every fallback engine, so a superseded job stops instead of finishing the screen.
      */
     fun translate(texts: List<String>, target: String = Prefs.targetLang, engine: String? = null,
                   source: String? = null, cancelled: () -> Boolean = { false },
@@ -49,16 +51,31 @@ object Translation {
         if (langs.all { it == target }) return Out(texts, "none", main)
         val chain = if (engine != null) listOf(Translator.of(engine) ?: throw IOException(App.instance.getString(R.string.net_unknown_translation_engine, engine)))
         else listOfNotNull(Prefs.translatorKind, Prefs.translatorFallbackKind).distinct()
-        var err: Exception? = null
-        for (translator in chain) {
-            try {
-                return if (translator == Translator.LOCAL) Out(translateLocal(texts, langs, main, target, cancelled, each), translator.id, main)
-                else Out(Engines.translateCloud(translator, texts, target, main, cancelled).also { r -> if (each != null) r.forEachIndexed(each) }, translator.id, main)
-            } catch (e: CancellationException) {
-                throw e // the user's newer selection: a fallback engine must not run for it
-            } catch (e: Exception) { err = e } // try the next configured engine; the last error is rethrown
+        if (chain.isEmpty()) throw IOException(App.instance.getString(R.string.net_no_translation_engine))
+        // The fallback loop lives in core: it checks cancellation before each engine, and an
+        // engine's own cancellation ends the chain instead of falling back.
+        return TranslationFallback.first(chain, cancelled) { translator ->
+            if (translator == Translator.LOCAL) Out(translateLocal(texts, langs, main, target, cancelled, each), translator.id, main)
+            else Out(translateCloud(translator, texts, langs, main, target, cancelled, each), translator.id, main)
         }
-        throw err ?: IOException(App.instance.getString(R.string.net_no_translation_engine))
+    }
+
+    /**
+     * At most two requests for a mixed screen: the blocks in the screen's [main] language (and
+     * those without a language, which go with it) keep [main] as their source, everything else
+     * foreign goes in one request with a null source. A fixed source is not trusted for the
+     * foreign blocks: CLD3 often misreads short text, and the providers detect it better on
+     * their own. Every cloud translator accepts a null source: DeepL, Google and Microsoft leave
+     * the field out, LibreTranslate sends "auto" and the AI prompt names no source language.
+     * Text already in [target] is not sent and stays as it is.
+     */
+    private fun translateCloud(translator: Translator, texts: List<String>, langs: List<String?>, main: String?,
+                               target: String, cancelled: () -> Boolean, each: ((Int, String) -> Unit)?): List<String> {
+        val groups = TranslationGroups.split(langs, main, target)
+        return TranslationGroups.translate(texts, groups, each) { groupSource, batch ->
+            if (cancelled()) throw CancellationException("translation cancelled")
+            Engines.translateCloud(translator, batch, target, groupSource, cancelled)
+        }
     }
 
     /** Each language group through its own route; text already in [target] stays as it is. */

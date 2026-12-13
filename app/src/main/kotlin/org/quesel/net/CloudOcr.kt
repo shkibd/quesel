@@ -40,6 +40,10 @@ object CloudOcr {
             val r = Net.request(Feature.OCR, "https://vision.googleapis.com/v1/images:annotate", "POST",
                 mapOf("X-Goog-Api-Key" to key), body.toString().toByteArray(), "application/json", 8 shl 20)
             if (r.code != 200) throw HttpException(r.code, r.body)
+            // Validate inside the cached computation: only an answer the parser can read is
+            // cached. A per-image error or malformed JSON is requested again on the next try;
+            // a legitimate empty answer passes and is cached like any other.
+            CloudVisionParser.validate(r.text)
             r.text
         }
         parsed.get(json, scale, dx, dy)?.let { return it }
