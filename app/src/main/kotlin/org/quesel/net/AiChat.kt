@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.quesel.core.net.Feature
 import org.quesel.AiEndpoint
+import org.quesel.AiEndpoints
 import org.quesel.App
 import org.quesel.R
 import java.io.IOException
@@ -25,9 +26,12 @@ object AiChat {
             feature: Feature = Feature.AI, validate: ((String) -> Unit)? = null): String {
         if (endpoint.url.isEmpty() || endpoint.model.isEmpty()) throw IOException(App.instance.getString(R.string.net_no_ai_endpoint))
         // The key covers the same inputs as the request body (endpoint, model, feature, prompt,
-        // image bytes) but is built from the raw parts, never from the Base64 body.
+        // image bytes) but is built from the raw parts, never from the Base64 body. The endpoint id
+        // and key revision keep two entries for the same server and model (two accounts) apart,
+        // and an answer made with an older key from being replayed after the key changed.
         val cacheKey = buildString {
-            append("ai:").append(endpoint.url).append(':').append(endpoint.model).append(':').append(feature)
+            append("ai:").append(endpoint.id).append(':').append(AiEndpoints.keyRevision()).append(':')
+            append(endpoint.url).append(':').append(endpoint.model).append(':').append(feature)
             append(':').append(prompt.length)
             for (jpeg in jpegs) append(':').append(jpeg.size)
             append(':').append(Net.sha256(prompt.toByteArray(), *jpegs.toTypedArray()))

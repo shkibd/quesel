@@ -17,6 +17,11 @@ internal class CloudOcrCache {
     private var dx = 0f
     private var dy = 0f
     private var lines: List<TextLine> = emptyList()
+    /** Counts clears: lines parsed from an answer fetched before a clear are not stored after it. */
+    private var generation = 0
+
+    /** The current generation, taken before the answer is fetched and passed back to [put]. */
+    @Synchronized fun generation() = generation
 
     @Synchronized
     fun get(json: String, scale: Float, dx: Float, dy: Float): List<TextLine>? {
@@ -25,12 +30,16 @@ internal class CloudOcrCache {
             return null
         }
         if (json !== this.json || scale != this.scale || dx != this.dx || dy != this.dy) return null
-        if (SystemClock.elapsedRealtime() - at >= Prefs.cacheMinutes * 60_000L) return null
+        if (SystemClock.elapsedRealtime() - at >= Prefs.cacheMinutes * 60_000L) {
+            clear() // expired: the screen text goes now, not when the next answer replaces it
+            return null
+        }
         return lines
     }
 
     @Synchronized
-    fun put(json: String, scale: Float, dx: Float, dy: Float, lines: List<TextLine>) {
+    fun put(json: String, scale: Float, dx: Float, dy: Float, lines: List<TextLine>, generation: Int) {
+        if (generation != this.generation) return // cleared while this answer was fetched or parsed
         if (Prefs.cacheMinutes <= 0) {
             clear()
             return
@@ -45,6 +54,7 @@ internal class CloudOcrCache {
 
     @Synchronized
     fun clear() {
+        generation++
         json = null
         at = 0L
         lines = emptyList()

@@ -31,6 +31,7 @@ object CloudOcr {
     fun run(jpeg: ByteArray, scale: Float, dx: Float = 0f, dy: Float = 0f): List<TextLine> {
         // The key is the image alone, so it is built before the Keystore read and the multi-MB
         // Base64 body: a repeated search answers from Net's cache without either.
+        val generation = parsed.generation()
         val json = Net.cached("ocr:" + Net.sha256(jpeg)) {
             val key = Vault.get(App.instance, "google_key")
                 ?: throw IOException(App.instance.getString(R.string.net_cloud_ocr_key))
@@ -48,7 +49,7 @@ object CloudOcr {
         }
         parsed.get(json, scale, dx, dy)?.let { return it }
         val lines = CloudVisionParser.parse(json, scale, dx, dy)
-        parsed.put(json, scale, dx, dy, lines)
+        parsed.put(json, scale, dx, dy, lines, generation)
         return lines
     }
 }

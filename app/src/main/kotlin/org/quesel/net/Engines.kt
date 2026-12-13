@@ -124,7 +124,8 @@ object Engines {
         // Everything that changes the answer is in the key: engine, its server, both languages.
         val server = when (engine) {
             Translator.LIBRETRANSLATE -> Prefs.libreUrl
-            Translator.AI -> AiEndpoints.firstInChatOrder()?.let { "${it.url}|${it.model}" }.orEmpty()
+            // The id and key revision too: two accounts on one server and model answer apart.
+            Translator.AI -> AiEndpoints.firstInChatOrder()?.let { "${it.id}|${AiEndpoints.keyRevision()}|${it.url}|${it.model}" }.orEmpty()
             Translator.MICROSOFT -> Prefs.msRegion
             else -> ""
         }
