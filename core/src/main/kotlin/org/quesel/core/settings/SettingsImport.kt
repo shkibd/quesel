@@ -174,7 +174,7 @@ object SettingsImport {
         val kept = LinkedHashMap<String, Any>()
         val skipped = ArrayList<String>()
         for (key in values.keys) {
-            if (key !in valid && !key.startsWith("secret_") && !key.startsWith("stat_") && !key.startsWith("blocklist_hosts_")) {
+            if (key !in valid && !SettingsSchema.isLocalOnly(key)) {
                 skipped += key
             }
         }

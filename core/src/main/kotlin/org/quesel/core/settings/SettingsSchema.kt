@@ -105,6 +105,10 @@ object SettingsSchema {
     /** The field name a custom upload uses: [value] when it is safe, otherwise the app's default. */
     fun formFieldName(value: String): String = value.takeIf { isSafeFormField(it) } ?: "image"
 
+    /** Keys that never travel with a settings file, in either direction. */
+    fun isLocalOnly(key: String) = key.startsWith("stat_") || key.startsWith("blocklist_hosts_") ||
+        key.startsWith("secret_") || key.startsWith("api_keys_")
+
     /**
      * [values] limited to what the app can store: a known key (a page's [types] map, a
      * [CODE_TYPES] key or a trigger key), the type the app uses for it, an offered choice for a
@@ -118,9 +122,9 @@ object SettingsSchema {
     ): Map<String, Any> {
         val out = LinkedHashMap<String, Any>()
         for ((key, raw) in values) {
-            // Counters are rebuilt by the app, and secrets live in the Vault: neither travels
-            // with a settings file, whatever type the local preferences happen to store.
-            if (key.startsWith("stat_") || key.startsWith("blocklist_hosts_") || key.startsWith("secret_")) continue
+            // Counters are rebuilt by the app, secrets live in the Vault and the key migration's
+            // state ("api_keys_") belongs to this install: none travels with a settings file.
+            if (isLocalOnly(key)) continue
             // JSON numbers arrive as Int, Long or Double. Check them before narrowing: toInt()
             // wraps a long value (4294967326 becomes 30) and truncates a fraction (400.9 becomes
             // 400), so a later range check would let both through.

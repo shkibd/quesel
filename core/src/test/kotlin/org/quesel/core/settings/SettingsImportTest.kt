@@ -237,6 +237,7 @@ class SettingsImportTest {
                 "image_custom_field" to "bad field",
                 "web_block_urls" to "https://list.example\nhttp://public.example/list",
                 "secret_deepl_key" to "sk-planted",
+                "api_keys_bound_v1" to true,
                 "unknown_key" to "x",
             ),
             types, mapOf("theme_mode" to setOf("dark", "light")), mapOf("idle_unload" to 5..600), allowed,
@@ -245,5 +246,9 @@ class SettingsImportTest {
         assertEquals(setOf("searx_url", "idle_unload", "image_custom_field", "web_block_urls", "unknown_key"),
             checked.skipped.toSet())
         assertFalse("a secret is not imported by design, not skipped as invalid", "secret_deepl_key" in checked.skipped)
+        // The key migration's state belongs to the install that wrote it: a file must not mark
+        // another install's keys as already bound.
+        assertFalse("api_keys_bound_v1" in checked.values || "api_keys_bound_v1" in checked.skipped)
+        assertTrue(SettingsSchema.isLocalOnly("api_keys_pending_libre_key"))
     }
 }

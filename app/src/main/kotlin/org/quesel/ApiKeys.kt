@@ -18,25 +18,42 @@ object ApiKeys {
         return (BoundKey.read(stored, server) as? BoundKey.Read.Match)?.key
     }
 
-    private const val LEGACY_BOUND = "api_keys_bound_v1"
+    /** Internal preferences of this migration: `SettingsSchema.isLocalOnly` keeps "api_keys_" out of settings files. */
+    private const val INTERNAL_PREFIX = "api_keys_"
+    private const val LEGACY_BOUND = INTERNAL_PREFIX + "bound_v1"
+    /** + key name: the server a key that could not be opened yet belongs to, saved at the first try. */
+    private const val PENDING = INTERNAL_PREFIX + "pending_"
 
     /**
      * Once, at start and on the settings key queue, so before any edit or import can change an
      * address: every key stored before keys were bound is bound to the server saved for it now
      * (the one it was used with). A key with no saved server is dropped and must be typed again.
-     * A failure (Keystore) leaves the flag unset: the next start tries again, and until then
-     * unbound keys are not sent.
+     * A key that is stored but does not open now (Keystore busy or locked) keeps the migration
+     * pending: its server is remembered at the first try, so it is bound to that server and not
+     * to an address edited meanwhile, and until then it is not sent. A failure leaves the flag unset.
      */
     fun bindLegacy() = runSafely {
-        if (Prefs.sp.getBoolean(LEGACY_BOUND, false)) return@runSafely
+        val sp = Prefs.sp
+        if (sp.getBoolean(LEGACY_BOUND, false)) return@runSafely
         val servers = AiEndpoints.all.associate { AiEndpoints.keyName(it.id) to it.url } + ("libre_key" to Prefs.libreUrl)
+        var pending = false
         for (name in Vault.names(App.instance).filter { AiEndpoints.isKeyName(it) || it == "libre_key" }) {
-            val stored = Vault.get(App.instance, name) ?: continue
-            if (BoundKey.read(stored, "") !is BoundKey.Read.Unbound) continue
-            val server = servers[name].orEmpty()
-            put(name, if (server.isBlank()) null else BoundKey.bind(server, stored))
+            val stored = Vault.get(App.instance, name)
+            if (stored == null) {
+                // Vault.get removes a value that can never open; one still there may open later.
+                if (Vault.has(App.instance, name)) {
+                    pending = true
+                    if (!sp.contains(PENDING + name)) sp.edit().putString(PENDING + name, servers[name].orEmpty()).apply()
+                }
+                continue
+            }
+            if (BoundKey.read(stored, "") is BoundKey.Read.Unbound) {
+                val server = sp.getString(PENDING + name, null) ?: servers[name].orEmpty()
+                put(name, if (server.isBlank()) null else BoundKey.bind(server, stored))
+            }
+            sp.edit().remove(PENDING + name).apply()
         }
-        Prefs.sp.edit().putBoolean(LEGACY_BOUND, true).apply()
+        if (!pending) sp.edit().putBoolean(LEGACY_BOUND, true).apply()
     }.onFailure { if (BuildConfig.DEBUG) android.util.Log.w("Quesel", "legacy keys not bound: ${it.javaClass.simpleName}") }
 
     /**

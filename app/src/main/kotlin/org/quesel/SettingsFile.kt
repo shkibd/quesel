@@ -20,11 +20,11 @@ object SettingsFile {
     private const val LEGACY_AUTO_IMAGE = "auto_image_search"
     private const val LEGACY_AUTO_OCR = "auto_ocr_selection"
 
-    /** Export everything except secrets (Vault), traffic counters and cached host counts. */
+    /** Export everything except secrets (Vault), traffic counters, cached host counts and the key migration's state. */
     fun exportJson(): String {
         val o = org.json.JSONObject()
         for ((k, v) in Prefs.sp.all) {
-            if (k.startsWith("secret_") || k.startsWith("stat_") || k.startsWith("blocklist_hosts_")) continue
+            if (org.quesel.core.settings.SettingsSchema.isLocalOnly(k)) continue
             o.put(k, if (v is Set<*>) org.json.JSONArray(v.toList()) else v)
         }
         return org.json.JSONObject().put("quesel_settings", 1).put("values", o).toString(2)
