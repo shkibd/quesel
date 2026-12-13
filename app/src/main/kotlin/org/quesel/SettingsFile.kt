@@ -1,9 +1,7 @@
 package org.quesel
 
 import org.json.JSONObject
-import org.quesel.core.settings.Accel
 import org.quesel.core.settings.ImportPass
-import org.quesel.core.settings.OcrSpeed
 import org.quesel.core.settings.ImportedSettings
 import org.quesel.core.settings.SettingType
 import org.quesel.core.settings.SettingsImport
@@ -65,12 +63,14 @@ object SettingsFile {
                 else -> x
             }
         }
-        // A value the app already stores for the key wins: it knows the real type even when the
-        // key is not on any screen any more.
+        // A stored value can name the type of a key this build no longer declares on a page and
+        // does not list in the central table. It never replaces a declared type, so a stale or
+        // corrupt stored value cannot widen what a file may import.
         val storedTypes = HashMap(schema.types)
         for ((k, v) in Prefs.sp.all) {
             // Secrets and the counters/cached host counts never import; the schema drops them too.
             if (k.startsWith("secret_") || k.startsWith("stat_") || k.startsWith("blocklist_hosts_")) continue
+            if (k in storedTypes || k in SettingsSchema.CODE_TYPES) continue
             v?.let(SettingsSchema::typeOf)?.let { storedTypes[k] = it }
         }
         val checked = SettingsImport.imported(values, storedTypes, schema.allowed, schema.ranges) { Net.isAllowedUrl(it) }
@@ -82,15 +82,11 @@ object SettingsFile {
     /** One immutable view of the XML pages: types, list choices and slider ranges, read once. */
     private class PrefSchema(val types: Map<String, SettingType>, val allowed: Map<String, Set<String>>, val ranges: Map<String, IntRange>)
     private val schema: PrefSchema by lazy {
-        val types = HashMap<String, SettingType>(mapOf("ocr_scripts" to SettingType.STRING_SET, org.quesel.capture.Triggers.KEY to SettingType.STRING,
-            "ocr_speed" to SettingType.STRING, "accel" to SettingType.STRING, "threads" to SettingType.STRING,
-            "idle_unload" to SettingType.INT, "ai_endpoints" to SettingType.STRING,
-            "ai_url" to SettingType.STRING, "ai_model" to SettingType.STRING, "chat_site" to SettingType.STRING))
-        val allowed = HashMap<String, Set<String>>(mapOf(
-            // Settings the models page builds in code.
-            "ocr_speed" to OcrSpeed.entries.mapTo(HashSet()) { it.wire }, "accel" to Accel.entries.mapTo(HashSet()) { it.wire },
-            "threads" to setOf("0", "1", "2", "4")))
-        val ranges = HashMap<String, IntRange>(mapOf("idle_unload" to 5..600))
+        // A page declares the keys it builds in its XML; settings written only from code get
+        // their type, choices and range from SettingsSchema's central table.
+        val types = HashMap<String, SettingType>()
+        val allowed = HashMap<String, Set<String>>()
+        val ranges = HashMap<String, IntRange>()
         val ns = "http://schemas.android.com/apk/res-auto"
         val res = App.instance.resources
         for (page in org.quesel.ui.SettingsPage.entries) {
@@ -154,8 +150,9 @@ object SettingsFile {
         AiEndpoints.dropMovedKeys(endpointsBefore)
         // The LibreTranslate key belongs to its server: a file that moves the URL drops it.
         if (Prefs.libreUrl != libreBefore && !AiEndpoints.sameServer(libreBefore, Prefs.libreUrl)) Vault.put(App.instance, "libre_key", null)
-        // A sensitive value was not applied anyway when the user declined that part of the file.
-        return ImportResult(n, imported.skipped.filter { withSensitive || !sensitive(it) })
+        // A rejected value is named whatever the user chose for the sensitive settings: the file
+        // could not supply it, so dropping it silently would hide a bad or partial export.
+        return ImportResult(n, imported.skipped)
     }
 
     /** What [importJson] applied, and the keys whose value was dropped or trimmed as invalid. */

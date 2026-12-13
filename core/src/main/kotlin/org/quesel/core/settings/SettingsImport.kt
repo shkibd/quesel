@@ -43,6 +43,16 @@ object SettingsImport {
     private val ENDPOINT_ID = Regex("[A-Za-z0-9_-]{1,64}")
     /** The fields an endpoint entry has; anything else in a file is not stored back. */
     private val ENDPOINT_FIELDS = setOf("id", "url", "name", "model")
+    /**
+     * An Android package name: at least two dot-separated segments, each starting with a letter.
+     * The service compares the foreground package to these exact names, so a token that cannot
+     * be one names nothing and is refused instead of being stored where it matches no app.
+     */
+    private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+
+    /** Whether [raw] is the exclusion list the app stores: package names split by comma, space or newline. */
+    fun isPackageList(raw: String): Boolean =
+        raw.split(',', ' ', '\n', '\r', '\t').all { it.isBlank() || PACKAGE_NAME.matches(it.trim()) }
 
     /** One value after the string rules; null when it must not reach the app. */
     fun check(key: String, value: Any, isAllowedUrl: (String) -> Boolean): ImportedValue? {
@@ -55,6 +65,7 @@ object SettingsImport {
             }?.let { ImportedValue(it, false) }
             in URL_KEYS -> value.takeIf { it.isBlank() || isAllowedUrl(it) }?.let { ImportedValue(it, false) }
             "ai_url" -> value.takeIf { it.isBlank() || isAllowedUrl(it) }?.let { ImportedValue(it, false) }
+            "edge_excluded" -> value.takeIf(::isPackageList)?.let { ImportedValue(it, false) }
             "image_custom_field" -> value.takeIf(SettingsSchema::isSafeFormField)?.let { ImportedValue(it, false) }
             "ai_endpoints" -> endpoints(value, isAllowedUrl)
             "web_block_urls" -> lines(value, isAllowedUrl)

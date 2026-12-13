@@ -4,6 +4,7 @@ import org.quesel.core.capture.CaptureMode
 import org.quesel.core.capture.TriggerEdge
 import org.quesel.core.capture.TriggerGesture
 import org.quesel.core.capture.TriggerOpen
+import kotlin.math.floor
 
 /** The type a setting stores; a value of another type is dropped on import. */
 enum class SettingType { BOOLEAN, INT, STRING, STRING_SET }
@@ -34,6 +35,49 @@ object SettingsSchema {
         "mode" to CaptureMode.entries.mapTo(HashSet()) { it.pref },
     )
 
+    /**
+     * Settings the app writes only from code, with no settings-page element whose type an import
+     * could read. Without this table a file restored onto a fresh install is checked against the
+     * destination's current values, which are empty then, so the value is dropped. `source_online`
+     * is deliberately absent: whether it travels in a settings file is an owner decision, and
+     * today it imports only when the destination already stores it.
+     */
+    val CODE_TYPES: Map<String, SettingType> = mapOf(
+        "accel" to SettingType.STRING,
+        "ai_endpoints" to SettingType.STRING,
+        "ai_model" to SettingType.STRING,
+        "ai_url" to SettingType.STRING,
+        "bubble_pos" to SettingType.INT,
+        "bubble_side" to SettingType.STRING,
+        "chat_site" to SettingType.STRING,
+        "edge_excluded" to SettingType.STRING,
+        "idle_unload" to SettingType.INT,
+        "ocr_scripts" to SettingType.STRING_SET,
+        "ocr_speed" to SettingType.STRING,
+        "threads" to SettingType.STRING,
+        "triggers" to SettingType.STRING,
+    )
+
+    /** The choices and ranges of the code-built controls, as their listeners build them. */
+    val CODE_VALUES: Map<String, Set<String>> = mapOf(
+        "accel" to Accel.entries.mapTo(HashSet()) { it.wire },
+        "bubble_side" to setOf("left", "right"),
+        "ocr_speed" to OcrSpeed.entries.mapTo(HashSet()) { it.wire },
+        "threads" to setOf("0", "1", "2", "4"),
+    )
+
+    val CODE_RANGES: Map<String, IntRange> = mapOf("bubble_pos" to 0..100, "idle_unload" to 5..600)
+
+    /** The Int bounds as Long, so a JSON long is compared before it is narrowed. */
+    private val INT_RANGE = Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()
+
+    /** [value] as an Int only when it is finite, has no fraction and fits Int. */
+    private fun intValue(value: Double): Int? {
+        if (!value.isFinite() || value != floor(value)) return null
+        if (value < Int.MIN_VALUE.toDouble() || value > Int.MAX_VALUE.toDouble()) return null
+        return value.toInt()
+    }
+
     fun triggerType(key: String): SettingType? =
         if (!key.startsWith("trig_")) null else TRIGGER_TYPES[key.substringAfterLast('_')]
 
@@ -61,8 +105,9 @@ object SettingsSchema {
     fun formFieldName(value: String): String = value.takeIf { isSafeFormField(it) } ?: "image"
 
     /**
-     * [values] limited to what the app can store: a known key ([types] or a trigger key), the
-     * type the app uses for it, an offered choice for a list, a value inside the slider range.
+     * [values] limited to what the app can store: a known key (a page's [types] map, a
+     * [CODE_TYPES] key or a trigger key), the type the app uses for it, an offered choice for a
+     * list, a value inside the slider range.
      */
     fun validate(
         values: Map<String, Any>,
@@ -75,20 +120,27 @@ object SettingsSchema {
             // Counters are rebuilt by the app, and secrets live in the Vault: neither travels
             // with a settings file, whatever type the local preferences happen to store.
             if (key.startsWith("stat_") || key.startsWith("blocklist_hosts_") || key.startsWith("secret_")) continue
+            // JSON numbers arrive as Int, Long or Double. Check them before narrowing: toInt()
+            // wraps a long value (4294967326 becomes 30) and truncates a fraction (400.9 becomes
+            // 400), so a later range check would let both through.
             val value: Any = when (raw) {
                 is Boolean, is String -> raw
-                is Int, is Long, is Double -> (raw as Number).toInt()
+                is Int -> raw
+                is Long -> raw.takeIf { it in INT_RANGE }?.toInt() ?: continue
+                is Double -> intValue(raw) ?: continue
                 is Set<*> -> raw.map { it.toString() }.toSet()
                 else -> continue
             }
-            val want = types[key] ?: triggerType(key) ?: continue
+            // The table is the declared type of a code-written setting; a page's map covers the
+            // rest of the persistent keys, and triggers are the last declared group.
+            val want = CODE_TYPES[key] ?: types[key] ?: triggerType(key) ?: continue
             if (typeOf(value) != want) continue
             if (value is String) {
-                val choices = allowed[key] ?: triggerValues(key)
+                val choices = CODE_VALUES[key] ?: allowed[key] ?: triggerValues(key)
                 if (choices != null && value !in choices) continue
             }
             if (value is Int) {
-                val range = ranges[key] ?: triggerRange(key)
+                val range = CODE_RANGES[key] ?: ranges[key] ?: triggerRange(key)
                 if (range != null && value !in range) continue
             }
             out[key] = value

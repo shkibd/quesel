@@ -2,6 +2,7 @@ package org.quesel.core.settings
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,6 +14,62 @@ class SettingsSchemaTest {
 
     private fun keep(vararg values: Pair<String, Any>): Map<String, Any> =
         SettingsSchema.validate(mapOf(*values), types, allowed, ranges)
+
+    /** A key with no range, so the Int bounds themselves are what the test checks. */
+    private val numberTypes = mapOf("plain_int" to SettingType.INT, "cache_minutes" to SettingType.INT)
+    private val numberRanges = mapOf("cache_minutes" to 1..1440)
+
+    private fun keepNumber(key: String, value: Any): Any? =
+        SettingsSchema.validate(mapOf(key to value), numberTypes, ranges = numberRanges)[key]
+
+    @Test
+    fun aCleanInstallKeepsTheKeysOnlyTheCodeWrites() {
+        // A fresh install stores nothing, and these three keys are set from code (the exclusions
+        // picker, the dragged bubble) or are not on any page: without the central table the
+        // import has no type for them and silently drops the restored values.
+        val fresh = SettingsSchema.validate(
+            mapOf("edge_excluded" to "com.example.one,com.example.two", "bubble_side" to "left", "bubble_pos" to 23),
+            emptyMap(),
+        )
+        assertEquals("com.example.one,com.example.two", fresh["edge_excluded"])
+        assertEquals("left", fresh["bubble_side"])
+        assertEquals(23, fresh["bubble_pos"])
+    }
+
+    @Test
+    fun codeWrittenValuesAreKeptToTheirRealChoicesAndRange() {
+        assertEquals(0, SettingsSchema.validate(mapOf("bubble_pos" to 0), emptyMap())["bubble_pos"])
+        assertEquals(100, SettingsSchema.validate(mapOf("bubble_pos" to 100), emptyMap())["bubble_pos"])
+        assertNull(SettingsSchema.validate(mapOf("bubble_pos" to 101), emptyMap())["bubble_pos"])
+        assertNull(SettingsSchema.validate(mapOf("bubble_pos" to -1), emptyMap())["bubble_pos"])
+        assertEquals("right", SettingsSchema.validate(mapOf("bubble_side" to "right"), emptyMap())["bubble_side"])
+        assertNull(SettingsSchema.validate(mapOf("bubble_side" to "middle"), emptyMap())["bubble_side"])
+        assertEquals(setOf("latin"), SettingsSchema.validate(mapOf("ocr_scripts" to setOf("latin")), emptyMap())["ocr_scripts"])
+        assertEquals(60, SettingsSchema.validate(mapOf("idle_unload" to 60), emptyMap())["idle_unload"])
+        assertNull(SettingsSchema.validate(mapOf("idle_unload" to 4), emptyMap())["idle_unload"])
+    }
+
+    @Test
+    fun numbersMustBeFiniteExactAndInsideIntBeforeTheRangeCheck() {
+        // Both Int bounds pass the conversion when the setting itself has no range.
+        assertEquals(Int.MIN_VALUE, keepNumber("plain_int", Int.MIN_VALUE))
+        assertEquals(Int.MAX_VALUE, keepNumber("plain_int", Int.MAX_VALUE))
+        assertEquals(Int.MIN_VALUE, keepNumber("plain_int", Int.MIN_VALUE.toLong()))
+        assertEquals(Int.MAX_VALUE, keepNumber("plain_int", Int.MAX_VALUE.toLong()))
+        assertNull("one past the top bound must not wrap", keepNumber("plain_int", Int.MAX_VALUE + 1L))
+        assertNull("one past the bottom bound must not wrap", keepNumber("plain_int", Int.MIN_VALUE - 1L))
+        // The old narrowing made these 30 and 400, both inside their ranges.
+        assertNull("a wrapped long must be dropped", keepNumber("cache_minutes", 4294967326L))
+        assertNull("a fraction must be dropped", keepNumber("cache_minutes", 30.5))
+        assertNull("a fraction must be dropped", keepNumber("trig_1_hold", 400.9))
+        assertNull("a double outside Int must be dropped", keepNumber("cache_minutes", 1e20))
+        // An exactly integral double is the number the file names.
+        assertEquals(30, keepNumber("cache_minutes", 30.0))
+        assertEquals(400, keepNumber("trig_1_hold", 400.0))
+        assertNull(keepNumber("trig_1_hold", Double.NaN))
+        assertNull(keepNumber("trig_1_hold", Double.POSITIVE_INFINITY))
+        assertNull(keepNumber("trig_1_hold", Double.NEGATIVE_INFINITY))
+    }
 
     @Test
     fun triggerSlidersKeepTheirLimitsAndDropValuesOutside() {

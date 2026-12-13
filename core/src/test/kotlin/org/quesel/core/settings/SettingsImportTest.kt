@@ -34,6 +34,27 @@ class SettingsImportTest {
     }
 
     @Test
+    fun edgeExcludedTakesOnlyAndroidPackageNames() {
+        // The stored list is what the service compares a foreground package to; a token that
+        // cannot be a package name names no app, so the whole value is refused.
+        assertEquals("com.example.one,com.example.two", kept("edge_excluded", "com.example.one,com.example.two"))
+        assertEquals("com.example.one com.example.two", kept("edge_excluded", "com.example.one com.example.two"))
+        assertEquals("com.example.one\ncom.example.two", kept("edge_excluded", "com.example.one\ncom.example.two"))
+        assertEquals("com.example.one,,com.example.two", kept("edge_excluded", "com.example.one,,com.example.two"))
+        assertEquals("", kept("edge_excluded", ""))
+        assertEquals("com.Example_2.app", kept("edge_excluded", "com.Example_2.app"))
+        for (bad in listOf(
+            "com", // a package name has at least two segments
+            ".com.example",
+            "com..example",
+            "com.1example", // a segment starts with a letter
+            "com.exa-mple",
+            "com.example/app",
+            "com.example;com.other",
+        )) assertNull("$bad must be rejected", kept("edge_excluded", bad))
+    }
+
+    @Test
     fun endpointEntriesKeepTheAllowedAddressesAndCountTheDroppedOnes() {
         val json = """[{"id":"e1","url":"https://api.example.com/v1","model":"a"},""" +
             """{"id":"e2","url":"http://192.168.1.20:11434","model":"b"},""" +
