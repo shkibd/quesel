@@ -8,6 +8,7 @@ import org.quesel.AiEndpoint
 import org.quesel.App
 import org.quesel.R
 import java.io.IOException
+import java.util.concurrent.CancellationException
 
 /** One OpenAI-compatible chat completion; also the cloud AI translation engine. */
 object AiChat {
@@ -16,11 +17,15 @@ object AiChat {
      * miss, after the cache key took the key revision: a repeated prompt or image is answered from
      * Net's RAM cache without a Keystore call or the multi-MB Base64/JSON body. [validate] runs inside the
      * cached computation: a reply it rejects throws and is not stored, so the next try asks the
-     * endpoint again instead of replaying it.
+     * endpoint again instead of replaying it. [cancelled] is checked before the image encoding,
+     * the key lookup and the serialization, and again right before transport: a superseded chat
+     * pays for none of them and sends nothing.
      */
     fun ask(endpoint: AiEndpoint, key: () -> String?, prompt: String, jpegs: List<ByteArray>,
-            feature: Feature = Feature.AI, validate: ((String) -> Unit)? = null): String {
+            feature: Feature = Feature.AI, validate: ((String) -> Unit)? = null,
+            cancelled: () -> Boolean = { false }): String {
         if (endpoint.url.isEmpty() || endpoint.model.isEmpty()) throw IOException(App.instance.getString(R.string.net_no_ai_endpoint))
+        if (cancelled()) throw CancellationException("AI request superseded")
         // The key covers the same inputs as the request body (endpoint, model, feature, prompt,
         // image bytes) but is built from the raw parts, never from the Base64 body. The endpoint id
         // and key revision keep two entries for the same server and model (two accounts) apart,
@@ -34,8 +39,13 @@ object AiChat {
         }
         return Net.cached(cacheKey) {
             val content = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
-            for (jpeg in jpegs) content.put(JSONObject().put("type", "image_url").put("image_url",
-                JSONObject().put("url", "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP))))
+            for (jpeg in jpegs) {
+                // Base64 of a multi-MB picture is the expensive part: a superseded chat must not
+                // pay for the next one.
+                if (cancelled()) throw CancellationException("AI request superseded")
+                content.put(JSONObject().put("type", "image_url").put("image_url",
+                    JSONObject().put("url", "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP))))
+            }
             val body = JSONObject().put("model", endpoint.model)
             if (reasoningModel(endpoint.model)) {
                 // o1/o3/o4/gpt-5 style: max_tokens is rejected and temperature must stay at its default.
@@ -45,13 +55,20 @@ object AiChat {
                 body.put("max_tokens", 2048).put("temperature", 0.2)
             }
             body.put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+            // The key read happens after the whole body was built: the work may be superseded now.
+            if (cancelled()) throw CancellationException("AI request superseded")
             val bearer = key()?.takeIf { it.isNotBlank() }
             // A key never travels unencrypted, whatever an imported settings file says.
             if (bearer != null && !endpoint.url.startsWith("https://", ignoreCase = true))
                 throw IOException(App.instance.getString(R.string.net_ai_plain_http))
             val headers = bearer?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
+            // The JSON string and its bytes are the last costly steps before transport.
+            val json = body.toString()
+            if (cancelled()) throw CancellationException("AI request superseded")
+            val bytes = json.toByteArray()
+            if (cancelled()) throw CancellationException("AI request superseded")
             val r = Net.request(feature, "${endpoint.url}/chat/completions", "POST", headers,
-                body.toString().toByteArray(), "application/json", 2 shl 20)
+                bytes, "application/json", 2 shl 20)
             // Only the start of an error body is shown: a huge page must not be decoded for it.
             if (r.code != 200) throw IOException(App.instance.getString(R.string.net_ai_http_error, r.code, String(r.body, 0, minOf(r.body.size, 4096)).take(200)))
             // Reasoning models spend part of the token budget thinking; say so when the answer was cut.

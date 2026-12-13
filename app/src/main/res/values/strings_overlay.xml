@@ -112,6 +112,7 @@
     <string name="ov_live_translation_could_not_start">Live translation could not start</string>
     <string name="ov_online_ocr_hint">Online text recognition needs a Google Cloud API key with the Vision API enabled.</string>
     <string name="ov_online_ocr_hint_using_device">Online text recognition needs a Google Cloud API key with the Vision API enabled. Using on-device recognition.</string>
+    <string name="ov_cloud_ocr_blocked">Online text recognition is blocked by the network rules. Using on-device recognition.</string>
     <string name="ov_recognize_text_on_device">Recognize text on device</string>
     <string name="ov_smart_select_model">Select objects on tap · PP-PicoDet (Apache-2.0)</string>
     <string name="ov_google_cloud_vision">Google Cloud Vision</string>

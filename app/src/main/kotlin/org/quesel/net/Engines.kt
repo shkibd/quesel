@@ -143,6 +143,7 @@ object Engines {
 
     /** One chat completion; [jpegs] are sent as separate image parts. Works with OpenAI, OpenRouter, Ollama, llama.cpp, vLLM... */
     /** [key] is read only on a cache miss (see [AiChat.ask]), after the cache key's key revision. */
-    fun ask(endpoint: AiEndpoint, key: () -> String?, prompt: String, jpegs: List<ByteArray>, feature: Feature = Feature.AI): String =
-        AiChat.ask(endpoint, key, prompt, jpegs, feature)
+    fun ask(endpoint: AiEndpoint, key: () -> String?, prompt: String, jpegs: List<ByteArray>,
+            feature: Feature = Feature.AI, cancelled: () -> Boolean = { false }): String =
+        AiChat.ask(endpoint, key, prompt, jpegs, feature, cancelled = cancelled)
 }

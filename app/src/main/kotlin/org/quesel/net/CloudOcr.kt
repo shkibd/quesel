@@ -10,6 +10,7 @@ import org.quesel.Vault
 import org.quesel.core.net.Feature
 import org.quesel.core.ocr.TextLine
 import java.io.IOException
+import java.util.concurrent.CancellationException
 
 /**
  * Online text recognition with Google Cloud Vision (official API, `TEXT_DETECTION`), for when
@@ -28,8 +29,11 @@ object CloudOcr {
     /** Drops the cached parsed answer; called on a memory trim and on lock. */
     fun clearCache() = parsed.clear()
 
+    /** Drops an expired parsed answer now: after the cache time was shortened. */
+    fun sweepCache() = parsed.sweepNow()
+
     /** [scale] maps image pixels back to frame pixels; [dx]/[dy] offset a cropped region. */
-    /** [cancelled] is checked on a cache miss, just before the request: superseded work sends nothing. */
+    /** [cancelled] is checked through the last steps before transport: superseded work sends nothing. */
     fun run(jpeg: ByteArray, scale: Float, dx: Float = 0f, dy: Float = 0f, cancelled: () -> Boolean = { false }): List<TextLine> {
         val lines = if (Prefs.cacheMinutes <= 0) {
             // Caching was turned off since the last answer: its parsed screen goes now.
@@ -42,17 +46,18 @@ object CloudOcr {
             // The key is the image alone, so it is built before the Keystore read and the multi-MB
             // Base64 body: a repeated search answers from Net's cache without either.
             val generation = parsed.generation()
-            val json = Net.cached("ocr:" + Net.sha256(jpeg)) {
+            val key = "ocr:" + Net.sha256(jpeg)
+            val json = Net.cached(key) {
                 // One decode, one MiniJson walk: the parser validates and keeps the image-space
                 // lines, so another crop of this image only transforms them.
                 val text = fetch(jpeg, cancelled)
                 val lines = CloudVisionParser.read(text)
-                parsed.put(text, lines, generation)
+                parsed.put(key, text, lines, generation)
                 text
             }
             // A Net cache hit skips the computation above; the lines parsed with that answer are
             // here. A clear between the two caches can miss once: parse then, as the fetch did.
-            parsed.get(json) ?: CloudVisionParser.read(json).also { parsed.put(json, it, generation) }
+            parsed.get(key, json) ?: CloudVisionParser.read(json).also { parsed.put(key, json, it, generation) }
         }
         return CloudVisionParser.toFrame(lines, scale, dx, dy)
     }
@@ -61,17 +66,22 @@ object CloudOcr {
     private fun fetch(jpeg: ByteArray, cancelled: () -> Boolean): String {
         // Only on a cache miss: the work that encoded the picture may have been superseded
         // while the cache was checked, and the request would send it after all.
-        if (cancelled()) throw java.util.concurrent.CancellationException("cloud OCR superseded")
+        if (cancelled()) throw CancellationException("cloud OCR superseded")
         val key = Vault.get(App.instance, "google_key")
             ?: throw IOException(App.instance.getString(R.string.net_cloud_ocr_key))
+        // The key read happens after the first check: the work may have been superseded since.
+        if (cancelled()) throw CancellationException("cloud OCR superseded")
         val body = JSONObject().put("requests", JSONArray().put(JSONObject()
             .put("image", JSONObject().put("content", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
             .put("features", JSONArray().put(JSONObject().put("type", "TEXT_DETECTION")))))
-        // The key read and the body build happen after the first check: the work may have been
-        // superseded since, and the request must not send a picture nobody waits for.
-        if (cancelled()) throw java.util.concurrent.CancellationException("cloud OCR superseded")
+        // The JSON string and its bytes are the last costly steps before transport: a superseded
+        // request must not pay for them, nor leave after them.
+        val json = body.toString()
+        if (cancelled()) throw CancellationException("cloud OCR superseded")
+        val bytes = json.toByteArray()
+        if (cancelled()) throw CancellationException("cloud OCR superseded")
         val r = Net.request(Feature.OCR, "https://vision.googleapis.com/v1/images:annotate", "POST",
-            mapOf("X-Goog-Api-Key" to key), body.toString().toByteArray(), "application/json", 8 shl 20)
+            mapOf("X-Goog-Api-Key" to key), bytes, "application/json", 8 shl 20)
         if (r.code != 200) throw HttpException(r.code, r.body)
         return r.text
     }

@@ -60,7 +60,7 @@ class AiChat(
             val jpegs = rects.map(encode)
             if (!current()) throw CancellationException("AI request superseded")
             // The key is read only on a cache miss, after the cache key took the key revision.
-            Net.countSent(sentBytes) { Engines.ask(endpoint, { AiEndpoints.key(endpoint) }, prompt, jpegs) }
+            Net.countSent(sentBytes) { Engines.ask(endpoint, { AiEndpoints.key(endpoint) }, prompt, jpegs, cancelled = current) }
         }, watch) { r ->
             r.onSuccess { answer ->
                 renderer.clear()

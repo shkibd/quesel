@@ -1,7 +1,7 @@
 package org.quesel.net
 
 import android.os.SystemClock
-import org.quesel.App
+import org.quesel.ExpirySweep
 import org.quesel.Prefs
 import org.quesel.core.ocr.TextLine
 
@@ -11,69 +11,70 @@ import org.quesel.core.ocr.TextLine
  * remembers the parse, so another crop of the same image transforms the lines instead of
  * decoding and parsing the answer again. [put] keeps nothing while caching is off.
  *
- * The parse holds the screen text, so it must not outlive the answer it came from: it expires
- * after the same "Keep results in memory" time as Net's entry, and a sweep drops it then even
- * when no other search comes.
+ * The parse holds the screen text, so it ends with the answer it came from: when Net's entry
+ * expires, is evicted or is replaced, the parse goes too, at the next read or by a sweep at the
+ * entry's deadline ([AnswerCache.deadline]) even when no other search comes.
  */
 internal class CloudOcrCache {
-    private var json: String? = null
-    private var lines: List<TextLine> = emptyList()
-    /** When [lines] were stored, on the [SystemClock.elapsedRealtime] clock. */
-    private var storedAt = 0L
-    private var sweepPending = false
-    private val sweep = Runnable { App.bg.execute(::expire) }
+    /** One stored parse: the answer string Net cached under [key], and its lines. */
+    private class Parse(val key: String, val json: String, val lines: List<TextLine>)
+
+    private var parse: Parse? = null
     /** Counts clears: lines parsed from an answer fetched before a clear are not stored after it. */
     private var generation = 0
+    private val sweep = ExpirySweep(::dropExpired)
 
     /** The current generation, taken before the answer is fetched and passed back to [put]. */
     @Synchronized fun generation() = generation
 
-    @Synchronized
-    fun get(json: String): List<TextLine>? {
+    fun get(key: String, json: String): List<TextLine>? {
         if (Prefs.cacheMinutes <= 0) {
             clear() // the screen text goes now, not when the next answer replaces it
             return null
         }
-        if (this.json != null && age() >= Prefs.cacheMinutes * 60_000L) clear()
-        return if (json === this.json) lines else null
+        val p = synchronized(this) { parse }?.takeIf { it.json === json && it.key == key } ?: return null
+        // Net's lock is taken outside this one: no lock is held while another object's is taken.
+        if (deadline(p) == null) {
+            drop(p)
+            return null
+        }
+        return p.lines
     }
 
-    @Synchronized
-    fun put(json: String, lines: List<TextLine>, generation: Int) {
-        if (generation != this.generation) return // cleared while this answer was fetched or parsed
+    fun put(key: String, json: String, lines: List<TextLine>, generation: Int) {
         if (Prefs.cacheMinutes <= 0) {
             clear()
             return
         }
-        this.json = json
-        this.lines = lines
-        storedAt = SystemClock.elapsedRealtime()
-        if (!sweepPending) {
-            sweepPending = true
-            App.main.postDelayed(sweep, Prefs.cacheMinutes * 60_000L + 1_000L)
+        synchronized(this) {
+            if (generation != this.generation) return // cleared while this answer was fetched or parsed
+            parse = Parse(key, json, lines)
         }
+        // Net stores the answer right after its computation returns, so it expires about one
+        // cache time from now; the sweep moves on to Net's exact deadline if it is later.
+        sweep.arm(SystemClock.elapsedRealtime() + Prefs.cacheMinutes * 60_000L)
     }
 
-    /** Drops the parse once it is older than the cache time; re-arms the sweep while one is kept. */
-    @Synchronized
-    private fun expire() {
-        sweepPending = false
-        if (json == null) return
-        val ttl = Prefs.cacheMinutes * 60_000L
-        val age = age()
-        if (ttl <= 0 || age >= ttl) clear()
-        else {
-            sweepPending = true
-            App.main.postDelayed(sweep, ttl - age + 1_000L)
-        }
+    /** Runs the sweep now: after the cache time was shortened. */
+    fun sweepNow() = sweep.now()
+
+    /** When [p]'s answer leaves Net's cache, or null when it is already gone. */
+    private fun deadline(p: Parse): Long? =
+        AnswerCache.deadline(p.key, p.json)?.takeIf { it > SystemClock.elapsedRealtime() }
+
+    private fun dropExpired(): Long? {
+        val p = synchronized(this) { parse } ?: return null
+        return deadline(p) ?: run { drop(p); null }
     }
 
-    private fun age() = SystemClock.elapsedRealtime() - storedAt
+    /** Drops [p] unless a newer parse has replaced it meanwhile. */
+    @Synchronized private fun drop(p: Parse) {
+        if (parse === p) parse = null
+    }
 
     @Synchronized
     fun clear() {
         generation++
-        json = null
-        lines = emptyList()
+        parse = null
     }
 }

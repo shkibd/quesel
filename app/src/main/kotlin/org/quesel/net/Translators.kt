@@ -191,6 +191,7 @@ private object AiTranslator {
                 if (AiTranslationReply.parseEither(reply, texts.size) == null)
                     throw IOException(App.instance.getString(R.string.net_ai_translation_unparseable))
             },
+            cancelled = cancelled,
         )
         return AiTranslationReply.parseEither(out, texts.size)
             ?: throw IOException(App.instance.getString(R.string.net_ai_translation_unparseable))

@@ -24,6 +24,13 @@ sealed class CloudVisionRead {
     data class ImageError(val message: String) : CloudVisionRead()
 
     companion object {
+        /**
+         * The lowest confidence the reader still accepts as text (the translation filter keeps
+         * 0.5 and above). A line whose place the answer could not give is marked here: still
+         * read, but never presented as exact geometry.
+         */
+        private const val LOW_CONFIDENCE = 0.5f
+
         fun parse(json: String): CloudVisionRead {
             val root = try {
                 MiniJson.parse(json)
@@ -62,10 +69,17 @@ sealed class CloudVisionRead {
                                 val type = breakType(detected)
                                 // A prefix mark sits before its symbol, a suffix mark after it.
                                 val prefix = detected != null && detected["isPrefix"] == true
+                                val symbolVertices = (symbolFields["boundingBox"] as? Map<*, *>)?.get("vertices") as? List<*>
+                                if (symbolVertices != null && symbolVertices.size == 4) {
+                                    for (vertex in symbolVertices) {
+                                        if (vertex !is Map<*, *>) return Malformed("a symbol vertex is not an object")
+                                    }
+                                }
                                 symbols += Symbol(
                                     symbolFields["text"]?.toString().orEmpty(),
                                     if (prefix) type else CloudVisionBreak.NONE,
                                     if (prefix) CloudVisionBreak.NONE else type,
+                                    box(symbolVertices),
                                 )
                             }
                             val vertices = (wordFields["boundingBox"] as? Map<*, *>)?.get("vertices") as? List<*>
@@ -98,7 +112,8 @@ sealed class CloudVisionRead {
 
         /**
          * The paragraph's placed words, with prefix and suffix marks turned into the [CloudVisionWord.next]
-         * breaks the line joiner consumes. A break inside a word splits it, so no boundary is lost.
+         * breaks the line joiner consumes. A break inside a word splits it, so no boundary is lost,
+         * and each piece gets the best box the answer gives it (see [placedPiece]).
          * A word without a box contributes no text, but its breaks still separate its neighbours.
          */
         private fun placedWords(symbols: List<Symbol>, ranges: List<IntRange>, boxes: List<Box?>): List<CloudVisionWord> {
@@ -117,18 +132,67 @@ sealed class CloudVisionRead {
                 if (range.isEmpty()) continue
                 joinedText(symbols, range) ?: continue
                 var start = range.first
+                // A piece after a line break inside the word sits on the next line; without its
+                // own box nothing says where that line starts.
+                var crossed = false
                 for (i in range.first + 1..range.last) {
                     val breakHere = boundaries[i]
-                    if (breakHere != CloudVisionBreak.NONE) {
-                        joinedText(symbols, start until i)?.let { out += CloudVisionWord(it, breakHere, box.xs, box.ys) }
-                        start = i
-                    }
+                    if (breakHere == CloudVisionBreak.NONE) continue
+                    val text = joinedText(symbols, start until i)
+                    if (text != null) out += placedPiece(box, symbols, range, start, i - 1, text, breakHere, crossed)
+                    if (breakHere == CloudVisionBreak.LINE || breakHere == CloudVisionBreak.HYPHEN) crossed = true
+                    start = i
                 }
                 val next = gapAfter(boundaries, placed, range.last + 1)
-                joinedText(symbols, start..range.last)?.let { out += CloudVisionWord(it, next, box.xs, box.ys) }
+                val text = joinedText(symbols, start..range.last)
+                if (text != null) {
+                    out += if (start == range.first) CloudVisionWord(text, next, box.xs, box.ys)
+                    else placedPiece(box, symbols, range, start, range.last, text, next, crossed)
+                }
             }
             return out
         }
+
+        /**
+         * One piece of a split word with the closest box the answer provides: the first and last
+         * symbols' own boxes when every symbol of the piece has one (Vision sends them beside the
+         * word box, and they keep a rotated word's direction); otherwise the word box cut by the
+         * symbols' share along its reading direction, for a piece on the word's first line;
+         * otherwise the whole word box at [LOW_CONFIDENCE], because a line break without symbol
+         * boxes leaves the next line's place unknown and a precise-looking box would be a lie.
+         */
+        private fun placedPiece(
+            word: Box, symbols: List<Symbol>, wordRange: IntRange,
+            start: Int, end: Int, text: String, next: CloudVisionBreak, crossed: Boolean,
+        ): CloudVisionWord {
+            val firstBox = symbols[start].box
+            val lastBox = symbols[end].box
+            if (firstBox != null && lastBox != null && (start..end).all { symbols[it].box != null }) {
+                return CloudVisionWord(
+                    text, next,
+                    floatArrayOf(firstBox.xs[0], lastBox.xs[1], lastBox.xs[2], firstBox.xs[3]),
+                    floatArrayOf(firstBox.ys[0], lastBox.ys[1], lastBox.ys[2], firstBox.ys[3]),
+                )
+            }
+            if (crossed) return CloudVisionWord(text, next, word.xs, word.ys, LOW_CONFIDENCE)
+            val size = wordRange.last - wordRange.first + 1
+            val from = (start - wordRange.first).toFloat() / size
+            val to = (end - wordRange.first + 1).toFloat() / size
+            return CloudVisionWord(
+                text, next,
+                floatArrayOf(
+                    mix(word.xs[0], word.xs[1], from), mix(word.xs[0], word.xs[1], to),
+                    mix(word.xs[3], word.xs[2], to), mix(word.xs[3], word.xs[2], from),
+                ),
+                floatArrayOf(
+                    mix(word.ys[0], word.ys[1], from), mix(word.ys[0], word.ys[1], to),
+                    mix(word.ys[3], word.ys[2], to), mix(word.ys[3], word.ys[2], from),
+                ),
+            )
+        }
+
+        /** A point [t] of the way from [a] to [b], both as fractions of the word box edges. */
+        private fun mix(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 
         /** The text of symbols [range], or null when there is nothing that can be placed. */
         private fun joinedText(symbols: List<Symbol>, range: IntRange): String? {
@@ -169,7 +233,7 @@ sealed class CloudVisionRead {
             else -> CloudVisionBreak.NONE
         }
 
-        private class Symbol(val text: String, val prefix: CloudVisionBreak, val suffix: CloudVisionBreak)
+        private class Symbol(val text: String, val prefix: CloudVisionBreak, val suffix: CloudVisionBreak, val box: Box?)
 
         private class Box(val xs: FloatArray, val ys: FloatArray)
 

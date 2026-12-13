@@ -18,6 +18,8 @@ object Ort {
     /** Whether the native library was loaded into this process. */
     @Volatile var loaded = false
         private set
+    /** The hash of the runtime bytes this process mapped; null until the load succeeds. */
+    @Volatile private var loadedSha: String? = null
     private val loadLock = Any()
     /** Serializes the cold path: two simultaneous callers must hash the 36 MB file only once. */
     private val initLock = Any()
@@ -74,6 +76,7 @@ object Ort {
                 else try {
                     // The APK's JNI bridge links against the soname: loading this copy first makes the linker reuse it.
                     System.load(lib.absolutePath)
+                    loadedSha = sha
                     loaded = true
                 } catch (e: UnsatisfiedLinkError) {
                     // A delete can rename the file after the check; that is a missing model,
@@ -93,6 +96,21 @@ object Ort {
     }
 
     private fun missing() = NeedsModelException(listOf(Models.RUNTIME), App.instance.getString(R.string.ml_runtime_not_downloaded))
+
+    /**
+     * Notes in debug builds when the runtime this process mapped differs from the one the
+     * catalogue installs now. A library already mapped stays in use until the process ends, so a
+     * re-download of different bytes takes effect after a restart; a delete does not stop
+     * inference that already loaded the library ([loaded] is never reset for it). Identical bytes
+     * are not a version change.
+     */
+    fun checkRuntimeRevision() {
+        if (!BuildConfig.DEBUG) return
+        val running = loadedSha ?: return
+        val installed = Models.runtimeSha ?: return
+        if (running.equals(installed, ignoreCase = true)) return
+        android.util.Log.w("Quesel", "ONNX Runtime ${Models.runtimeVersion} is installed; this process keeps the library it loaded until a restart")
+    }
 
     /** One session for [file], with the app's optimisation, thread and accelerator settings. */
     fun create(file: File): OrtSession {

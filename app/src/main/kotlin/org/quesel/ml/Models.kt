@@ -156,6 +156,8 @@ object Models {
         if (done == 0L && total == 0L) {
             LocalOcr.invalidate() // the cached LocalOcr.ready answer depends on what is installed
             invalidate()
+            // A runtime installed now is only mapped after a process restart.
+            if (id == RUNTIME && runtimeInstalled) Ort.checkRuntimeRevision()
         }
         App.ui { listeners.forEach { it.onChange(id, done, total, err) } }
     }

@@ -2,6 +2,7 @@ package org.quesel.core.net
 
 import org.quesel.core.geom.Quad
 import org.quesel.core.ocr.TextLine
+import kotlin.math.hypot
 
 /**
  * How a Cloud Vision word continues on the page: the `detectedBreak` Vision reported after it
@@ -14,8 +15,20 @@ import org.quesel.core.ocr.TextLine
  */
 enum class CloudVisionBreak { NONE, SPACE, LINE, HYPHEN }
 
-/** A recognised word, how the text continues after it ([next]), and its box in the image sent. */
-class CloudVisionWord(val text: String, val next: CloudVisionBreak, val xs: FloatArray, val ys: FloatArray)
+/**
+ * A recognised word (or a piece of one, after a break inside it), how the text continues after
+ * it ([next]), and its box in the image sent.
+ *
+ * [confidence] is 1 for a box Vision placed; a piece whose line break left its place unknown is
+ * marked lower, so callers do not treat an approximate box as exact.
+ */
+class CloudVisionWord(
+    val text: String,
+    val next: CloudVisionBreak,
+    val xs: FloatArray,
+    val ys: FloatArray,
+    val confidence: Float = 1f,
+)
 
 /**
  * Joins the words of one paragraph into the [TextLine]s the reader expects, each tagged with
@@ -24,6 +37,10 @@ class CloudVisionWord(val text: String, val next: CloudVisionBreak, val xs: Floa
  * before the boundary), so the text, the line quad and the per-character positions are built
  * in one pass and stay consistent: a space only after a spacing break, a new line after a line
  * break, and nothing at all where Vision detected no break.
+ *
+ * Character positions are a fraction of the line's own length, measured along its reading
+ * direction, so the pieces of a rotated word keep progressing in reading order instead of
+ * collapsing onto the x axis.
  */
 object CloudVisionLines {
     fun join(words: List<CloudVisionWord>, paragraph: Int = TextLine.NO_PARAGRAPH): List<TextLine> {
@@ -54,18 +71,41 @@ object CloudVisionLines {
         val last = words.last()
         val xs = floatArrayOf(first.xs[0], last.xs[1], last.xs[2], first.xs[3])
         val ys = floatArrayOf(first.ys[0], last.ys[1], last.ys[2], first.ys[3])
-        val x0 = xs.min()
-        val x1 = xs.max()
-        val width = (x1 - x0).coerceAtLeast(1f)
+        // The line's reading direction: the first word's top edge. For an upright line this is x,
+        // so character positions keep their existing meaning and values.
+        var ux = first.xs[1] - first.xs[0]
+        var uy = first.ys[1] - first.ys[0]
+        val length = hypot(ux.toDouble(), uy.toDouble())
+        if (length <= 0.0) {
+            ux = 1f; uy = 0f
+        } else {
+            ux = (ux / length).toFloat(); uy = (uy / length).toFloat()
+        }
+        // Where every word starts and ends along that direction.
+        val starts = FloatArray(words.size)
+        val ends = FloatArray(words.size)
+        for ((index, word) in words.withIndex()) {
+            var a = Float.MAX_VALUE
+            var b = -Float.MAX_VALUE
+            for (i in 0 until 4) {
+                val p = word.xs[i] * ux + word.ys[i] * uy
+                if (p < a) a = p
+                if (p > b) b = p
+            }
+            starts[index] = a
+            ends[index] = b
+        }
+        val x0 = starts.min()
+        val span = (ends.max() - x0).coerceAtLeast(1f)
         val text = StringBuilder()
         val positions = ArrayList<Float>()
         for ((index, word) in words.withIndex()) {
-            val left = (word.xs.min() - x0) / width
-            val right = (word.xs.max() - x0) / width
+            val left = (starts[index] - x0) / span
+            val right = (ends[index] - x0) / span
             // Only the previous word's break says whether a space belongs between the two.
             if (index > 0 && words[index - 1].next == CloudVisionBreak.SPACE) {
                 text.append(' ')
-                positions += ((words[index - 1].xs.max() - x0) / width + left) / 2
+                positions += (((ends[index - 1] - x0) / span) + left) / 2
             }
             for (i in word.text.indices) {
                 text.append(word.text[i])
@@ -76,6 +116,6 @@ object CloudVisionLines {
             text.append('-')
             positions += 1f
         }
-        return TextLine(text.toString(), Quad(xs, ys), 1f, positions.toFloatArray(), paragraph)
+        return TextLine(text.toString(), Quad(xs, ys), words.minOf { it.confidence }, positions.toFloatArray(), paragraph)
     }
 }
