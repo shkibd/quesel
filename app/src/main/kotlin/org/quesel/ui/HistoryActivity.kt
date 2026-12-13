@@ -127,7 +127,18 @@ class HistoryActivity : AppCompatActivity() {
         reload()
     }
 
-    override fun onStop() { super.onStop(); HistoryStore.release(); list.removeCallbacks(startFilter) }
+    // Hidden: the decrypted rows and thumbnails go with the store's copy; onResume reads them again.
+    override fun onStop() { super.onStop(); forget(); HistoryStore.release() }
+
+    /** Drops the shown entries, their search fields, pending loads and filters, and the thumbnails. */
+    private fun forget() {
+        loadGen++
+        filterGen++
+        list.removeCallbacks(startFilter)
+        all = emptyList()
+        haystacks = emptyList()
+        adapter.forget()
+    }
 
     override fun onDestroy() {
         super.onDestroy()
@@ -277,8 +288,11 @@ class HistoryActivity : AppCompatActivity() {
         else -> Engines.translateWebUrl(entry.text, entry.to.ifEmpty { Prefs.targetLang })
     }
 
-    /** The network feature of the result shown in the panel, checked on every page request. */
-    private var webFeature = Feature.SEARCH
+    /**
+     * The network feature of the result shown in the panel, checked on every page request (from
+     * WebView threads). Null while no page is shown, which blocks the hidden view's requests.
+     */
+    @Volatile private var webFeature: Feature? = null
 
     private fun featureOf(kind: HistoryKind) = when (kind) {
         HistoryKind.IMAGE, HistoryKind.IMAGE_TEXT -> Feature.IMAGE
@@ -306,6 +320,7 @@ class HistoryActivity : AppCompatActivity() {
 
     private fun closeWeb() {
         webPanel.visibility = View.GONE
+        webFeature = null
         web?.let(Web::blank)
         backCallback.isEnabled = searchItem?.isActionViewExpanded == true
     }
@@ -329,7 +344,7 @@ class HistoryActivity : AppCompatActivity() {
         if (all.isEmpty()) { snack(getString(R.string.set_history_empty_short)); return }
         MaterialAlertDialogBuilder(this).setTitle(R.string.set_clear_history_question)
             .setMessage(R.string.set_clear_history_message)
-            .setPositiveButton(R.string.set_clear) { _, _ -> HistoryStore.clear { ok ->
+            .setPositiveButton(R.string.set_clear) { _, _ -> forget(); HistoryStore.clear { ok ->
                 if (!isDestroyed) { reload(); snack(if (ok) getString(R.string.set_history_cleared) else getString(R.string.set_could_not_clear)) }
             } }
             .setNegativeButton(R.string.set_cancel, null).show()

@@ -92,6 +92,25 @@ class HistoryAdapter(
 
     fun evictThumbnails() = thumbs.evictAll()
 
+    /**
+     * Which history the decoded thumbnails belong to: [forget] bumps it, so a decrypt still
+     * running for a cleared or hidden list neither fills the cache nor reaches a row.
+     */
+    @Volatile private var generation = 0
+
+    /**
+     * Drops every row, decoded thumbnail and pending thumbnail read at once (a clear, or the screen
+     * going away): nothing decrypted stays in memory, nothing old can be tapped meanwhile.
+     */
+    fun forget() {
+        generation++
+        inflight.values.forEach { it.cancelled = true }
+        inflight.clear()
+        thumbs.evictAll()
+        // null, unlike an empty list, removes the rows synchronously instead of after a diff.
+        differ.submitList(null)
+    }
+
     override fun getItemCount() = differ.currentList.size
 
     override fun getItemViewType(position: Int) = if (differ.currentList[position] is HistoryRow.Day) 1 else 0
@@ -138,15 +157,16 @@ class HistoryAdapter(
         val read = ThumbRead()
         read.holders += holder
         inflight[entry.id] = read
+        val gen = generation
         App.io.execute {
             if (read.cancelled) return@execute // every holder that wanted the read was recycled
             // The JPEG is 320 px; the 52 dp view shows ~160 px at 3x. Reading and decrypting it
             // waits on the disk and the Keystore, so it runs on the I/O pool, never while scrolling.
             val jpeg = HistoryStore.thumbnailBytes(entry)
             val bitmap = jpeg?.let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = 2 }) }
-            if (bitmap != null && isAlive()) thumbs.put(entry.id, bitmap)
+            if (bitmap != null && isAlive() && gen == generation) thumbs.put(entry.id, bitmap)
             App.ui {
-                if (inflight[entry.id] !== read) return@ui // a later bind started a fresh read
+                if (gen != generation || inflight[entry.id] !== read) return@ui // forgotten, or a later bind started a fresh read
                 inflight.remove(entry.id)
                 if (!isAlive()) return@ui
                 for (waiting in read.holders) {
