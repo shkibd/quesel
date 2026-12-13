@@ -21,8 +21,10 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.ImageBlock
+import org.quesel.core.ocr.LiveRemap
 import org.quesel.core.ocr.Ncnn
 import org.quesel.core.ocr.Paragraphs
+import org.quesel.core.ocr.ScreenMapping
 import org.quesel.core.ocr.ScreenSignature
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.NeedsModelException
@@ -61,9 +63,10 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     private var lastShotAt = 0L
     /** Read from [App.bg] to compare the next frame; written on the main thread. */
     @Volatile private var lastProcessed: IntArray? = null
-    /** The boxes of [lastProcessed] as fractions of the OCR image: put back when a scroll cleared
-     * them but nothing moved, placed by the current frame's offset and screen size. */
+    /** The boxes of [lastProcessed] as fractions of its OCR image: re-placed when they must move. */
     private var lastBlocks: List<LensView.Overlay> = emptyList()
+    /** The window geometry [lastBlocks] were placed with, apart from the image signature. */
+    private var lastMapping: ScreenMapping? = null
     /** The downscaled frame and its pixels, reused: a live frame arrives every 1.5 s. */
     private var scaledFrame: Bitmap? = null; private var scaledPixels: IntArray? = null; private val scalePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     /** Frame scratch: [loc]/[screen] on the main thread, the rest on the serial frame worker. */
@@ -74,9 +77,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     /** Invalidates progressive block updates when a newer frame starts; read from [App.bg]. */
     @Volatile private var gen = 0
 
-    private val timeout = Runnable {
-        if (run) stop(svc.getString(R.string.ov_live_stopped_timeout))
-    }
+    private val timeout = Runnable { if (run) stop(svc.getString(R.string.ov_live_stopped_timeout)) }
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
@@ -144,7 +145,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             if (target != null) { if (target != Prefs.targetLang) warnedMissing = false; Prefs.put("target_lang", target) } else source = src
             control?.setLabel(label())
             // Everything on screen is translated again into the new pair.
-            gen++; lastProcessed = null; dirty = true
+            gen++; lastProcessed = null; lastMapping = null; dirty = true
             overlay?.blocks = emptyList()
         }
     }
@@ -194,6 +195,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
                 val sw = runSafely { if (bmp.config == Bitmap.Config.HARDWARE) bmp.copy(Bitmap.Config.ARGB_8888, false) else bmp }.getOrNull()
                 if (sw !== bmp) bmp.recycle()
                 if (sw == null) { App.ui { processing = false; if (!run) releaseScratch(); schedule() }; return@execute }
+                val placed = ScreenMapping(dx, dy, screenW.toFloat(), screenH.toFloat())
                 // A whole-display shot starts with the status bar, whose clock is no news.
                 val skipTop = if (wholeDisplay) (TOP_DP * svc.resources.displayMetrics.density * sw.height / screenH).toInt() else 0
                 val sig = signature(sw, skipTop)
@@ -202,8 +204,9 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
                     sw.recycle()
                     App.ui {
                         unchanged++
-                        // A scroll cleared the boxes but the picture came back the same: they fit again.
-                        if (run && my == gen && overlay?.blocks.isNullOrEmpty()) overlay?.blocks = lastBlocks.map { screenOverlay(it, it.text, Mapping(dx, dy, screenW.toFloat(), screenH.toFloat())) }
+                        // A scroll cleared the boxes, or the window moved or was resized: re-place the
+                        // cached text on the current geometry; unchanged pixels are not read again.
+                        if (run && my == gen) LiveRemap.of(lastMapping, overlay?.blocks.isNullOrEmpty(), placed)?.let { m -> lastMapping = m; overlay?.blocks = lastBlocks.map { screenOverlay(it, it.text, m) } }
                         processing = false; if (!run) releaseScratch(); schedule()
                     }
                     return@execute
@@ -213,20 +216,20 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
                 val img = runSafely { downscaled(sw) }.getOrNull() // unreadable frame: retried on the next tick
                 if (img == null) { App.ui { processing = false; if (!run) releaseScratch(); schedule() }; return@execute }
                 App.ui { unchanged = 0 }
-                val map = Mapping(dx, dy, screenW.toFloat() / img.width, screenH.toFloat() / img.height)
+                val map = ScreenMapping(dx, dy, screenW.toFloat() / img.width, screenH.toFloat() / img.height)
                 val result = runSafely { translate(img, map, my, src) }
                 App.ui {
                     if (run && my == gen) {
                         result.onSuccess { (cached, shown) ->
                             lastProcessed = sig
-                            lastBlocks = cached
+                            lastBlocks = cached; lastMapping = placed
                             overlay?.blocks = shown
                         }.onFailure { e ->
                             // A language without an installed model must not end the mode: leave
                             // this frame untranslated, say so once, and wait for the screen to change.
                             if (e is NeedsModelException) {
                                 lastProcessed = sig
-                                lastBlocks = emptyList()
+                                lastBlocks = emptyList(); lastMapping = placed
                                 overlay?.blocks = emptyList()
                                 if (!warnedMissing) { warnedMissing = true; Toast.makeText(svc, e.message ?: svc.getString(R.string.ov_no_offline_mt), Toast.LENGTH_LONG).show() }
                             } else warn("live translation", e)
@@ -257,7 +260,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     private fun releaseScratch() { scaledFrame?.recycle(); scaledFrame = null; scaledPixels = null; canvas.setBitmap(null); sigRow = IntArray(0) }
 
     /** OCR and translation off the main thread; blocks are drawn as they arrive, one redraw per frame. */
-    private fun translate(img: ArgbImage, m: Mapping, my: Int, src: String?): Pair<List<LensView.Overlay>, List<LensView.Overlay>> {
+    private fun translate(img: ArgbImage, m: ScreenMapping, my: Int, src: String?): Pair<List<LensView.Overlay>, List<LensView.Overlay>> {
         // Status bar text (clock, carrier) is not translated; in view coordinates, so it also
         // holds for a window shot that starts below the status bar.
         val top = TOP_DP * svc.resources.displayMetrics.density
@@ -270,7 +273,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         val texts = blocks.map { Paragraphs.paragraph(it.lines) }
         val image = blocks.map { OverlayStyle.overlayFor(img, it, "") }
         val templates = image.map { screenOverlay(it, "", m) }
-        val cached = image.map { screenOverlay(it, it.text, Mapping(0f, 0f, 1f / img.width, 1f / img.height)) }
+        val cached = image.map { screenOverlay(it, it.text, ScreenMapping(0f, 0f, 1f / img.width, 1f / img.height)) }
         val pub = LivePublisher(blocks.size, { run && my == gen }, { overlay?.postOnAnimation(it) }) { overlay?.blocks = it }
         val out = try {
             Translation.translate(texts, engine = "local", source = src, cancelled = { !run || my != gen },
@@ -280,7 +283,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         val shown = templates.mapIndexed { i, b -> b.withText(out.texts[i]) }
         return cached.mapIndexed { i, b -> b.withText(out.texts[i]) } to shown
     }
-    private fun screenOverlay(o: LensView.Overlay, text: String, m: Mapping): LensView.Overlay {
+    private fun screenOverlay(o: LensView.Overlay, text: String, m: ScreenMapping): LensView.Overlay {
         val p = ImageBlock(o.rect.left, o.rect.top, o.rect.right, o.rect.bottom, o.lineH, o.pitch).place(m.dx, m.dy, m.sx, m.sy)
         return LensView.Overlay(RectF(p.left, p.top, p.right, p.bottom), text, o.bg, o.fg, p.lineH, o.angle, p.pitch)
     }
@@ -357,16 +360,9 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         onChanged(settled = true)
     }
 
-    fun hideForShot() {
-        overlay?.visibility = View.INVISIBLE
-        control?.hide()
-    }
+    fun hideForShot() { overlay?.visibility = View.INVISIBLE; control?.hide() }
 
-    fun showAfterShot() {
-        if (!run) return
-        overlay?.visibility = View.VISIBLE
-        control?.showAgain()
-    }
+    fun showAfterShot() { if (!run) return; overlay?.visibility = View.VISIBLE; control?.showAgain() }
 
     private var warnedMissing = false
 
@@ -376,7 +372,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         // One purge for the whole session: a purge per frame would refault every live frame.
         App.bg.execute { Ncnn.purge() }
         // Drop the cached translations with the windows: nothing of the old screen may show again.
-        gen++; lastProcessed = null; lastBlocks = emptyList(); overlay?.blocks = emptyList()
+        gen++; lastProcessed = null; lastBlocks = emptyList(); lastMapping = null; overlay?.blocks = emptyList()
         wait.cancel()
         handler.removeCallbacks(timeout)
         next?.let { handler.removeCallbacks(it) }
