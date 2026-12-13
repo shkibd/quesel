@@ -9,6 +9,9 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.capture.Shot
 import org.quesel.core.net.Feature
+import org.quesel.core.net.RetryDecision
+import org.quesel.core.net.SelectionRetry
+import org.quesel.core.net.TranslationPlan
 import org.quesel.core.ocr.TextLine
 import org.quesel.net.CloudOcr
 import org.quesel.ml.Code
@@ -153,7 +156,7 @@ class SelectionController(private val activity: LensActivity) {
         activity.gen.next(); activity.busy(false, null)
         activity.codeChips.drop(a)
         a.rectF = RectF(r)
-        syncAreas(); onSelection(r)
+        syncAreas(); onSelection(r, retryPlan = a.translationPlan)
     }
 
     /** "Add another area": the next circle, scribble or tap makes a new area, up to the cap. */
@@ -177,19 +180,12 @@ class SelectionController(private val activity: LensActivity) {
      */
     private fun markInterrupted(a: SelectionAreas.Area?) {
         a ?: return
-        a.state = if (localOnly(a.action)) SelectionAreas.AreaState.NEEDS_RERUN else SelectionAreas.AreaState.INTERRUPTED
+        a.state = if (retryDecision(a) == RetryDecision.AUTOMATIC) SelectionAreas.AreaState.NEEDS_RERUN else SelectionAreas.AreaState.INTERRUPTED
     }
 
-    /** Whether repeating [action] stays on the device (no upload). */
-    private fun localOnly(action: SelectionAction): Boolean {
-        val cloud = activity.online && CloudOcr.ready && Net.allowed(Feature.OCR)
-        return when (action) {
-            SelectionAction.NONE -> true
-            SelectionAction.IMAGE -> false
-            SelectionAction.TRANSLATE -> !cloud && !activity.actions.translationMayUpload()
-            SelectionAction.TEXT -> !cloud
-        }
-    }
+    /** Whether [a] may repeat its action by itself now; its stored plan and the current route decide. */
+    private fun retryDecision(a: SelectionAreas.Area): RetryDecision = SelectionRetry.afterInterruption(a.action, a.translationPlan,
+        activity.actions.currentTranslationPlan(), activity.online && CloudOcr.ready && Net.allowed(Feature.OCR))
 
     /** Switches the panel and the screen outline to another area, saving the one being left. */
     private fun switchArea(i: Int) {
@@ -207,7 +203,11 @@ class SelectionController(private val activity: LensActivity) {
         areas.active = i; activity.selText = to.text
         lens.setSelection(RectF(to.rectF)); syncAreas(); reveal(to.rectF)
         setSelectionActions(); panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
-        if (to.state == SelectionAreas.AreaState.NEEDS_RERUN) { to.state = SelectionAreas.AreaState.FRESH; onSelection(RectF(to.rectF), to.action) } else showResults(to)
+        // The stored plan decides again now: a provider or source change while away turns the
+        // automatic retry back into the user's "Run again".
+        val retry = to.state == SelectionAreas.AreaState.NEEDS_RERUN && retryDecision(to) == RetryDecision.AUTOMATIC
+        if (retry) { to.state = SelectionAreas.AreaState.FRESH; onSelection(RectF(to.rectF), to.action, retryPlan = to.translationPlan) }
+        else { if (to.state == SelectionAreas.AreaState.NEEDS_RERUN) to.state = SelectionAreas.AreaState.INTERRUPTED; showResults(to) }
     }
 
     /** Removes one area from its tab's close icon; removing the last one clears the selection. */
@@ -309,8 +309,8 @@ class SelectionController(private val activity: LensActivity) {
     /** The answer path lives next door; it owns the selection's read and the smart-selection tap. */
     internal lateinit var answers: SelectionAnswer
 
-    fun onSelection(r: RectF, action: SelectionAction = Prefs.afterSelection, after: (() -> Unit)? = null) =
-        answers.onSelection(r, action, after)
+    fun onSelection(r: RectF, action: SelectionAction = Prefs.afterSelection, after: (() -> Unit)? = null, retryPlan: TranslationPlan? = null) =
+        answers.onSelection(r, action, after, retryPlan)
 
     internal fun takeAddMode(): Boolean { val v = adding; adding = false; return v }
 

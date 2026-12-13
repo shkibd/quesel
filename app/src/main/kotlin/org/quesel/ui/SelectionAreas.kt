@@ -26,6 +26,8 @@ class SelectionAreas {
         /** Image-pixel form of [rectF], computed so the two geometry forms cannot disagree. */
         val rect: Rect get() = rectF.toImageRect()
         var text: String? = null
+        /** The translation route this action began with; null when no safe plan could be kept. */
+        var translationPlan: org.quesel.core.net.TranslationPlan? = null
         var state = AreaState.FRESH
         /** QR/barcode highlights found in this area. */
         val codes = ArrayList<Code>()

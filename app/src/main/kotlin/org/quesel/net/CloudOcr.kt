@@ -28,11 +28,14 @@ object CloudOcr {
     fun clearCache() = parsed.clear()
 
     /** [scale] maps image pixels back to frame pixels; [dx]/[dy] offset a cropped region. */
-    fun run(jpeg: ByteArray, scale: Float, dx: Float = 0f, dy: Float = 0f): List<TextLine> {
+    fun run(jpeg: ByteArray, scale: Float, dx: Float = 0f, dy: Float = 0f, cancelled: () -> Boolean = { false }): List<TextLine> {
         // The key is the image alone, so it is built before the Keystore read and the multi-MB
         // Base64 body: a repeated search answers from Net's cache without either.
         val generation = parsed.generation()
         val json = Net.cached("ocr:" + Net.sha256(jpeg)) {
+            // Only on a cache miss: the work that encoded the picture may have been superseded
+            // while the cache was checked, and the request would send it after all.
+            if (cancelled()) throw java.util.concurrent.CancellationException("cloud OCR superseded")
             val key = Vault.get(App.instance, "google_key")
                 ?: throw IOException(App.instance.getString(R.string.net_cloud_ocr_key))
             val body = JSONObject().put("requests", JSONArray().put(JSONObject()

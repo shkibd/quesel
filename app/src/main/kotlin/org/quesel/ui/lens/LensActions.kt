@@ -19,6 +19,7 @@ import org.quesel.core.net.Feature
 import org.quesel.core.net.ImageProvider
 import org.quesel.core.ocr.Paragraphs
 import org.quesel.core.net.ProviderOrder
+import org.quesel.core.net.TranslationPlan
 import org.quesel.core.net.TranslationRoute
 import org.quesel.ml.LocalMt
 import org.quesel.ml.LocalOcr
@@ -108,6 +109,23 @@ class LensActions(private val activity: LensActivity) {
             ?: runSafely { sourceTranslator() }.getOrElse { return false } // no translator set up: nothing is sent
         return if (chosen != null) chosen != "local"
         else listOf(Prefs.translateEngine, Prefs.translateFallback).any { it != "local" && it != "none" }
+    }
+
+    /**
+     * The plan the current translation route resolves to now, or null when it cannot be kept: an
+     * online engine the user removed, or the settings' chain when it may upload.
+     */
+    fun currentTranslationPlan(): TranslationPlan? {
+        val engine = runSafely { routeEngine() }
+        return if (engine.isSuccess) planOf(engine.getOrNull()) else null
+    }
+
+    /** The plan that runs [engine] (null: the current route); null when it cannot be kept safely. */
+    private fun planOf(engine: String?): TranslationPlan? = when {
+        engine == TranslationRoute.LOCAL -> TranslationPlan.Local
+        engine != null -> TranslationPlan.Provider(engine).takeIf { Engines.translatorReady(it.id) }
+        translationMayUpload() -> null
+        else -> TranslationPlan.Settings
     }
 
     fun enterTranslate(engine: String? = null) {
@@ -296,8 +314,10 @@ class LensActions(private val activity: LensActivity) {
         activity.recordHistory(org.quesel.core.history.HistoryKind.TEXT, page.provider.id, q,
             url = page.url, thumb = thumb)
         if (Prefs.resultsInBrowser) { browserTab(page.url); return }
-        panel.showWeb(ResultKind.TEXT, engines, engine) { e -> textSearch(q, e) }
-        panel.setPage(ResultKind.TEXT, engines, engine, page.url) { e -> textSearch(q, e) }
+        // History, the page and the chip row all name the provider that really answers; a custom
+        // template without %s falls back to DuckDuckGo above.
+        panel.showWeb(ResultKind.TEXT, engines, page.provider.id) { e -> textSearch(q, e) }
+        panel.setPage(ResultKind.TEXT, engines, page.provider.id, page.url) { e -> textSearch(q, e) }
         panel.loadWeb(page.url)
     }
 
@@ -321,6 +341,8 @@ class LensActions(private val activity: LensActivity) {
     fun translateText(t: String, engine: String? = null) {
         activity.translationRoute.pick(engine)
         activity.translateEngine = engine ?: runSafely { sourceTranslator() }.getOrNull() ?: Prefs.translateEngine
+        // Remember the route this run takes, so an interruption can decide whether it may resume.
+        areas.current?.translationPlan = currentTranslationPlan()
         val sent0 = Net.sent.get()
         activity.work(activity.getString(R.string.ov_translating), { w ->
             Translation.translate(listOf(t), engine = routeEngine(), source = activity.translateSource, cancelled = { w.isCancelled })

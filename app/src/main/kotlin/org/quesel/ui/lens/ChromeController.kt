@@ -13,6 +13,7 @@ import com.google.android.material.textfield.TextInputEditText
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.capture.CaptureMode
+import org.quesel.core.net.SelectionRetry
 import org.quesel.core.settings.ScreenAction
 import org.quesel.ui.AiChat
 import org.quesel.ui.AreaTabs
@@ -249,7 +250,12 @@ class ChromeController(private val activity: LensActivity) {
             when {
                 activity.lens.modes.translate -> { activity.lens.overlays = emptyList(); activity.actions.enterTranslate() }
                 activity.lens.modes.text -> activity.selection.enterText()
-                else -> activity.selRectF?.let { activity.selection.onSelection(it, if (activity.selText != null) SelectionAction.TEXT else activity.areas.current?.action ?: SelectionAction.TEXT) }
+                else -> {
+                    // Only actions that read the screen depend on the source; an image search or
+                    // "none" must not run again (an image search would upload the picture twice).
+                    val action = if (activity.selText != null) SelectionAction.TEXT else activity.areas.current?.action ?: SelectionAction.TEXT
+                    if (SelectionRetry.usesSource(action)) activity.selRectF?.let { activity.selection.onSelection(it, action) }
+                }
             }
         }
         activity.modes.addOnButtonCheckedListener { _, id, checked ->
