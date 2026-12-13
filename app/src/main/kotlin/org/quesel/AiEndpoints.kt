@@ -39,6 +39,7 @@ object AiEndpoints {
 
     private const val KEY_PREFIX = "secret_ai_key_"
     fun keyName(id: String): String = KEY_PREFIX + id
+    fun isKeyName(name: String) = name.startsWith(KEY_PREFIX)
 
     /** [endpoint]'s key, only when [endpoint]'s address (the one the request uses) is the server it was stored for. */
     fun key(endpoint: AiEndpoint): String? = ApiKeys.bound(keyName(endpoint.id), endpoint.url)

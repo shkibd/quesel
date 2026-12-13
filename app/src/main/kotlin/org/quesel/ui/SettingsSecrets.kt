@@ -67,7 +67,18 @@ internal fun SectionFragment.setupSecrets() {
         val oldUrl = Prefs.libreUrl
         val app = requireContext().applicationContext
         SettingsVault.submit {
-            if (!Vault.has(app, "libre_key") || AiEndpoints.sameServer(oldUrl, newUrl)) return@submit
+            val stored = runSafely { Vault.get(app, "libre_key") }.getOrNull() ?: return@submit
+            when (BoundKey.read(stored, newUrl)) {
+                is BoundKey.Read.Match -> return@submit
+                // Typed before any address: it belongs to the first one set. Keys are never bound
+                // on read, so until this runs the key is not sent anywhere.
+                is BoundKey.Read.Unbound -> {
+                    if (oldUrl.isBlank() && newUrl.isNotBlank()) runSafely { Vault.put(app, "libre_key", BoundKey.bind(newUrl, stored)) }
+                        .onFailure { if (org.quesel.BuildConfig.DEBUG) android.util.Log.w("Quesel", "libre key not bound: ${it.javaClass.simpleName}") }
+                    if (oldUrl.isBlank()) return@submit
+                }
+                BoundKey.Read.Elsewhere -> Unit
+            }
             val error = runSafely { Vault.put(app, "libre_key", null) }.exceptionOrNull()
             App.ui {
                 if (!isAdded) return@ui

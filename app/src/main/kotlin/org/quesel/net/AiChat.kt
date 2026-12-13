@@ -11,13 +11,10 @@ import java.io.IOException
 
 /** One OpenAI-compatible chat completion; also the cloud AI translation engine. */
 object AiChat {
-    /** Works with OpenAI, OpenRouter, Ollama, llama.cpp, vLLM... */
-    fun ask(endpoint: AiEndpoint, key: String?, prompt: String, jpegs: List<ByteArray>, feature: Feature = Feature.AI): String =
-        ask(endpoint, { key }, prompt, jpegs, feature)
-
     /**
-     * [key] is read only on a cache miss: a repeated prompt or image is answered from Net's RAM
-     * cache without a Keystore call or the multi-MB Base64/JSON body. [validate] runs inside the
+     * Works with OpenAI, OpenRouter, Ollama, llama.cpp, vLLM... [key] is read only on a cache
+     * miss, after the cache key took the key revision: a repeated prompt or image is answered from
+     * Net's RAM cache without a Keystore call or the multi-MB Base64/JSON body. [validate] runs inside the
      * cached computation: a reply it rejects throws and is not stored, so the next try asks the
      * endpoint again instead of replaying it.
      */

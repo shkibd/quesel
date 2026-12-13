@@ -20,9 +20,12 @@ object BoundKey {
         object Elsewhere : Read()
     }
 
-    /** The stored form of [key] for [server]; a blank [server] stores it unbound. */
+    /**
+     * The stored form of [key] for [server]; a blank [server] stores it unbound. The key is trimmed
+     * here: once the server is in front of it, trimming the stored value cannot reach its start.
+     */
     fun bind(server: String, key: String): String =
-        if (server.isBlank()) key else MARK + server.trim() + "\n" + key
+        if (server.isBlank()) key.trim() else MARK + server.trim() + "\n" + key.trim()
 
     /** [stored] checked against [server], the address the request is about to use. */
     fun read(stored: String, server: String): Read {

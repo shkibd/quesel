@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicLong
 import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.core.net.Policy
+import org.quesel.core.net.TrafficTotals
 
 class BlockedException(msg: String) : IOException(msg)
 class HttpException(val code: Int, val body: ByteArray) : IOException(App.instance.getString(R.string.ml_http_status, code))
@@ -33,6 +34,12 @@ class Response(val code: Int, val headers: Map<String, List<String>>, val body: 
  */
 object Net {
     val sent = AtomicLong(); val received = AtomicLong()
+    // Per thread as well: an action's notice counts the bytes its own thread sent, not those of
+    // other requests running at the same time.
+    private val threadSent = ThreadLocal.withInitial { longArrayOf(0L) }
+
+    /** Bytes this thread has sent through [request]; a notice takes the difference around its work. */
+    fun sentByThisThread(): Long = threadSent.get()?.get(0) ?: 0L
 
     init {
         // Never let the JDK store cookies for us.
@@ -149,6 +156,7 @@ object Net {
                 c.setFixedLengthStreamingMode(body.size)
                 c.outputStream.use { it.write(body) }
                 sent.addAndGet(body.size.toLong())
+                threadSent.get()?.let { it[0] += body.size.toLong() }
             }
             val code = c.responseCode
             val stream = if (code >= 400) c.errorStream else c.inputStream
@@ -193,8 +201,9 @@ object Net {
         val boot = android.provider.Settings.Global.getInt(App.instance.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
         val sp = Prefs.sp
         val sameBoot = sp.getInt("stat_boot", -1) == boot
-        // A first reading (or one after a reset) only sets the base; a new boot counts from zero.
-        fun grown(now: Long, key: String) = if (!sp.contains(key)) 0L else if (sameBoot) (now - sp.getLong(key, now)).coerceAtLeast(0) else now
+        // A first reading (or one after a reset) only sets the base: App takes one at start, before
+        // any request, so nothing is lost. A new boot counts from zero.
+        fun grown(now: Long, key: String) = TrafficTotals.grown(now, if (sp.contains(key)) sp.getLong(key, now) else null, sameBoot)
         sp.edit()
             .putLong("stat_sent", sp.getLong("stat_sent", 0) + grown(tx, "stat_base_tx"))
             .putLong("stat_received", sp.getLong("stat_received", 0) + grown(rx, "stat_base_rx"))

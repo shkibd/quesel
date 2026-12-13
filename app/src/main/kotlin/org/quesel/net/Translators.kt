@@ -2,6 +2,7 @@ package org.quesel.net
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.quesel.AiEndpoint
 import org.quesel.AiEndpoints
 import org.quesel.App
 import org.quesel.Prefs
@@ -27,11 +28,23 @@ private interface CloudTranslator {
 object Translators {
     private val providers = mapOf(
         Translator.DEEPL to DeepL, Translator.GOOGLE to GoogleCloud, Translator.MICROSOFT to Microsoft,
-        Translator.LIBRETRANSLATE to LibreTranslate, Translator.AI to AiTranslator,
+        Translator.LIBRETRANSLATE to LibreTranslate,
     )
 
-    fun translate(engine: Translator, texts: List<String>, target: String, source: String?, cancelled: () -> Boolean = { false }): List<String> =
-        (providers[engine] ?: throw IOException(App.instance.getString(R.string.net_unknown_translation_engine, engine.id))).translate(texts, target, source, cancelled)
+    /**
+     * [ai] is the endpoint the caller resolved (and keyed its cache on); without it the first one in
+     * the chat order is read here. One snapshot for both keeps the answer and its cache key in step
+     * when the order changes in between.
+     */
+    fun translate(engine: Translator, texts: List<String>, target: String, source: String?,
+                  cancelled: () -> Boolean = { false }, ai: AiEndpoint? = null): List<String> {
+        if (engine == Translator.AI) {
+            val endpoint = ai ?: AiEndpoints.firstInChatOrder() ?: throw IOException(App.instance.getString(R.string.net_no_ai_endpoint))
+            return AiTranslator.translate(endpoint, texts, target, source, cancelled)
+        }
+        val provider = providers[engine] ?: throw IOException(App.instance.getString(R.string.net_unknown_translation_engine, engine.id))
+        return provider.translate(texts, target, source, cancelled)
+    }
 }
 
 private object DeepL : CloudTranslator {
@@ -142,10 +155,9 @@ private object LibreTranslate : CloudTranslator {
     }
 }
 
-private object AiTranslator : CloudTranslator {
-    override fun translate(texts: List<String>, target: String, source: String?, cancelled: () -> Boolean): List<String> {
+private object AiTranslator {
+    fun translate(endpoint: AiEndpoint, texts: List<String>, target: String, source: String?, cancelled: () -> Boolean): List<String> {
         if (cancelled()) throw CancellationException("translation cancelled")
-        val endpoint = AiEndpoints.firstInChatOrder() ?: throw IOException(App.instance.getString(R.string.net_no_ai_endpoint))
         // Each segment is one JSON string: a line break or a fake "[0]" marker in the text cannot
         // be mistaken for the next segment. The answer is checked for exactly one string per input.
         val segments = JSONArray(texts)

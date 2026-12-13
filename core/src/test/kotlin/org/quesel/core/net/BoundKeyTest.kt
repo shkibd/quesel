@@ -44,4 +44,12 @@ class BoundKeyTest {
         assertFalse(BoundKey.sameServer("https://a.example", "https://b.example"))
         assertFalse(BoundKey.sameServer("/relative", "/relative"))
     }
+
+    @Test
+    fun aPastedKeyLosesItsSurroundingWhitespace() {
+        // The Vault trims the whole stored record, which cannot reach the key behind the server.
+        val stored = BoundKey.bind("https://api.example.com/v1", "  sk-3 \n")
+        assertEquals(BoundKey.Read.Match("sk-3"), BoundKey.read(stored.trim(), "https://api.example.com/v1"))
+        assertEquals("sk-4", BoundKey.bind("", "\tsk-4 "))
+    }
 }

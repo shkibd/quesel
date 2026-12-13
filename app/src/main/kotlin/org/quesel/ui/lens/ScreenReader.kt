@@ -151,7 +151,9 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
     fun withScreenText(partial: Boolean = false, next: (List<TextLine>) -> Unit) {
         lines?.let { next(it); return }
         val f = frames.frame ?: return
-        val t0 = SystemClock.elapsedRealtime(); val sent0 = Net.sent.get()
+        val t0 = SystemClock.elapsedRealtime()
+        // What this read uploaded, counted on its own thread: other requests at the same time do not count.
+        val sentBytes = java.util.concurrent.atomic.AtomicLong()
         // A long screenshot is always read on device: its height, however ordinary, must not
         // bring the overlay's online path into play (FEATURES.md).
         val long = !OcrUploadPolicy.cloudEligible(frames.kind)
@@ -195,8 +197,9 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
             if (cloud) {
                 val jpeg = frames.jpegOf(f, null, CloudCrop.MAX_SIDE, 90)
                 if (w.isCancelled) throw CancellationException("screen read superseded")
-                CompletableFuture.completedFuture(Read(
-                    withAppText(CloudOcr.run(jpeg, CloudCrop.backScale(f.width, f.height))), LocalOcr.Counts()))
+                val s0 = Net.sentByThisThread()
+                val cloudLines = try { CloudOcr.run(jpeg, CloudCrop.backScale(f.width, f.height)) } finally { sentBytes.set(Net.sentByThisThread() - s0) }
+                CompletableFuture.completedFuture(Read(withAppText(cloudLines), LocalOcr.Counts()))
             } else linesWithin(w) { !w.isCancelled }.thenApply { read -> read ?: run {
                 // The read failed or timed out: read the frame again, on the pool thread this
                 // continuation runs on, so no worker waits for the pre-read.
@@ -206,7 +209,7 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         }) { r ->
             r.onSuccess { read ->
                 got(read, activity.getString(R.string.ov_ms_sent, SystemClock.elapsedRealtime() - t0,
-                    Formatter.formatShortFileSize(activity, Net.sent.get() - sent0)))
+                    Formatter.formatShortFileSize(activity, sentBytes.get())))
             }.onFailure { activity.fail(it) { withScreenText(partial, next) } }
         }
     }

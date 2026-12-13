@@ -122,15 +122,17 @@ object Engines {
     /** Translates a batch of texts. [source] may be null (auto); [cancelled] stops a per-text fallback. */
     fun translateCloud(engine: Translator, texts: List<String>, target: String, source: String?, cancelled: () -> Boolean = { false }): List<String> {
         // Everything that changes the answer is in the key: engine, its server, both languages.
+        // The AI endpoint is resolved once: the cache key and the request use the same one.
+        val ai = if (engine == Translator.AI) AiEndpoints.firstInChatOrder() else null
         val server = when (engine) {
             Translator.LIBRETRANSLATE -> Prefs.libreUrl
             // The id and key revision too: two accounts on one server and model answer apart.
-            Translator.AI -> AiEndpoints.firstInChatOrder()?.let { "${it.id}|${org.quesel.ApiKeys.revision()}|${it.url}|${it.model}" }.orEmpty()
+            Translator.AI -> ai?.let { "${it.id}|${org.quesel.ApiKeys.revision()}|${it.url}|${it.model}" }.orEmpty()
             Translator.MICROSOFT -> Prefs.msRegion
             else -> ""
         }
         val key = "tr:${engine.id}:$server:${source ?: "auto"}:$target:" + Net.sha256(texts.joinToString("\u0000").toByteArray())
-        return Net.cached(key) { Translators.translate(engine, texts, target, source, cancelled) }
+        return Net.cached(key) { Translators.translate(engine, texts, target, source, cancelled, ai) }
     }
 
     // ---------------------------------------------------------------- AI (OpenAI-compatible)
@@ -138,6 +140,7 @@ object Engines {
     val aiConfigured get() = AiEndpoints.usable.isNotEmpty()
 
     /** One chat completion; [jpegs] are sent as separate image parts. Works with OpenAI, OpenRouter, Ollama, llama.cpp, vLLM... */
-    fun ask(endpoint: AiEndpoint, key: String?, prompt: String, jpegs: List<ByteArray>, feature: Feature = Feature.AI): String =
+    /** [key] is read only on a cache miss (see [AiChat.ask]), after the cache key's key revision. */
+    fun ask(endpoint: AiEndpoint, key: () -> String?, prompt: String, jpegs: List<ByteArray>, feature: Feature = Feature.AI): String =
         AiChat.ask(endpoint, key, prompt, jpegs, feature)
 }

@@ -1,10 +1,7 @@
 package org.quesel.net
 
 import org.quesel.Prefs
-import java.util.concurrent.Callable
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Future
-import java.util.concurrent.FutureTask
+import org.quesel.core.net.SingleFlight
 
 /**
  * [Net]'s answers kept in RAM (never on disk) for the cache time the user chose, keyed by a hash
@@ -35,7 +32,7 @@ internal object AnswerCache {
         while ((cache.size > 48 || cachedBytes > CACHE_BYTES) && it.hasNext()) { cachedBytes -= it.next().value.bytes; it.remove() }
     }
     private const val CACHE_BYTES = 16L shl 20
-    private val inflight = ConcurrentHashMap<String, Future<Any>>()
+    private val inflight = SingleFlight<String>()
     /** Bumped by [clear]: a request that started before a clear does not store its answer. */
     private var cacheGen = 0
 
@@ -52,22 +49,12 @@ internal object AnswerCache {
             cache.values.removeAll { e -> (now - e.at >= ttl).also { if (it) cachedBytes -= e.bytes } }
             cache[key]?.let { return it.value as T }
         }
-        val task = FutureTask(Callable<Any> { compute() })
-        val existing = inflight.putIfAbsent(key, task as Future<Any>)
-        try {
-            // Run inside the try: the in-flight entry is removed whatever happens.
-            val f = existing ?: task.also { it.run() }
-            val v = f.get() as T
-            // Only the caller that ran the request stores it: the waiters got the same answer.
-            if (existing == null && ttl > 0) {
+        // The generation is part of the in-flight key: after a clear, nobody joins older work.
+        return inflight.run("$gen\u0000$key", compute) { v ->
+            if (ttl > 0) {
                 val e = Entry(android.os.SystemClock.elapsedRealtime(), v, estimate(v))
                 synchronized(cache) { if (gen == cacheGen) put(key, e) }
             }
-            return v
-        } catch (e: java.util.concurrent.ExecutionException) {
-            throw e.cause ?: e
-        } finally {
-            if (existing == null) inflight.remove(key)
         }
     }
 
