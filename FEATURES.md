@@ -340,7 +340,7 @@ In **Overlay**:
 
 - **Export settings** writes a JSON settings file with preference values only, not history, models or API keys; keys are never exported.
 - **Import settings** reads a Quesel settings file and skips unknown keys, wrong types and values outside a setting's choices or slider range; it asks separately to confirm settings that decide where data is sent (service URLs, engines, network rules) and applies them only if accepted.
-- **Reset to defaults** clears every setting after confirmation and keeps API keys and downloaded models; neither file contains the history; Android backup and device transfer exclude the app's data.
+- **Reset to defaults** clears every setting after confirmation, removes the AI endpoints with their keys, and keeps the translation providers' keys and downloaded models; neither file contains the history; Android backup and device transfer exclude the app's data.
 
 ## About Quesel
 - **About Quesel** shows the app version and the privacy summary: no accounts, analytics, ads, crash reporting or Google Play services; screenshots stay in memory and are discarded when the overlay closes.
