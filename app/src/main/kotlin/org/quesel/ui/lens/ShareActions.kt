@@ -176,6 +176,9 @@ class ShareActions(private val activity: LensActivity) {
     fun record(kind: HistoryKind, provider: String, text: String, url: String = "", from: String = "",
                to: String = "", thumb: Rect?) {
         if (!Prefs.historyOn) return
+        // A Clear history tapped while the thumbnail is made must win: the store drops an entry
+        // whose result came before the latest clear.
+        val clears = HistoryStore.clearCount()
         // The task is skipped once the overlay is released; `always` then writes the text entry
         // without a thumbnail, so a result recorded just before a close is never lost.
         var stored = false
@@ -186,13 +189,13 @@ class ShareActions(private val activity: LensActivity) {
             try {
                 // The store crops/scales this software copy on this thread and copies it again;
                 // our copy stays ours and is recycled after the synchronous part returned.
-                HistoryStore.record(activity.sourceName, kind, provider, text, url, from, to, frame = crop)
+                HistoryStore.record(activity.sourceName, kind, provider, text, url, from, to, frame = crop, clearsSeen = clears)
                 stored = true
             } finally {
                 crop?.recycle()
             }
         }, always = {
-            if (!stored) HistoryStore.record(activity.sourceName, kind, provider, text, url, from, to)
+            if (!stored) HistoryStore.record(activity.sourceName, kind, provider, text, url, from, to, clearsSeen = clears)
         })
     }
 
