@@ -292,17 +292,19 @@ class LongCapture(private val svc: EdgeService) {
             val bmp = composed.getOrNull()
             val failed = bmp == null && st.frameCount > 0
             App.ui {
-                if (!cancelled) {
-                    EdgeModes.longFinished(this)
-                    (reason ?: notice)?.let { Toast.makeText(svc, it, Toast.LENGTH_LONG).show() }
-                    if (bmp != null) { ScreenText.clear(); Shot.open(svc, bmp, null, startPackage, CaptureKind.LONG) } // no older read joins it
-                    else if (failed) Toast.makeText(svc, svc.getString(R.string.ov_long_too_large), Toast.LENGTH_LONG).show()
-                } else bmp?.recycle() // a newer capture took over while this one was composed
+                // A lock, rotation or teardown while composing opens nothing, nor does a lock not yet broadcast.
+                EdgeModes.longFinished(this)
+                if (cancelled || EdgeService.instance !== svc || svc.keyguardLocked()) { bmp?.recycle(); return@ui }
+                (reason ?: notice)?.let { Toast.makeText(svc, it, Toast.LENGTH_LONG).show() }
+                if (bmp != null) { ScreenText.clear(); Shot.open(svc, bmp, null, startPackage, CaptureKind.LONG) } // no older read joins it
+                else if (failed) Toast.makeText(svc, svc.getString(R.string.ov_long_too_large), Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    fun rotated() = abort(svc.getString(R.string.ov_long_stopped_rotated))
+    /** Rotation or a lock: a running capture stops; one being composed opens nothing. */
+    fun rotated() { if (run) abort(svc.getString(R.string.ov_long_stopped_rotated)) else cancelled = true }
+    fun screenLocked() { if (run) cancel() else cancelled = true }
     /** Ends without opening anything. */
     private fun abort(reason: String) {
         if (!run) return

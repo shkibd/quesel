@@ -172,8 +172,9 @@ private fun EdgeService.capture(mode: CaptureMode?, done: (() -> Unit)?, id: Int
         return
     }
     // The app on screen now: kept with the history entry, and checked against the exclusions.
-    val source = appOnScreen()
+    var source = appOnScreen()
     if (excludedOnScreen()) { done?.invoke(); return }
+    val window = activeWindowKey()
     Shot.t0 = SystemClock.elapsedRealtime()
     ScreenText.start(this)
     takeShot { bmp, code ->
@@ -190,6 +191,14 @@ private fun EdgeService.capture(mode: CaptureMode?, done: (() -> Unit)?, id: Int
         Shot.mark("screenshot")
         // A capture cancelled before it finished, or a service that stopped meanwhile, opens nothing.
         if (droppedCapture == id || EdgeService.instance !== this) { if (isCurrent()) ScreenText.clear(); bmp.recycle(); done?.invoke(); return@takeShot }
+        // Another window came up while the overlays left the screen (the hide delay, a queued
+        // shot): the app text and the source app were read for the one before. The text is
+        // dropped, so OCR reads these pixels, and the source is taken again.
+        val windowNow = activeWindowKey()
+        val sourceNow = appOnScreen()
+        if ((window.isNotEmpty() && windowNow.isNotEmpty() && windowNow != window) || sourceNow != source) {
+            ScreenText.clear(); source = sourceNow
+        }
         if (holding) { held = bmp; heldSource = source; heldMode = mode } else Shot.open(this, bmp, mode, source)
         done?.invoke()
     }

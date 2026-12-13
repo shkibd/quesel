@@ -19,9 +19,8 @@ class ShareProvider : ContentProvider() {
         const val AUTHORITY_SUFFIX = ".share"
         private val lock = Any()
         private const val LIFETIME_MS = 120_000L
-        /** One share: its file name, bytes and expiry on the elapsed-time clock, swapped together. */
+        /** The current share: its file name, bytes and expiry (elapsed time). An older URI gets nothing. */
         private class Share(val name: String, val bytes: ByteArray, val until: Long)
-        /** The current share. An older URI gets nothing. */
         @Volatile private var current: Share? = null
         /** Which share the pending expiry belongs to; an older expiry must not clear a newer share. */
         private var generation = 0
@@ -30,11 +29,8 @@ class ShareProvider : ContentProvider() {
             val n = "selection-${java.util.UUID.randomUUID()}.jpg"
             current = Share(n, jpeg, android.os.SystemClock.elapsedRealtime() + LIFETIME_MS)
             val mine = ++generation
-            // The callback frees the bytes; the deadline checked on every read is what ends the
-            // share, since a handler delay can run late (deep sleep, a busy main thread).
-            App.main.postDelayed({
-                synchronized(lock) { if (generation == mine) current = null }
-            }, LIFETIME_MS)
+            // This frees the bytes; the deadline checked on each read ends the share, as a delay can run late.
+            App.main.postDelayed({ synchronized(lock) { if (generation == mine) current = null } }, LIFETIME_MS)
             Uri.parse("content://$pkg$AUTHORITY_SUFFIX/$n")
         }
 

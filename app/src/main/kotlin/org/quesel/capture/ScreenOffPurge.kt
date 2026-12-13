@@ -42,6 +42,8 @@ internal object ScreenOffPurge {
         Shot.clear()
         ScreenText.clear()
         EdgeService.instance?.dropHeld()
+        // A long capture whose frames are still being stitched must not open after the lock.
+        EdgeModes.onLocked()
         // An overlay that was waiting for the finger to lift must not wait for ever: with no grace
         // left, a stopped overlay closes itself instead of re-checking every 500 ms.
         Shot.graceUntil = 0

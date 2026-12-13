@@ -59,6 +59,9 @@ object EdgeModes {
 
     fun onScroll() { live?.onScroll() }
 
+    /** A lock or screen-off: a long capture, running or being composed, opens nothing. */
+    fun onLocked() { longShot?.screenLocked() }
+
     /** A long capture cannot stitch frames of two orientations; live translation's boxes are stale. */
     fun onRotated() {
         longShot?.rotated()

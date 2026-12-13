@@ -98,7 +98,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
                 Net.clearCache(); org.quesel.net.CloudOcr.clearCache(); org.quesel.ml.LocalMt.clearCache()
             } else {
                 // A shorter time applies to what is kept already: expired entries go now.
-                Net.sweepCache(); org.quesel.ml.LocalMt.sweepCache()
+                org.quesel.net.AnswerCache.sweep.now(); org.quesel.ml.LocalMt.sweepCache()
             }
         }
     }

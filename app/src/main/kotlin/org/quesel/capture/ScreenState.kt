@@ -46,6 +46,17 @@ fun EdgeService.appOnScreen(): String =
     focusedPackage().orEmpty().takeIf { it != packageName }.orEmpty()
         .ifEmpty { foreground.takeIf { it != packageName }.orEmpty() }
 
+/**
+ * The active window as "package#window id", or empty when it is Quesel's own (the strip being
+ * held is the active window then) or unknown. Sampled before and after a screenshot: two
+ * different known windows mean the app text and the source may describe another screen.
+ */
+fun EdgeService.activeWindowKey(): String {
+    val root = rootInActiveWindow ?: return ""
+    val pkg = root.packageName?.toString()
+    return (if (pkg == null || pkg == packageName) "" else "$pkg#${root.windowId}").also { recycle(root) }
+}
+
 private fun EdgeService.focusedPackage(): String? {
     val root = rootInActiveWindow ?: return null
     return root.packageName?.toString().also { recycle(root) }

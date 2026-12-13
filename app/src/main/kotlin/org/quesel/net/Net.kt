@@ -192,10 +192,6 @@ object Net {
     fun <T : Any> cached(key: String, compute: () -> T): T = AnswerCache.get(key, compute)
 
     fun clearCache() = AnswerCache.clear()
-    /** See [AnswerCache.deadline]. */
-    fun cacheDeadline(key: String, value: Any): Long? = AnswerCache.deadline(key, value)
-    /** Drops expired answers now: the cache time was shortened. */
-    fun sweepCache() = AnswerCache.sweep.now()
 
     /**
      * Data used: everything this app sent and received, from Android's per-app counters, so the

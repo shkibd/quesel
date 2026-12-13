@@ -41,16 +41,6 @@ object HistoryStore {
      */
     private val clears = AtomicInteger()
 
-    /**
-     * Whether a search from [source] may be kept: not from an excluded app, and not from an
-     * unknown app while any app is excluded. Checked when the entry is asked for and again when it
-     * is written, so an app excluded in between keeps nothing.
-     */
-    private fun eligible(source: String): Boolean {
-        val excluded = Prefs.excludedApps
-        return source !in excluded && !(source.isEmpty() && excluded.isNotEmpty())
-    }
-
     /** The clear count to pass to [record] when the recording starts on a later thread. */
     fun clearCount(): Int = clears.get()
     /**
@@ -61,14 +51,14 @@ object HistoryStore {
      */
     fun record(source: String, kind: HistoryKind, provider: String, text: String, url: String = "", from: String = "",
                to: String = "", thumb: Bitmap? = null, clearsSeen: Int = clears.get()) {
-        if (!Prefs.historyOn || clears.get() != clearsSeen || !eligible(source)) {
+        if (!Prefs.historyOn || clears.get() != clearsSeen || !HistoryFit.eligible(source, Prefs.excludedApps)) {
             thumb?.recycle(); return
         }
         queue.submit {
             try {
                 // Checked again when the write runs: a clear, or history or pictures turned off
                 // since, stops what was queued before.
-                if (clears.get() != clearsSeen || !Prefs.historyOn || !eligible(source)) return@submit
+                if (clears.get() != clearsSeen || !Prefs.historyOn || !HistoryFit.eligible(source, Prefs.excludedApps)) return@submit
                 // Locked (the key works only unlocked): nothing is encoded or saved, never in plain.
                 val entries = loadOrNull() ?: return@submit
                 val now = System.currentTimeMillis()
@@ -82,11 +72,8 @@ object HistoryStore {
                 val entry = HistoryEntry(id, now, kind, provider, fit.text, source, fit.url, from, to, name, fit.shortened)
                 // Full volume: the entry is not saved, nor is its thumbnail kept.
                 if (files.append(entry)) cache = entries + entry
-                else {
-                    // A failed append may have left part of a line: read from disk next time.
-                    cache = null
-                    if (name.isNotEmpty()) File(files.thumbs, name).delete()
-                }
+                // A failed append may have left part of a line: the list is read from disk next time.
+                else { cache = null; if (name.isNotEmpty()) File(files.thumbs, name).delete() }
                 pruneNow(now, sweep = false)
             } finally {
                 thumb?.recycle()
@@ -158,11 +145,8 @@ object HistoryStore {
         files.thumbs.listFiles()?.filter { it.name !in referenced }?.forEach { it.delete() }
     }
 
-    /**
-     * Writes [entries] to disk, then makes them the in-memory list. A failed write may have
-     * replaced some segments already, so the old list is dropped too: the next use reads what is
-     * on disk instead of writing back entries that are no longer there.
-     */
+    /** Writes [entries] to disk, then makes them the in-memory list. A failed write may have replaced some
+     *  segments already: the old list goes too, and the next use reads what is on disk. */
     private fun publish(entries: List<HistoryEntry>): Boolean = write(entries).also { cache = if (it) entries else null }
     private fun write(entries: List<HistoryEntry>): Boolean = files.write(entries)
 

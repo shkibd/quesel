@@ -1,6 +1,7 @@
 package org.quesel.core.history
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,5 +43,15 @@ class HistoryFitTest {
         // No DuckDuckGo fallback for a configurable provider: the saved query goes nowhere.
         assertEquals(null, org.quesel.core.net.TextSearch.builtIn("searxng", "a b"))
         assertEquals(null, org.quesel.core.net.TextSearch.builtIn("custom", "a b"))
+    }
+
+    @Test
+    fun excludedAndUnknownSourcesAreNotKept() {
+        assertTrue(HistoryFit.eligible("com.example", emptySet()))
+        assertTrue(HistoryFit.eligible("", emptySet()))
+        assertFalse(HistoryFit.eligible("com.bank", setOf("com.bank")))
+        assertTrue(HistoryFit.eligible("com.example", setOf("com.bank")))
+        // Unknown while anything is excluded: it might be the excluded app.
+        assertFalse(HistoryFit.eligible("", setOf("com.bank")))
     }
 }

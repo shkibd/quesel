@@ -247,28 +247,20 @@ object Web {
 
     /** The site-data generation an upload on this thread saw when it read its cookies. */
     private val uploadGeneration = ThreadLocal<Int>()
-
     /** Cookies for [url] as kept by the WebView, to send with a native upload to the same site. */
     fun cookies(url: String): String? { // no WebView installed or updating: the upload goes without cookies
         uploadGeneration.set(WebClear.generation)
         return runSafely { if (WebClear.await()) CookieManager.getInstance().getCookie(url) else null }.getOrNull()
     }
-
-    /**
-     * Keeps an upload's cookies for the result page; with no WebView installed they are dropped.
-     * Only for the upload that read [cookies] on this thread, and only if site data was not
-     * cleared since: an answer arriving after a clear must not restore what the clear removed.
-     */
+    /** Keeps an upload's cookies for the result page (none without a WebView): only for the upload that read
+     *  [cookies] on this thread, and only if no site-data clear started since, which they would undo. */
     fun storeCookies(url: String, setCookie: List<String>?) {
         val seen = uploadGeneration.get()
         uploadGeneration.remove()
         if (setCookie.isNullOrEmpty() || seen == null) return
         org.quesel.runSafely {
             val cm = CookieManager.getInstance()
-            val stored = synchronized(WebClear.siteDataLock) {
-                (seen == WebClear.generation).also { fresh -> if (fresh) setCookie.forEach { cm.setCookie(url, it) } }
-            }
-            if (stored) cm.flush()
+            if (synchronized(WebClear.siteDataLock) { (seen == WebClear.generation).also { if (it) setCookie.forEach { c -> cm.setCookie(url, c) } } }) cm.flush()
         }.onFailure { if (org.quesel.BuildConfig.DEBUG) android.util.Log.w("Quesel", "cookies not stored: ${it.javaClass.simpleName}") }
     }
 

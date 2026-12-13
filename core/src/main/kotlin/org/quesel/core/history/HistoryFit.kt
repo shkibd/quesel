@@ -28,4 +28,12 @@ object HistoryFit {
         val urlKept = url.length <= maxUrl
         return Fitted(keptText, if (urlKept) url else "", textCut || (!urlKept && !rebuildable))
     }
+
+    /**
+     * Whether a search from [source] (empty: unknown) may be kept: not from an excluded app, and
+     * not from an unknown one while any app is excluded. The store checks it when an entry is asked
+     * for and again when it is written, so an app excluded in between keeps nothing.
+     */
+    fun eligible(source: String, excluded: Set<String>): Boolean =
+        source !in excluded && !(source.isEmpty() && excluded.isNotEmpty())
 }
