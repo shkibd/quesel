@@ -29,7 +29,10 @@ class SearchFragment : M3PreferenceFragment() {
         val group: String = "",
         val visible: () -> Boolean = { true },
         val open: () -> Fragment,
-    )
+    ) {
+        /** The searchable text, normalized once when the index is built. */
+        val hay: String = "$title $summary $section $group".lowercase(Locale.ROOT)
+    }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext())
@@ -45,8 +48,7 @@ class SearchFragment : M3PreferenceFragment() {
         val hits = index(requireContext()).filter { e ->
             // A preference hidden by the current choices has no visible target on its page.
             if (!e.visible()) return@filter false
-            val hay = "${e.title} ${e.summary} ${e.section} ${e.group}".lowercase(Locale.ROOT)
-            words.all { it in hay }
+            words.all { it in e.hay }
         }
         for (e in hits) screen.addPreference(Preference(requireContext()).apply {
             isIconSpaceReserved = false
@@ -118,8 +120,8 @@ class SearchFragment : M3PreferenceFragment() {
                                 fragment?.endsWith("ModelsFragment") == true -> {
                                     // ModelsFragment has no focus extra; three entry points cover it.
                                     add(Entry(title, key, title, ctx.getString(R.string.set_models_search_summary)) { ModelsFragment() })
-                                    add(Entry(ctx.getString(R.string.set_on_device_models), null, ctx.getString(R.string.set_text_recognition), ctx.getString(R.string.set_text_search_summary)) { ModelsFragment() })
-                                    add(Entry(ctx.getString(R.string.set_on_device_models), null, ctx.getString(R.string.set_translation_models), ctx.getString(R.string.set_translation_search_summary)) { ModelsFragment() })
+                                    add(Entry(ctx.getString(R.string.set_on_device_models), null, ctx.getString(R.string.set_text_recognition), ctx.getString(R.string.set_text_search_summary)) { ModelsTextFragment() })
+                                    add(Entry(ctx.getString(R.string.set_on_device_models), null, ctx.getString(R.string.set_translation_models), ctx.getString(R.string.set_translation_search_summary)) { ModelsTranslationFragment() })
                                 }
                                 fragment == null -> {
                                     val settingsTitle = ctx.getString(R.string.set_settings)
@@ -175,7 +177,7 @@ class SearchFragment : M3PreferenceFragment() {
                 for ((name, title) in fields) {
                     val visible = { name != "hold" && name != "open" || t.gestureOrNull == TriggerGesture.HOLD }
                     add(Entry(activation, t.key(name), title, "", triggerTitle, visible = visible) {
-                        TriggerFragment().apply { arguments = bundleOf("id" to t.id, "title" to triggerTitle) }
+                        TriggerFragment().apply { arguments = bundleOf("id" to t.id, "title" to triggerTitle, "focus" to t.key(name)) }
                     })
                 }
             }

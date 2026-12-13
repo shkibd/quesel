@@ -34,6 +34,9 @@ class ShareProvider : ContentProvider() {
             Uri.parse("content://$pkg$AUTHORITY_SUFFIX/$n")
         }
 
+        /** Drops [uri]'s bytes while it is the current offer: a failed or superseded share must not stay readable. */
+        fun release(uri: Uri) = synchronized(lock) { if (current?.name == uri.lastPathSegment) current = null }
+
         private fun current(uri: Uri): ByteArray? = current
             ?.takeIf { it.name == uri.lastPathSegment && android.os.SystemClock.elapsedRealtime() < it.until }?.bytes
     }

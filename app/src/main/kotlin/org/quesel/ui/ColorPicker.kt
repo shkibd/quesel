@@ -108,22 +108,22 @@ class SvSquare @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
     private val rect = RectF()
     private val corner = context.dpF(12f)
     private val marker = context.dpF(10f)
-    private var shaderFor = Triple(-1f, 0, 0) // the gradient's hue and size: rebuilt only when they change
+    /** The gradient's hue and size: scalars, so a draw allocates nothing. */
+    private var shaderHue = -1f; private var shaderWidth = 0; private var shaderHeight = 0
 
     init {
         isClickable = true
         isFocusable = true
-        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_more_saturated)) { _, _ -> s = (s + 0.1f).coerceAtMost(1f); onChange(s, v); true }
-        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_less_saturated)) { _, _ -> s = (s - 0.1f).coerceAtLeast(0f); onChange(s, v); true }
-        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_brighter)) { _, _ -> v = (v + 0.1f).coerceAtMost(1f); onChange(s, v); true }
-        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_darker)) { _, _ -> v = (v - 0.1f).coerceAtLeast(0f); onChange(s, v); true }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_more_saturated)) { _, _ -> s = (s + 0.1f).coerceAtMost(1f); onChange(s, v); announceForAccessibility(context.getString(R.string.set_colour_saturation, Math.round(s * 100f))); true }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_less_saturated)) { _, _ -> s = (s - 0.1f).coerceAtLeast(0f); onChange(s, v); announceForAccessibility(context.getString(R.string.set_colour_saturation, Math.round(s * 100f))); true }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_brighter)) { _, _ -> v = (v + 0.1f).coerceAtMost(1f); onChange(s, v); announceForAccessibility(context.getString(R.string.set_colour_brightness, Math.round(v * 100f))); true }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_darker)) { _, _ -> v = (v - 0.1f).coerceAtLeast(0f); onChange(s, v); announceForAccessibility(context.getString(R.string.set_colour_brightness, Math.round(v * 100f))); true }
     }
 
     override fun onDraw(c: Canvas) {
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
-        val key = Triple(hue, width, height)
-        if (key != shaderFor) {
-            shaderFor = key
+        if (hue != shaderHue || width != shaderWidth || height != shaderHeight) {
+            shaderHue = hue; shaderWidth = width; shaderHeight = height
             val pure = Color.HSVToColor(floatArrayOf(hue, 1f, 1f))
             // White, black and transparent are colour-space primitives of the gradient, not roles.
             paint.shader = ComposeShader(
@@ -161,8 +161,8 @@ class HueBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null
     init {
         isClickable = true
         isFocusable = true
-        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_previous_hue)) { _, _ -> hue = (hue - 10f + 360f) % 360f; onChange(hue); true }
-        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_next_hue)) { _, _ -> hue = (hue + 10f) % 360f; onChange(hue); true }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_previous_hue)) { _, _ -> hue = (hue - 10f + 360f) % 360f; onChange(hue); announceForAccessibility(context.getString(R.string.set_colour_hue, Math.round(hue))); true }
+        ViewCompat.addAccessibilityAction(this, context.getString(R.string.set_colour_next_hue)) { _, _ -> hue = (hue + 10f) % 360f; onChange(hue); announceForAccessibility(context.getString(R.string.set_colour_hue, Math.round(hue))); true }
     }
 
     override fun onDraw(c: Canvas) {

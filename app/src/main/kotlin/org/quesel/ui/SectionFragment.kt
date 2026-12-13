@@ -5,6 +5,8 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.icu.text.ListFormatter
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.Formatter
@@ -15,9 +17,14 @@ import androidx.preference.Preference
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.capture.ReadyHint
+import org.quesel.core.capture.ReadyTrigger
 import org.quesel.capture.SystemBubble
 import org.quesel.capture.A11yState
+import org.quesel.capture.Triggers
 import org.quesel.capture.accessibilityState
+import org.quesel.core.capture.TriggerEdge
+import org.quesel.core.capture.TriggerGesture
 import org.quesel.core.settings.BubbleStyle
 import org.quesel.core.settings.CaptureFilter
 import org.quesel.core.settings.CapturePalette
@@ -78,6 +85,10 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         findPreference<Preference>("theme_mode")?.isEnabled = Prefs.themeBackground != ThemeBackground.CUSTOM
         findPreference<Preference>("theme_black")?.isEnabled = Prefs.themeBackground != ThemeBackground.CUSTOM
         listOf("capture_strength", "capture_grain").forEach { findPreference<Preference>(it)?.isVisible = f != CaptureFilter.NONE }
+        // Android before 13 ignores the marker; only keyboards that honour it can hide the text.
+        findPreference<Preference>("copy_sensitive")?.summary =
+            if (Build.VERSION.SDK_INT < 33) getString(R.string.set_copy_sensitive_summary_old)
+            else getString(R.string.set_copy_sensitive_summary)
     }
 
     override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
@@ -150,6 +161,11 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         val assistant = c.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
         val state = accessibilityState(c)
         val setup = state != A11yState.STOPPED && (ocrMissing || (state == A11yState.OFF && !assistant))
+        // The instruction follows the strips that can actually fire, not a fixed bottom edge.
+        val ready = if (state == A11yState.RUNNING) ReadyHint.of(
+            Triggers.all.map { ReadyTrigger(it.enabled, it.edgeSide, it.gestureKind) },
+            bubble = Prefs.bubbleOn, assistant = assistant,
+        ) else null
         pref.title = when {
             state == A11yState.STOPPED -> getString(R.string.set_a11y_stopped)
             setup -> getString(R.string.set_setup_needed)
@@ -160,10 +176,10 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
                 state == A11yState.STOPPED -> getString(R.string.set_a11y_stopped_hint)
                 setup && state == A11yState.OFF -> getString(R.string.set_setup_needed_hint)
                 setup -> getString(R.string.set_setup_models_hint)
-                state == A11yState.RUNNING -> getString(R.string.set_a11y_on)
+                state == A11yState.RUNNING -> readyHint(c, ready ?: ReadyHint.None)
                 else -> getString(R.string.set_a11y_off_hint)
             })
-            if (assistant) append("\n" + getString(R.string.set_assistant_hint))
+            if (assistant && ready != ReadyHint.Assistant) append("\n" + getString(R.string.set_assistant_hint))
         }
         // Opening the app is often what restarts a stopped service: look once more after the
         // moment it needs to connect, so the row does not keep a stale warning.
@@ -173,6 +189,36 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
             else startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             true
         }
+    }
+
+    /** The whole sentence for [hint]; the edges and the gesture are arguments of one resource. */
+    private fun readyHint(c: Context, hint: ReadyHint): String = when (hint) {
+        is ReadyHint.Gesture -> {
+            val action = c.getString(when (hint.gesture) {
+                TriggerGesture.HOLD -> R.string.set_ready_hold_action
+                TriggerGesture.DOUBLE -> R.string.set_ready_double_action
+                TriggerGesture.SWIPE -> R.string.set_ready_swipe_action
+            })
+            val edges = edgeNames(c, hint.edges)
+            c.getString(if (hint.edges.size == 1) R.string.set_ready_gesture_one else R.string.set_ready_gesture_edges, action, edges)
+        }
+        is ReadyHint.Mixed -> c.getString(
+            if (hint.edges.size == 1) R.string.set_ready_mixed_one else R.string.set_ready_mixed_edges,
+            edgeNames(c, hint.edges),
+        )
+        ReadyHint.Assistant -> c.getString(R.string.set_ready_assistant)
+        ReadyHint.Bubble -> c.getString(R.string.set_ready_bubble)
+        ReadyHint.None -> c.getString(R.string.set_ready_no_trigger)
+    }
+
+    private fun edgeNames(c: Context, edges: List<TriggerEdge>): String =
+        ListFormatter.getInstance().format(*edges.map { c.getString(edgeName(it)) }.toTypedArray())
+
+    private fun edgeName(edge: TriggerEdge): Int = when (edge) {
+        TriggerEdge.BOTTOM -> R.string.set_edge_name_bottom
+        TriggerEdge.TOP -> R.string.set_edge_name_top
+        TriggerEdge.LEFT -> R.string.set_edge_name_left
+        TriggerEdge.RIGHT -> R.string.set_edge_name_right
     }
 
     internal fun refresh() {

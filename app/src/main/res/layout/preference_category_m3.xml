@@ -10,7 +10,7 @@
     android:paddingStart="?android:attr/listPreferredItemPaddingStart"
     android:paddingEnd="?android:attr/listPreferredItemPaddingEnd">
 
-    <include layout="@layout/image_frame" />
+    <include layout="@layout/preference_icon_frame" />
 
     <RelativeLayout
         android:layout_width="0dp"

@@ -1,7 +1,6 @@
 package org.quesel
 
 import org.json.JSONObject
-import org.quesel.core.settings.ImportPass
 import org.quesel.core.settings.ImportedSettings
 import org.quesel.core.settings.SettingType
 import org.quesel.core.settings.SettingsImport
@@ -16,10 +15,6 @@ import org.quesel.net.Net
  * [SettingsImport].
  */
 object SettingsFile {
-    /** Older exports chose what happens after a selection with these two switches. */
-    private const val LEGACY_AUTO_IMAGE = "auto_image_search"
-    private const val LEGACY_AUTO_OCR = "auto_ocr_selection"
-
     /** Export everything except secrets (Vault), traffic counters, cached host counts and the key migration's state. */
     fun exportJson(): String {
         val o = org.json.JSONObject()
@@ -46,8 +41,6 @@ object SettingsFile {
         /** The keys whose value in the file is invalid and will not be imported. */
         val skipped: List<String> get() = imported.skipped
     }
-
-    private fun sensitive(k: String) = SettingsSensitivity.isSensitive(k)
 
     /** Parses and checks [raw] once; throws [IllegalArgumentException] when it is not a settings file. */
     fun parse(raw: String): Parsed {
@@ -126,38 +119,47 @@ object SettingsFile {
      * Applies [parsed]; the settings in [Parsed.changes] only when [withSensitive]. Unknown keys,
      * values of the wrong type and addresses the network rules reject are skipped, so a file
      * cannot break the app; [ImportResult.skipped] names them.
+     *
+     * The preference writes are staged before the one editor is applied: from that point on a
+     * failing cleanup (migration, retiring endpoint keys) is reported as [ImportResult.partial],
+     * never as a failed import, because the preferences have already changed. Each cleanup step is
+     * idempotent and is retried once.
      */
     fun importJson(parsed: Parsed, withSensitive: Boolean): ImportResult {
         val imported = parsed.imported
+        val plan = SettingsImport.plan(imported.values, withSensitive, parsed.fileHasAfterSelect)
         val endpointsBefore = AiEndpoints.all
         val libreBefore = Prefs.libreUrl
         val e = Prefs.sp.edit()
-        var n = 0
-        for ((k, v) in imported.values) {
-            if (sensitive(k) && !withSensitive) continue
-            when (v) {
-                is Boolean -> e.putBoolean(k, v)
-                is Int -> e.putInt(k, v)
-                is String -> e.putString(k, v)
-                is Set<*> -> e.putStringSet(k, v.map { it.toString() }.toSet())
-            }
-            n++
+        for (write in plan.writes) when (val v = write.value) {
+            is Boolean -> e.putBoolean(write.key, v)
+            is Int -> e.putInt(write.key, v)
+            is String -> e.putString(write.key, v)
+            is Set<*> -> e.putStringSet(write.key, v.map { it.toString() }.toSet())
         }
-        // The legacy pair is sensitive, and the migration only helps when both reach the app:
-        // dropping after_select for a "Skip these" import would silently reset the user's choice.
-        val legacyImported = imported.values.keys.any { it == LEGACY_AUTO_IMAGE || it == LEGACY_AUTO_OCR }
-        val pass = if (withSensitive) ImportPass.APPLY_ALL else ImportPass.APPLY_SAFE
-        if (SettingsImport.dropsStoredAfterSelect(pass, parsed.fileHasAfterSelect, legacyImported)) e.remove("after_select")
+        if (plan.removeAfterSelect) e.remove("after_select")
         e.apply()
-        Prefs.migrate()
-        AiEndpoints.dropMovedKeys(endpointsBefore)
+        val failures = ArrayList<String>()
+        cleanup("migration", failures) { Prefs.migrate() }
+        cleanup("endpoint keys", failures) { AiEndpoints.dropMovedKeys(endpointsBefore) }
         // The LibreTranslate key belongs to its server: a file that moves the URL drops it.
-        if (Prefs.libreUrl != libreBefore && !AiEndpoints.sameServer(libreBefore, Prefs.libreUrl)) Vault.put(App.instance, "libre_key", null)
+        if (Prefs.libreUrl != libreBefore && !AiEndpoints.sameServer(libreBefore, Prefs.libreUrl)) {
+            cleanup("LibreTranslate key", failures) { Vault.put(App.instance, "libre_key", null) }
+        }
         // A rejected value is named whatever the user chose for the sensitive settings: the file
         // could not supply it, so dropping it silently would hide a bad or partial export.
-        return ImportResult(n, imported.skipped)
+        return ImportResult(plan.applied, imported.skipped, failures)
+    }
+
+    /** Runs one idempotent cleanup step, retrying once; [failures] gets the step's name if it stays failed. */
+    private fun cleanup(name: String, failures: MutableList<String>, step: () -> Unit) {
+        if (runSafely(step).isSuccess) return
+        if (runSafely(step).isFailure) failures += name
     }
 
     /** What [importJson] applied, and the keys whose value was dropped or trimmed as invalid. */
-    class ImportResult(val applied: Int, val skipped: List<String>)
+    class ImportResult(val applied: Int, val skipped: List<String>, val failedCleanup: List<String>) {
+        /** Preferences were applied but a cleanup step could not finish: report it as partial. */
+        val partial: Boolean get() = failedCleanup.isNotEmpty()
+    }
 }

@@ -4,10 +4,15 @@ import android.net.Uri
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.preference.Preference
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.quesel.AiEndpoints
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.SettingsFile
+import org.quesel.ml.LangId
+import org.quesel.ml.LocalMt
+import org.quesel.net.CloudOcr
+import org.quesel.net.Net
 import org.quesel.runSafely
 
 /** Settings exports are a few kilobytes: anything this large is not one. */
@@ -37,7 +42,7 @@ internal class SettingsBackup(private val f: SectionFragment) {
                 val out = resolver.openOutputStream(uri) ?: error(App.instance.getString(R.string.set_file_cannot_open))
                 out.use { it.write(json.toByteArray()) }
             }
-            App.ui { if (f.isAdded) f.snack(r.fold({ f.getString(R.string.set_settings_exported) }, { f.getString(R.string.set_export_failed, it.message) })) }
+            App.ui { if (f.isUiLive) f.snack(r.fold({ f.getString(R.string.set_settings_exported) }, { f.getString(R.string.set_export_failed, it.message) })) }
         }
     }
 
@@ -60,7 +65,7 @@ internal class SettingsBackup(private val f: SectionFragment) {
                 val parsed = SettingsFile.parse(raw)
                 parsed to parsed.changes
             }
-            App.ui { if (f.isAdded) read.fold({ (parsed, changes) -> confirmImport(parsed, changes) }, { f.snack(f.getString(R.string.set_import_failed, it.message)) }) }
+            App.ui { if (f.isUiLive) read.fold({ (parsed, changes) -> confirmImport(parsed, changes) }, { f.snack(f.getString(R.string.set_import_failed, it.message)) }) }
         }
     }
 
@@ -95,15 +100,21 @@ internal class SettingsBackup(private val f: SectionFragment) {
         // The import can write the Vault: keep it on the same ordered queue as the key dialogs.
         SettingsVault.submit {
             val r = runSafely { SettingsFile.importJson(parsed, withSensitive) }
+            // A file can replace the blocklist sources, provider addresses and the endpoint list:
+            // the compiled lists and cached answers are stale even when no screen is left to report to.
+            r.onSuccess {
+                Blocklist.drop()
+                Net.clearCache()
+            }
             App.ui {
-                if (!f.isAdded) return@ui
+                if (!f.isUiLive) return@ui
                 r.onSuccess { result ->
                     // The invalid values were listed before the import; the result only counts.
-                    f.snack(f.getString(R.string.set_imported_settings, result.applied))
+                    f.snack(if (result.partial) f.getString(R.string.set_imported_settings_partly, result.applied)
+                        else f.getString(R.string.set_imported_settings, result.applied))
                     relaunch()
                 }
                     .onFailure { f.snack(f.getString(R.string.set_import_failed, it.message)) }
-                if (r.isSuccess) Blocklist.drop()
             }
         }
     }
@@ -111,16 +122,39 @@ internal class SettingsBackup(private val f: SectionFragment) {
     private fun confirmReset() {
         MaterialAlertDialogBuilder(f.requireContext()).setTitle(R.string.set_reset_question)
             .setMessage(R.string.set_reset_message)
-            .setPositiveButton(R.string.set_reset) { _, _ ->
+            .setPositiveButton(R.string.set_reset) { _, _ -> reset() }
+            .setNegativeButton(R.string.set_cancel, null).show()
+    }
+
+    /**
+     * The reset runs in the same ordered queue as endpoint saves, deletes and imports, so a save
+     * submitted before it cannot run after it or write a key after [AiEndpoints.forgetAllKeys]
+     * listed the names. The screen is refreshed only after that ordered work finished.
+     */
+    private fun reset() {
+        SettingsVault.submit {
+            val r = runSafely {
                 Prefs.sp.edit().clear().apply()
                 // The reset empties the AI endpoint list: their keys would be left with no endpoint.
                 // The translation providers' keys stay, as the dialog says.
-                org.quesel.AiEndpoints.forgetAllKeys()
-                Blocklist.drop()
+                AiEndpoints.forgetAllKeys()
+            }
+            // Not preferences: compiled blocklists and answers cached under the old configuration.
+            Blocklist.drop()
+            Net.clearCache()
+            CloudOcr.clearCache()
+            LocalMt.clearCache()
+            LangId.clearCache()
+            App.ui {
+                if (!f.isUiLive) return@ui
+                if (r.isFailure) {
+                    f.snack(f.getString(R.string.set_reset_failed, r.exceptionOrNull()?.message))
+                    return@ui
+                }
                 AppCompatDelegate.setDefaultNightMode(Theming.nightMode())
                 relaunch()
             }
-            .setNegativeButton(R.string.set_cancel, null).show()
+        }
     }
 
     private fun relaunch() {

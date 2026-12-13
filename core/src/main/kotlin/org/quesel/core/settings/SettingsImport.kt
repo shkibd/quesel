@@ -11,6 +11,18 @@ class ImportedSettings(val values: Map<String, Any>, val skipped: List<String>)
 /** How a settings file is used: a preview changes nothing, an apply may include the sensitive part. */
 enum class ImportPass { PREVIEW, APPLY_SAFE, APPLY_ALL }
 
+/** One preference value a staged [SettingsImport.plan] writes: a Boolean, Int, String or Set<*>. */
+class ImportWrite(val key: String, val value: Any)
+
+/**
+ * The preference writes an import stages before the app touches the preferences. Sensitive keys
+ * are left out unless the user chose to apply them; [removeAfterSelect] is the separate decision
+ * about the stored after-selection choice, and [applied] is the count the user is told.
+ */
+class ImportPlan(val writes: List<ImportWrite>, val removeAfterSelect: Boolean) {
+    val applied: Int get() = writes.size
+}
+
 /**
  * The pure import checks that are more than a type or range: URL addresses, the endpoint list,
  * the blocklist URL lines and the multipart field name. [isAllowedUrl] is the caller's network
@@ -98,6 +110,21 @@ object SettingsImport {
      */
     fun dropsStoredAfterSelect(pass: ImportPass, fileHasAfterSelect: Boolean, legacyKeysImported: Boolean): Boolean =
         pass == ImportPass.APPLY_ALL && !fileHasAfterSelect && legacyKeysImported
+
+    /**
+     * Stages [values] for an apply: the writes a [withSensitive] import makes, in file order, and
+     * whether the stored `after_select` must go before the app's migration rebuilds it from the
+     * legacy pair. Nothing here touches a preference, so the app can build one editor and treat a
+     * failure after the write as a partial import rather than a failed one.
+     */
+    fun plan(values: Map<String, Any>, withSensitive: Boolean, fileHasAfterSelect: Boolean): ImportPlan {
+        val writes = values.entries
+            .filter { withSensitive || !SettingsSensitivity.isSensitive(it.key) }
+            .map { ImportWrite(it.key, it.value) }
+        val legacyImported = values.keys.any { it == "auto_image_search" || it == "auto_ocr_selection" }
+        val pass = if (withSensitive) ImportPass.APPLY_ALL else ImportPass.APPLY_SAFE
+        return ImportPlan(writes, dropsStoredAfterSelect(pass, fileHasAfterSelect, legacyImported))
+    }
 
     /**
      * Endpoint JSON filtered to what the app can store: at most [MAX_ENDPOINTS] entries, an id of

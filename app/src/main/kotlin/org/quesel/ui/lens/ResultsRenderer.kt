@@ -62,7 +62,7 @@ class ResultsRenderer(
         inner.addView(textView(shown, com.google.android.material.R.attr.textAppearanceBodyLarge).apply {
             setTextIsSelectable(true); keepText()
         })
-        val row = buttonRow()
+        val row = buttonRow(inner)
         row.addView(button(context.getString(R.string.ov_copy), R.drawable.ic_copy) { copy(shown.toString()) })
         if (share) row.addView(button(context.getString(R.string.ov_share), R.drawable.ic_share) { this.share(text) })
         inner.addView(row)
@@ -71,7 +71,7 @@ class ResultsRenderer(
     fun card(text: String, action: String?, fn: (() -> Unit)?) {
         val inner = card()
         inner.addView(textView(text, com.google.android.material.R.attr.textAppearanceBodyMedium))
-        if (action != null && fn != null) inner.addView(buttonRow().apply { addView(button(action, null, fn)) })
+        if (action != null && fn != null) inner.addView(buttonRow(inner).apply { addView(button(action, null, fn)) })
     }
 
     fun setActions(vararg a: Triple<String, Int, () -> Unit>) =
@@ -87,7 +87,7 @@ class ResultsRenderer(
             inner.addView(textView(c.text, com.google.android.material.R.attr.textAppearanceBodyLarge).apply {
                 setTextIsSelectable(true); keepText()
             })
-            val row = buttonRow()
+            val row = buttonRow(inner)
             EntityFinder.forCode(c.text).take(2).forEach { a ->
                 row.addView(button(a.label, R.drawable.ic_open) { openCode(c, a.intent) })
             }
@@ -117,8 +117,8 @@ class ResultsRenderer(
         return card.findViewById(R.id.result_card_content)
     }
 
-    private fun buttonRow(): LinearLayout =
-        android.view.LayoutInflater.from(context).inflate(R.layout.item_result_actions, null, false) as LinearLayout
+    private fun buttonRow(parent: LinearLayout): LinearLayout =
+        android.view.LayoutInflater.from(context).inflate(R.layout.item_result_actions, parent, false) as LinearLayout
 
     private fun button(label: String, icon: Int?, fn: () -> Unit) =
         MaterialButton(context, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {

@@ -64,7 +64,16 @@ internal class BubbleWindow(
         if (root != null) return true
         val a = OverlayWindow.area(wm)
         addTarget()
-        val face = LayoutInflater.from(context).inflate(R.layout.bubble_face, null) as MaterialCardView
+        val v = FrameLayout(svc).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            clipChildren = false
+            clipToPadding = false
+            contentDescription = svc.getString(R.string.ov_bubble)
+            isClickable = true
+            isLongClickable = true
+        }
+        // The face goes into [v]; inflating against it gives the card real parent layout parameters.
+        val face = LayoutInflater.from(context).inflate(R.layout.bubble_face, v, false) as MaterialCardView
         face.findViewById<ImageView>(R.id.bubble_face_icon).apply {
             // A package manager that cannot load our own icon leaves the face plain: harmless.
             setImageDrawable(runCatching { svc.applicationInfo.loadIcon(svc.packageManager) }.getOrNull())
@@ -72,15 +81,7 @@ internal class BubbleWindow(
         }
         face.radius = size / 2f
         face.alpha = Prefs.bubbleOpacity.coerceIn(20, 100) / 100f
-        val v = FrameLayout(svc).apply {
-            setBackgroundColor(Color.TRANSPARENT)
-            clipChildren = false
-            clipToPadding = false
-            addView(face, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
-            contentDescription = svc.getString(R.string.ov_bubble)
-            isClickable = true
-            isLongClickable = true
-        }
+        v.addView(face, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
         val p = OverlayWindow.params(win, win, title = "Quesel bubble").apply {
             x = if (Prefs.bubbleOnLeft) a.left else (a.right - win).coerceAtLeast(a.left)
             y = (a.top + (Prefs.bubblePos.coerceIn(0, 100) / 100f * (a.height() - win)).roundToInt())
@@ -273,7 +274,8 @@ internal class BubbleWindow(
     private fun addTarget() {
         val a = OverlayWindow.area(wm)
         val ts = context.dp(64)
-        val v = LayoutInflater.from(context).inflate(R.layout.bubble_target, null) as MaterialCardView
+        // A host parent only supplies layout parameters; the window manager uses its own below.
+        val v = LayoutInflater.from(context).inflate(R.layout.bubble_target, android.widget.FrameLayout(context), false) as MaterialCardView
         v.radius = ts / 2f
         v.contentDescription = context.getString(R.string.bubble_off_target)
         v.alpha = 0f

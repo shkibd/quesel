@@ -35,7 +35,9 @@ internal class BubbleMenu(private val svc: EdgeService) {
     fun show(anchor: Rect, actions: List<TileAction>, onAction: (TileAction) -> Unit): Boolean {
         dismiss()
         val inflater = LayoutInflater.from(context)
-        val card = inflater.inflate(R.layout.bubble_menu, null) as MaterialCardView
+        val frame = OutsideTouchFrame(context).apply { setBackgroundColor(Color.TRANSPARENT) }
+        // Inflate against the window's own host so the row has layout parameters from a real parent.
+        val card = inflater.inflate(R.layout.bubble_menu, frame, false) as MaterialCardView
         val rows = card.findViewById<LinearLayout>(R.id.bubble_menu_rows)
         for (action in actions) {
             val row = inflater.inflate(R.layout.bubble_menu_row, rows, false) as TextView
@@ -54,10 +56,7 @@ internal class BubbleMenu(private val svc: EdgeService) {
         val left = (if (anchor.centerX() < area.centerX()) anchor.right + gap else anchor.left - width - gap)
             .coerceIn(area.left, (area.right - width).coerceAtLeast(area.left))
         val top = anchor.top.coerceIn(area.top, (area.bottom - height).coerceAtLeast(area.top))
-        val frame = OutsideTouchFrame(context).apply {
-            setBackgroundColor(Color.TRANSPARENT)
-            addView(card, FrameLayout.LayoutParams(width, height))
-        }
+        frame.addView(card, FrameLayout.LayoutParams(width, height))
         val lp = OverlayWindow.params(width, height, watchOutsideTouch = true, title = "Quesel bubble menu").apply {
             x = left
             y = top

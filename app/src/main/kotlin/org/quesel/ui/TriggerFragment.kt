@@ -81,5 +81,7 @@ class TriggerFragment : M3PreferenceFragment() {
         fun sync(g: TriggerGesture?) { hold.isVisible = g == TriggerGesture.HOLD; open.isVisible = g == TriggerGesture.HOLD }
         sync(t.gestureOrNull)
         findPreference<ListPreference>(t.key("gesture"))?.setOnPreferenceChangeListener { _, v -> sync(TriggerGesture.of(v as String)); true }
+        // A search result opens the page scrolled to its own field, not only to the trigger.
+        arguments?.getString("focus")?.let { key -> findPreference<Preference>(key)?.takeIf { it.isVisible }?.let { scrollToPreference(it) } }
     }
 }

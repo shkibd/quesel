@@ -15,9 +15,13 @@ internal fun SectionFragment.setupHistory() {
     }
     findPreference<androidx.preference.SwitchPreferenceCompat>("history_on")?.setOnPreferenceChangeListener { _, v ->
         if (v == false) HistoryStore.count { n ->
-            if (n > 0 && isAdded) MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.set_turn_off_history)
+            // The count runs on the history queue: the page may be gone by now, and the user may
+            // have turned history back on while it was pending.
+            if (n > 0 && isUiLive && !Prefs.historyOn) MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.set_turn_off_history)
                 .setMessage(R.string.set_delete_saved_entries)
-                .setPositiveButton(R.string.set_delete) { _, _ -> HistoryStore.clear { ok -> if (!ok) snack(getString(R.string.set_could_not_clear)) } }
+                .setPositiveButton(R.string.set_delete) { _, _ ->
+                    HistoryStore.clear { ok -> if (!ok && isUiLive) snack(getString(R.string.set_could_not_clear)) }
+                }
                 .setNegativeButton(R.string.set_keep, null).show()
         }
         true
@@ -30,7 +34,7 @@ internal fun SectionFragment.setupHistory() {
         MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.set_clear_history_question)
             .setMessage(R.string.set_clear_history_message)
             .setPositiveButton(R.string.set_clear) { _, _ -> HistoryStore.clear { ok ->
-                snack(if (ok) getString(R.string.set_history_cleared) else getString(R.string.set_could_not_clear))
+                if (isUiLive) snack(if (ok) getString(R.string.set_history_cleared) else getString(R.string.set_could_not_clear))
             } }
             .setNegativeButton(R.string.set_cancel, null).show(); true
     }

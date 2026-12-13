@@ -15,7 +15,7 @@ internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, then: (
     if (ids.isEmpty()) { renderer.card(why, null, null); return }
     val total = ids.sumOf { if (it == Models.RUNTIME) Models.runtimeDownloadSize else Models.pack(it)?.size ?: 0 }
     val names = ids.joinToString(", ") { if (it == Models.RUNTIME) getString(R.string.set_ai_engine, Models.runtimeVersion) else Models.pack(it)?.title ?: it }
-    val prompt = layoutInflater.inflate(R.layout.card_download_prompt, null, false)
+    val prompt = layoutInflater.inflate(R.layout.card_download_prompt, results, false)
     prompt.layoutParams = android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = (this@downloadPrompt as android.content.Context).dp(8) }
     val title = prompt.findViewById<TextView>(R.id.prompt_title)
     val detail = prompt.findViewById<TextView>(R.id.prompt_detail)

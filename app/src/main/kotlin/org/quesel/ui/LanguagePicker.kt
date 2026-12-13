@@ -42,7 +42,9 @@ object LanguagePicker {
         val display = Locale.getDefault()
         fun name(code: String) = Locale.forLanguageTag(code).getDisplayName(display).ifBlank { code }
 
-        val root = LayoutInflater.from(ctx).inflate(R.layout.sheet_language_picker, null)
+        // The bottom sheet wraps this view and sets its layout parameters, so a plain host only
+        // supplies them for the inflation; the sheet container remains the real parent.
+        val root = LayoutInflater.from(ctx).inflate(R.layout.sheet_language_picker, android.widget.FrameLayout(ctx), false)
         val toggle = root.findViewById<MaterialButtonToggleGroup>(R.id.picker_toggle)
         val field = root.findViewById<TextInputEditText>(R.id.picker_field)
         val list = root.findViewById<ListView>(R.id.picker_list)

@@ -112,12 +112,37 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         }
         item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
             override fun onMenuItemActionExpand(i: MenuItem) = true
-            override fun onMenuItemActionCollapse(i: MenuItem) = true.also { search("") }
+            override fun onMenuItemActionCollapse(i: MenuItem) = true.also { clearSearch() }
         })
         return true
     }
 
+    /** Closing the search leaves the results now; a queued query must not pop the next page later. */
+    private fun clearSearch() {
+        pendingQuery = null
+        window.decorView.removeCallbacks(applySearch)
+        val fm = supportFragmentManager
+        if (fm.findFragmentByTag(SearchFragment.TAG) != null) {
+            fm.popBackStack(SearchFragment.TAG, FragmentManager.POP_BACK_STACK_INCLUSIVE)
+            fm.executePendingTransactions()
+        }
+    }
+
     private fun search(q: String) {
+        pendingQuery = q
+        window.decorView.removeCallbacks(applySearch)
+        window.decorView.post(applySearch)
+    }
+
+    /** Coalesces a paste or fast typing into one update; a query before the first page settles sees it. */
+    private var pendingQuery: String? = null
+    private val applySearch = Runnable {
+        val q = pendingQuery ?: return@Runnable
+        pendingQuery = null
+        if (!isFinishing && !isDestroyed) searchNow(q)
+    }
+
+    private fun searchNow(q: String) {
         val fm = supportFragmentManager
         val shown = fm.findFragmentByTag(SearchFragment.TAG) as? SearchFragment
         when {
@@ -126,8 +151,12 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
                 fm.executePendingTransactions()
             }
             shown != null -> shown.update(q)
-            else -> fm.beginTransaction().replace(R.id.container, SearchFragment().apply { arguments = bundleOf("q" to q) }, SearchFragment.TAG)
-                .addToBackStack(SearchFragment.TAG).commit()
+            else -> {
+                fm.beginTransaction().replace(R.id.container, SearchFragment().apply { arguments = bundleOf("q" to q) }, SearchFragment.TAG)
+                    .addToBackStack(SearchFragment.TAG).commit()
+                // The next query change must find the page instead of starting a second one.
+                fm.executePendingTransactions()
+            }
         }
     }
 

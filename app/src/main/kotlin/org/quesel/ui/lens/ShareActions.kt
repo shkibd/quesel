@@ -38,6 +38,8 @@ internal fun webBrowserIntent(url: String): Intent? =
 class ShareActions(private val activity: LensActivity) {
     private val frames get() = activity.frames
     private val renderer get() = activity.renderer
+    /** The latest share tap: an older encode that finishes late must not replace its offer. */
+    private val shareRequest = java.util.concurrent.atomic.AtomicInteger()
 
     fun open(url: String) {
         // Links can come from result pages and SearXNG answers: web addresses only.
@@ -71,19 +73,31 @@ class ShareActions(private val activity: LensActivity) {
     }
 
     fun shareText(t: String) {
-        activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null))
+        // The text stays in the overlay; a missing chooser must not end in an unhandled exception.
+        runSafely {
+            activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null))
+        }.onFailure { activity.notify(activity.getString(R.string.ov_could_not_share_text)) }
     }
 
     fun shareImage(rect: Rect?) {
+        val request = shareRequest.incrementAndGet()
         frames.onWork {
             // A crop that cannot be encoded is a real failure and gets a message, not silence.
             val jpeg = runSafely { frames.selectionJpeg(rect) }.getOrElse {
-                App.ui { if (!activity.isDestroyed) activity.notify(activity.getString(R.string.ov_could_not_share)) }
+                App.ui {
+                    if (shareRequest.get() == request && !activity.isDestroyed) activity.notify(activity.getString(R.string.ov_could_not_share))
+                }
                 return@onWork
             }
+            // A newer tap owns the offer now: this encode must not replace it.
+            if (shareRequest.get() != request) return@onWork
             val uri = ShareProvider.offer(activity.packageName, jpeg)
             App.ui {
-                if (activity.isDestroyed) return@ui
+                // The activity can close while the encode runs; release what the chooser never got.
+                if (shareRequest.get() != request || activity.isDestroyed || activity.isFinishing) {
+                    ShareProvider.release(uri)
+                    return@ui
+                }
                 runSafely {
                     // The clip data gives the chooser a preview thumbnail; the read grant covers it.
                     val send = Intent(Intent.ACTION_SEND).setType("image/jpeg")
@@ -91,7 +105,10 @@ class ShareActions(private val activity: LensActivity) {
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     send.clipData = ClipData.newRawUri("", uri)
                     activity.startActivity(Intent.createChooser(send, null))
-                }.onFailure { activity.notify(activity.getString(R.string.ov_could_not_share)) }
+                }.onFailure {
+                    ShareProvider.release(uri)
+                    activity.notify(activity.getString(R.string.ov_could_not_share))
+                }
             }
         }
     }

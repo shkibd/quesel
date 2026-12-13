@@ -26,6 +26,10 @@
     <string name="set_use_as_assistant_summary">Optional: start Quesel with your device\'s assistant gesture (long-press home / handle). The OS supplies the screenshot; no accessibility service needed.</string>
     <string name="set_on">On</string>
     <string name="set_edge">Edge</string>
+    <string name="set_edge_name_bottom">bottom</string>
+    <string name="set_edge_name_top">top</string>
+    <string name="set_edge_name_left">left</string>
+    <string name="set_edge_name_right">right</string>
     <string name="set_gesture">Gesture</string>
     <string name="set_open_in">Open in</string>
     <string name="set_length">Length (of the edge)</string>
@@ -281,6 +285,7 @@
     <string name="set_offline_summary">Blocks every request the app could make</string>
     <string name="set_copy_sensitive">Hide copied text</string>
     <string name="set_copy_sensitive_summary">Marks copied text as private: Android shows dots instead of it in the copy preview, and keyboards should not keep it in their clipboard history</string>
+    <string name="set_copy_sensitive_summary_old">Marks copied text as private. Android before 13 still shows it in the copy preview; only keyboards that support the marker hide it.</string>
     <string name="set_allowed_per_feature">Allowed per feature</string>
     <string name="set_image_search_uploads">Image search uploads</string>
     <string name="set_online_ocr">Online text recognition</string>
@@ -392,6 +397,16 @@
     <string name="set_traffic_summary">Sent %1$s, received %2$s by Quesel, result pages and model downloads included. Tap to reset.</string>
     <string name="set_ready">Ready</string>
     <string name="set_a11y_on">Accessibility service on: long-press the bottom edge.</string>
+    <string name="set_ready_hold_action">long-press</string>
+    <string name="set_ready_double_action">double-tap</string>
+    <string name="set_ready_swipe_action">swipe in from</string>
+    <string name="set_ready_gesture_one">Accessibility service on: %1$s the %2$s edge.</string>
+    <string name="set_ready_gesture_edges">Accessibility service on: %1$s the %2$s edges.</string>
+    <string name="set_ready_mixed_one">Accessibility service on: use the triggers on the %1$s edge.</string>
+    <string name="set_ready_mixed_edges">Accessibility service on: use the triggers on the %1$s edges.</string>
+    <string name="set_ready_assistant">Accessibility service on: use your assistant gesture.</string>
+    <string name="set_ready_bubble">Accessibility service on: tap the floating bubble.</string>
+    <string name="set_ready_no_trigger">Accessibility service on, but no screen-edge trigger is on. Turn one on under Activation.</string>
     <string name="set_a11y_off_hint">Tap to enable the Quesel accessibility service (bottom-edge trigger).</string>
     <string name="set_a11y_stopped">Quesel stopped</string>
     <string name="set_a11y_stopped_hint">Android stopped the Quesel accessibility service after a crash and starts it again only after a while. Tap here, then turn Quesel off and on to start it now.</string>
@@ -417,9 +432,11 @@
     <string name="set_apply_all">Apply all</string>
     <string name="set_skip_these">Skip these</string>
     <string name="set_imported_settings">Imported %1$d settings</string>
+    <string name="set_imported_settings_partly">Imported %1$d settings, but some stored keys could not be removed.</string>
     <string name="set_reset_question">Reset all settings?</string>
     <string name="set_reset_message">Translation API keys, downloaded models and search history are kept. AI endpoints are removed with their keys.</string>
     <string name="set_reset">Reset</string>
+    <string name="set_reset_failed">Reset failed: %1$s</string>
 
     <!-- Blocklist -->
     <string name="set_blocklist_need_url">Add a blocklist URL or a preset list first</string>
@@ -540,6 +557,9 @@
     <string name="set_colour_darker">Darker</string>
     <string name="set_colour_previous_hue">Previous hue</string>
     <string name="set_colour_next_hue">Next hue</string>
+    <string name="set_colour_saturation">Saturation %1$d%%</string>
+    <string name="set_colour_brightness">Brightness %1$d%%</string>
+    <string name="set_colour_hue">Hue %1$d degrees</string>
 
     <string name="set_slider_value">%1$d %2$s</string>
     <string name="set_encode_failed">could not encode the combined image</string>

@@ -37,6 +37,12 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
 
     open val pageTitle: String? get() = arguments?.getString("title")
 
+    /**
+     * The fragment can still show a dialog or resolve a string: attached, with its view created.
+     * A callback that arrives after the page was left (or across a rotation) must check this.
+     */
+    internal val isUiLive: Boolean get() = isAdded && view != null
+
     /** True while a colour dialog is up: its preference writes stay quiet until it is accepted. */
     internal var colorDialogOpen = false
 

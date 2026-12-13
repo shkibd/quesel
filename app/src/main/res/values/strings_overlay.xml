@@ -154,6 +154,7 @@
     <string name="ov_code_copied">No app can open this code; its text was copied</string>
     <string name="ov_no_app_for_action">No app on this phone can open this</string>
     <string name="ov_could_not_share">Could not share the image</string>
+    <string name="ov_could_not_share_text">Could not share the text</string>
     <string name="ov_saved_to_pictures">Saved to Pictures/Quesel</string>
     <string name="ov_save_failed">Save failed: %1$s</string>
     <string name="ov_error_create_file">Could not create the file</string>
