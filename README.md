@@ -62,7 +62,8 @@ OCR is experimental and still being improved: expect misreadings, especially on 
 - All network access goes through `app/.../net/Net.kt`: global offline switch, per-feature
   rules (allowed / unmetered only / blocked), data use shown in Settings
 - No background work
-- Screenshots stay in memory and are discarded when the overlay closes
+- Screenshots stay in memory and are discarded when the overlay closes; the local history (on by
+  default) keeps text, plus a small picture of the selection only with thumbnails turned on
 - Models download only on request, from pinned URLs, verified by SHA-256
 - API keys encrypted with a non-exportable Android Keystore key
 - Image search results open in a locked-down WebView with trackers blocked, or in your browser
