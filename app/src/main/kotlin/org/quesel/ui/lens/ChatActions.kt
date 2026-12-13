@@ -72,11 +72,11 @@ class ChatActions(private val activity: LensActivity) {
         // The chat belongs to this area: switching away and back reopens its page and provider row.
         panel.setPage(ResultKind.CHAT, ChatProviders.pairs(), site.id, site.url, pick = pagePick)
         panel.show(BottomSheetBehavior.STATE_EXPANDED)
-        activity.workGuarded(activity.getString(R.string.ov_opening_site, site.name), { isCurrent ->
+        activity.workCtl.guarded(activity.getString(R.string.ov_opening_site, site.name), { isCurrent ->
             val jpegs = if (separate) rects.map { frames.selectionJpeg(it) } else listOf(frames.selectionJpeg(null, rects))
             if (!isCurrent()) throw CancellationException("chat superseded")
             ChatSites.script(site, jpegs, prompt)
-        }, watch = watch) { r ->
+        }, watch = watch, dropped = { ChatHandoff.release(it.token) }) { r ->
             r.onSuccess { prepared ->
                 val w = panel.web ?: run { ChatHandoff.release(prepared.token); return@onSuccess }
                 panel.setChatFill(ChatSites.Fill(w, site, prepared) { state ->

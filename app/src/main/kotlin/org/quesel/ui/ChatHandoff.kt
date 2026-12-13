@@ -1,6 +1,7 @@
 package org.quesel.ui
 
 import android.os.SystemClock
+import org.quesel.App
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 
@@ -20,7 +21,12 @@ object ChatHandoff {
             handoffs.entries.removeAll { it.value.expired() }
             // Only the newest hand-overs can still be read; an older page lost its pictures.
             while (handoffs.size >= MAX_HANDOFFS) handoffs.remove(handoffs.keys.first())
-            handoffs[token] = Handoff(host, images, SystemClock.elapsedRealtime() + HANDOFF_TTL_MS)
+            val until = SystemClock.elapsedRealtime() + HANDOFF_TTL_MS
+            handoffs[token] = Handoff(host, images, until)
+            // Expiry also frees the bytes: a hand-over nobody reads again must not stay in memory
+            // until the next one happens to sweep it. (The handler's clock stops in deep sleep, so
+            // this can run late; [serve] checks the expiry itself.)
+            App.main.postDelayed({ release(token) }, EXPIRY, HANDOFF_TTL_MS + 1)
         }
         return token
     }
@@ -32,7 +38,10 @@ object ChatHandoff {
     fun release(token: String) { synchronized(handoffs) { handoffs.remove(token) } }
 
     /** Forgets every pending hand-over (the screen went off). */
-    fun clear() { synchronized(handoffs) { handoffs.clear() } }
+    fun clear() {
+        synchronized(handoffs) { handoffs.clear() }
+        App.main.removeCallbacksAndMessages(EXPIRY)
+    }
 
     private class Handoff(val host: String, val images: List<ByteArray>, val until: Long) {
         fun expired() = SystemClock.elapsedRealtime() > until
@@ -40,6 +49,8 @@ object ChatHandoff {
     private const val HANDOFF_PATH = "/__quesel_handoff/"
     private const val HANDOFF_TTL_MS = 10 * 60_000L
     private const val MAX_HANDOFFS = 2
+    /** The token of the posted expiries, so [clear] can drop them together. */
+    private val EXPIRY = Any()
     /** Pending hand-overs by token, oldest first; read from WebView request threads. */
     private val handoffs = LinkedHashMap<String, Handoff>()
 

@@ -67,16 +67,21 @@ class WorkController(private val activity: LensActivity) {
     /**
      * [work] for a task that can stop early: [task] gets a check for whether its result is still
      * wanted, so a superseded upload does not continue after the user chose another provider or
-     * closed the overlay.
+     * closed the overlay. A result that arrives too late goes to [dropped] instead (on the UI
+     * thread), so a task that registered something, such as a chat hand-over, can undo it.
      */
     fun <T> guarded(label: String?, task: (isCurrent: () -> Boolean) -> T,
-                    watch: List<SelectionAreas.Area> = emptyList(), done: (Result<T>) -> Unit) {
+                    watch: List<SelectionAreas.Area> = emptyList(), dropped: (T) -> Unit = {},
+                    done: (Result<T>) -> Unit) {
         val work = activity.gen.next()
         activity.busyAreas = watch
         busy(true, label)
         activity.frames.onWork {
             val r = runSafely { task { !work.isCancelled && !activity.frames.released } }
-            App.ui { if (!work.isCancelled && !activity.isDestroyed) { busy(false, null); done(r) } }
+            App.ui {
+                if (!work.isCancelled && !activity.isDestroyed) { busy(false, null); done(r) }
+                else r.onSuccess(dropped)
+            }
         }
     }
 

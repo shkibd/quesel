@@ -247,7 +247,7 @@ class LensActivity : AppCompatActivity() {
 
     internal fun <T> workGuarded(label: String?, task: (isCurrent: () -> Boolean) -> T,
                                  watch: List<SelectionAreas.Area> = emptyList(), done: (Result<T>) -> Unit) =
-        workCtl.guarded(label, task, watch, done)
+        workCtl.guarded(label, task, watch, done = done)
 
     internal fun selectionGuard(): () -> Boolean = workCtl.guard()
     internal fun busy(on: Boolean, label: String?) = workCtl.busy(on, label)
