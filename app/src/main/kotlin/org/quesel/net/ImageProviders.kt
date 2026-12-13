@@ -3,12 +3,10 @@ package org.quesel.net
 import android.util.Base64
 import org.json.JSONObject
 import org.quesel.App
-import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.core.net.ImageProvider
 import org.quesel.core.net.ProviderUrls
-import org.quesel.core.settings.SettingsSchema
 import org.quesel.runSafely
 import java.io.IOException
 
@@ -21,11 +19,16 @@ private interface ImageUpload {
 object ImageProviders {
     private val providers = mapOf(
         ImageProvider.GOOGLE to GoogleLens, ImageProvider.BING to Bing, ImageProvider.YANDEX to Yandex,
-        ImageProvider.TINEYE to TinEye, ImageProvider.CUSTOM to Custom,
+        ImageProvider.TINEYE to TinEye,
     )
 
-    fun upload(engine: ImageProvider, jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String =
-        (providers[engine] ?: throw IOException(App.instance.getString(R.string.net_unknown_engine, engine.id))).upload(jpeg, cookies, setCookies)
+    /** Where a custom image search uploads: its address and form field, read once by the caller. */
+    class CustomTarget(val url: String, val field: String)
+
+    fun upload(engine: ImageProvider, jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit,
+               custom: CustomTarget): String =
+        if (engine == ImageProvider.CUSTOM) Custom.upload(jpeg, custom)
+        else (providers[engine] ?: throw IOException(App.instance.getString(R.string.net_unknown_engine, engine.id))).upload(jpeg, cookies, setCookies)
 }
 
 private object Bing : ImageUpload {
@@ -87,11 +90,10 @@ private object GoogleLens : ImageUpload {
     }
 }
 
-private object Custom : ImageUpload {
-    override fun upload(jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String {
-        val url = Prefs.imageCustomUrl.takeIf { it.isNotBlank() } ?: throw IOException(App.instance.getString(R.string.net_no_custom_endpoint))
-        // An old value outside the safe token set falls back to the default field name.
-        val field = SettingsSchema.formFieldName(Prefs.imageCustomField)
+private object Custom {
+    fun upload(jpeg: ByteArray, target: ImageProviders.CustomTarget): String {
+        val url = target.url.takeIf { it.isNotBlank() } ?: throw IOException(App.instance.getString(R.string.net_no_custom_endpoint))
+        val field = target.field
         val mp = Multipart().file(field, "image.jpg", "image/jpeg", jpeg)
         val r = Net.request(Feature.IMAGE, url, "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
         val loc = r.location ?: throw IOException(App.instance.getString(R.string.net_custom_no_redirect, r.code))

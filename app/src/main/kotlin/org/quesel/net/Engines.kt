@@ -95,9 +95,11 @@ object Engines {
      */
     fun reverseImage(engine: String, jpeg: ByteArray, cookies: (String) -> String? = { null },
                      setCookies: (String, List<String>?) -> Unit = { _, _ -> }): String =
-        Net.cached("img:$engine:" + (if (ImageProvider.of(engine) == ImageProvider.CUSTOM)
-            "${Prefs.imageCustomUrl}|${SettingsSchema.formFieldName(Prefs.imageCustomField)}:" else "") + Net.sha256(jpeg)) {
-            ImageProviders.upload(ImageProvider.of(engine) ?: throw IOException(App.instance.getString(R.string.net_unknown_image_engine, engine)), jpeg, cookies, setCookies)
+        // The custom address and field are read once: the cache key and the upload use the same.
+        ImageProviders.CustomTarget(Prefs.imageCustomUrl, SettingsSchema.formFieldName(Prefs.imageCustomField)).let { custom ->
+            Net.cached("img:$engine:" + (if (ImageProvider.of(engine) == ImageProvider.CUSTOM) "${custom.url}|${custom.field}:" else "") + Net.sha256(jpeg)) {
+                ImageProviders.upload(ImageProvider.of(engine) ?: throw IOException(App.instance.getString(R.string.net_unknown_image_engine, engine)), jpeg, cookies, setCookies, custom)
+            }
         }
 
     // ---------------------------------------------------------------- cloud translation
@@ -124,15 +126,15 @@ object Engines {
         // Everything that changes the answer is in the key: engine, its server, both languages.
         // The AI endpoint is resolved once: the cache key and the request use the same one.
         val ai = if (engine == Translator.AI) AiEndpoints.firstInChatOrder() else null
-        val server = when (engine) {
-            Translator.LIBRETRANSLATE -> Prefs.libreUrl
+        // The server or region is read once too, for the same reason.
+        val server = Translators.serverOf(engine)
+        val keyed = when (engine) {
             // The id and key revision too: two accounts on one server and model answer apart.
             Translator.AI -> ai?.let { "${it.id}|${org.quesel.ApiKeys.revision()}|${it.url}|${it.model}" }.orEmpty()
-            Translator.MICROSOFT -> Prefs.msRegion
-            else -> ""
+            else -> server
         }
-        val key = "tr:${engine.id}:$server:${source ?: "auto"}:$target:" + Net.sha256(texts.joinToString("\u0000").toByteArray())
-        return Net.cached(key) { Translators.translate(engine, texts, target, source, cancelled, ai) }
+        val key = "tr:${engine.id}:$keyed:${source ?: "auto"}:$target:" + Net.sha256(texts.joinToString("\u0000").toByteArray())
+        return Net.cached(key) { Translators.translate(engine, texts, target, source, cancelled, ai, server) }
     }
 
     // ---------------------------------------------------------------- AI (OpenAI-compatible)
