@@ -47,7 +47,8 @@ object Shot {
         if (org.quesel.BuildConfig.DEBUG && t0 != 0L) android.util.Log.d("Quesel", "$what +${android.os.SystemClock.elapsedRealtime() - t0} ms")
     }
 
-    @Synchronized fun clear() { bitmap?.recycle(); bitmap = null }
+    /** Drops the parked frame with the app and capture kind it describes: nothing of it stays. */
+    @Synchronized fun clear() { bitmap?.recycle(); bitmap = null; source = ""; kind = CaptureKind.SCREEN }
 
     /** Frees a parked frame no overlay took within a few seconds (low memory). */
     @Synchronized fun dropStale() { if (bitmap != null && android.os.SystemClock.elapsedRealtime() - at > 10_000) clear() }

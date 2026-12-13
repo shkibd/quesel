@@ -18,22 +18,28 @@ class ShareProvider : ContentProvider() {
     companion object {
         const val AUTHORITY_SUFFIX = ".share"
         private val lock = Any()
-        /** The current share: its file name and bytes, swapped together. An older URI gets nothing. */
-        @Volatile private var current: Pair<String, ByteArray>? = null
+        private const val LIFETIME_MS = 120_000L
+        /** One share: its file name, bytes and expiry on the elapsed-time clock, swapped together. */
+        private class Share(val name: String, val bytes: ByteArray, val until: Long)
+        /** The current share. An older URI gets nothing. */
+        @Volatile private var current: Share? = null
         /** Which share the pending expiry belongs to; an older expiry must not clear a newer share. */
         private var generation = 0
 
         fun offer(pkg: String, jpeg: ByteArray): Uri = synchronized(lock) {
             val n = "selection-${java.util.UUID.randomUUID()}.jpg"
-            current = n to jpeg
+            current = Share(n, jpeg, android.os.SystemClock.elapsedRealtime() + LIFETIME_MS)
             val mine = ++generation
+            // The callback frees the bytes; the deadline checked on every read is what ends the
+            // share, since a handler delay can run late (deep sleep, a busy main thread).
             App.main.postDelayed({
                 synchronized(lock) { if (generation == mine) current = null }
-            }, 120_000)
+            }, LIFETIME_MS)
             Uri.parse("content://$pkg$AUTHORITY_SUFFIX/$n")
         }
 
-        private fun current(uri: Uri): ByteArray? = current?.takeIf { it.first == uri.lastPathSegment }?.second
+        private fun current(uri: Uri): ByteArray? = current
+            ?.takeIf { it.name == uri.lastPathSegment && android.os.SystemClock.elapsedRealtime() < it.until }?.bytes
     }
 
     override fun onCreate() = true
