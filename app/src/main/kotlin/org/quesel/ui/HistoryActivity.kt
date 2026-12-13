@@ -306,7 +306,7 @@ class HistoryActivity : AppCompatActivity() {
 
     private fun closeWeb() {
         webPanel.visibility = View.GONE
-        web?.apply { stopLoading(); loadUrl("about:blank"); clearHistory() }
+        web?.let(Web::blank)
         backCallback.isEnabled = searchItem?.isActionViewExpanded == true
     }
 

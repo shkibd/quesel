@@ -330,7 +330,7 @@ class PanelController(
         owner?.panel?.page = org.quesel.ui.SelectionAreas.Page(kind, providers, current, url, pick)
     }
 
-    private fun blankWeb() { web?.apply { stopLoading(); loadUrl("about:blank"); clearHistory() } }
+    private fun blankWeb() { web?.let(org.quesel.ui.Web::blank) }
 
     /** Closes the result page. [settled]: the panel state the user dragged it to (kept). */
     fun closeWeb(settled: Int? = null, quiet: Boolean = false) {

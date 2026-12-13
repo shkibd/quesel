@@ -268,8 +268,26 @@ object Web {
      */
     fun load(view: WebView, url: String, failed: (Throwable) -> Unit) {
         synchronized(open) { open[view] }?.let { syncNetwork(view, it) }
-        fun live() = synchronized(open) { view in open } // not released (destroyed) meanwhile
-        WebClear.whenCleared({ if (live()) view.loadUrl(url) },
-            { if (live()) failed(java.io.IOException(App.instance.getString(R.string.net_clear_pending))) })
+        val gen = (navigation[view] ?: 0) + 1
+        navigation[view] = gen
+        // Still this view's latest navigation: not released (destroyed), closed ([blank]) or
+        // replaced by a newer load while the removal ran.
+        fun current() = navigation[view] == gen && synchronized(open) { view in open }
+        WebClear.whenCleared({
+            if (current()) {
+                // The rule may have changed during the wait (Wi-Fi lost): set it again right before the load.
+                synchronized(open) { open[view] }?.let { syncNetwork(view, it) }
+                view.loadUrl(url)
+            }
+        }, { if (current()) failed(java.io.IOException(App.instance.getString(R.string.net_clear_pending))) })
+    }
+
+    /** The latest [load] of each view; main thread only. A waiting load that is no longer the latest never starts. */
+    private val navigation = java.util.WeakHashMap<WebView, Int>()
+
+    /** Closes [view]'s page: a load still waiting for the site data removal is dropped, and the view shows nothing. Main thread. */
+    fun blank(view: WebView) {
+        navigation[view] = (navigation[view] ?: 0) + 1
+        view.stopLoading(); view.loadUrl("about:blank"); view.clearHistory()
     }
 }
