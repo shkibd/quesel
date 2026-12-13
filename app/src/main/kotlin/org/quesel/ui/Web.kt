@@ -151,7 +151,8 @@ object Web {
         // WebView: a worker request must be allowed for every open result page (the strictest
         // wins), and with none open it is blocked. (Redirects of a page's resources cannot be
         // intercepted by Android at all; mixed content is off.)
-        synchronized(open) { open[this] = feature }
+        val first = synchronized(open) { open[this] = feature; open.size == 1 }
+        if (first) Prefs.sp.registerOnSharedPreferenceChangeListener(networkRules)
         // One client for the process: it holds no state of its own and reads [open].
         if (!workerClientSet) android.webkit.ServiceWorkerController.getInstance().apply {
             serviceWorkerWebSettings.allowContentAccess = false
@@ -182,7 +183,26 @@ object Web {
      *  The last one drops the parsed blocklists (tens of MB of strings, read again on demand). */
     fun release(view: WebView) {
         val last = synchronized(open) { open.remove(view); open.isEmpty() }
-        if (last) Blocklist.drop()
+        if (last) { Blocklist.drop(); Prefs.sp.unregisterOnSharedPreferenceChangeListener(networkRules) }
+    }
+
+    /**
+     * Offline turned on, or a page's feature switched off, while the page is open: the page stays
+     * as it is, but loads nothing new. The request checks already refuse each new request; this
+     * also stops a load in progress and the loads Android does not pass through them (a
+     * resource's redirects). Kept in a field: the preferences hold their listeners weakly.
+     */
+    private val networkRules = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "offline" || key?.startsWith("net_") == true) synchronized(open) { open.toList() }.forEach { (v, f) -> syncNetwork(v, f) }
+    }
+
+    private fun syncNetwork(view: WebView, feature: () -> Feature?) {
+        // No page kind yet (nothing shown): the request checks decide when a page loads.
+        val allowed = Net.allowed(feature() ?: return)
+        if (view.settings.blockNetworkLoads == allowed) {
+            view.settings.blockNetworkLoads = !allowed
+            if (!allowed) view.stopLoading()
+        }
     }
 
     private fun blocked() = WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))

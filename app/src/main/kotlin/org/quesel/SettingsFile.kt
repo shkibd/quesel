@@ -42,6 +42,9 @@ object SettingsFile {
         val changes: Map<String, String> = imported.values
             .filter { (k, v) -> SettingsSensitivity.isSensitive(k) && Prefs.sp.all[k] != v }
             .mapValues { it.value.toString() }
+
+        /** The keys whose value in the file is invalid and will not be imported. */
+        val skipped: List<String> get() = imported.skipped
     }
 
     private fun sensitive(k: String) = SettingsSensitivity.isSensitive(k)

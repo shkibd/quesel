@@ -67,11 +67,24 @@ internal class SettingsBackup(private val f: SectionFragment) {
     private fun confirmImport(parsed: SettingsFile.Parsed, changes: Map<String, String>) {
         // Settings that decide where data is sent are applied only after the user has seen them:
         // a shared file could otherwise send selections, or the stored API keys, to its author.
-        if (changes.isEmpty()) { apply(parsed, false); return }
+        // Values the file cannot supply are listed apart from the changes the user decides on, and
+        // before anything is applied, so a bad or partial export is seen as such.
+        val invalid = parsed.skipped.joinToString("\n") { "• $it" }
+        if (changes.isEmpty()) {
+            if (parsed.skipped.isEmpty()) { apply(parsed, false); return }
+            MaterialAlertDialogBuilder(f.requireContext())
+                .setTitle(R.string.set_invalid_in_file)
+                .setMessage(f.getString(R.string.set_invalid_values_message, invalid))
+                .setPositiveButton(R.string.set_import) { _, _ -> apply(parsed, false) }
+                .setNegativeButton(R.string.set_cancel, null)
+                .show()
+            return
+        }
+        val listed = changes.entries.joinToString("\n") { "• ${it.key}: ${it.value.ifEmpty { f.getString(R.string.set_empty) }}" }
         MaterialAlertDialogBuilder(f.requireContext())
             .setTitle(R.string.set_network_settings_in_file)
-            .setMessage(f.getString(R.string.set_network_settings_message,
-                changes.entries.joinToString("\n") { "• ${it.key}: ${it.value.ifEmpty { f.getString(R.string.set_empty) }}" }))
+            .setMessage(if (parsed.skipped.isEmpty()) f.getString(R.string.set_network_settings_message, listed)
+                else f.getString(R.string.set_network_settings_and_invalid_message, listed, invalid))
             .setPositiveButton(R.string.set_apply_all) { _, _ -> apply(parsed, true) }
             .setNegativeButton(R.string.set_skip_these) { _, _ -> apply(parsed, false) }
             .setNeutralButton(R.string.set_cancel, null)
@@ -85,9 +98,8 @@ internal class SettingsBackup(private val f: SectionFragment) {
             App.ui {
                 if (!f.isAdded) return@ui
                 r.onSuccess { result ->
-                    val message = if (result.skipped.isEmpty()) f.getString(R.string.set_imported_settings, result.applied)
-                    else f.getString(R.string.set_imported_settings_skipped, result.applied, result.skipped.joinToString(", "))
-                    f.snack(message)
+                    // The invalid values were listed before the import; the result only counts.
+                    f.snack(f.getString(R.string.set_imported_settings, result.applied))
                     relaunch()
                 }
                     .onFailure { f.snack(f.getString(R.string.set_import_failed, it.message)) }

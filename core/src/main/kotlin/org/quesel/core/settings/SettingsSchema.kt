@@ -39,8 +39,8 @@ object SettingsSchema {
      * Settings the app writes only from code, with no settings-page element whose type an import
      * could read. Without this table a file restored onto a fresh install is checked against the
      * destination's current values, which are empty then, so the value is dropped. `source_online`
-     * is deliberately absent: whether it travels in a settings file is an owner decision, and
-     * today it imports only when the destination already stores it.
+     * (the overlay's On device / Online switch) travels too; it decides where data goes, so
+     * [SettingsSensitivity] asks before applying it.
      */
     val CODE_TYPES: Map<String, SettingType> = mapOf(
         "accel" to SettingType.STRING,
@@ -55,6 +55,7 @@ object SettingsSchema {
         "ocr_scripts" to SettingType.STRING_SET,
         "ocr_speed" to SettingType.STRING,
         "threads" to SettingType.STRING,
+        "source_online" to SettingType.BOOLEAN,
         "triggers" to SettingType.STRING,
     )
 

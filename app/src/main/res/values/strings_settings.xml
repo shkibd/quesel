@@ -387,7 +387,7 @@
     <string name="set_blocklist_line">%1$s\n  %2$d hosts</string>
     <string name="set_blocklist_total">\n\nTotal: %1$d hosts</string>
     <string name="set_version">Version %1$s</string>
-    <string name="set_traffic_summary">Sent %1$s, received %2$s (incl. model downloads). Tap to reset.</string>
+    <string name="set_traffic_summary">Sent %1$s, received %2$s by Quesel, result pages and model downloads included. Tap to reset.</string>
     <string name="set_ready">Ready</string>
     <string name="set_a11y_on">Accessibility service on: long-press the bottom edge.</string>
     <string name="set_a11y_off_hint">Tap to enable the Quesel accessibility service (bottom-edge trigger).</string>
@@ -408,10 +408,13 @@
     <string name="set_network_settings_in_file">Network settings in this file</string>
     <string name="set_network_settings_message">These settings decide where your selections, text and API keys are sent. Apply them only if you made this file yourself:\n\n%1$s</string>
     <string name="set_empty">(empty)</string>
+    <string name="set_network_settings_and_invalid_message">These settings decide where your selections, text and API keys are sent. Apply them only if you made this file yourself:\n\n%1$s\n\nThese values in the file are invalid and will not be imported:\n\n%2$s</string>
+    <string name="set_invalid_in_file">Invalid values in this file</string>
+    <string name="set_invalid_values_message">These values in the file are invalid and will not be imported. The rest of the file can be imported:\n\n%1$s</string>
+    <string name="set_import">Import</string>
     <string name="set_apply_all">Apply all</string>
     <string name="set_skip_these">Skip these</string>
     <string name="set_imported_settings">Imported %1$d settings</string>
-    <string name="set_imported_settings_skipped">Imported %1$d settings; skipped invalid values for: %2$s</string>
     <string name="set_reset_question">Reset all settings?</string>
     <string name="set_reset_message">Translation API keys, downloaded models and search history are kept. AI endpoints are removed with their keys.</string>
     <string name="set_reset">Reset</string>

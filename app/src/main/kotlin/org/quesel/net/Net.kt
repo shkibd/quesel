@@ -179,20 +179,33 @@ object Net {
 
     fun clearCache() = AnswerCache.clear()
 
-    /** One lock for the read-add-write of the stored totals: two callers must not lose a sum. */
+    /**
+     * Data used: everything this app sent and received, from Android's per-app counters, so the
+     * result pages (WebView), their service workers and the downloads count with the app's own
+     * requests ([sent]/[received] only see the latter and serve the per-action notices). Those
+     * counters restart at boot: the stored totals add what they grew since the last reading, in
+     * this boot. One lock for the read-add-write: two callers must not lose a sum.
+     */
     @Synchronized fun persistCounters() {
-        val s = sent.getAndSet(0); val r = received.getAndSet(0)
-        if (s == 0L && r == 0L) return
-        Prefs.sp.edit()
-            .putLong("stat_sent", Prefs.sp.getLong("stat_sent", 0) + s)
-            .putLong("stat_received", Prefs.sp.getLong("stat_received", 0) + r)
+        val uid = android.os.Process.myUid()
+        val tx = android.net.TrafficStats.getUidTxBytes(uid); val rx = android.net.TrafficStats.getUidRxBytes(uid)
+        if (tx < 0 || rx < 0) return // not supported on this device: the totals stay as they are
+        val boot = android.provider.Settings.Global.getInt(App.instance.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
+        val sp = Prefs.sp
+        val sameBoot = sp.getInt("stat_boot", -1) == boot
+        // A first reading (or one after a reset) only sets the base; a new boot counts from zero.
+        fun grown(now: Long, key: String) = if (!sp.contains(key)) 0L else if (sameBoot) (now - sp.getLong(key, now)).coerceAtLeast(0) else now
+        sp.edit()
+            .putLong("stat_sent", sp.getLong("stat_sent", 0) + grown(tx, "stat_base_tx"))
+            .putLong("stat_received", sp.getLong("stat_received", 0) + grown(rx, "stat_base_rx"))
+            .putLong("stat_base_tx", tx).putLong("stat_base_rx", rx).putInt("stat_boot", boot)
             .apply()
     }
 
-    /** Zeroes the totals: the stored ones and the bytes not yet stored, under the same lock as [persistCounters]. */
+    /** Zeroes the totals and counts from now on, under the same lock as [persistCounters]. */
     @Synchronized fun resetCounters() {
-        sent.set(0); received.set(0)
-        Prefs.sp.edit().remove("stat_sent").remove("stat_received").apply()
+        Prefs.sp.edit().remove("stat_sent").remove("stat_received").remove("stat_base_tx").remove("stat_base_rx").apply()
+        persistCounters()
     }
 
     /** Generic UA: the app never sends a unique or app-identifying User-Agent. */
