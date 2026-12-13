@@ -11,6 +11,7 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.Work
 import org.quesel.runSafely
+import org.quesel.core.capture.CaptureKind
 import org.quesel.core.ocr.LongShot
 import org.quesel.ml.argb
 import org.quesel.ui.LensActivity
@@ -294,7 +295,7 @@ class LongCapture(private val svc: EdgeService) {
                 if (!cancelled) {
                     EdgeModes.longFinished(this)
                     (reason ?: notice)?.let { Toast.makeText(svc, it, Toast.LENGTH_LONG).show() }
-                    if (bmp != null) { ScreenText.clear(); Shot.open(svc, bmp, null, startPackage) } // no older read joins it
+                    if (bmp != null) { ScreenText.clear(); Shot.open(svc, bmp, null, startPackage, CaptureKind.LONG) } // no older read joins it
                     else if (failed) Toast.makeText(svc, svc.getString(R.string.ov_long_too_large), Toast.LENGTH_LONG).show()
                 } else bmp?.recycle() // a newer capture took over while this one was composed
             }

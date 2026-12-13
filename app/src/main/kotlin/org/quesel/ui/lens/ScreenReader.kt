@@ -14,6 +14,8 @@ import org.quesel.core.ocr.Quad
 import org.quesel.core.ocr.SecurePane
 import org.quesel.core.ocr.TextGeometry
 import org.quesel.core.ocr.TextLine
+import org.quesel.core.ocr.OcrUploadPolicy
+import org.quesel.core.vision.CloudCrop
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.argb
 import org.quesel.ml.TallOcr
@@ -21,6 +23,7 @@ import org.quesel.net.CloudOcr
 import org.quesel.net.Net
 import org.quesel.ui.LensActivity
 import org.quesel.ui.toPixelRect
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -55,7 +58,10 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
     fun preRead() {
         preReadWork?.cancel()
         appRead = ScreenText.take()?.thenApplyAsync({ r -> shownText(r) }, App.io)
-        if (frames.frame == null || !Prefs.preRead || !LocalOcr.ready || (activity.online && CloudOcr.ready)) return
+        // A long capture will be read locally even when Online is on and a key is set, so it is
+        // worth the pre-read; an ordinary screen that will go to Cloud Vision is not.
+        val long = !OcrUploadPolicy.cloudEligible(frames.kind)
+        if (frames.frame == null || !Prefs.preRead || !LocalOcr.ready || (activity.online && CloudOcr.ready && !long)) return
         val work = activity.workRoot.child()
         preReadWork = work
         val future = CompletableFuture<Read>()
@@ -146,10 +152,11 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         lines?.let { next(it); return }
         val f = frames.frame ?: return
         val t0 = SystemClock.elapsedRealtime(); val sent0 = Net.sent.get()
-        // A long screenshot would be shrunk to unreadable text by the online API: read it on device.
-        val tall = f.height > f.width * 5 / 2
+        // A long screenshot is always read on device: its height, however ordinary, must not
+        // bring the overlay's online path into play (FEATURES.md).
+        val long = !OcrUploadPolicy.cloudEligible(frames.kind)
         val cloudReady = activity.online && CloudOcr.ready
-        val cloud = cloudReady && !tall
+        val cloud = cloudReady && !long
         if (activity.online && !cloudReady) {
             activity.results.removeAllViews()
             activity.onlineSetupHint(activity.getString(R.string.ov_online_ocr_hint_using_device))
@@ -160,7 +167,7 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
             counts = read.counts
             Shot.mark("screen OCR ${read.lines.size} lines")
             val engine = activity.getString(if (cloud) R.string.ov_google_cloud_vision else R.string.ov_on_device_ocr)
-            activity.renderer.status(if (cloudReady && tall)
+            activity.renderer.status(if (cloudReady && long)
                 activity.resources.getQuantityString(R.plurals.ov_ocr_status_long, read.lines.size, engine, read.lines.size, how)
                 else activity.resources.getQuantityString(R.plurals.ov_ocr_status, read.lines.size, engine, read.lines.size, how))
             if (!cloud && read.counts.mostlyUnreadable) activity.scriptHint()
@@ -178,14 +185,18 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         if (app != null && partial) { activity.renderer.status(activity.resources.getQuantityString(R.plurals.ov_app_text_reading, app.size, app.size)); next(app) }
         val label = when {
             cloud -> R.string.ov_reading_text_online
-            tall -> R.string.ov_reading_long_device
+            long -> R.string.ov_reading_long_device
             app != null -> R.string.ov_reading_text_pictures
             else -> R.string.ov_reading_text_device
         }
         activity.workCtl.workFuture(activity.getString(label), { w ->
+            // A superseded read must neither encode the frame nor upload it.
+            if (w.isCancelled) throw CancellationException("screen read superseded")
             if (cloud) {
-                val side = 1600; val s = minOf(1f, side / maxOf(f.width, f.height).toFloat())
-                CompletableFuture.completedFuture(Read(withAppText(CloudOcr.run(frames.jpegOf(f, null, side, 90), 1f / s)), LocalOcr.Counts()))
+                val jpeg = frames.jpegOf(f, null, CloudCrop.MAX_SIDE, 90)
+                if (w.isCancelled) throw CancellationException("screen read superseded")
+                CompletableFuture.completedFuture(Read(
+                    withAppText(CloudOcr.run(jpeg, CloudCrop.backScale(f.width, f.height))), LocalOcr.Counts()))
             } else linesWithin(w) { !w.isCancelled }.thenApply { read -> read ?: run {
                 // The read failed or timed out: read the frame again, on the pool thread this
                 // continuation runs on, so no worker waits for the pre-read.

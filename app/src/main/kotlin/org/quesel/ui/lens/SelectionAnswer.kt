@@ -9,7 +9,9 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.runSafely
 import org.quesel.core.net.Feature
+import org.quesel.core.ocr.OcrUploadPolicy
 import org.quesel.core.ocr.TextLine
+import org.quesel.core.vision.CloudCrop
 import org.quesel.net.CloudOcr
 import org.quesel.ml.Code
 import org.quesel.ml.LocalOcr
@@ -56,8 +58,9 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             SelectionAction.IMAGE -> { activity.results.removeAllViews(); activity.actions.searchImage(rect); after?.invoke(); return }
             SelectionAction.TEXT, SelectionAction.TRANSLATE -> Unit
         }
-        // A tall stitched frame would be shrunk to unreadable text by the online API: read it on device.
-        val cloud = activity.online && CloudOcr.ready && Net.allowed(Feature.OCR) && f.height <= f.width * 5 / 2
+        // A long capture is always read on device, whatever its height (FEATURES.md).
+        val cloud = activity.online && CloudOcr.ready && Net.allowed(Feature.OCR) &&
+            OcrUploadPolicy.cloudEligible(frames.kind)
         val wantText = action == SelectionAction.TEXT || action == SelectionAction.TRANSLATE
         val full = Rect(0, 0, f.width, f.height)
         // Text already read for the whole screen (Text mode, or read in advance) answers at once,
@@ -91,13 +94,23 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
                 val whole = appHit ?: screen?.let { reader.inside(it, full, rect) }?.takeIf { it.isNotEmpty() }
                 fromScreen = whole != null
                 readCounts = if (appHit != null) knownCounts else if (whole != null) screenCounts else selectionCounts
-                // Not found there (small text the whole-screen pass missed): read the selection itself,
-                // with a margin, since text touching the crop edge is often not detected.
-                val m = activity.dp(14)
-                val padded = Rect(maxOf(0, rect.left - m), maxOf(0, rect.top - m), minOf(f.width, rect.right + m), minOf(f.height, rect.bottom + m))
-                val lines = if (!ocr) null else whole ?: if (!cloud && !LocalOcr.ready) emptyList() else reader.inside(
-                    if (cloud) CloudOcr.run(frames.jpegOf(f, padded, 1600, 90), 1f / minOf(1f, 1600f / maxOf(padded.width(), padded.height())))
-                    else LocalOcr.run(if (padded == rect) img else frames.pixelsFast(padded), 1280, cancelled = { w.isCancelled }, counts = selectionCounts), padded, rect)
+                // Not found there (small text the whole-screen pass missed): read the selection
+                // itself. The cloud request is exactly the selected rectangle, so no pixel
+                // outside it leaves the phone; local inference gets a margin, because text
+                // touching the crop edge is often not detected.
+                val lines = if (!ocr) null else whole ?: if (!cloud && !LocalOcr.ready) emptyList() else {
+                    if (cloud) {
+                        // Pixels and the code scan are already running: check once more before
+                        // the encode and the upload, which would both be wasted work.
+                        if (w.isCancelled) throw CancellationException("selection superseded")
+                        val jpeg = frames.jpegOf(f, rect, CloudCrop.MAX_SIDE, 90)
+                        reader.inside(CloudOcr.run(jpeg, CloudCrop.backScale(rect.width(), rect.height())), rect, rect)
+                    } else {
+                        val m = activity.dp(14)
+                        val padded = Rect(maxOf(0, rect.left - m), maxOf(0, rect.top - m), minOf(f.width, rect.right + m), minOf(f.height, rect.bottom + m))
+                        reader.inside(LocalOcr.run(if (padded == rect) img else frames.pixelsFast(padded), 1280, cancelled = { w.isCancelled }, counts = selectionCounts), padded, rect)
+                    }
+                }
                 if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "selection: pixels ${tB - tA} ms, text ${SystemClock.elapsedRealtime() - tB} ms")
                 if (w.isCancelled) throw CancellationException("selection superseded")
                 // Text found: show it now and add any codes when their scan ends. Otherwise the codes
@@ -209,8 +222,10 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             val r = RectF(region); show(r); deliver(r); return
         }
         // A local action may start on the square and run again on the refined box; an upload may
-        // not (it would send the screen twice), so it waits for the box, up to 1.5 s.
-        val uploads = Prefs.afterSelection == SelectionAction.IMAGE || (activity.online && CloudOcr.ready && Net.allowed(Feature.OCR)) ||
+        // not (it would send the screen twice), so it waits for the box, up to 1.5 s. A long
+        // capture never uploads its frame, so it needs no such wait.
+        val cloudFrame = OcrUploadPolicy.cloudEligible(frames.kind)
+        val uploads = Prefs.afterSelection == SelectionAction.IMAGE || (cloudFrame && activity.online && CloudOcr.ready && Net.allowed(Feature.OCR)) ||
             (Prefs.afterSelection == SelectionAction.TRANSLATE && activity.actions.translationMayUpload())
         var started = false
         // The timeout belongs to the tap's generation: the next tap or the overlay closing

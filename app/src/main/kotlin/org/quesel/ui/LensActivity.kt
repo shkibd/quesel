@@ -145,7 +145,7 @@ class LensActivity : AppCompatActivity() {
                 getString(R.string.ov_no_screenshot_assistant), Toast.LENGTH_LONG).show()
             finish(); return
         }
-        frames = FrameStore(f) { e -> App.ui { if (!isDestroyed) fail(e) {} } }
+        frames = FrameStore(f, taken.kind) { e -> App.ui { if (!isDestroyed) fail(e) {} } }
         source = taken.source
         if (Shot.graceUntil > SystemClock.elapsedRealtime()) LauncherHold.listTask(this, true) // opened on a hold
         setContentView(R.layout.lens)

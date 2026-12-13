@@ -8,6 +8,7 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.geom.Box
 import org.quesel.core.ocr.ArgbImage
+import org.quesel.core.capture.CaptureKind
 import org.quesel.ml.argb
 import org.quesel.ui.MultiSearch
 import java.io.ByteArrayOutputStream
@@ -22,8 +23,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * it takes a lease, and the frame is recycled only after the activity released it and the last
  * lease ended. A software copy of all pixels ([withPixels]) is cached while readers use it,
  * because cutting regions out of that array costs next to nothing.
+ *
+ * [kind] is how the frame was captured: the scrolling capture's page is always read on device.
  */
-class FrameStore(initial: Bitmap?, private val onError: (Throwable) -> Unit) {
+class FrameStore(initial: Bitmap?, val kind: CaptureKind = CaptureKind.SCREEN, private val onError: (Throwable) -> Unit) {
     @Volatile private var bitmap: Bitmap? = initial
     /** Background tasks still reading the frame; it is recycled when the last one ends after [release]. */
     private val users = AtomicInteger(0)
