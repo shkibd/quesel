@@ -175,7 +175,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
                 activity.selText = LocalOcr.rows(lines).joinToString("\n") { row -> row.joinToString("   ") { it.text } }; a.text = activity.selText
                 activity.syncSearchHint()
                 selection.setSelectionActions()
-                renderer.section(activity.getString(R.string.ov_text)); renderer.textCard(activity.selText.orEmpty())
+                renderer.textCard(activity.selText.orEmpty())
                 selection.entityChips(activity.selText.orEmpty())
             } else if (lines == null && wantText && codes.isEmpty()) {
                 if (activity.online && !CloudOcr.ready) activity.onlineSetupHint(activity.getString(R.string.ov_online_ocr_hint))

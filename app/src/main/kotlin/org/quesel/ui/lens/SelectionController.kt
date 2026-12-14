@@ -102,7 +102,6 @@ class SelectionController(internal val activity: LensActivity) {
     fun showTranscription(text: String) {
         panel.endResults(clearPage = true)
         activity.results.removeAllViews()
-        renderer.section(activity.getString(R.string.ov_transcription))
         renderer.textCard(text, share = true)
         panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
     }
@@ -114,7 +113,7 @@ class SelectionController(internal val activity: LensActivity) {
             // The captured status bar (clock, carrier) is not part of the app's text.
             val text = ScreenTranscription.text(lines.filter { it.quad.bounds()[1] >= activity.statusBarH })
             if (text.isBlank()) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_found)); panel.raise(); return@withScreenText }
-            activity.results.removeAllViews(); renderer.section(activity.getString(R.string.ov_transcription))
+            activity.results.removeAllViews()
             renderer.textCard(text, share = true)
             panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
         }
@@ -298,7 +297,7 @@ class SelectionController(internal val activity: LensActivity) {
     /** Restores what the selection showed once a result page closes. */
     fun afterWebClosed(settled: Int?) {
         activity.results.removeAllViews()
-        activity.selText?.let { renderer.section(activity.getString(R.string.ov_text)); renderer.textCard(it); entityChips(it) }
+        activity.selText?.let { renderer.textCard(it); entityChips(it) }
             ?: renderer.note(activity.getString(R.string.ov_choose_selection))
         if (settled == null) panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
     }

@@ -315,7 +315,7 @@
             android:insetBottom="0dp"
             android:paddingTop="0dp"
             android:paddingBottom="0dp"
-            app:icon="@drawable/ic_pull_up"
+            app:icon="@drawable/ic_pull_toggle"
             app:iconGravity="top"
             app:iconPadding="0dp"
             app:iconSize="24dp"

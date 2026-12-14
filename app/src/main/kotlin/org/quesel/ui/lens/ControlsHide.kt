@@ -50,7 +50,7 @@ class ControlsHide(private val activity: LensActivity) {
         }
         fade(0f)
         installGuard()
-        activity.syncPullArrow(hidden = true)
+        activity.syncPullArrow(hidden = true, animate = true)
         val label = activity.getString(R.string.ov_show_controls)
         ViewCompat.replaceAccessibilityAction(root, showAction, label) { _, _ -> show(true); true }
         root.announceForAccessibility(activity.getString(R.string.ov_controls_hidden))
@@ -65,7 +65,7 @@ class ControlsHide(private val activity: LensActivity) {
         for (v in controls) ViewCompat.setImportantForAccessibility(v, ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_AUTO)
         fade(1f)
         controls.clear()
-        activity.syncPullArrow(hidden = false)
+        activity.syncPullArrow(hidden = false, animate = true)
         if (announce && !activity.isFinishing && !activity.isDestroyed) {
             root.announceForAccessibility(activity.getString(R.string.ov_controls_shown))
         }
@@ -154,11 +154,22 @@ private fun LensActivity.controlsHide(): ControlsHide {
  * The bottom arrow's icon and description. It points up for the panel action (as before) and
  * points down to hide the controls; while they are hidden it points up again to say so.
  */
-internal fun LensActivity.syncPullArrow(hidden: Boolean = false) {
+internal fun LensActivity.syncPullArrow(hidden: Boolean = false, animate: Boolean = false) {
     if (!Prefs.floatingBar) return
     val hideMode = Prefs.pullAction == PullAction.HIDE_CONTROLS
     findViewById<MaterialButton>(R.id.float_pull).apply {
-        setIconResource(if (hidden || !hideMode) R.drawable.ic_pull_up else R.drawable.ic_pull_down)
+        // ic_pull_toggle turns with its level: 0 points up, 10000 down.
+        val target = if (hideMode && !hidden) 10_000 else 0
+        (getTag(R.id.pull_flip) as? android.animation.ValueAnimator)?.cancel()
+        val icon = icon
+        val duration = if (animate && Prefs.animations) motionDuration(com.google.android.material.R.attr.motionDurationMedium2, 300) else 0L
+        if (icon == null || duration == 0L) icon?.level = target
+        else setTag(R.id.pull_flip, android.animation.ValueAnimator.ofInt(icon.level, target).apply {
+            this.duration = duration
+            interpolator = emphasizedEasing()
+            addUpdateListener { icon.level = it.animatedValue as Int }
+            start()
+        })
         contentDescription = getString(when {
             hideMode && hidden -> R.string.ov_show_controls
             hideMode -> R.string.ov_hide_controls

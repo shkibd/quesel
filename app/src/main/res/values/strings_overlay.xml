@@ -33,7 +33,6 @@
     <string name="ov_no_text_found">No text found on screen.</string>
     <string name="ov_no_text_or_codes">No text or codes in the selection. Search the image instead?</string>
     <string name="ov_tap_drag_words">Tap or drag over words to select text.</string>
-    <string name="ov_transcription">Transcription</string>
     <string name="ov_add_area_hint">Circle, scribble or tap the next area</string>
     <string name="ov_interrupted_image_search">The image search was interrupted when you switched areas.</string>
     <string name="ov_interrupted_translation">The translation was interrupted when you switched areas.</string>
