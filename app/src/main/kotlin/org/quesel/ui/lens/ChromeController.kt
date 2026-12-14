@@ -15,6 +15,7 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.capture.CaptureMode
 import org.quesel.core.net.SelectionRetry
+import org.quesel.core.settings.PullAction
 import org.quesel.core.settings.ScreenAction
 import org.quesel.ui.AiChat
 import org.quesel.ui.AreaTabs
@@ -53,6 +54,7 @@ class ChromeController(private val activity: LensActivity) {
         activity.results.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> activity.applyLanguage() }
         activity.areaBar = activity.findViewById(R.id.area_bar)
         activity.areaTabs = AreaTabs(activity.findViewById(R.id.area_tabs)) { g, items -> g.options(activity, items) }
+        activity.selection.syncAreaSections()
         activity.aiChat = AiChat(activity.renderer, { c, p, pick -> activity.panel.chatPanel(c, p, pick) }, { id -> activity.chatActions.chat(id) },
             { l, t, w, d -> activity.workGuarded(l, t, w, d) }, { rect -> activity.frames.selectionJpeg(rect) },
             activity.chatActions::recordAiChat, activity.share::fail)
@@ -292,9 +294,12 @@ class ChromeController(private val activity: LensActivity) {
         search.setOnMenuItemClickListener { item ->
             if (item.itemId == R.id.float_search_image) { screenAction(); true } else false
         }
-        // The flat arrow centred under the bar pulls the full box up; an upward swipe on it does too.
+        // The flat arrow centred under the bar hides the controls (the default) or pulls the full
+        // box up; an upward swipe on it always opens the panel.
         activity.findViewById<View>(R.id.float_pull).apply {
-            setOnClickListener { openPanel() }
+            setOnClickListener {
+                if (Prefs.floatingBar && Prefs.pullAction == PullAction.HIDE_CONTROLS) activity.toggleControls() else openPanel()
+            }
             val slop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
             setOnTouchListener(object : View.OnTouchListener {
                 private var downY = 0f
@@ -312,6 +317,7 @@ class ChromeController(private val activity: LensActivity) {
                 }
             })
         }
+        activity.syncPullArrow()
         activity.findViewById<View>(R.id.float_text).setOnClickListener { modesCtl.toggleText() }
         activity.findViewById<View>(R.id.float_circle).setOnClickListener { modesCtl.toggleCircle() }
         activity.findViewById<View>(R.id.float_translate).setOnClickListener { modesCtl.toggleTranslate() }

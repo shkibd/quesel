@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.button.MaterialButton
@@ -40,7 +41,7 @@ class ResultsRenderer(
 
     fun clear() { results().removeAllViews() }
 
-    fun section(title: String) = results().addView(
+    fun section(title: String, parent: ViewGroup = results()) = parent.addView(
         textView(title, com.google.android.material.R.attr.textAppearanceTitleSmall, androidx.appcompat.R.attr.colorPrimary)
             .apply { setPadding(0, context.dp(16), 0, context.dp(6)) },
     )
@@ -68,8 +69,11 @@ class ResultsRenderer(
         inner.addView(row)
     }
 
-    fun card(text: String, action: String?, fn: (() -> Unit)?) {
-        val inner = card()
+    fun card(text: String, action: String?, fn: (() -> Unit)?) = cardIn(results(), text, action, fn)
+
+    /** [card] into a stacked area section instead of the live column. */
+    fun cardIn(parent: ViewGroup, text: String, action: String?, fn: (() -> Unit)?) {
+        val inner = card(parent)
         inner.addView(textView(text, com.google.android.material.R.attr.textAppearanceBodyMedium))
         if (action != null && fn != null) inner.addView(buttonRow(inner).apply { addView(button(action, null, fn)) })
     }
@@ -110,10 +114,10 @@ class ResultsRenderer(
     }
 
     /** A filled card with an empty content column; the caller adds the views. */
-    private fun card(): LinearLayout {
-        val card = android.view.LayoutInflater.from(context).inflate(R.layout.item_result_card, results(), false) as MaterialCardView
+    private fun card(parent: ViewGroup = results()): LinearLayout {
+        val card = android.view.LayoutInflater.from(context).inflate(R.layout.item_result_card, parent, false) as MaterialCardView
         card.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(8) }
-        results().addView(card)
+        parent.addView(card)
         return card.findViewById(R.id.result_card_content)
     }
 

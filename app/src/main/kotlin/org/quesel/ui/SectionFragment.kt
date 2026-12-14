@@ -85,6 +85,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         findPreference<Preference>("theme_mode")?.isEnabled = Prefs.themeBackground != ThemeBackground.CUSTOM
         findPreference<Preference>("theme_black")?.isEnabled = Prefs.themeBackground != ThemeBackground.CUSTOM
         listOf("capture_strength", "capture_grain").forEach { findPreference<Preference>(it)?.isVisible = f != CaptureFilter.NONE }
+        findPreference<Preference>("pull_action")?.isVisible = Prefs.floatingBar // only the floating bar has the arrow
         // Android before 13 ignores the marker; only keyboards that honour it can hide the text.
         findPreference<Preference>("copy_sensitive")?.summary =
             if (Build.VERSION.SDK_INT < 33) getString(R.string.set_copy_sensitive_summary_old)

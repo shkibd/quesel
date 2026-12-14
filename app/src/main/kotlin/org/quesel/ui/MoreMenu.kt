@@ -23,6 +23,7 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.capture.EdgeModes
 import org.quesel.capture.EdgeService
+import org.quesel.core.settings.PullAction
 import org.quesel.ui.lens.hideControls
 
 /**
@@ -133,7 +134,11 @@ internal fun LensActivity.showMoreMenu(anchor: View) {
         add(MoreMenu.Item(R.drawable.ic_save, getString(R.string.set_save)) { saveImage(null) })
         add(MoreMenu.Item(R.drawable.ic_share, getString(R.string.set_share)) { shareImage(null) })
         add(MoreMenu.Item(R.drawable.ic_history, getString(R.string.set_history)) { startActivity(Intent(this@showMoreMenu, HistoryActivity::class.java)) })
-        add(MoreMenu.Item(R.drawable.ic_hide_controls, getString(R.string.ov_hide_controls)) { hideControls() })
+        // With the bottom arrow hiding the controls, the menu's own item would be a second way
+        // to do the same thing; the classic panel (no arrow) keeps it.
+        if (!Prefs.floatingBar || Prefs.pullAction == PullAction.OPEN_PANEL) {
+            add(MoreMenu.Item(R.drawable.ic_hide_controls, getString(R.string.ov_hide_controls)) { hideControls() })
+        }
         add(MoreMenu.Item(R.drawable.ic_settings, getString(R.string.set_settings), divider = true) { openSettings() })
     }
     if (anchor.getTag(R.id.more_menu) != null) return

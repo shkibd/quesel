@@ -166,12 +166,13 @@ class SelectionController(internal val activity: LensActivity) {
     internal fun syncAreas() {
         lens.areas = areas.areas.map { RectF(it.rectF) }; lens.active = areas.active.coerceAtLeast(0)
         if (activity.sheetReady) activity.areaBar.visibility = if (areas.size > 1) View.VISIBLE else View.GONE
-        if (activity.sheetReady && areas.size > 1) activity.areaTabs.render(areas, { switchArea(it) }, { removeArea(it) }, { showIdle() })
+        if (activity.sheetReady && areas.size > 1) activity.areaTabs.render(areas, { toggleArea(it) }, { removeArea(it) }, { showIdle() })
         activity.codeChips.sync()
         activity.syncSearchHint()
+        syncAreaSections()
     }
 
-    /** Ends add-another-area mode; a tab tap or removal takes over the shown selection. */
+    /** Ends add-another-area mode; a tap inside another area or its removal takes over the shown selection. */
     internal fun stopAdding() { adding = false; lens.addMode = false }
 
     /**
@@ -227,14 +228,13 @@ class SelectionController(internal val activity: LensActivity) {
     internal fun takeAddMode(): Boolean { val v = adding; adding = false; return v }
 
     internal fun setSelectionActions() {
-        val many = areas.size > 1
         val t = activity.selText
         val list = ArrayList<Triple<String, Int, () -> Unit>>()
         for (action in SelectionActions.actions()) when (action) {
-            SelectionActions.Action.IMAGE -> list += Triple(activity.getString(if (many) R.string.ov_search_all_areas else R.string.ov_search_image), R.drawable.ic_image_search) {
-                if (many) activity.actions.searchImage(null, all = true) else activity.actions.searchImage(activity.selRect)
+            SelectionActions.Action.IMAGE -> list += Triple(activity.getString(R.string.ov_search_image), R.drawable.ic_image_search) {
+                if (areas.size > 1) activity.actions.searchImage(null, all = true) else activity.actions.searchImage(activity.selRect)
             }
-            SelectionActions.Action.CHAT -> list += Triple(activity.getString(if (many) R.string.ov_chat_all_areas else R.string.ov_ai_chat), R.drawable.ic_chat) { activity.chatActions.chat() }
+            SelectionActions.Action.CHAT -> list += Triple(activity.getString(R.string.ov_ai_chat), R.drawable.ic_chat) { activity.chatActions.chat() }
             SelectionActions.Action.READ -> list += Triple(activity.getString(R.string.ov_read_text), R.drawable.ic_ocr) {
                 val text = activity.selText
                 if (text != null) showTranscription(text) else activity.selRectF?.let { onSelection(it, SelectionAction.TEXT) }

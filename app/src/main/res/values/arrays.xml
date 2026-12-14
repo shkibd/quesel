@@ -35,6 +35,8 @@
     <string-array name="option_style_values"><item>chips</item><item>text</item></string-array>
     <string-array name="panel_style_names"><item>Bottom panel</item><item>Floating bar</item></string-array>
     <string-array name="panel_style_values"><item>sheet</item><item>bar</item></string-array>
+    <string-array name="pull_action_names"><item>Hides the controls</item><item>Opens the panel</item></string-array>
+    <string-array name="pull_action_values"><item>hide</item><item>panel</item></string-array>
     <string-array name="results_height_names"><item>Half height (pull up for more)</item><item>Full height</item></string-array>
     <string-array name="results_height_values"><item>half</item><item>full</item></string-array>
     <string-array name="policy_names"><item>Allowed</item><item>Unmetered networks only</item><item>Blocked</item></string-array>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The floating bar's bottom arrow when it hides the controls: the pull-up chevron turned to
+     point down. The rotation is around the viewport centre, so the arrow stays centred. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:rotation="180"
+        android:pivotX="12"
+        android:pivotY="12">
+        <path
+            android:pathData="M3,8.5L12,4L21,8.5"
+            android:strokeWidth="4.5"
+            android:strokeAlpha="0.7"
+            android:strokeColor="?attr/colorSurfaceContainerHigh"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M3,8.5L12,4L21,8.5"
+            android:strokeWidth="2"
+            android:strokeColor="?attr/colorOnSurfaceVariant"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

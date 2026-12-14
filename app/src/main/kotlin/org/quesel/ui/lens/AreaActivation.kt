@@ -11,10 +11,10 @@ import org.quesel.net.Net
 import org.quesel.ui.SelectionAreas
 
 /**
- * Tab selection and removal of the overlay's areas. Both end in [activate], so an area interrupted
- * while another was shown is re-evaluated the same way whichever path brings it back. These are
- * extensions on [SelectionController] so its area state stays in one place and the tab callbacks
- * remain ordinary method calls.
+ * Switching to an area (a tap inside it) and removal of the overlay's areas. Both end in
+ * [activate], so an area interrupted while another was shown is re-evaluated the same way
+ * whichever path brings it back. These are extensions on [SelectionController] so its area state
+ * stays in one place and the callbacks remain ordinary method calls.
  */
 internal fun SelectionController.switchArea(i: Int) {
     val to = activity.areas.areas.getOrNull(i) ?: return
@@ -62,6 +62,12 @@ internal fun SelectionController.removeArea(i: Int) {
     areas.remove(i)
     activity.codeChips.drop(gone)
     if (areas.size == 0) { showIdle(); return }
+    // Removing the shown area can point the active index at one that is off; the panel's live
+    // column must belong to an area that is on (turn the first one on if none is).
+    if (areas.current?.on != true) {
+        val next = areas.selected.firstOrNull() ?: areas.areas.first().also { it.on = true }
+        areas.active = areas.areas.indexOf(next)
+    }
     syncAreas()
     if (!wasActive) {
         if (affected) {
@@ -82,7 +88,13 @@ internal fun SelectionController.removeArea(i: Int) {
 
 /** Restores the area's panel views, its result page and any interrupted-action notice. */
 private fun SelectionController.showResults(a: SelectionAreas.Area) {
-    activity.selText = a.text; activity.quietAdds = true; val empty = a.panel.restore(activity.results); activity.quietAdds = false
+    activity.selText = a.text; activity.quietAdds = true
+    // The containers hold the other areas' kept views; clearing them first frees this one's
+    // views before restore gives them back to the live column.
+    syncAreaSections()
+    val empty = a.panel.restore(activity.results)
+    activity.quietAdds = false
+    syncAreaSections()
     activity.syncSearchHint()
     if (empty) activity.renderer.note(activity.getString(R.string.ov_choose_area, activity.areas.active + 1))
     if (a.state == SelectionAreas.AreaState.INTERRUPTED) {

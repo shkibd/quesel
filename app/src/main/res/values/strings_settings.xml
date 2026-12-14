@@ -133,6 +133,7 @@
     <string name="set_action_order">Action order</string>
     <string name="set_layout">Layout</string>
     <string name="set_panel_style">Panel style</string>
+    <string name="set_pull_action">Bottom arrow</string>
     <string name="set_show_panel">Show the panel when opened</string>
     <string name="set_show_panel_summary">Off: nothing covers the bottom of the screen until you select something or pick a mode</string>
     <string name="set_close_button">Close button</string>

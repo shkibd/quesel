@@ -7,8 +7,10 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.button.MaterialButton
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.settings.PullAction
 import org.quesel.ui.LensActivity
 import org.quesel.ui.emphasizedEasing
 import org.quesel.ui.motionDuration
@@ -36,7 +38,10 @@ class ControlsHide(private val activity: LensActivity) {
         hidden = true
         controls.clear()
         add(activity.findViewById(R.id.top))
-        add(activity.findViewById(R.id.float_bar))
+        // With the bottom arrow set to hide the controls, the arrow itself stays reachable (and
+        // points up) so a tap on it, or anywhere else, can bring the rest back.
+        val arrowOnly = Prefs.floatingBar && Prefs.pullAction == PullAction.HIDE_CONTROLS
+        add(activity.findViewById(if (arrowOnly) R.id.float_row else R.id.float_bar))
         // The expanded panel is the user's main surface; only its collapsed strip covers text.
         if (activity.sheet.state == BottomSheetBehavior.STATE_COLLAPSED) add(activity.findViewById(R.id.sheet))
         for (v in controls) {
@@ -45,6 +50,7 @@ class ControlsHide(private val activity: LensActivity) {
         }
         fade(0f)
         installGuard()
+        activity.syncPullArrow(hidden = true)
         val label = activity.getString(R.string.ov_show_controls)
         ViewCompat.replaceAccessibilityAction(root, showAction, label) { _, _ -> show(true); true }
         root.announceForAccessibility(activity.getString(R.string.ov_controls_hidden))
@@ -59,10 +65,14 @@ class ControlsHide(private val activity: LensActivity) {
         for (v in controls) ViewCompat.setImportantForAccessibility(v, ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_AUTO)
         fade(1f)
         controls.clear()
+        activity.syncPullArrow(hidden = false)
         if (announce && !activity.isFinishing && !activity.isDestroyed) {
             root.announceForAccessibility(activity.getString(R.string.ov_controls_shown))
         }
     }
+
+    /** The bottom arrow's own click: hide, or restore the controls through TalkBack while hidden. */
+    fun toggle() { if (hidden) show(true) else hide() }
 
     private fun add(v: View?) {
         if (v != null && v.visibility == View.VISIBLE) controls.add(v)
@@ -129,9 +139,30 @@ class ControlsHide(private val activity: LensActivity) {
 }
 
 /** Hides the overlay's controls; the same instance restores them on the next tap. */
-internal fun LensActivity.hideControls() {
+internal fun LensActivity.hideControls() = controlsHide().hide()
+
+/** The bottom arrow's click: hide the controls, or show them when TalkBack activates it while hidden. */
+internal fun LensActivity.toggleControls() = controlsHide().toggle()
+
+private fun LensActivity.controlsHide(): ControlsHide {
     val root = findViewById<ViewGroup>(R.id.root)
-    val control = (root.getTag(R.id.controls_hide) as? ControlsHide)
+    return root.getTag(R.id.controls_hide) as? ControlsHide
         ?: ControlsHide(this).also { root.setTag(R.id.controls_hide, it) }
-    control.hide()
+}
+
+/**
+ * The bottom arrow's icon and description. It points up for the panel action (as before) and
+ * points down to hide the controls; while they are hidden it points up again to say so.
+ */
+internal fun LensActivity.syncPullArrow(hidden: Boolean = false) {
+    if (!Prefs.floatingBar) return
+    val hideMode = Prefs.pullAction == PullAction.HIDE_CONTROLS
+    findViewById<MaterialButton>(R.id.float_pull).apply {
+        setIconResource(if (hidden || !hideMode) R.drawable.ic_pull_up else R.drawable.ic_pull_down)
+        contentDescription = getString(when {
+            hideMode && hidden -> R.string.ov_show_controls
+            hideMode -> R.string.ov_hide_controls
+            else -> R.string.ov_open_panel
+        })
+    }
 }

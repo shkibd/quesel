@@ -193,7 +193,6 @@ class LensActions(private val activity: LensActivity) {
             }
         }
     }
-
     /**
      * Uploads the selection (or every selected area when [all]) to [engine] and shows that
      * provider's results in the panel; [q] refines the image search with words where the provider
@@ -201,7 +200,8 @@ class LensActions(private val activity: LensActivity) {
      */
     fun searchImage(rect: Rect?, engine: String = Prefs.imageEngine, q: String = "", picked: Boolean = false, all: Boolean = false) {
         panel.consent.clear()
-        val rects = if (all) areas.areas.map { Rect(it.rect) } else listOfNotNull(rect)
+        val rects = if (all) areas.selected.map { Rect(it.rect) } else listOfNotNull(rect)
+        if (rects.isEmpty()) return
         val many = rects.size > 1
         val owner = if (rect != null || all) areas.current else null
         if (!Net.allowed(Feature.IMAGE)) { activity.fail(BlockedException(activity.getString(R.string.ov_image_search_disabled))) {}; return }
@@ -237,7 +237,7 @@ class LensActions(private val activity: LensActivity) {
                 catch (x: BlockedException) { throw x } catch (x: Exception) { last = x }
             }
             throw last ?: IllegalStateException(activity.getString(R.string.ov_no_image_engine))
-        }, watch = if (all) areas.areas.toList() else listOfNotNull(owner)) { r ->
+        }, watch = if (all) areas.selected else listOfNotNull(owner)) { r ->
             r.onSuccess { (e, url, size) ->
                 panel.selectProvider(e)
                 // A combined search has no single thumbnail; the text names the area count instead.

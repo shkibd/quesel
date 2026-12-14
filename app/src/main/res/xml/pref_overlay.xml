@@ -21,6 +21,8 @@
     <PreferenceCategory app:title="@string/set_layout" app:iconSpaceReserved="false">
         <ListPreference app:key="panel_style" app:defaultValue="bar" app:entries="@array/panel_style_names" app:entryValues="@array/panel_style_values"
             app:iconSpaceReserved="false" app:title="@string/set_panel_style" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="pull_action" app:defaultValue="hide" app:entries="@array/pull_action_names" app:entryValues="@array/pull_action_values"
+            app:iconSpaceReserved="false" app:title="@string/set_pull_action" app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat app:key="panel_at_start" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="@string/set_show_panel"
             app:summary="@string/set_show_panel_summary" />

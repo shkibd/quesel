@@ -228,6 +228,13 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
      * arrives, so a slow phone still reacts at once.
      */
     fun smartSelection(square: RectF, tapX: Float, tapY: Float) {
+        // Several areas are on screen together: a tap inside another one's rectangle makes it the
+        // one being edited (turning it on if it was off) instead of starting a new tap selection.
+        // While adding an area, a tap is the new area, wherever it lands.
+        if (areas.size > 1 && !lens.addMode) {
+            val hit = areas.areas.indexOfFirst { it !== areas.current && it.rectF.contains(tapX, tapY) }
+            if (hit >= 0) { areas.areas[hit].on = true; selection.switchArea(hit); return }
+        }
         val my = activity.smartGen.next()
         val add = selection.takeAddMode(); lens.addMode = false
         if (!Prefs.smartSelect) { selection.newSelection(square, add = add); return }

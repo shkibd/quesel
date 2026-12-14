@@ -27,15 +27,7 @@
     <string name="ov_read_text">Read text</string>
     <string name="ov_search_text">Search text</string>
     <string name="ov_search_image">Search image</string>
-    <string name="ov_search_all_areas">Search all areas</string>
     <string name="ov_ai_chat">AI chat</string>
-    <string name="ov_chat_all_areas">Chat about all areas</string>
-    <plurals name="ov_chat_areas_title">
-        <item quantity="one">Send %1$d area to %2$s?</item>
-        <item quantity="other">Send %1$d areas to %2$s?</item>
-    </plurals>
-    <string name="ov_chat_send_all">Send all</string>
-    <string name="ov_chat_send_active">Active area only</string>
     <string name="ov_choose_selection">Choose what to do with the selection.</string>
     <string name="ov_choose_area">Choose what to do with area %1$d.</string>
     <string name="ov_no_text_found">No text found on screen.</string>

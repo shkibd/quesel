@@ -11,18 +11,18 @@ import org.quesel.core.settings.AfterSelection
 import org.quesel.core.settings.BubbleStyle
 import org.quesel.core.settings.CaptureFilter
 import org.quesel.core.settings.CapturePalette
+import org.quesel.core.settings.OcrSpeed
+import org.quesel.core.settings.PullAction
 import org.quesel.core.settings.ScreenAction
 import org.quesel.core.settings.ThemeBackground
 import org.quesel.core.settings.ThemeColor
 import org.quesel.core.settings.ThemeMode
-import org.quesel.core.settings.OcrSpeed
 import org.quesel.core.ocr.Script
 import java.util.Locale
 
 /** Typed view over the default SharedPreferences. Defaults here must match res/xml/prefs_*.xml. */
 object Prefs {
     val sp: SharedPreferences by lazy { PreferenceManager.getDefaultSharedPreferences(App.instance) }
-
     // A preference written with another type falls back to the default instead of crashing the screen.
     private fun b(k: String, d: Boolean) = runCatching { sp.getBoolean(k, d) }.getOrDefault(d)
     private fun i(k: String, d: Int) = runCatching { sp.getInt(k, d) }.getOrElse { sp.getString(k, null)?.toIntOrNull() ?: d }
@@ -63,6 +63,8 @@ object Prefs {
     val compactOptions get() = s("option_style", "chips") == "text"
     /** sheet: the bottom panel; bar: a floating search bar that grows into the panel when needed. */
     val floatingBar get() = s("panel_style", "bar") == "bar"
+    /** What a tap on the bar's bottom arrow does; an unknown stored value hides the controls. */
+    val pullAction get() = PullAction.of(s("pull_action", "hide")) ?: PullAction.HIDE_CONTROLS
     val panelAtStart get() = b("panel_at_start", true) // the panel (or bar) is shown before anything is selected
     val showClose get() = b("show_close", true)
     /** A gear in the overlay's top corner that opens Quesel's settings. */
@@ -221,6 +223,4 @@ object Prefs {
             is Set<*> -> putStringSet(k, v.map { it.toString() }.toSet())
         }
     }.apply()
-
-
 }

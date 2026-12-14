@@ -23,6 +23,8 @@ class SelectionAreas {
     enum class AreaState { FRESH, NEEDS_RERUN, INTERRUPTED }
 
     class Area(var rectF: RectF, var action: org.quesel.ui.lens.SelectionAction) {
+        /** Whether the area takes part: its section and the actions are only for the areas that are on. */
+        var on = true
         /** Image-pixel form of [rectF], computed so the two geometry forms cannot disagree. */
         val rect: Rect get() = rectF.toImageRect()
         var text: String? = null
@@ -68,6 +70,8 @@ class SelectionAreas {
     val areas = ArrayList<Area>()
     var active = -1
     val current: Area? get() = areas.getOrNull(active)
+    /** The areas that are on, in order: what the image search and the AI chat send. */
+    val selected: List<Area> get() = areas.filter { it.on }
     val size: Int get() = areas.size
     val canAdd: Boolean get() = areas.size < MAX
 
