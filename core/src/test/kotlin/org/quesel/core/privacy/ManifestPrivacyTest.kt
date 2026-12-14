@@ -56,7 +56,13 @@ class ManifestPrivacyTest {
     @Test
     fun onlyThePromisedPermissionsAreRequested() {
         val permissions = Regex("""<uses-permission\b[^>]*android:name="([^"]+)"""").findAll(read(MANIFEST)).map { it.groupValues[1] }.toSet()
-        val promised = setOf("android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.POST_NOTIFICATIONS")
+        val promised = setOf(
+            "android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.POST_NOTIFICATIONS",
+            // Audio capture, approved for the playback/microphone layer (Settings > Sound).
+            "android.permission.RECORD_AUDIO", "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION", "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        )
         assertTrue("permissions beyond FEATURES.md: ${permissions - promised}", promised.containsAll(permissions))
         assertFalse(permissions.contains("android.permission.SYSTEM_ALERT_WINDOW"))
     }

@@ -18,6 +18,7 @@ enum class SettingsPage(val id: String, @XmlRes val xml: Int) {
     NETWORK("pref_network", R.xml.pref_network),
     OVERLAY("pref_overlay", R.xml.pref_overlay),
     SEARCH("pref_search", R.xml.pref_search),
+    SOUND("pref_sound", R.xml.pref_sound),
     TRANSLATION("pref_translation", R.xml.pref_translation);
 
     /** A screen showing this page, scrolled to the preference [focus] when given. */

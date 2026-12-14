@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings: Sound -->
+    <string name="set_sound">Sound</string>
+    <string name="set_sound_summary">Capture what is playing or the microphone</string>
+    <string name="set_sound_capture">Capture</string>
+    <string name="set_audio_source">Capture source</string>
+    <string name="set_audio_test">Test capture</string>
+    <string name="set_audio_test_summary">Records 5 seconds through the chosen source</string>
+
+    <string-array name="audio_source_names">
+        <item>Playback (what is playing)</item>
+        <item>Microphone</item>
+    </string-array>
+    <string-array name="audio_source_values">
+        <item>playback</item>
+        <item>microphone</item>
+    </string-array>
+
+    <!-- Capture notification -->
+    <string name="audio_channel">Audio capture</string>
+    <string name="audio_channel_desc">Shown while Quesel is listening to playback or the microphone</string>
+    <string name="audio_capture_playback">Capturing playback</string>
+    <string name="audio_capture_microphone">Capturing the microphone</string>
+    <string name="audio_capture_text">Audio stays in memory until you stop</string>
+    <string name="audio_stop">Stop</string>
+
+    <!-- Consent and failures -->
+    <string name="audio_denied_record">Recording access was not granted</string>
+    <string name="audio_denied_projection">Screen and audio capture was not allowed</string>
+    <string name="audio_projection_unavailable">This device cannot capture playback audio</string>
+    <string name="audio_start_failed">The capture service could not start</string>
+    <string name="audio_failed_permission">The recording permission is missing</string>
+    <string name="audio_failed_projection">The screen capture session ended</string>
+    <string name="audio_failed_init">The recorder could not start</string>
+    <string name="audio_failed_read">The recorder stopped unexpectedly</string>
+
+    <!-- Test result -->
+    <string name="audio_test_result">Recorded %1$.1f s, peak %2$.1f dBFS</string>
+    <string name="audio_test_silent">Recorded %1$.1f s, silent</string>
+    <string name="audio_test_failed">Capture failed: %1$s</string>
+    <string name="audio_test_not_started">The capture did not start</string>
+</resources>

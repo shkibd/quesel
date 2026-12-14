@@ -8,6 +8,7 @@ import org.quesel.core.net.Feature
 import org.quesel.core.net.Policy
 import org.quesel.core.settings.Accel
 import org.quesel.core.settings.AfterSelection
+import org.quesel.core.settings.AudioSourceKind
 import org.quesel.core.settings.BubbleStyle
 import org.quesel.core.settings.CaptureFilter
 import org.quesel.core.settings.CapturePalette
@@ -27,7 +28,6 @@ object Prefs {
     private fun b(k: String, d: Boolean) = runCatching { sp.getBoolean(k, d) }.getOrDefault(d)
     private fun i(k: String, d: Int) = runCatching { sp.getInt(k, d) }.getOrElse { sp.getString(k, null)?.toIntOrNull() ?: d }
     private fun s(k: String, d: String) = runCatching { sp.getString(k, d) }.getOrNull()?.takeIf { it.isNotBlank() } ?: d
-
     // Activation. The old single-strip edge_* keys are read only by Triggers.migrate().
     val edgeHideLandscape get() = b("edge_hide_landscape", true)
     // Read on every window change and edge touch: parsed again only when the setting changed.
@@ -98,7 +98,6 @@ object Prefs {
     val captureC2 get() = s("capture_c2", "#E2557B")
     val captureC3 get() = s("capture_c3", "#F4B740")
     val captureGrain get() = i("capture_grain", 35)
-
     // Local analysis
     val autoQr get() = b("auto_qr", true)
     /** Recognise the whole screen on device as soon as the overlay opens (selections then answer from it). */
@@ -116,6 +115,7 @@ object Prefs {
     val afterSelection get() = AfterSelection.of(s("after_select", AfterSelection.TEXT.wire)) ?: AfterSelection.NONE
     /** What the search bar's screen button does; an unknown stored value searches the image. */
     val screenAction get() = ScreenAction.of(s("screen_button", ScreenAction.IMAGE.id)) ?: ScreenAction.IMAGE
+    val audioSource get() = AudioSourceKind.of(s("audio_source", AudioSourceKind.PLAYBACK.wire)) ?: AudioSourceKind.PLAYBACK
 
     /** Carries settings of older versions over (also after importing an old export). */
     fun migrate() {

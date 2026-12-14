@@ -31,6 +31,10 @@
             app:summary="@string/set_translation_summary" app:fragment="org.quesel.ui.SectionFragment">
             <extra android:name="xml" android:value="pref_translation" />
         </Preference>
+        <Preference app:key="sec_sound" app:icon="@drawable/ic_sound" app:title="@string/set_sound"
+            app:summary="@string/set_sound_summary" app:fragment="org.quesel.ui.SectionFragment">
+            <extra android:name="xml" android:value="pref_sound" />
+        </Preference>
         <Preference app:key="sec_ai" app:icon="@drawable/ic_ai" app:title="@string/set_ai_assistant"
             app:summary="@string/set_ai_summary" app:fragment="org.quesel.ui.SectionFragment">
             <extra android:name="xml" android:value="pref_ai" />

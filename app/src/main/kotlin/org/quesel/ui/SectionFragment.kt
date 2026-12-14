@@ -127,6 +127,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         setupBlocklist()
         setupSecrets()
         setupHistory()
+        setupSound()
         settingsBackup.setup()
         findPreference<Preference>("traffic")?.setOnPreferenceClickListener {
             Net.resetCounters(); refresh(); true

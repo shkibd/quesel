@@ -10,6 +10,13 @@
     <!-- Only for the optional "Android bubble" style: the bubble is a notification on Android 13+.
          Requested when that style is chosen; the overlay bubble needs no permission. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Audio capture: playback needs the user's screen/audio-capture consent, the microphone the
+         usual recording permission. Both run in a foreground service with only the type the
+         chosen source needs (the media-projection consent result reaches that service first). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <!-- Browsers / dialers / mail apps the overlay may hand a link to (Android 11+ visibility). -->
     <queries>
@@ -88,6 +95,21 @@
 
         <!-- Delete intent of the optional Android bubble: a user dismissal turns the setting off. -->
         <receiver android:name=".capture.BubbleDismissReceiver" android:exported="false" />
+
+        <!-- Audio capture: one source at a time, started only through the consent activity below. -->
+        <service
+            android:name=".audio.AudioCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection|microphone" />
+
+        <!-- Invisible consent step: RECORD_AUDIO, then the system capture prompt for playback. -->
+        <activity
+            android:name=".audio.AudioConsentActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- Edge strips, bubble and tiles. Screenshots only when the user asks for a capture; window
              content is read only then too, for the apps' own text (Settings, Overlay). -->
