@@ -12,6 +12,9 @@ class ObjectSelectorTest {
     private fun detector(box: Box) = object : BoxDetector {
         override fun detect(img: ArgbImage, tapX: Float, tapY: Float, cropSide: Int, scoreThreshold: Float) =
             PicoDet.Detection(box, 0.9f, 0)
+
+        override fun detectAll(img: ArgbImage, scoreThreshold: Float) =
+            listOf(PicoDet.Detection(box, 0.9f, 0))
     }
 
     @Test

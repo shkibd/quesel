@@ -23,6 +23,7 @@ import org.quesel.ui.lens.LensBadges
 import org.quesel.ui.lens.LensMode
 import org.quesel.ui.lens.LensEffects
 import org.quesel.ui.lens.LensOverlays
+import org.quesel.ui.lens.ObjectMarks
 import org.quesel.ui.lens.OverlayModes
 import org.quesel.ui.lens.TextSelection
 import kotlin.math.hypot
@@ -68,6 +69,13 @@ class LensView(c: Context) : View(c) {
     /** The single mode older code reads; see [OverlayModes.mode]. */
     val mode: LensMode get() = modes.mode
     var selection: RectF? = null; private set
+    /** The results panel is fully expanded: the object glow hides while its content covers the screen. */
+    var panelExpanded = false
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
     /** Every selected area in image pixels and the one being edited; badges show when there are several. */
     var areas: List<RectF> = emptyList(); set(v) { field = v; invalidate() }
     var active = 0; set(v) { field = v; invalidate() }
@@ -144,6 +152,8 @@ class LensView(c: Context) : View(c) {
     }
 
     private val effects = LensEffects(this, primary, tertiary)
+    /** The objects found on the frozen screen at open: their glow and the tap hit test. */
+    internal val objectMarks = ObjectMarks(this)
     private val textSelection = TextSelection(
         this, d, primary,
         toImage = { x, y -> toImage(x, y) },
@@ -199,6 +209,7 @@ class LensView(c: Context) : View(c) {
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         textSelection.cancel()
+        objectMarks.release()
         effects.release()
     }
 
@@ -322,6 +333,9 @@ class LensView(c: Context) : View(c) {
     /** [r] (frame pixels) in this view's coordinates. */
     fun mapToView(r: RectF): RectF = RectF().also { m.mapRect(it, r) }
 
+    /** [r] (frame pixels) into [out], this view's coordinates: drawing code reuses one scratch rect. */
+    internal fun mapToView(r: RectF, out: RectF): RectF = out.also { m.mapRect(it, r) }
+
     override fun onDraw(c: Canvas) {
         val f = frame ?: return
         if (f.isRecycled) return
@@ -342,6 +356,7 @@ class LensView(c: Context) : View(c) {
             else { val n = c.saveLayer(null, overlayLayerPaint); drawOverlays(c); c.restoreToCount(n) }
         }
         effects.drawIntro(c)
+        objectMarks.draw(c)
         val sel = selection
         if (translations) {
             // The overlays stay visible under the selection: translated words are washed, and a

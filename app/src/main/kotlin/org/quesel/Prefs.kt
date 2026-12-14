@@ -109,6 +109,7 @@ object Prefs {
     val appText get() = b("app_text", true)
     /** Select the object under the finger instead of a fixed square; falls back to the square. */
     val smartSelect get() = b("smart_select", true)
+    val markObjects get() = b("mark_objects", true) // glow objects at open; a tap inside one selects it
     /** Text recognition speed; an unknown stored value uses Balanced (PP-OCRv5 mobile). */
     val ocrSpeed get() = OcrSpeed.of(s("ocr_speed", OcrSpeed.BALANCED.wire)) ?: OcrSpeed.BALANCED
     /** What happens after a selection; an unknown stored value does nothing (it never reads or uploads). */
@@ -210,8 +211,7 @@ object Prefs {
 
     // Network
     val offline get() = b("offline", false)
-    /** A feature's network policy; an unknown stored value blocks it. */
-    /** Not through [s]: a blank, unknown or wrongly typed (ClassCastException) value blocks, as [Policy] promises. */
+    /** A feature's network policy; a blank, unknown or wrongly typed (ClassCastException) value blocks, as [Policy] promises; not through [s]. */
     fun policy(feature: Feature): Policy = Policy.of(runCatching { sp.getString("net_${feature.key}",
         if (feature == Feature.MODELS) Policy.WIFI.wire else Policy.ANY.wire) }.getOrNull()) ?: Policy.OFF
     val cacheMinutes get() = i("cache_minutes", 30)

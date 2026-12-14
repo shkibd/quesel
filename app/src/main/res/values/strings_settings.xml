@@ -149,6 +149,8 @@
     <string name="set_pre_read_summary">Recognises the text on device as soon as the overlay opens, so text, translation and selections answer at once. Uses a little battery each time</string>
     <string name="set_smart_select">Smart selection on tap</string>
     <string name="set_smart_select_summary">Taps select the object under your finger (a product, plant, face or picture) instead of a fixed square. Falls back to the square when nothing is found; the object model is a one-time download</string>
+    <string name="set_mark_objects">Glow objects when the overlay opens</string>
+    <string name="set_mark_objects_summary">Outline the objects on the frozen screen and let a tap select exactly one. Runs on the device with the same object model as smart selection; nothing is uploaded. Off also skips the extra work when the overlay opens</string>
     <string name="set_find_codes">Find QR codes and barcodes</string>
     <string name="set_find_codes_summary">Scans the frozen screen on device as soon as it opens</string>
     <string name="set_text_classifier">Use Android\'s text classifier</string>

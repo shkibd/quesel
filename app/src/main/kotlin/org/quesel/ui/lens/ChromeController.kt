@@ -17,6 +17,7 @@ import org.quesel.core.capture.CaptureMode
 import org.quesel.core.net.SelectionRetry
 import org.quesel.core.settings.PullAction
 import org.quesel.core.settings.ScreenAction
+import org.quesel.ml.ScreenObjectsRunner
 import org.quesel.ui.AiChat
 import org.quesel.ui.AreaTabs
 import org.quesel.ui.LensActivity
@@ -181,6 +182,7 @@ class ChromeController(private val activity: LensActivity) {
         activity.sheet.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
             override fun onStateChanged(v: View, state: Int) {
                 keyboardLift.onState(state)
+                activity.lens.panelExpanded = state == BottomSheetBehavior.STATE_EXPANDED
                 if (state != BottomSheetBehavior.STATE_SETTLING && state != BottomSheetBehavior.STATE_DRAGGING) {
                     activity.panel.onSheetSettled(state)
                     keyboardLift.fit()
@@ -360,6 +362,8 @@ class ChromeController(private val activity: LensActivity) {
             })
         }
         activity.reader.preRead()
+        // After the opening read is scheduled: the marker pass may run beside it but never delays it.
+        ScreenObjectsRunner.start(activity)
         activity.selection.showIdle()
         intro()
         activity.menu.syncLanguage()

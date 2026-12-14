@@ -239,6 +239,14 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
         val add = selection.takeAddMode(); lens.addMode = false
         if (!Prefs.smartSelect) { selection.newSelection(square, add = add); return }
         val f = frames.frame ?: return
+        // An object already glowing on the frozen screen is exactly what the finger points at:
+        // take its box directly, before the accessibility picture and the detector.
+        val marked = if (Prefs.markObjects) lens.objectMarks.hit(tapX, tapY) else null
+        if (marked != null) {
+            if (marked != square) lens.refineSelection(marked)
+            selection.newSelection(marked, add = add)
+            return
+        }
         val frameArea = f.width.toFloat() * f.height
         // Pictures from this overlay's own capture only; a read that has not arrived yet gives none.
         // A picture covering most of the screen is a window or a container, not the object tapped.
