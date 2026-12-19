@@ -78,6 +78,7 @@ android {
     androidResources { localeFilters += setOf("en") }
 
     sourceSets.getByName("main").jniLibs.srcDir(ncnnJniPath)
+    sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("ocr6t/jniLibs").get().asFile)
     // Firefox Translations engine (bergamot-translator, MPL-2.0), built from pinned sources by
     // native.gradle.kts: no upstream release ships an Android library.
     sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("bergamot/jniLibs").get().asFile)

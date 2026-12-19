@@ -166,3 +166,4 @@ val buildBergamot = tasks.register("buildBergamot") {
     }
 }
 tasks.named("preBuild") { dependsOn(buildNcnn, checkNcnnLat, buildBergamot) }
+apply(from = "ocr6t.gradle.kts")

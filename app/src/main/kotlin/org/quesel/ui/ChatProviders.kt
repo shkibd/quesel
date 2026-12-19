@@ -25,4 +25,3 @@ object ChatProviders {
 
     fun first(): String = order().first()
 }
-
