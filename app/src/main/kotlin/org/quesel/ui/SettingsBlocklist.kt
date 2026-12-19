@@ -41,21 +41,25 @@ internal fun SectionFragment.setupBlocklist() {
         true
     }
     findPreference<Preference>("web_clear")?.setOnPreferenceClickListener {
-        // A short-lived WebView only to reach the shared HTTP cache. A device without a WebView
-        // still has cookies and site storage to clear, but the page cache cannot be reached.
-        val v = org.quesel.runSafely { android.webkit.WebView(requireContext()) }.getOrNull()
-        // Reported when Android says the cookies are gone, not when the removal was only asked for.
-        org.quesel.runSafely {
-            WebClear.clearData(v) { ok ->
-                if (!isAdded) return@clearData
-                snack(when {
-                    !ok -> getString(R.string.set_clear_site_data_slow)
-                    v != null -> getString(R.string.set_cleared)
-                    else -> getString(R.string.set_cleared_no_webview)
-                })
-            }
-        }.onFailure { snack(getString(R.string.set_clear_site_data_failed)) }
-        v?.destroy()
+        fun clear() {
+            // A short-lived WebView only to reach the shared HTTP cache. A device without a WebView
+            // still has cookies and site storage to clear, but the page cache cannot be reached.
+            val v = org.quesel.runSafely { android.webkit.WebView(requireContext()) }.getOrNull()
+            // Reported when Android says the cookies are gone, after the retry when its callback
+            // was dropped; false offers another try instead of silently blocking page loads.
+            org.quesel.runSafely {
+                WebClear.clearData(v) { ok ->
+                    if (!isAdded) return@clearData
+                    if (!ok) snack(getString(R.string.set_clear_site_data_failed), getString(R.string.set_retry)) { clear() }
+                    else snack(when {
+                        v != null -> getString(R.string.set_cleared)
+                        else -> getString(R.string.set_cleared_no_webview)
+                    })
+                }
+            }.onFailure { snack(getString(R.string.set_clear_site_data_failed), getString(R.string.set_retry)) { clear() } }
+            v?.destroy()
+        }
+        clear()
         true
     }
 }

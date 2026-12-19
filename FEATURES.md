@@ -195,11 +195,12 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **SearXNG instance** | base URL, for example `https://searx.example.org` | empty |
 | **Show results in the app** | on, off | off |
 
-- **Custom search URL** needs `%s`, otherwise the provider falls back to DuckDuckGo; **SearXNG instance** serves the SearXNG provider and **Show results in the app**, which fetches only the JSON result list (15 results, safe search on) as cards and needs a SearXNG URL, otherwise the provider's own page is shown.
+- **Custom search URL** needs `%s`; a custom template without it, or an empty SearXNG address, is not set up and offers its setting instead of searching with another provider; **SearXNG instance** serves the SearXNG provider and **Show results in the app**, which fetches only the JSON result list (15 results, safe search on) as cards and needs a SearXNG URL, otherwise the configured page provider is shown.
 ### Result pages, blocklists and cookies
 | Setting | Choices | Default |
 |---|---|---|
 | **Show result pages** | In the overlay, In the browser (Custom Tab; half height in Chrome-based browsers) | In the overlay |
+| **Strict in-app site allowlist** | on, off | off |
 | **Block ads and trackers** | on, off | on |
 | **Add a preset list** | opens the preset list page | — |
 | **Your blocklist URLs** | one URL per line | empty |
@@ -208,6 +209,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Remember search site choices** | on, off | on |
 | **Clear search site data** | action | — |
 
+- **Strict in-app site allowlist** keeps only the explicit search/result hosts (www/lens/translate/consent.google, www.bing.com, Yandex, DuckDuckGo, Brave, Startpage, Ecosia, Qwant, TinEye and Duck.ai) and the configured SearXNG/custom endpoints (matched by scheme, host and port) in the in-app WebView; other result links open in the default browser.
 - **Block ads and trackers** applies to in-app result pages only and adds a built-in ad, analytics and tracking host list to the user's lists.
 - **Add a preset list** offers StevenBlack unified hosts (ads, trackers, malware, hosts format, about 80,000 entries), HaGeZi Light (ads, trackers, telemetry, `||host^`), HaGeZi Multi Pro (extended ads, trackers, malware, scams, `||host^`) and OISD small (plain domains), adding its URL and downloading the list.
 - **Your blocklist URLs** accepts hosts files (`0.0.0.0 host`), one host per line and `||host^` rules, and downloads lists only with **Update lists** or a preset, under the Model downloads rule; **Extra hosts to block** takes the same formats, keeps the entries in the settings and blocks the host and subdomains.

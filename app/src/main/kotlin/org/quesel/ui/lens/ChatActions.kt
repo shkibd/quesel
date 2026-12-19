@@ -35,22 +35,22 @@ class ChatActions(private val activity: LensActivity) {
         val all = whole ?: (id != null && chatWhole)
         if (all) {
             chatWhole = true
-            send(id, listOfNotNull(frames.frame?.let { Rect(0, 0, it.width, it.height) }), listOfNotNull(areas.current))
+            send(id, listOfNotNull(frames.frame?.let { Rect(0, 0, it.width, it.height) }), listOfNotNull(areas.current), whole = true)
             return
         }
         chatWhole = false
-        send(id, areas.selected.map { Rect(it.rect) }, areas.selected)
+        send(id, areas.selected.map { Rect(it.rect) }, areas.selected, whole = false)
     }
 
     /** Sends [rects] to the provider [id] (default: the first in the chat order), keeping [watch]. */
-    private fun send(id: String?, rects: List<Rect>, watch: List<SelectionAreas.Area>) {
+    private fun send(id: String?, rects: List<Rect>, watch: List<SelectionAreas.Area>, whole: Boolean) {
         if (rects.isEmpty()) return
         val target = id ?: ChatProviders.first()
         val endpoint = ChatProviders.endpoint(target)
         val q = activity.queryField.text?.toString()?.trim().orEmpty().ifBlank { Prefs.chatPrompt }
         if (endpoint != null) {
             panel.unloadChatPage()
-            activity.aiChat.open(endpoint, rects, q, watch)
+            activity.aiChat.open(endpoint, rects, q, watch, whole)
             return
         }
         // A stale id (its endpoint was deleted) must not be handed to ChatSites.site(), whose
@@ -81,9 +81,9 @@ class ChatActions(private val activity: LensActivity) {
         // The chat belongs to this area: switching away and back reopens its page and provider row.
         panel.setPage(ResultKind.CHAT, ChatProviders.pairs(), site.id, site.url, pick = pagePick)
         panel.show(BottomSheetBehavior.STATE_EXPANDED)
-        activity.workCtl.guarded(activity.getString(R.string.ov_opening_site, site.name), { isCurrent ->
+        activity.workCtl.guarded(activity.getString(R.string.ov_opening_site, site.name), { cancellation ->
             val jpegs = if (separate) rects.map { frames.selectionJpeg(it) } else listOf(frames.selectionJpeg(null, rects))
-            if (!isCurrent()) throw CancellationException("chat superseded")
+            if (cancellation.isCancelled()) throw CancellationException("chat superseded")
             ChatSites.script(site, jpegs, prompt)
         }, watch = watch, dropped = { ChatHandoff.release(it.token) }) { r ->
             r.onSuccess { prepared ->

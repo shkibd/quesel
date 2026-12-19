@@ -231,7 +231,8 @@ class SelectionController(internal val activity: LensActivity) {
         val list = ArrayList<Triple<String, Int, () -> Unit>>()
         for (action in SelectionActions.actions()) when (action) {
             SelectionActions.Action.IMAGE -> list += Triple(activity.getString(R.string.ov_search_image), R.drawable.ic_image_search) {
-                if (areas.size > 1) activity.actions.searchImage(null, all = true) else activity.actions.searchImage(activity.selRect)
+                if (areas.size > 1) activity.actions.searchImage(ImageSearchRequest.EnabledAreas)
+                else activity.selRect?.let { activity.actions.searchImage(ImageSearchRequest.Region(it)) }
             }
             SelectionActions.Action.CHAT -> list += Triple(activity.getString(R.string.ov_ai_chat), R.drawable.ic_chat) { activity.chatActions.chat() }
             SelectionActions.Action.READ -> list += Triple(activity.getString(R.string.ov_read_text), R.drawable.ic_ocr) {

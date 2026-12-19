@@ -17,15 +17,15 @@ object AiChat {
      * miss, after the cache key took the key revision: a repeated prompt or image is answered from
      * Net's RAM cache without a Keystore call or the multi-MB Base64/JSON body. [validate] runs inside the
      * cached computation: a reply it rejects throws and is not stored, so the next try asks the
-     * endpoint again instead of replaying it. [cancelled] is checked before the image encoding,
-     * the key lookup and the serialization, and again right before transport: a superseded chat
-     * pays for none of them and sends nothing.
+     * endpoint again instead of replaying it. [cancellation] is checked before the image encoding
+     * (before and after each image), the key lookup and the serialization, and again right before
+     * transport: a superseded chat pays for none of them and sends nothing.
      */
     fun ask(endpoint: AiEndpoint, key: () -> String?, prompt: String, jpegs: List<ByteArray>,
             feature: Feature = Feature.AI, validate: ((String) -> Unit)? = null,
-            cancelled: () -> Boolean = { false }): String {
+            cancellation: Cancellation = Cancellation.NONE): String {
         if (endpoint.url.isEmpty() || endpoint.model.isEmpty()) throw IOException(App.instance.getString(R.string.net_no_ai_endpoint))
-        if (cancelled()) throw CancellationException("AI request superseded")
+        if (cancellation.isCancelled()) throw CancellationException("AI request superseded")
         // The key covers the same inputs as the request body (endpoint, model, feature, prompt,
         // image bytes) but is built from the raw parts, never from the Base64 body. The endpoint id
         // and key revision keep two entries for the same server and model (two accounts) apart,
@@ -42,9 +42,10 @@ object AiChat {
             for (jpeg in jpegs) {
                 // Base64 of a multi-MB picture is the expensive part: a superseded chat must not
                 // pay for the next one.
-                if (cancelled()) throw CancellationException("AI request superseded")
+                if (cancellation.isCancelled()) throw CancellationException("AI request superseded")
                 content.put(JSONObject().put("type", "image_url").put("image_url",
                     JSONObject().put("url", "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP))))
+                if (cancellation.isCancelled()) throw CancellationException("AI request superseded")
             }
             val body = JSONObject().put("model", endpoint.model)
             if (reasoningModel(endpoint.model)) {
@@ -56,7 +57,7 @@ object AiChat {
             }
             body.put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
             // The key read happens after the whole body was built: the work may be superseded now.
-            if (cancelled()) throw CancellationException("AI request superseded")
+            if (cancellation.isCancelled()) throw CancellationException("AI request superseded")
             val bearer = key()?.takeIf { it.isNotBlank() }
             // A key never travels unencrypted, whatever an imported settings file says.
             if (bearer != null && !endpoint.url.startsWith("https://", ignoreCase = true))
@@ -64,9 +65,9 @@ object AiChat {
             val headers = bearer?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
             // The JSON string and its bytes are the last costly steps before transport.
             val json = body.toString()
-            if (cancelled()) throw CancellationException("AI request superseded")
+            if (cancellation.isCancelled()) throw CancellationException("AI request superseded")
             val bytes = json.toByteArray()
-            if (cancelled()) throw CancellationException("AI request superseded")
+            if (cancellation.isCancelled()) throw CancellationException("AI request superseded")
             val r = Net.request(feature, "${endpoint.url}/chat/completions", "POST", headers,
                 bytes, "application/json", 2 shl 20)
             // Only the start of an error body is shown: a huge page must not be decoded for it.
@@ -84,11 +85,11 @@ object AiChat {
                     else App.instance.getString(R.string.net_ai_no_answer, finish)
                 })
             }
-            val answer = if (choice.optString("finish_reason") == "length") App.instance.getString(R.string.net_ai_cut_off, text) else text
-            // A checker such as the AI translator's reply shape runs before the value is stored:
-            // a rejected answer must not stay in the cache and be replayed on a retry.
-            validate?.invoke(answer)
-            answer
+            // A checker such as the AI translator's reply shape runs on the raw answer, before
+            // the cut-off notice wraps it: a rejected answer must not stay in the cache and be
+            // replayed on a retry.
+            validate?.invoke(text)
+            if (choice.optString("finish_reason") == "length") App.instance.getString(R.string.net_ai_cut_off, text) else text
         }
     }
 
@@ -96,8 +97,5 @@ object AiChat {
      * Whether [model] is an OpenAI reasoning family that needs max_completion_tokens and rejects
      * a fixed temperature. OpenRouter-style "openai/o1" prefixes are ignored.
      */
-    internal fun reasoningModel(model: String): Boolean {
-        val m = model.lowercase().substringAfterLast('/')
-        return m.startsWith("o1") || m.startsWith("o3") || m.startsWith("o4") || m.startsWith("gpt-5")
-    }
+    internal fun reasoningModel(model: String): Boolean = org.quesel.core.net.ReasoningModels.matches(model)
 }

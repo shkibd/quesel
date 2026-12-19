@@ -35,6 +35,8 @@
     <PreferenceCategory app:title="@string/set_result_pages" app:iconSpaceReserved="false">
         <ListPreference app:key="results_in" app:defaultValue="app" app:entries="@array/results_in_names" app:entryValues="@array/results_in_values"
             app:iconSpaceReserved="false" app:title="@string/set_show_result_pages" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="strict_web_hosts" app:defaultValue="false" app:iconSpaceReserved="false"
+            app:title="@string/set_strict_web_hosts" app:summary="@string/set_strict_web_hosts_summary" />
         <SwitchPreferenceCompat app:key="web_block" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="@string/set_block_ads"
             app:summary="@string/set_block_ads_summary" />

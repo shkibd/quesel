@@ -16,7 +16,6 @@ import org.quesel.capture.LivePublisher
 import org.quesel.capture.Shot
 import org.quesel.core.mt.MtLanguages
 import org.quesel.core.net.Feature
-import org.quesel.core.net.ImageProvider
 import org.quesel.core.net.SearchPlan
 import org.quesel.core.ocr.Paragraphs
 import org.quesel.core.net.ProviderOrder
@@ -172,7 +171,7 @@ class LensActions(private val activity: LensActivity) {
                     activity.results.removeAllViews()
                     if (out.engine == "none") {
                         if (activity.reader.mostlyUnreadable()) activity.scriptHint() else renderer.note(activity.getString(R.string.ov_already_in_language, to))
-                        translatorChips(null, { e -> enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(null, "google", picked = true) }
+                        translatorChips(null, { e -> enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(ImageSearchRequest.WholeScreen, "google", picked = true) }
                     } else {
                         // The languages are the panel's own selectors (the detected source when on
                         // Auto): changing either side translates the screen again.
@@ -185,102 +184,19 @@ class LensActions(private val activity: LensActivity) {
                         activity.recordHistory(org.quesel.core.history.HistoryKind.TRANSLATE_SCREEN, out.engine,
                             out.texts.joinToString("\n\n"), from = out.source.orEmpty(), to = Prefs.targetLang)
                         renderer.note(activity.getString(R.string.ov_tap_compare))
-                        translatorChips(out.engine, { e -> lens.overlays = emptyList(); enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(null, "google", picked = true) }
+                        translatorChips(out.engine, { e -> lens.overlays = emptyList(); enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(ImageSearchRequest.WholeScreen, "google", picked = true) }
                         renderer.textCard(out.texts.joinToString("\n\n"))
                     }
                 }.onFailure { e -> activity.fail(e) { enterTranslate(activity.translationRoute.picked) }
-                    translatorChips(engine, { x -> enterTranslate(x) }, activity.getString(R.string.ov_google_lens)) { searchImage(null, "google", picked = true) } }
+                    translatorChips(engine, { x -> enterTranslate(x) }, activity.getString(R.string.ov_google_lens)) { searchImage(ImageSearchRequest.WholeScreen, "google", picked = true) } }
             }
         }
     }
-    /**
-     * Uploads the selection (or every selected area when [all]) to [engine] and shows that
-     * provider's results in the panel; [q] refines the image search with words where the provider
-     * supports it.
-     */
-    fun searchImage(rect: Rect?, engine: String = Prefs.imageEngine, q: String = "", picked: Boolean = false, all: Boolean = false) {
-        panel.consent.clear()
-        val rects = if (all) areas.selected.map { Rect(it.rect) } else listOfNotNull(rect)
-        if (rects.isEmpty()) return
-        val many = rects.size > 1
-        val owner = if (rect != null || all) areas.current else null
-        if (!Net.allowed(Feature.IMAGE)) { activity.fail(BlockedException(activity.getString(R.string.ov_image_search_disabled))) {}; return }
-        val engines = Engines.imageOrder.filter { it != "custom" || Prefs.imageCustomUrl.isNotBlank() }
-        panel.showWeb(ResultKind.IMAGE, engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, engine) { e -> searchImage(rect, e, q, picked = true, all = all) }
-        // Warm the cookie store off the main thread for the picked provider's stored consent choice.
-        cookieUrl(engine)?.let { u -> org.quesel.App.io.execute { org.quesel.ui.Web.warmCookies(u) } }
-        // An engine that is not set up must fail, not hand the image to the next provider.
-        if (engine !in engines) {
-            val name = Engines.IMAGE_NAMES[engine] ?: engine
-            panel.webError(IllegalStateException(if (engine == "custom") activity.getString(R.string.ov_custom_endpoint_not_set)
-                else activity.getString(R.string.ov_provider_unavailable, name))) {}
-            return
-        }
-        // Only the next provider, only when the user left the provider to the settings and asked
-        // for a fallback. A provider picked from the chips is never extended.
-        val fallback = if (!picked && Prefs.imageFallbackOn) ProviderOrder.next(engines, engine) else null
-        val tried = listOfNotNull(engine, fallback)
-        var consentEngine: String? = null
-        val what = if (many) activity.resources.getQuantityString(R.plurals.ov_areas, rects.size, rects.size) else activity.getString(R.string.ov_the_selection)
-        activity.workGuarded(if (q.isBlank()) activity.getString(R.string.ov_uploading_to, what, Engines.IMAGE_NAMES[engine])
-                else activity.getString(R.string.ov_searching_provider, Engines.IMAGE_NAMES[engine], what, q.take(40)), { isCurrent ->
-            if (!isCurrent()) throw CancellationException("image search superseded")
-            val jpeg = if (all) frames.selectionJpeg(null, rects) else frames.selectionJpeg(rect)
-            // What the providers really put on the wire: a cached answer sends nothing.
-            val sent0 = Net.sentByThisThread()
-            var last: Exception? = null
-            for (e in tried) {
-                if (!isCurrent()) throw CancellationException("image search superseded")
-                try { return@workGuarded Triple(e, Engines.reverseImage(e, jpeg, org.quesel.ui.Web::cookies, org.quesel.ui.Web::storeCookies), Net.sentByThisThread() - sent0) }
-                catch (x: ConsentNeeded) { consentEngine = e; throw x }
-                catch (x: BlockedException) { throw x } catch (x: Exception) { last = x }
-            }
-            throw last ?: IllegalStateException(activity.getString(R.string.ov_no_image_engine))
-        }, watch = if (all) areas.selected else listOfNotNull(owner)) { r ->
-            r.onSuccess { (e, url, size) ->
-                panel.selectProvider(e)
-                // A combined search has no single thumbnail; the text names the area count instead.
-                val thumb = rects.singleOrNull()
-                activity.recordHistory(if (q.isBlank()) org.quesel.core.history.HistoryKind.IMAGE else org.quesel.core.history.HistoryKind.IMAGE_TEXT,
-                    e, if (many && q.isBlank()) activity.resources.getQuantityString(R.plurals.ov_areas, rects.size, rects.size) else q,
-                    url = Engines.withQuery(e, url, q), thumb = thumb)
-                activity.notify(if (q.isNotBlank() && !Engines.takesQuery(e))
-                        activity.getString(R.string.ov_sent_notice_no_words, Engines.IMAGE_NAMES[e], Formatter.formatShortFileSize(activity, size), Engines.IMAGE_NAMES[e])
-                    else activity.getString(R.string.ov_sent_notice, Engines.IMAGE_NAMES[e], Formatter.formatShortFileSize(activity, size)))
-                if (Prefs.resultsInBrowser) { panel.closeWeb(); browserTab(Engines.withQuery(e, url, q)) }
-                else {
-                    // The pick closure reads the current areas when it is tapped, so resized or
-                    // removed areas upload their current regions rather than the ones at page creation.
-                    val pageUrl = Engines.withQuery(e, url, q)
-                    panel.setPage(ResultKind.IMAGE, engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, e, pageUrl, owner) { x ->
-                        if (many) searchImage(null, x, q, picked = true, all = true)
-                        else owner?.let { searchImage(it.rect, x, q, picked = true) }
-                    }
-                    panel.loadWeb(pageUrl)
-                }
-            }.onFailure { err ->
-                if (err is ConsentNeeded) {
-                    // Show the provider's consent page; once the user has answered it and the page
-                    // moves on, upload again to the same provider with the choice they made. The
-                    // ticket dies with another search, provider, selection or page.
-                    panel.consent.issue(consentEngine ?: engine, areas.current) {
-                        searchImage(rect, consentEngine ?: engine, q, picked = true, all = all)
-                    }
-                    panel.loadWeb(err.url)
-                } else panel.webError(err) { searchImage(rect, engine, q, picked, all) }
-            }
-        }
-    }
+    private val imageSearch = ImageSearch(activity)
 
-    /** The page whose cookies the picked image provider uses; null when there is none to warm. */
-    private fun cookieUrl(engine: String): String? = when (ImageProvider.of(engine)) {
-        ImageProvider.GOOGLE -> "https://lens.google.com"
-        ImageProvider.BING -> "https://www.bing.com"
-        ImageProvider.YANDEX -> "https://yandex.com"
-        ImageProvider.TINEYE -> "https://tineye.com"
-        ImageProvider.CUSTOM -> Prefs.imageCustomUrl.takeIf { it.isNotBlank() }
-        null -> null
-    }
+    /** Uploads the requested selection(s) or the whole screen to [engine] and shows its results. */
+    fun searchImage(request: ImageSearchRequest, engine: String = Prefs.imageEngine, q: String = "", picked: Boolean = false) =
+        imageSearch.run(request, engine, q, picked)
 
     fun textSearch(q: String, engine: String = Prefs.textEngine) {
         if (q.isBlank()) return
@@ -324,20 +240,25 @@ class LensActions(private val activity: LensActivity) {
     /** Sends the field's words or selected text through [searchPlan]. */
     fun submitQuery() {
         val query = activity.queryField
+        activity.syncSearchHint()
         val q = query.text?.toString()?.trim().orEmpty()
         (activity.getSystemService(InputMethodManager::class.java)).hideSoftInputFromWindow(query.windowToken, 0)
         // The search field searches the web; AI actions take the selection from their own chips.
         when (val plan = activity.searchPlan(q)) {
-            is SearchPlan.Image -> activity.selRect?.let { searchImage(it, plan.provider, q) }
+            is SearchPlan.Image -> activity.selRect?.let { searchImage(ImageSearchRequest.Region(it), plan.provider, q) }
             is SearchPlan.Text -> textSearch(listOfNotNull(
                 activity.selText?.take(200)?.takeIf { plan.includesSelection }, q.takeIf { plan.includesWords },
             ).joinToString(" "), plan.provider)
+            is SearchPlan.Blocked -> activity.fail(BlockedException(searchBlockedMessage(activity, plan))) {}
+            is SearchPlan.NotConfigured ->
+                if (plan.image) activity.selRect?.let { searchImage(ImageSearchRequest.Region(it), plan.provider, q) }
+                else textSearch(listOfNotNull(activity.selText?.take(200), q.takeIf { it.isNotBlank() }).joinToString(" "), plan.provider)
             SearchPlan.None -> Unit
         }
     }
 
     /** A result page in the default browser (Custom Tab), at the panel's half height where supported. */
-    private fun browserTab(url: String) {
+    internal fun browserTab(url: String) {
         val h = if (Prefs.resultsFull) 0 else (activity.resources.displayMetrics.heightPixels * 0.6f).toInt()
         if (!org.quesel.ui.Web.customTab(activity, url, h)) activity.notify(activity.getString(R.string.ov_no_browser_page))
     }

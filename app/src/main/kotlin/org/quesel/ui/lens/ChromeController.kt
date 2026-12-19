@@ -37,7 +37,7 @@ import org.quesel.ui.options
  */
 class ChromeController(private val activity: LensActivity) {
     private val modesCtl = ModeController(activity)
-    private val keyboardLift = KeyboardLift(activity)
+    internal val keyboardLift = KeyboardLift(activity)
 
     /**
      * Inflates the panel's content on first use. With the "floating bar" style (the default) a
@@ -58,7 +58,8 @@ class ChromeController(private val activity: LensActivity) {
         activity.selection.syncAreaSections()
         activity.aiChat = AiChat(activity.renderer, { c, p, pick -> activity.panel.chatPanel(c, p, pick) }, { id -> activity.chatActions.chat(id) },
             { l, t, w, d -> activity.workGuarded(l, t, w, d) }, { rect -> activity.frames.selectionJpeg(rect) },
-            activity.chatActions::recordAiChat, activity.share::fail)
+            activity.chatActions::recordAiChat, activity.share::fail,
+            { activity.areas.selected }, { activity.frames.frame?.let { android.graphics.Rect(0, 0, it.width, it.height) } })
         animateChildren(activity.results); animateChildren(activity.actionChips)
         activity.sheetContent.updatePadding(bottom = activity.bottomInset)
         // The collapsed height follows the rows above the progress bar (they change with the result page).
@@ -79,6 +80,10 @@ class ChromeController(private val activity: LensActivity) {
             }
         }
         activity.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.query_layout).setEndIconOnClickListener { activity.actions.submitQuery() }
+        // The helper line can wrap or change height: keep the lift using the measured field+helper height.
+        activity.findViewById<View>(R.id.query_layout).addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB ->
+            if (b - t != oldB - oldT) keyboardLift.fit()
+        }
         // Typing keeps the panel at half height (the field sits above the keyboard); drag up for more.
         activity.queryField.setOnFocusChangeListener { _, has ->
             if (has && activity.sheet.state == BottomSheetBehavior.STATE_HIDDEN) activity.panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
@@ -101,7 +106,7 @@ class ChromeController(private val activity: LensActivity) {
         activity.renderer.setActions(
             Triple(activity.getString(R.string.ov_text), R.drawable.ic_text) { activity.modes.check(R.id.mode_text) },
             Triple(activity.getString(R.string.ov_translate), R.drawable.ic_translate) { activity.modes.check(R.id.mode_translate) },
-            Triple(activity.getString(R.string.ov_search_screen_action), R.drawable.ic_image_search) { activity.actions.searchImage(null) },
+            Triple(activity.getString(R.string.ov_search_screen_action), R.drawable.ic_image_search) { activity.actions.searchImage(ImageSearchRequest.WholeScreen) },
         )
         activity.renderer.note(activity.getString(R.string.ov_select_hint))
     }
@@ -214,6 +219,7 @@ class ChromeController(private val activity: LensActivity) {
             activity.bottomInset = maxOf(bars.bottom, ime.bottom)
             if (activity.sheetReady) activity.sheetContent.updatePadding(bottom = activity.bottomInset)
             keyboardLift.onIme(ime.bottom)
+            if (activity.sheetReady) keyboardLift.fit()
             // The pull-up arrow fills the old 16 dp gap and the navigation area under the bar, so
             // the bar stays where it was. Taps in the gesture area reach the app; navigation
             // buttons take theirs, so above those the arrow keeps a full 48 dp of its own.
@@ -286,7 +292,7 @@ class ChromeController(private val activity: LensActivity) {
                 ScreenAction.TRANSCRIBE -> activity.selection.transcribeScreen()
                 ScreenAction.TRANSLATE -> modesCtl.setTranslate(true)
                 ScreenAction.CHAT -> activity.chatActions.chat(whole = true)
-                ScreenAction.IMAGE -> activity.actions.searchImage(null)
+                ScreenAction.IMAGE -> activity.actions.searchImage(ImageSearchRequest.WholeScreen)
             }
         }
         search.setOnClickListener { openSearch() }

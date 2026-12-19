@@ -2,6 +2,7 @@ package org.quesel.ui.lens
 
 import org.quesel.App
 import org.quesel.Work
+import org.quesel.net.Cancellation
 import org.quesel.runSafely
 import org.quesel.ui.LensActivity
 import org.quesel.ui.SelectionAreas
@@ -70,14 +71,15 @@ class WorkController(private val activity: LensActivity) {
      * closed the overlay. A result that arrives too late goes to [dropped] instead (on the UI
      * thread), so a task that registered something, such as a chat hand-over, can undo it.
      */
-    fun <T> guarded(label: String?, task: (isCurrent: () -> Boolean) -> T,
+    fun <T> guarded(label: String?, task: (cancellation: Cancellation) -> T,
                     watch: List<SelectionAreas.Area> = emptyList(), dropped: (T) -> Unit = {},
                     done: (Result<T>) -> Unit) {
         val work = activity.gen.next()
         activity.busyAreas = watch
         busy(true, label)
         activity.frames.onWork {
-            val r = runSafely { task { !work.isCancelled && !activity.frames.released } }
+            val cancellation = Cancellation { work.isCancelled || activity.frames.released }
+            val r = runSafely { task(cancellation) }
             App.ui {
                 if (!work.isCancelled && !activity.isDestroyed) { busy(false, null); done(r) }
                 else r.onSuccess(dropped)

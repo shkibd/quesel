@@ -132,7 +132,8 @@ object Engines {
             Translator.AI -> ai?.let { "${it.id}|${org.quesel.ApiKeys.revision()}|${it.url}|${it.model}" }.orEmpty()
             else -> server
         }
-        val key = "tr:${engine.id}:$keyed:${source ?: "auto"}:$target:" + Net.sha256(texts.joinToString("\u0000").toByteArray())
+        val key = "tr:${engine.id}:$keyed:${source ?: "auto"}:$target:" +
+            Net.sha256(texts.joinToString("") { "${it.length}:$it" }.toByteArray())
         return Net.cached(key) { Translators.translate(engine, texts, target, source, cancelled, ai, server) }
     }
 
@@ -143,6 +144,6 @@ object Engines {
     /** One chat completion; [jpegs] are sent as separate image parts. Works with OpenAI, OpenRouter, Ollama, llama.cpp, vLLM... */
     /** [key] is read only on a cache miss (see [AiChat.ask]), after the cache key's key revision. */
     fun ask(endpoint: AiEndpoint, key: () -> String?, prompt: String, jpegs: List<ByteArray>,
-            feature: Feature = Feature.AI, cancelled: () -> Boolean = { false }): String =
-        AiChat.ask(endpoint, key, prompt, jpegs, feature, cancelled = cancelled)
+            feature: Feature = Feature.AI, cancellation: Cancellation = Cancellation.NONE): String =
+        AiChat.ask(endpoint, key, prompt, jpegs, feature, cancellation = cancellation)
 }

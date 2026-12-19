@@ -247,7 +247,7 @@ class LensActivity : AppCompatActivity() {
     internal fun <T> work(label: String?, task: (Work) -> T, watch: List<SelectionAreas.Area> = emptyList(),
                           done: (Result<T>) -> Unit) = workCtl.work(label, task, watch, done)
 
-    internal fun <T> workGuarded(label: String?, task: (isCurrent: () -> Boolean) -> T,
+    internal fun <T> workGuarded(label: String?, task: (org.quesel.net.Cancellation) -> T,
                                  watch: List<SelectionAreas.Area> = emptyList(), done: (Result<T>) -> Unit) =
         workCtl.guarded(label, task, watch, done = done)
 
@@ -272,8 +272,8 @@ class LensActivity : AppCompatActivity() {
     internal fun sourceTranslator() = actions.sourceTranslator()
     internal fun submitQuery() = actions.submitQuery()
 
-    internal fun searchImage(rect: Rect?, engine: String = Prefs.imageEngine, q: String = "", picked: Boolean = false, all: Boolean = false) =
-        actions.searchImage(rect, engine, q, picked, all)
+    internal fun searchImage(request: org.quesel.ui.lens.ImageSearchRequest, engine: String = Prefs.imageEngine, q: String = "", picked: Boolean = false) =
+        actions.searchImage(request, engine, q, picked)
 
     internal fun chat(id: String? = null, whole: Boolean? = null) = chatActions.chat(id, whole)
 
@@ -293,7 +293,7 @@ class LensActivity : AppCompatActivity() {
     internal fun addResult(v: View) = renderer.add(v)
 
     /** Feedback in the visible overlay: a Snackbar above the panel or the floating bar. */
-    internal fun notify(message: String) {
+    internal fun notify(message: String, action: String? = null, onAction: (() -> Unit)? = null) {
         val anchor = when {
             panel.floatBarShowing() -> floatBar
             // Above the sheet when its top leaves room; an expanded sheet gets the root, drawn
@@ -302,7 +302,11 @@ class LensActivity : AppCompatActivity() {
                 sheetView.top > resources.displayMetrics.heightPixels / 3 -> sheetView
             else -> null
         }
-        Snackbar.make(findViewById(R.id.root), message, Snackbar.LENGTH_SHORT).apply { anchor?.let { setAnchorView(it) } }.show()
+        val duration = if (action == null) Snackbar.LENGTH_SHORT else Snackbar.LENGTH_LONG
+        Snackbar.make(findViewById(R.id.root), message, duration).apply {
+            anchor?.let { setAnchorView(it) }
+            if (action != null && onAction != null) setAction(action) { onAction() }
+        }.show()
     }
 
     internal fun toast(s: String) = notify(s)

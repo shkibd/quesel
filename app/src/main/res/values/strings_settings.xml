@@ -179,6 +179,8 @@
     <string name="set_upload_quality">Uploaded JPEG quality</string>
     <string name="set_result_pages">Result pages</string>
     <string name="set_show_result_pages">Show result pages</string>
+    <string name="set_strict_web_hosts">Strict in-app site allowlist</string>
+    <string name="set_strict_web_hosts_summary">Keeps only explicit search and result hosts, plus your configured SearXNG and custom search servers, inside the app; other result links open in the browser</string>
     <string name="set_block_ads">Block ads and trackers</string>
     <string name="set_block_ads_summary">In-app result pages: requests to known ad, analytics and tracking hosts are not loaded (less data, less tracking). A page that breaks can be reloaded with this off</string>
     <string name="set_add_preset_list">Add a preset list</string>

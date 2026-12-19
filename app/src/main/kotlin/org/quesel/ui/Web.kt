@@ -36,30 +36,10 @@ import org.quesel.net.Net
  * not asked again).
  */
 object Web {
-    // Country domains are matched as google.<cc>, google.com.<cc> or google.co.<cc> only, so a name
-    // such as google.example.com or google.com.example.net does not count as Google. Not
-    // googleusercontent.com (anyone's hosted content) nor translate.goog (Google's proxy for any
-    // site): pages there are other sites and open in the browser, without the page theme script.
-    private val PROVIDER = Regex("""(^|\.)(google\.(com|[a-z]{2}|com\.[a-z]{2}|co\.[a-z]{2})|gstatic\.com|""" +
-        """bing\.com|microsoft\.com|msn\.com|yandex\.(com|[a-z]{2}|com\.[a-z]{2})|yastatic\.net|ya\.ru|tineye\.com|""" +
-        """duckduckgo\.com|duck\.ai|startpage\.com|search\.brave\.com|ecosia\.org|qwant\.com)$""", RegexOption.IGNORE_CASE)
-
-    /**
-     * Hosts under the providers' domains that are not search: pages anyone can publish (Sites,
-     * Docs, Drive, Apps Script web apps, Groups, Forms, Colab, Microsoft's forum, Yandex Disk)
-     * and the user's own mail and account pages. They open in the browser and never get the page
-     * theme script. Matched at any depth, so a.sites.google.com is caught as well.
-     */
-    private val USER_CONTENT = Regex("""(^|\.)((sites|docs|drive|script|groups|forms|colab|books|earth|jamboard|mail|myaccount)\.google\.|""" +
-        """answers\.microsoft\.com$|(disk|mail)\.yandex\.)""", RegexOption.IGNORE_CASE)
-
-    fun isProvider(host: String?): Boolean {
-        if (host == null) return false
-        if (PROVIDER.containsMatchIn(host) && !USER_CONTENT.containsMatchIn(host)) return true
-        // The search servers the user configured are providers too: their result pages stay in-app.
-        return listOf(Prefs.searxUrl, Prefs.textCustomUrl, Prefs.imageCustomUrl)
-            .any { it.isNotEmpty() && Uri.parse(it).host.equals(host, ignoreCase = true) }
-    }
+    /** Whether [url] stays in-app: see [org.quesel.core.net.WebHosts]. */
+    fun isProvider(url: String?): Boolean =
+        org.quesel.core.net.WebHosts.isProvider(url, Prefs.strictWebHosts,
+            listOf(Prefs.searxUrl, Prefs.textCustomUrl, Prefs.imageCustomUrl))
 
     @SuppressLint("SetJavaScriptEnabled")
     /**
@@ -122,9 +102,9 @@ object Web {
                     u.scheme != "https" && u.scheme != "http" -> true // intent:, market:, … are not followed
                     // A clicked result on another site opens in the browser, plain HTTP ones too:
                     // the in-app page rule below is about what this WebView loads, not the browser.
-                    req.isForMainFrame && !isProvider(u.host) -> { onExternal(u); true }
+                    req.isForMainFrame && !isProvider(u.toString()) -> { onExternal(u); true }
                     !Net.isAllowedPageUrl(u.toString()) -> true // plain HTTP only to the configured self-hosted page
-                    isProvider(u.host) -> false
+                    isProvider(u.toString()) -> false
                     // A frame inside the page navigating to another site: not followed. (A frame's
                     // first load does not pass here; Android cannot tell it from other resources.)
                     else -> true
@@ -150,7 +130,7 @@ object Web {
             /** "Match search pages to the theme" (experimental): provider pages only, see [PageTheme]. */
             private fun theme(view: WebView, url: String?) {
                 val c = pageColor() ?: return
-                if (isProvider(url?.let { Uri.parse(it).host })) view.evaluateJavascript(PageTheme.script(c), null)
+                if (isProvider(url)) view.evaluateJavascript(PageTheme.script(c), null)
             }
 
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
@@ -158,7 +138,7 @@ object Web {
                 if (feature()?.let { Net.allowed(it) } != true || !Net.isAllowedPageUrl(req.url.toString())) return blocked()
                 if (req.url.scheme == "http" && !org.quesel.net.LocalPin.resolvesLocally(req.url.host.orEmpty())) return blocked()
                 // Form posts and scripted loads can skip shouldOverrideUrlLoading: no other site in the page frame.
-                if (req.isForMainFrame && !isProvider(req.url.host)) return blocked()
+                if (req.isForMainFrame && !isProvider(req.url.toString())) return blocked()
                 // The pictures an AI chat page fetches for its hand-over come from memory, not the site.
                 ChatHandoff.serve(req)?.let { return it }
                 if (req.isForMainFrame || !Prefs.webBlock || !Blocklist.blocks(req.url)) return null
@@ -287,7 +267,7 @@ object Web {
                 synchronized(open) { open[view] }?.let { syncNetwork(view, it) }
                 view.loadUrl(url)
             }
-        }, { if (current()) failed(java.io.IOException(App.instance.getString(R.string.net_clear_pending))) })
+        }, { if (current()) failed(SiteDataNotClearedException(App.instance.getString(R.string.net_clear_failed))) })
     }
 
     /** The latest [load] of each view; main thread only. A waiting load that is no longer the latest never starts. */

@@ -192,14 +192,14 @@ object Prefs {
     val msRegion get() = s("ms_region", "")
     val webKeepCookies get() = b("web_keep_cookies", true)
     val webPageDialogs get() = b("web_page_dialogs", false) // off: result pages' alert/confirm/prompt dialogs are dismissed unseen
-
+    /** Only the explicit search/result hosts and configured servers stay in the in-app WebView. */
+    val strictWebHosts get() = b("strict_web_hosts", false)
     // AI (OpenAI-compatible)
     /** Action chips under a selection, in the user's order. */
     val actionOrder get() = s("action_order", "image,chat,copy,read,translate,search_text,save,share")
     /** AI chat providers (duckai, brave, ai:<endpoint id>) in the user's order. */
     val chatOrder get() = s("chat_order", "duckai,brave")
     val chatPrompt get() = s("chat_prompt", org.quesel.ui.ChatSites.DEFAULT_PROMPT)
-
     // Local models
     private fun ocrScriptIds() = runSafely { sp.getStringSet("ocr_scripts", null) }.getOrNull() ?: setOf("latin")
     /** Scripts to read; unknown stored ids are dropped, and none left falls back to Latin. */

@@ -46,6 +46,16 @@ class BoundKeyTest {
     }
 
     @Test
+    fun underscoreLanHostsKeepTheirBinding() {
+        val stored = BoundKey.bind("http://my_nas.lan:8080/v1", "sk-nas")
+        assertEquals(BoundKey.Read.Match("sk-nas"), BoundKey.read(stored, "http://my_nas.lan:8080/other"))
+        assertEquals(BoundKey.Read.Elsewhere, BoundKey.read(stored, "http://my_nas.lan:8081/v1"))
+        assertEquals(BoundKey.Read.Elsewhere, BoundKey.read(stored, "https://my_nas.lan:8080/v1"))
+        assertTrue(BoundKey.sameServer("HTTP://MY_NAS.LAN:8080/x", "http://my_nas.lan:8080"))
+        assertFalse(BoundKey.sameServer("http://my_nas.lan:8080", "http://my-nas.lan:8080"))
+    }
+
+    @Test
     fun aPastedKeyLosesItsSurroundingWhitespace() {
         // The Vault trims the whole stored record, which cannot reach the key behind the server.
         val stored = BoundKey.bind("https://api.example.com/v1", "  sk-3 \n")

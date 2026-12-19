@@ -43,15 +43,6 @@ object BoundKey {
         return x == origin(b)
     }
 
-    private fun origin(url: String): Triple<String, String, Int>? {
-        val u = try {
-            java.net.URI(url.trim())
-        } catch (e: java.net.URISyntaxException) {
-            return null // not an address: matches nothing
-        }
-        val scheme = u.scheme?.lowercase() ?: return null
-        val host = u.host?.lowercase() ?: return null
-        val port = if (u.port >= 0) u.port else if (scheme == "http") 80 else 443
-        return Triple(scheme, host, port)
-    }
+    private fun origin(url: String): Triple<String, String, Int>? =
+        UrlOrigin.parse(url)?.let { Triple(it.scheme, it.host, it.port) }
 }

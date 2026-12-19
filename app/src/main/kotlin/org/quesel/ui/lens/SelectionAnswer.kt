@@ -77,7 +77,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
         selection.reveal(RectF(r))
         when (action) {
             SelectionAction.NONE -> { activity.results.removeAllViews(); renderer.note(activity.getString(R.string.ov_choose_selection)); after?.invoke(); return }
-            SelectionAction.IMAGE -> { activity.results.removeAllViews(); activity.actions.searchImage(rect); after?.invoke(); return }
+            SelectionAction.IMAGE -> { activity.results.removeAllViews(); activity.actions.searchImage(ImageSearchRequest.Region(rect)); after?.invoke(); return }
             SelectionAction.TEXT, SelectionAction.TRANSLATE -> Unit
         }
         // A long capture is always read on device, whatever its height (FEATURES.md).

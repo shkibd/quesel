@@ -49,9 +49,11 @@ internal class KeyboardLift(private val activity: LensActivity) {
         var want = 0f
         if (ime > 0 && field.hasFocus() && sheet.state != BottomSheetBehavior.STATE_HIDDEN) {
             val root = activity.findViewById<View>(R.id.root)
-            val loc = IntArray(2).also { field.getLocationInWindow(it) }
-            // Where the field's bottom would be without the current lift.
-            val bottom = loc[1] + field.height - sheetView.translationY
+            val layout = activity.findViewById<View>(R.id.query_layout) ?: field
+            val loc = IntArray(2).also { layout.getLocationInWindow(it) }
+            val height = if (layout.height > 0) layout.height else field.height
+            // Where the field plus its helper text would end without the current lift.
+            val bottom = loc[1] + height - sheetView.translationY
             val over = bottom + activity.dp(8) - (root.height - ime)
             val room = (sheetView.top - sheet.expandedOffset).toFloat()
             if (over > room) { set(0f); sheet.state = BottomSheetBehavior.STATE_EXPANDED; return }

@@ -6,32 +6,11 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicLong
 import org.quesel.AiEndpoint
 import org.quesel.AiEndpoints
-import org.quesel.App
-import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.AiChatOrder
 import org.quesel.net.Engines
 import org.quesel.net.Net
 import org.quesel.ui.lens.ResultsRenderer
-
-/** The AI chat providers in the user's order: the web chat sites and the custom endpoints. */
-object ChatProviders {
-    fun order(): List<String> = AiChatOrder.resolve(Prefs.chatOrder, AiEndpoints.usable.map { it.id })
-
-    fun label(id: String): String = when (id) {
-        AiChatOrder.DUCKAI -> App.instance.getString(R.string.set_duck_ai)
-        AiChatOrder.BRAVE -> App.instance.getString(R.string.set_ask_brave)
-        else -> AiChatOrder.endpoint(id)?.let { AiEndpoints.get(it)?.name } ?: id
-    }
-
-    /** The endpoint behind an `ai:` provider id, when it can answer. */
-    fun endpoint(id: String): AiEndpoint? =
-        AiChatOrder.endpoint(id)?.let { AiEndpoints.get(it) }?.takeIf { it.model.isNotEmpty() }
-
-    fun pairs(): List<Pair<String, String>> = order().map { it to label(it) }
-
-    fun first(): String = order().first()
-}
 
 /**
  * The AI chat panel for a custom endpoint. Such an endpoint has no page to show, so the answer
@@ -43,24 +22,32 @@ class AiChat(
     private val renderer: ResultsRenderer,
     private val chatPanel: (current: String, providers: List<Pair<String, String>>, pick: (String) -> Unit) -> Unit,
     private val pick: (String) -> Unit,
-    private val run: (label: String, task: (isCurrent: () -> Boolean) -> String,
+    private val run: (label: String, task: (org.quesel.net.Cancellation) -> String,
                       watch: List<SelectionAreas.Area>, done: (Result<String>) -> Unit) -> Unit,
     private val encode: (Rect) -> ByteArray,
     private val record: (provider: String, prompt: String, rects: List<Rect>) -> Unit,
     private val fail: (Throwable, retry: () -> Unit) -> Unit,
+    private val currentAreas: () -> List<SelectionAreas.Area> = { emptyList() },
+    private val wholeRect: () -> Rect? = { null },
 ) {
     fun open(endpoint: AiEndpoint, rects: List<Rect>, question: String,
-             watch: List<SelectionAreas.Area> = emptyList()) {
+             watch: List<SelectionAreas.Area> = emptyList(), whole: Boolean = false) {
         val prompt = if (rects.size > 1) "These ${rects.size} images are separate selected areas of the same screen. $question" else question
         val id = endpoint.id
         val sentBytes = AtomicLong() // counted on the request's thread: other requests do not count
         show(AiChatOrder.endpointId(endpoint.id))
-        run(renderer.context.getString(R.string.set_asking, endpoint.name), { current ->
-            // Separate areas go as separate images in one request.
-            val jpegs = rects.map(encode)
-            if (!current()) throw CancellationException("AI request superseded")
+        run(renderer.context.getString(R.string.set_asking, endpoint.name), { ticket ->
+            // Separate areas go as separate images in one request; a stale request encodes nothing.
+            val jpegs = ArrayList<ByteArray>(rects.size)
+            for (rect in rects) {
+                if (ticket.isCancelled()) throw CancellationException("AI request superseded")
+                val jpeg = encode(rect)
+                if (ticket.isCancelled()) throw CancellationException("AI request superseded")
+                jpegs += jpeg
+            }
+            if (ticket.isCancelled()) throw CancellationException("AI request superseded")
             // The key is read only on a cache miss, after the cache key took the key revision.
-            Net.countSent(sentBytes) { Engines.ask(endpoint, { AiEndpoints.key(endpoint) }, prompt, jpegs, cancelled = current) }
+            Net.countSent(sentBytes) { Engines.ask(endpoint, { AiEndpoints.key(endpoint) }, prompt, jpegs, cancellation = ticket) }
         }, watch) { r ->
             r.onSuccess { answer ->
                 renderer.clear()
@@ -74,7 +61,11 @@ class AiChat(
                 // again, and say so when it is gone.
                 val current = AiEndpoints.get(id)
                 if (current != null) {
-                    open(current, rects, question, watch)
+                    // Rebuild the scope from what is enabled now, never from the failed request's
+                    // captured rectangles: a toggled-off or resized area must not be resent.
+                    val areas = currentAreas()
+                    val next = if (whole) listOfNotNull(wholeRect()) else areas.map { Rect(it.rect) }
+                    if (next.isNotEmpty()) open(current, next, question, if (whole) watch else areas, whole)
                 } else {
                     // No retry action: the endpoint is gone, so a retry could only fail again.
                     renderer.clear()

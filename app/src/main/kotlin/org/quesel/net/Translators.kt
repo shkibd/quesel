@@ -151,7 +151,7 @@ private object LibreTranslate : CloudTranslator {
         val error = runSafely { JSONObject(batch.text).optString("error") }.getOrNull()?.trim().orEmpty()
         // A bad key or an unsupported language fails every per-text request the same way:
         // report the server's reason once instead of turning the batch into N failed requests.
-        if (LibreTranslateErrors.isConfiguration(error)) throw IOException(error)
+        if (LibreTranslateErrors.isConfiguration(error)) throw IOException(error.take(200))
         // A superseded overlay must not keep a pool thread on one request per text; the caller
         // passes its generation check, and each request stops before it is sent.
         return texts.map { t ->
@@ -191,7 +191,7 @@ private object AiTranslator {
                 if (AiTranslationReply.parseEither(reply, texts.size) == null)
                     throw IOException(App.instance.getString(R.string.net_ai_translation_unparseable))
             },
-            cancelled = cancelled,
+            cancellation = Cancellation { cancelled() },
         )
         return AiTranslationReply.parseEither(out, texts.size)
             ?: throw IOException(App.instance.getString(R.string.net_ai_translation_unparseable))

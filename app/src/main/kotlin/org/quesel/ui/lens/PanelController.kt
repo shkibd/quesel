@@ -312,6 +312,7 @@ class PanelController(
 
     fun webError(e: Throwable, retry: () -> Unit) {
         if (e is BlockedException || e is NeedsModelException) { closeWeb(); activity.fail(e, retry); return }
+        if (e is org.quesel.ui.SiteDataNotClearedException) { activity.notify(e.message ?: activity.getString(R.string.net_clear_failed), activity.getString(R.string.ov_retry)) { retry() }; return }
         // The page follows the panel in every theme: colours come from the theme roles and are
         // formatted into CSS (a literal would break the black and custom-background themes).
         val bg = MaterialColors.getColor(sheetView, com.google.android.material.R.attr.colorSurfaceContainerLow)

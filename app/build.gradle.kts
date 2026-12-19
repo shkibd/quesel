@@ -107,6 +107,10 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     lint {
         // Lint errors fail the build (warnings do not): it catches what the Kotlin compile cannot,
         // such as attributes that do not exist on a view.
@@ -123,4 +127,6 @@ dependencies {
     implementation("androidx.preference:preference:1.2.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation("com.google.zxing:core:3.5.4")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18.1")
 }

@@ -11,15 +11,10 @@ import org.quesel.Work
 
 /**
  * AI chats on the web that take pictures without an account: Duck.ai and Ask Brave. Neither has
- * an API, so the selection goes in through the chat page itself, shown in the result panel. Once
- * the page is ready, a short script puts the images in the page's own upload field, types the
- * question and presses the page's own send button. Nothing else on the page is touched: terms or
- * consent dialogs are left for the user to answer, and the script waits for them. Where pressing
- * send could itself accept the site's terms (Duck.ai), the script fills in the box and leaves the
- * press to the user until the user has pressed it once there.
- *
- * The selectors are the pages' own (a name, a test id, an aria-label). When a site changes them,
- * the script reports what it could not find instead of guessing. Names resolve when shown.
+ * an API, so the result panel shows the chat page and a short script puts the pictures in its
+ * upload field, types the question and presses send; terms dialogs are left to the user, and
+ * unsupported page changes are reported instead of guessed. Selectors are the sites' own names,
+ * test ids and aria-labels, resolved when shown.
  */
 object ChatSites {
     class Site(
@@ -44,9 +39,7 @@ object ChatSites {
     )
 
     fun site(id: String) = ALL.firstOrNull { it.id == id } ?: ALL[0]
-
     const val DEFAULT_PROMPT = "What is this?"
-
     /** What a finished script reports, other than "sent". */
     fun problem(state: String, site: Site): String = when (state) {
         "no-box" -> App.instance.getString(R.string.set_chat_no_box, site.name)
@@ -60,7 +53,6 @@ object ChatSites {
 
     /** One hand-over: the script to run on the chat page and the pictures it fetches. */
     class Prepared(val script: String, internal val token: String)
-
     /**
      * The script for one hand-over; the pictures stay in [ChatHandoff]. A nonce kept in the page's
      * session storage marks it sent, so a page that reloads after sending does not ask twice.
@@ -75,6 +67,13 @@ object ChatSites {
     }
 
     private const val STATE = "window.__queselChat ? window.__queselChat.state : null"
+    // Transient script states mean it is still working, not a final problem.
+    private val RUNNING = setOf("waiting", "uploading", "attaching", "filled")
+
+    /** The problem matching the stage the script was still in when the hand-over timed out. */
+    internal fun timeoutState(state: String) = when (state) {
+        "uploading" -> "no-upload"; "attaching" -> "no-attach"; "filled" -> "not-ready"; else -> "no-box"
+    }
 
     private val FILL = """
         function (host, sel, imgs, text, nonce) {
@@ -94,6 +93,7 @@ object ChatSites {
             var box = await wait(function () { return q(sel.box); }, 180000);
             if (!box) { st.state = 'no-box'; return; }
             if (imgs.length) {
+              st.state = 'uploading';
               var files = await Promise.all(imgs.map(function (url, i) {
                 return fetch(url, { credentials: 'omit', cache: 'no-store' }).then(function (r) {
                   if (!r.ok) throw new Error('picture ' + r.status);
@@ -109,6 +109,7 @@ object ChatSites {
               for (var tries = 0; tries < 12 && !attached(); tries++) {
                 var input = q(sel.file);
                 if (!input) { st.state = 'no-upload'; return; }
+                st.state = 'attaching';
                 if (tries === 0 || input.files.length) {
                   var dt = new DataTransfer();
                   files.forEach(function (f) { dt.items.add(f); });
@@ -156,7 +157,6 @@ object ChatSites {
         private val start = SystemClock.elapsedRealtime()
         /** The polling loop's cancellation: cancelling removes the queued poll and stops the next. */
         private val work = Work()
-
         fun onLoaded(url: String?) {
             if (over || url == null) return
             // A redirect can change the host's case; only an HTTPS page of this site gets the script.
@@ -167,7 +167,6 @@ object ChatSites {
         }
 
         fun cancel() { finish(); work.cancel() }
-
         /** No more scripts or polls; the pictures are released. */
         private fun finish() {
             over = true
@@ -180,8 +179,8 @@ object ChatSites {
                     if (over) return@evaluateJavascript
                     val s = v?.removeSurrounding("\"").orEmpty()
                     when {
-                        s == "sent" || (s.isNotEmpty() && s != "null" && s != "waiting" && s != "filled") -> { finish(); done(s) }
-                        SystemClock.elapsedRealtime() - start > 5 * 60_000 -> { finish(); done("no-box") }
+                        s == "sent" || (s.isNotEmpty() && s != "null" && s !in RUNNING) -> { finish(); done(s) }
+                        SystemClock.elapsedRealtime() - start > 5 * 60_000 -> { finish(); done(timeoutState(s)) }
                         else -> poll()
                     }
                 }

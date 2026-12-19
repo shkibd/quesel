@@ -63,7 +63,7 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
         Snackbar.make(root, text, Snackbar.LENGTH_SHORT).show()
     }
 
-    /** Feedback with a Snackbar action, such as retrying a partial reset's cleanup. */
+    /** Feedback with a Snackbar action: a retry after a partial reset or a failed site-data clear. */
     internal fun snack(text: CharSequence, action: CharSequence, onAction: () -> Unit) {
         if (!isAdded) return
         val a = activity ?: return
