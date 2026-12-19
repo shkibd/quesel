@@ -91,7 +91,7 @@ object Models {
 
     /** Removes models of packs no longer in the catalogue (e.g. Opus-MT pairs Firefox Translations replaced). */
     fun prune() {
-        val known = packs.map { it.id }.toSet() + RUNTIME
+        val known = packs.map { it.id }.toSet() + RUNTIME + Ocr6tOcr.MODEL_DIR
         root.listFiles()?.filter { it.isDirectory && it.name !in known }?.forEach {
             Runtime.unloadAll()
             clearReadOnly(it)

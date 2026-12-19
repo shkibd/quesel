@@ -5,6 +5,7 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.runSafely
+import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.OcrSpeed
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.DetPost
@@ -59,20 +60,26 @@ object LocalOcr {
      * script pack. The settings header and the download prompt use this list as a hint; the
      * OCR gate is [required], so a selected-but-missing script never blocks the installed ones.
      */
-    fun missing(): List<String> = packs(Prefs.ocrScriptSet).filter { !Models.installed(it) }
+    fun missing(): List<String> =
+        if (Prefs.ocrEngine == OcrEngine.OCR6T) Ocr6tOcr.missing(Prefs.ocrSpeed)
+        else packs(Prefs.ocrScriptSet).filter { !Models.installed(it) }
 
     /**
      * Every pack OCR uses with [enabled] at the current speed, installed or not: the detector,
-     * the speed mode's recognizer and the script packs. Reads only the catalogue.
+     * the speed mode's recognizer and the script packs. Reads only the catalogue. ocr6t has its
+     * own model folder and no catalogue packs, so its answer is empty.
      */
-    fun packs(enabled: Set<Script>, speed: OcrSpeed = Prefs.ocrSpeed): List<String> = buildList {
-        add(detPack(speed))
-        val v6 = v6RecPack(speed)
-        if (v6 != null) add(v6)
-        val scripts = scriptPacks(speed, enabled)
-        for (p in scripts) add(p.id)
-        // No script selected: OCR falls back to Latin, so that pack must be there too.
-        if (v6 == null && scripts.isEmpty()) add("ocr-latin")
+    fun packs(enabled: Set<Script>, speed: OcrSpeed = Prefs.ocrSpeed): List<String> {
+        if (Prefs.ocrEngine == OcrEngine.OCR6T) return Ocr6tOcr.packs(enabled, speed)
+        return buildList {
+            add(detPack(speed))
+            val v6 = v6RecPack(speed)
+            if (v6 != null) add(v6)
+            val scripts = scriptPacks(speed, enabled)
+            for (p in scripts) add(p.id)
+            // No script selected: OCR falls back to Latin, so that pack must be there too.
+            if (v6 == null && scripts.isEmpty()) add("ocr-latin")
+        }
     }
     private fun missing(speed: OcrSpeed, enabled: Set<Script>) = packs(enabled, speed).filter { !Models.installed(it) }
 
@@ -105,14 +112,17 @@ object LocalOcr {
     private var readyGeneration = 0
     @Volatile private var readyCache: Ready? = null
     val ready get(): Boolean {
+        val engine = Prefs.ocrEngine
         val speed = Prefs.ocrSpeed
         val enabled = Prefs.ocrScriptSet
-        // A bitmask of the enabled scripts plus the speed ordinal: one Int instead of a sorted
-        // list and a string on every call. Script has 8 values, so the mask is 8 bits.
-        val key = scriptMask(enabled) * OcrSpeed.entries.size + speed.ordinal
+        // An Int key: the engine, the speed ordinal and (for Classic) a bitmask of the enabled
+        // scripts. Script has 8 values, so the mask is 8 bits.
+        val key = ((engine.ordinal * OcrSpeed.entries.size + speed.ordinal) shl 8) or
+            (if (engine == OcrEngine.OCR6T) 0 else scriptMask(enabled))
         readyCache?.takeIf { it.key == key }?.let { return it.value }
         val generation = synchronized(readyLock) { readyGeneration }
-        val value = required(speed, enabled).isEmpty()
+        val value = if (engine == OcrEngine.OCR6T) Ocr6tOcr.missing(speed).isEmpty()
+            else required(speed, enabled).isEmpty()
         return synchronized(readyLock) {
             readyCache?.takeIf { it.key == key }?.let { return it.value }
             // A model change during the check wins; its invalidation schedules a fresh check.
@@ -161,7 +171,7 @@ object LocalOcr {
     class RunStats(val detMs: Long, val readMs: Long, val totalMs: Long, val latinCalls: Int, val cyrillicCalls: Int,
                    val readers: List<String> = emptyList(), val gated: Boolean = false)
     @Volatile var lastRun: RunStats? = null
-        private set
+        internal set
 
     /**
      * Detection and one recognizer per enabled script (ncnn networks are cached by [Runtime]).
@@ -193,6 +203,7 @@ object LocalOcr {
      * after opening does not pay for loading them. No-op when they are already loaded.
      */
     fun warm() {
+        if (Prefs.ocrEngine == OcrEngine.OCR6T) { Ocr6tOcr.warm(); return }
         if (!ready) return
         // A file can be removed between the check and the load; that is the same "download
         // needed" case the next run reports, so a failed warm-up is not user-visible.
@@ -219,6 +230,7 @@ object LocalOcr {
      */
     fun run(img: ArgbImage, maxSide: Int = 1280, skip: ((Quad) -> Boolean)? = null,
             cancelled: () -> Boolean = { false }, counts: Counts? = null, purge: Boolean = true): List<TextLine> {
+        if (Prefs.ocrEngine == OcrEngine.OCR6T) return Ocr6tOcr.run(img, maxSide, skip, cancelled, counts, purge)
         if (cancelled()) return emptyList()
         val speed = Prefs.ocrSpeed
         val enabled = Prefs.ocrScriptSet

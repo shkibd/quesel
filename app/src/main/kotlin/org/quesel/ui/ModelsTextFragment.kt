@@ -8,13 +8,34 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.ml.PackKind
+import org.quesel.core.ocr6t.Ocr6tBridge
+import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.OcrSpeed
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Models
+import org.quesel.ml.Ocr6tOcr
+import org.quesel.ml.Pack
 import org.quesel.ml.Runtime
 
 class ModelsTextFragment : ModelPackFragment() {
     override val pageTitle get() = getString(R.string.set_text_recognition)
+    private var modelGen = 0
+
+    private fun speedSummary(engine: OcrEngine, speed: OcrSpeed): String =
+        if (engine == OcrEngine.OCR6T) when (speed) {
+            OcrSpeed.FAST -> getString(R.string.set_speed_ocr6t_fast_summary)
+            OcrSpeed.ACCURATE -> getString(R.string.set_speed_ocr6t_accurate_summary)
+            else -> getString(R.string.set_speed_ocr6t_balanced_summary)
+        } else when (speed) {
+            OcrSpeed.FAST -> getString(R.string.set_speed_fast_summary)
+            OcrSpeed.ACCURATE -> getString(R.string.set_speed_accurate_summary)
+            else -> getString(R.string.set_speed_balanced_summary)
+        }
+
+    private fun scriptsSummaryProvider(recs: List<Pack>) = Preference.SummaryProvider<MultiSelectListPreference> { p ->
+        if (Prefs.ocrEngine == OcrEngine.OCR6T) getString(R.string.set_scripts_ocr6t_ignored)
+        else getString(R.string.set_scripts_summary, recs.filter { it.script?.id in p.values }.joinToString { it.script?.id.orEmpty() })
+    }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         val ctx = preferenceManager.context
@@ -24,16 +45,18 @@ class ModelsTextFragment : ModelPackFragment() {
 
         category(screen, getString(R.string.set_options)) {
             addPreference(ListPreference(ctx).apply {
+                key = "ocr_engine"; title = getString(R.string.set_ocr_engine); isIconSpaceReserved = false; setDefaultValue(OcrEngine.CLASSIC.wire)
+                entries = arrayOf(ctx.getString(R.string.set_engine_classic), ctx.getString(R.string.set_engine_ocr6t))
+                entryValues = OcrEngine.entries.map { it.wire }.toTypedArray()
+                summary = getString(if (Prefs.ocrEngine == OcrEngine.OCR6T) R.string.set_engine_ocr6t_summary else R.string.set_engine_classic_summary)
+                // The value is persisted after this listener returns: refresh once it has.
+                setOnPreferenceChangeListener { _, _ -> Runtime.unloadAsync(); App.main.post { onModelChanged() }; true }
+            })
+            addPreference(ListPreference(ctx).apply {
                 key = "ocr_speed"; title = getString(R.string.set_ocr_speed); isIconSpaceReserved = false; setDefaultValue(OcrSpeed.BALANCED.wire)
                 entries = arrayOf(ctx.getString(R.string.set_fast), ctx.getString(R.string.set_balanced), ctx.getString(R.string.set_accurate))
                 entryValues = OcrSpeed.entries.map { it.wire }.toTypedArray()
-                summaryProvider = Preference.SummaryProvider<ListPreference> {
-                    when (OcrSpeed.of(it.value)) {
-                        OcrSpeed.FAST -> getString(R.string.set_speed_fast_summary)
-                        OcrSpeed.ACCURATE -> getString(R.string.set_speed_accurate_summary)
-                        else -> getString(R.string.set_speed_balanced_summary)
-                    }
-                }
+                summary = speedSummary(Prefs.ocrEngine, Prefs.ocrSpeed)
                 // The value is persisted after this listener returns: refresh once it has.
                 setOnPreferenceChangeListener { _, _ -> Runtime.unloadAsync(); App.main.post { onModelChanged() }; true }
             })
@@ -44,9 +67,8 @@ class ModelsTextFragment : ModelPackFragment() {
                 key = "ocr_scripts"; title = getString(R.string.set_scripts_to_recognize); isIconSpaceReserved = false; setDefaultValue(setOf("latin"))
                 val recs = Models.packs.filter { it.kindType == PackKind.OCR_REC && it.script != null }
                 entries = recs.map { it.title }.toTypedArray(); entryValues = recs.map { checkNotNull(it.script).id }.toTypedArray()
-                summaryProvider = Preference.SummaryProvider<MultiSelectListPreference> { p ->
-                    getString(R.string.set_scripts_summary, recs.filter { it.script?.id in p.values }.joinToString { it.script?.id.orEmpty() })
-                }
+                isEnabled = Prefs.ocrEngine == OcrEngine.CLASSIC
+                summaryProvider = scriptsSummaryProvider(recs)
             })
             Models.packs.filter { it.kindType == PackKind.OCR_REC }.forEach {
                 addPreference(item(it.id, it.title, getString(R.string.set_ppocr_mobile)))
@@ -65,18 +87,54 @@ class ModelsTextFragment : ModelPackFragment() {
     }
 
     override fun onModelChanged() {
+        val engine = Prefs.ocrEngine
+        val speedEnum = Prefs.ocrSpeed
+        findPreference<MultiSelectListPreference>("ocr_scripts")?.let { p ->
+            p.isEnabled = engine == OcrEngine.CLASSIC
+            val recs = Models.packs.filter { it.kindType == PackKind.OCR_REC && it.script != null }
+            p.summaryProvider = scriptsSummaryProvider(recs)
+        }
+        findPreference<ListPreference>("ocr_speed")?.summary = speedSummary(engine, speedEnum)
         val app = requireContext().applicationContext
-        val speed = when (Prefs.ocrSpeed) { OcrSpeed.FAST -> getString(R.string.set_fast); OcrSpeed.ACCURATE -> getString(R.string.set_accurate); OcrSpeed.BALANCED -> getString(R.string.set_balanced) }
+        val my = ++modelGen
         App.io.execute {
             val missing = LocalOcr.missing()
+            val ready = LocalOcr.ready
+            val optional = if (engine == OcrEngine.OCR6T) Ocr6tOcr.lastMissing else emptyList()
             val names = missing.joinToString { Models.pack(it)?.title ?: it }
-            val text = app.getString(R.string.set_speed_line, speed, when {
-                missing.isEmpty() -> app.getString(R.string.set_speed_all_installed)
-                LocalOcr.ready -> app.getString(R.string.set_speed_missing_hint, names)
-                else -> app.getString(R.string.set_speed_needs_download, names)
-            })
-            App.ui { if (isAdded) findPreference<Preference>("header")?.summary = text }
+            val optionalNames = optional.joinToString { Models.pack(it)?.title ?: it }
+            val profile = Ocr6tBridge.profileFor(speedEnum)
+            val speed = when (speedEnum) {
+                OcrSpeed.FAST -> app.getString(R.string.set_fast)
+                OcrSpeed.ACCURATE -> app.getString(R.string.set_accurate)
+                OcrSpeed.BALANCED -> app.getString(R.string.set_balanced)
+            }
+            val header = if (engine == OcrEngine.OCR6T) {
+                if (missing.isEmpty()) app.getString(R.string.set_ocr6t_header_ready, speed, profile)
+                else app.getString(R.string.set_ocr6t_header_missing, speed, profile, names)
+            } else {
+                val status = when {
+                    missing.isEmpty() -> app.getString(R.string.set_speed_all_installed)
+                    ready -> app.getString(R.string.set_speed_missing_hint, names)
+                    else -> app.getString(R.string.set_speed_needs_download, names)
+                }
+                app.getString(R.string.set_speed_line, speed, status)
+            }
+            val engineSummary = when (engine) {
+                OcrEngine.CLASSIC -> app.getString(R.string.set_engine_classic_summary)
+                OcrEngine.OCR6T -> when {
+                    missing.isEmpty() && optional.isEmpty() -> app.getString(R.string.set_engine_ocr6t_summary_ready)
+                    missing.isEmpty() -> app.getString(R.string.set_engine_ocr6t_summary_optional, optionalNames)
+                    optional.isEmpty() -> app.getString(R.string.set_engine_ocr6t_summary_missing, names)
+                    else -> app.getString(R.string.set_engine_ocr6t_summary_missing_optional, names, optionalNames)
+                }
+            }
+            App.ui {
+                if (isAdded && my == modelGen) {
+                    findPreference<Preference>("header")?.summary = header
+                    findPreference<Preference>("ocr_engine")?.summary = engineSummary
+                }
+            }
         }
     }
 }
-

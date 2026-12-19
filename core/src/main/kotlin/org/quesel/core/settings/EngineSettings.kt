@@ -17,6 +17,22 @@ enum class Accel(val wire: String) {
 }
 
 /**
+ * On-device text recognition engine; [wire] is the `ocr_engine` setting. Classic runs the
+ * PP-OCR detector/recognizer pipeline, ocr6t the C++ engine (its own model folder). A stored
+ * value this build does not know falls back to [Classic].
+ */
+enum class OcrEngine(val wire: String) {
+    CLASSIC("classic"),
+    OCR6T("ocr6t"),
+    ;
+
+    companion object {
+        /** The engine [wire] names, or null for an unknown value. */
+        fun of(wire: String?): OcrEngine? = entries.firstOrNull { it.wire == wire }
+    }
+}
+
+/**
  * On-device text recognition speed; [wire] is the `ocr_speed` setting: which detector and
  * recognizer the models page downloads and [org.quesel.ml.LocalOcr] runs.
  * A stored value this build does not know falls back to [BALANCED].

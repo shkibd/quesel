@@ -27,6 +27,7 @@ import org.quesel.core.ocr.Paragraphs
 import org.quesel.core.ocr.ScreenMapping
 import org.quesel.core.ocr.ScreenSignature
 import org.quesel.ml.LocalOcr
+import org.quesel.ml.Ocr6tOcr
 import org.quesel.ml.NeedsModelException
 import org.quesel.net.Translation
 import org.quesel.runSafely
@@ -370,7 +371,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         if (!run) return
         run = false
         // One purge for the whole session: a purge per frame would refault every live frame.
-        App.bg.execute { Ncnn.purge() }
+        App.bg.execute { Ncnn.purge(); Ocr6tOcr.trimNow() }
         // Drop the cached translations with the windows: nothing of the old screen may show again.
         gen++; lastProcessed = null; lastBlocks = emptyList(); lastMapping = null; overlay?.blocks = emptyList()
         wait.cancel()

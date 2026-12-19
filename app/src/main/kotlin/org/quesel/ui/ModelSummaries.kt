@@ -5,6 +5,8 @@ import android.text.format.Formatter
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.ml.PackKind
+import org.quesel.core.ocr6t.Ocr6tBridge
+import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.OcrSpeed
 import org.quesel.ml.BergamotModel
 import org.quesel.ml.LocalOcr
@@ -26,11 +28,18 @@ internal fun modelPageSummaries(ctx: Context, s: Models.Snapshot): List<Pair<Str
     }
     val mt = Models.packs.filter { it.kindType == PackKind.MT && it.bergamot }
     val mtIn = mt.filter { it.id in s.installed }
+    val textSummary = if (Prefs.ocrEngine == OcrEngine.OCR6T) {
+        ctx.getString(
+            if (LocalOcr.ready) R.string.set_models_text_summary_ocr6t else R.string.set_models_text_summary_ocr6t_need,
+            Ocr6tBridge.profileFor(Prefs.ocrSpeed))
+    } else {
+        ctx.getString(
+            if (LocalOcr.ready) R.string.set_models_text_summary else R.string.set_models_text_summary_need,
+            speed, ocr.size, fmt(ocr.sumOf { it.size }))
+    }
     return listOf(
         "header" to ctx.getString(R.string.set_models_header, s.installed.size, fmt(s.usedBytes), Runtime.loadedCount),
-        "models_text" to ctx.getString(
-            if (LocalOcr.ready) R.string.set_models_text_summary else R.string.set_models_text_summary_need,
-            speed, ocr.size, fmt(ocr.sumOf { it.size })),
+        "models_text" to textSummary,
         "models_translation" to ctx.getString(
             if (BergamotModel.available) R.string.set_models_translation_summary else R.string.set_models_translation_summary_cpu,
             mtIn.size, mt.size, fmt(mtIn.sumOf { it.size })),

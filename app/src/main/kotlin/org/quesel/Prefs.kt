@@ -111,6 +111,7 @@ object Prefs {
     val markObjects get() = b("mark_objects", true) // glow objects at open; a tap inside one selects it
     /** Text recognition speed; an unknown stored value uses Balanced (PP-OCRv5 mobile). */
     val ocrSpeed get() = OcrSpeed.of(s("ocr_speed", OcrSpeed.BALANCED.wire)) ?: OcrSpeed.BALANCED
+    val ocrEngine get() = org.quesel.core.settings.OcrEngine.of(s("ocr_engine", org.quesel.core.settings.OcrEngine.CLASSIC.wire)) ?: org.quesel.core.settings.OcrEngine.CLASSIC // an unknown value uses Classic
     /** What happens after a selection; an unknown stored value does nothing (it never reads or uploads). */
     val afterSelection get() = AfterSelection.of(s("after_select", AfterSelection.TEXT.wire)) ?: AfterSelection.NONE
     /** What the search bar's screen button does; an unknown stored value searches the image. */
@@ -208,7 +209,6 @@ object Prefs {
     val threads get() = i("threads", 0) // 0 = auto
     /** ONNX Runtime acceleration; an unknown stored value uses CPU inference. */
     val accel get() = Accel.of(s("accel", Accel.CPU.wire)) ?: Accel.CPU
-
     // Network
     val offline get() = b("offline", false)
     /** A feature's network policy; a blank, unknown or wrongly typed (ClassCastException) value blocks, as [Policy] promises; not through [s]. */

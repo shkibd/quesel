@@ -23,16 +23,7 @@ import java.io.PrintWriter
 object OcrDir {
     fun run(context: Context, path: String, times: Int, maxSide: Int = 1600) {
         if (!BuildConfig.TEST_HOOKS) return
-        val root = context.getExternalFilesDir(null)?.canonicalFile ?: run {
-            // Right after an install the external files dir can be unavailable; start again.
-            if (BuildConfig.DEBUG) Log.w("Quesel", "OCR_DIR rejected $path: external files dir unavailable, start the app again")
-            return
-        }
-        val dir = runCatching { File(path).canonicalFile }.getOrNull()
-        if (dir == null || dir == root || !dir.path.startsWith(root.path + File.separator)) {
-            if (BuildConfig.DEBUG) Log.w("Quesel", "OCR_DIR rejected $path: not inside ${root.path}")
-            return
-        }
+        val dir = HookFiles.dir(context, path, "OCR_DIR") ?: return
         if (!dir.isDirectory && !dir.mkdirs()) {
             if (BuildConfig.DEBUG) Log.w("Quesel", "OCR_DIR could not create ${dir.path}")
             return
@@ -86,7 +77,7 @@ object OcrDir {
                                 bitmap.recycle()
                             }
                         }
-                        object0.put("vmhwm_kb", vmHwmKb())
+                        object0.put("vmhwm_kb", HookFiles.vmHwmKb())
                         writer.println(object0)
                         writer.flush()
                         count++
@@ -96,10 +87,4 @@ object OcrDir {
             if (BuildConfig.DEBUG) Log.i("Quesel", "OCR_DIR done $count")
         }
     }
-
-    /** Peak resident set size of this process so far, in KiB. A test hook: -1 when /proc is unreadable. */
-    private fun vmHwmKb(): Long = runCatching {
-        File("/proc/self/status").useLines { lines -> lines.first { it.startsWith("VmHWM:") } }
-            .substringAfter(":").trim().substringBefore(" ").toLong()
-    }.getOrDefault(-1)
 }

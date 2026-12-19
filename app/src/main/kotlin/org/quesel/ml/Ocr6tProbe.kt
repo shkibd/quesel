@@ -26,26 +26,18 @@ import java.io.PrintWriter
 object Ocr6tProbe {
     fun run(context: Context, path: String, profileName: String, times: Int) {
         if (!BuildConfig.TEST_HOOKS) return
-        val root = context.getExternalFilesDir(null)?.canonicalFile ?: run {
-            if (BuildConfig.DEBUG) Log.w("Quesel", "OCR6T rejected: external files dir unavailable")
-            return
-        }
-        val dir = runSafely { File(path).canonicalFile }.getOrNull() ?: return
-        if (!inside(root, dir)) {
-            if (BuildConfig.DEBUG) Log.w("Quesel", "OCR6T rejected: not inside ${root.path}")
-            return
-        }
+        val dir = HookFiles.dir(context, path, "OCR6T") ?: return
         val models = File(dir, "models")
         val profile = File(dir, "profiles/$profileName.txt")
         val images = File(dir, "parity")
-        if (!inside(root, models) || !inside(root, profile) || !inside(root, images) ||
+        if (!HookFiles.inside(dir, models) || !HookFiles.inside(dir, profile) || !HookFiles.inside(dir, images) ||
             !models.isDirectory || !profile.isFile || !images.isDirectory) {
             if (BuildConfig.DEBUG) Log.w("Quesel", "OCR6T rejected: missing models/profile/parity in ${dir.path}")
             return
         }
         val files = images.listFiles()
             ?.filter { it.isFile && it.name.endsWith(".png", ignoreCase = true) }
-            ?.filter { inside(root, it) }
+            ?.filter { HookFiles.inside(dir, it) }
             ?.sortedBy { it.name }
             .orEmpty()
         if (files.isEmpty()) {
@@ -115,7 +107,7 @@ object Ocr6tProbe {
                                     object0.put("lines", lines)
                                 }
                             }
-                            object0.put("vmhwm_kb", vmHwmKb())
+                            object0.put("vmhwm_kb", HookFiles.vmHwmKb())
                             writer.println(object0)
                             writer.flush()
                             count++
@@ -129,15 +121,4 @@ object Ocr6tProbe {
             }
         }
     }
-
-    private fun inside(root: File, file: File): Boolean {
-        val r = root.path
-        val f = file.canonicalFile.path
-        return f == r || f.startsWith(r + File.separator)
-    }
-
-    private fun vmHwmKb(): Long = runSafely {
-        File("/proc/self/status").useLines { lines -> lines.first { it.startsWith("VmHWM:") } }
-            .substringAfter(":").trim().substringBefore(" ").toLong()
-    }.getOrDefault(-1)
 }

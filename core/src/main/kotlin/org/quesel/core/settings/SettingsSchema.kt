@@ -52,6 +52,7 @@ object SettingsSchema {
         "chat_site" to SettingType.STRING,
         "edge_excluded" to SettingType.STRING,
         "idle_unload" to SettingType.INT,
+        "ocr_engine" to SettingType.STRING,
         "ocr_scripts" to SettingType.STRING_SET,
         "ocr_speed" to SettingType.STRING,
         "threads" to SettingType.STRING,
@@ -63,6 +64,7 @@ object SettingsSchema {
     val CODE_VALUES: Map<String, Set<String>> = mapOf(
         "accel" to Accel.entries.mapTo(HashSet()) { it.wire },
         "bubble_side" to setOf("left", "right"),
+        "ocr_engine" to OcrEngine.entries.mapTo(HashSet()) { it.wire },
         "ocr_speed" to OcrSpeed.entries.mapTo(HashSet()) { it.wire },
         "threads" to setOf("0", "1", "2", "4"),
     )
