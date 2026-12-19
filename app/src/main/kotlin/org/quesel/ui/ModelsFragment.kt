@@ -10,6 +10,8 @@ import org.quesel.App
 import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.ml.Models
+import org.quesel.ml.Ocr6tDownload
+import org.quesel.ml.Ocr6tOcr
 import org.quesel.net.Net
 
 /**
@@ -110,10 +112,14 @@ abstract class ModelPackFragment : M3PreferenceFragment() {
                 .setPositiveButton(R.string.set_remove) { _, _ -> items[id]?.summary = getString(R.string.set_removing); Models.delete(id) }
                 .setNegativeButton(R.string.set_cancel, null).show()
             else -> {
-                val size = if (id == Models.RUNTIME) Models.runtimeDownloadSize else Models.pack(id)?.size ?: 0
+                val size = when (id) {
+                    Models.RUNTIME -> Models.runtimeDownloadSize
+                    Ocr6tOcr.MODEL_DIR -> Ocr6tDownload.cachedSize()
+                    else -> Models.pack(id)?.size ?: 0
+                }
                 val blocked = !Net.allowed(Feature.MODELS)
                 MaterialAlertDialogBuilder(ctx).setTitle(title)
-                    .setMessage(getString(R.string.set_download_now, fmt(size)) + if (blocked) getString(R.string.set_download_blocked_message) else "")
+                    .setMessage(getString(R.string.set_download_now, if (size > 0) fmt(size) else title) + if (blocked) getString(R.string.set_download_blocked_message) else "")
                     .setPositiveButton(R.string.set_download) { _, _ -> Models.download(id) }.setNegativeButton(R.string.set_cancel, null).show()
             }
         }

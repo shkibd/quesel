@@ -153,5 +153,46 @@ class Ocr6tManifestTest {
         }
     }
 
+    @Test
+    fun downloadUrlAndOrderAndStalePathsFollowTheManifest() {
+        val base = "http://192.0.2.1:8765/"
+        assertEquals("http://192.0.2.1:8765/models/v6/det.bin",
+            Ocr6tManifest.downloadUrl(base, "models/v6/det.bin"))
+        assertEquals("http://192.0.2.1:8765/profiles/best.txt",
+            Ocr6tManifest.downloadUrl(base.trimEnd('/'), "profiles/best.txt"))
+        for (bad in listOf("", "/etc/passwd", "../outside", "models/../outside", "models//a", "models\\a")) {
+            assertThrows(IllegalArgumentException::class.java) { Ocr6tManifest.downloadUrl(base, bad) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            Ocr6tManifest.downloadUrl("", "profiles/best.txt")
+        }
+
+        val entries = listOf(
+            entry("models/optional/reader.bin"),
+            entry("models/v6_tiny_rec_fg/rec.bin"),
+            entry("profiles/best.txt"),
+            entry("models/script_cls_v2/cls.bin"),
+            entry("profiles/fast.txt"),
+            entry("models/v6_small_rec_fg/small.bin"),
+        )
+        val ordered = Ocr6tManifest.downloadOrder(
+            entries, listOf("v6_tiny_det_fg", "v6_tiny_rec_fg", "script_cls_v2"))
+        assertEquals(listOf(
+            "profiles/best.txt", "profiles/fast.txt",
+            "models/v6_tiny_rec_fg/rec.bin", "models/script_cls_v2/cls.bin",
+            "models/optional/reader.bin", "models/v6_small_rec_fg/small.bin",
+        ), ordered.map { it.path })
+
+        val listed = listOf(entry("models/a/det.bin"), entry("profiles/best.txt"))
+        val existing = listOf(
+            "MANIFEST.tsv", "MANIFEST.tsv.part", "MANIFEST.tsv.sha256",
+            "models/a/det.bin", "models/a/det.bin.sha256", "models/a/det.bin.part",
+            "profiles/best.txt", "profiles/best.txt.sha256",
+            "models/old.bin", "models/old.bin.sha256", "profiles/old.txt", "models/old.bin.part",
+        )
+        assertEquals(listOf("models/old.bin", "models/old.bin.sha256", "profiles/old.txt", "models/old.bin.part"),
+            Ocr6tManifest.stalePaths(existing, listed))
+    }
+
     private fun entry(path: String) = Ocr6tManifestEntry(1, goodSha, path)
 }

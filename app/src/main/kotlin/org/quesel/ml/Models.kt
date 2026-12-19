@@ -29,8 +29,11 @@ object Models {
     private val root get() = File(App.instance.noBackupFilesDir, "models")
     fun dir(id: String) = File(root, id)
     fun file(id: String, name: String) = File(dir(id), name)
-    fun installed(id: String) = if (id == RUNTIME) runtimeInstalled else
-        pack(id)?.files?.all { current(File(dir(id), it.name), it.sha256) } == true
+    fun installed(id: String) = when (id) {
+        RUNTIME -> runtimeInstalled
+        Ocr6tOcr.MODEL_DIR -> Ocr6tDownload.installed()
+        else -> pack(id)?.files?.all { current(File(dir(id), it.name), it.sha256) } == true
+    }
 
     internal fun current(f: File, sha256: String) = ModelStamps.current(f, sha256)
 
@@ -61,6 +64,7 @@ object Models {
         val ids = HashSet<String>()
         for (p in packs) if (installed(p.id)) ids += p.id
         if (runtimeInstalled) ids += RUNTIME
+        if (Ocr6tDownload.installed()) ids += Ocr6tOcr.MODEL_DIR
         return Snapshot(ids, usedBytes())
     }
 
@@ -115,6 +119,8 @@ object Models {
             ModelInstaller.beginDelete(id)?.whenComplete { _, _ ->
                 App.bg.execute {
                     Runtime.unloadAll()
+                    // Runtime.unloadAll skips the engine while a run is busy; deleting its files waits.
+                    if (id == Ocr6tOcr.MODEL_DIR) Ocr6tOcr.unload()
                     App.io.execute {
                         var err: String? = null
                         try {
@@ -130,6 +136,10 @@ object Models {
                             clearReadOnly(target)
                             if (!target.deleteRecursively()) err = App.instance.getString(R.string.ml_delete_failed)
                         } finally {
+                            if (id == Ocr6tOcr.MODEL_DIR) {
+                                Ocr6tDownload.forgetSize()
+                                Ocr6tOcr.onModelsChanged()
+                            }
                             ModelInstaller.finishDelete(id)
                             notifyChanged(id, err = err)
                         }

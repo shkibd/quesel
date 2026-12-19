@@ -60,10 +60,11 @@ object Ocr6tOcr {
     val loadedCount: Int get() = if (loaded) 1 else 0
 
     /**
-     * ocr6t has no catalogue packs: its model folder is sideloaded (debug/bench import) until
-     * files are hosted. Quick Setup therefore has nothing it can download for this engine.
+     * ocr6t has no catalogue packs: the whole model folder is one downloadable item ([MODEL_DIR])
+     * when a download source is configured, and nothing is offered otherwise.
      */
-    fun packs(enabled: Set<Script>, speed: OcrSpeed): List<String> = emptyList()
+    fun packs(enabled: Set<Script>, speed: OcrSpeed): List<String> =
+        if (Ocr6tDownload.enabled) listOf(MODEL_DIR) else emptyList()
 
     /** Required model directories and the profile file that are absent or not installed. */
     fun missing(speed: OcrSpeed): List<String> {
@@ -138,7 +139,7 @@ object Ocr6tOcr {
                     active.run(input)
                 } catch (e: IOException) {
                     val missing = missing(speed)
-                    if (missing.isNotEmpty()) throw NeedsModelException(missing, App.instance.getString(R.string.ml_ocr_needs_download))
+                    if (missing.isNotEmpty()) throw NeedsModelException(LocalOcr.missing(), App.instance.getString(R.string.ml_ocr_needs_download))
                     throw e
                 }
                 if (cancelled()) return@locked emptyList()
@@ -220,7 +221,7 @@ object Ocr6tOcr {
                     } catch (e: IOException) {
                         closeLocked()
                         val missing = missing(speed)
-                        if (missing.isNotEmpty()) throw NeedsModelException(missing, App.instance.getString(R.string.ml_ocr_needs_download))
+                        if (missing.isNotEmpty()) throw NeedsModelException(LocalOcr.missing(), App.instance.getString(R.string.ml_ocr_needs_download))
                         throw e
                     }
                     engineGeneration = gen
@@ -242,7 +243,7 @@ object Ocr6tOcr {
             throw IOException("ocr6t native library unavailable", e)
         } catch (e: IOException) {
             val missing = missing(speed)
-            if (missing.isNotEmpty()) throw NeedsModelException(missing, App.instance.getString(R.string.ml_ocr_needs_download))
+            if (missing.isNotEmpty()) throw NeedsModelException(LocalOcr.missing(), App.instance.getString(R.string.ml_ocr_needs_download))
             throw e
         }
         engine = opened

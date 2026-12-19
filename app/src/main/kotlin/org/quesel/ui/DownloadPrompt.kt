@@ -8,13 +8,14 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.ml.Models
+import org.quesel.ml.Ocr6tDownload
+import org.quesel.ml.Ocr6tOcr
 import org.quesel.net.Net
-
 /** Explains what is missing and downloads it only when the user taps. */
 internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, then: () -> Unit) {
     if (ids.isEmpty()) { renderer.card(why, null, null); return }
-    val total = ids.sumOf { if (it == Models.RUNTIME) Models.runtimeDownloadSize else Models.pack(it)?.size ?: 0 }
-    val names = ids.joinToString(", ") { if (it == Models.RUNTIME) getString(R.string.set_ai_engine, Models.runtimeVersion) else Models.pack(it)?.title ?: it }
+    val total = ids.sumOf { if (it == Models.RUNTIME) Models.runtimeDownloadSize else if (it == Ocr6tOcr.MODEL_DIR) Ocr6tDownload.cachedSize() else Models.pack(it)?.size ?: 0L }
+    val names = ids.joinToString(", ") { if (it == Models.RUNTIME) getString(R.string.set_ai_engine, Models.runtimeVersion) else if (it == Ocr6tOcr.MODEL_DIR) getString(R.string.set_ocr6t_model_title) else Models.pack(it)?.title ?: it }
     val prompt = layoutInflater.inflate(R.layout.card_download_prompt, results, false)
     prompt.layoutParams = android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = (this@downloadPrompt as android.content.Context).dp(8) }
     val title = prompt.findViewById<TextView>(R.id.prompt_title)
@@ -22,7 +23,8 @@ internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, then: (
     val bar = prompt.findViewById<LinearProgressIndicator>(R.id.prompt_progress)
     val btn = prompt.findViewById<MaterialButton>(R.id.prompt_download)
     title.text = why
-    detail.text = getString(R.string.set_download_prompt_detail, names, Formatter.formatShortFileSize(this, total)) +
+    val sizeText = if (total > 0) Formatter.formatShortFileSize(this, total) else getString(R.string.set_unknown)
+    detail.text = getString(R.string.set_download_prompt_detail, names, sizeText) +
         if (Net.allowed(Feature.MODELS)) "" else getString(R.string.set_download_prompt_blocked)
     addResult(prompt)
     var promptListener: Models.Listener? = null
@@ -35,9 +37,7 @@ internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, then: (
         override fun onViewAttachedToWindow(v: View) = Unit
         override fun onViewDetachedFromWindow(v: View) = discard()
     })
-    // The prompt belongs to the areas and mode it was made for: by the time the download ends
-    // the user may have selected, switched to or removed another area, and the retry must not
-    // then run its captured rects against whatever is active.
+    // The prompt belongs to the areas and mode it was made for; a late retry must not run its captured rects against whatever is active.
     val stillWanted = selectionGuard()
     btn.setOnClickListener {
         btn.isEnabled = false; bar.visibility = View.VISIBLE

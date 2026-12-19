@@ -11,6 +11,8 @@ import org.quesel.core.settings.OcrSpeed
 import org.quesel.ml.BergamotModel
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Models
+import org.quesel.ml.Ocr6tDownload
+import org.quesel.ml.Ocr6tOcr
 import org.quesel.ml.Pack
 import org.quesel.ml.Runtime
 
@@ -63,8 +65,13 @@ internal fun translationHeader(ctx: Context, packs: List<Pack>, installed: List<
         Formatter.formatShortFileSize(ctx, installed.sumOf { it.size }))
 
 internal fun describeModel(ctx: Context, id: String, installed: Boolean): String {
-    val size = if (id == Models.RUNTIME) Models.runtimeSize else Models.pack(id)?.size ?: 0
-    return if (installed) ctx.getString(R.string.set_model_installed, Formatter.formatShortFileSize(ctx, size))
-    else ctx.getString(R.string.set_model_download,
-        Formatter.formatShortFileSize(ctx, if (id == Models.RUNTIME) Models.runtimeDownloadSize else size))
+    val requested = when (id) {
+        Models.RUNTIME -> Models.runtimeSize
+        Ocr6tOcr.MODEL_DIR -> Ocr6tDownload.cachedSize()
+        else -> Models.pack(id)?.size ?: 0
+    }
+    val downloadBytes = if (id == Models.RUNTIME) Models.runtimeDownloadSize else requested
+    if (installed) return ctx.getString(R.string.set_model_installed, Formatter.formatShortFileSize(ctx, requested))
+    if (downloadBytes == 0L && id == Ocr6tOcr.MODEL_DIR) return ctx.getString(R.string.set_model_download_unknown)
+    return ctx.getString(R.string.set_model_download, Formatter.formatShortFileSize(ctx, downloadBytes))
 }

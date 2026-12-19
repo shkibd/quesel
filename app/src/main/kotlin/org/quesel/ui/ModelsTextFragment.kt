@@ -13,6 +13,7 @@ import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.OcrSpeed
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Models
+import org.quesel.ml.Ocr6tDownload
 import org.quesel.ml.Ocr6tOcr
 import org.quesel.ml.Pack
 import org.quesel.ml.Runtime
@@ -84,6 +85,12 @@ class ModelsTextFragment : ModelPackFragment() {
         category(screen, getString(R.string.set_detection)) {
             addPreference(item("ocr-det", getString(R.string.set_ppocrv5_det_title), getString(R.string.set_used_balanced)))
         }
+
+        if (Ocr6tDownload.enabled) {
+            category(screen, getString(R.string.set_ocr6t_models)) {
+                addPreference(item(Ocr6tOcr.MODEL_DIR, getString(R.string.set_ocr6t_model_title), getString(R.string.set_ocr6t_model_extra)))
+            }
+        }
     }
 
     override fun onModelChanged() {
@@ -98,7 +105,7 @@ class ModelsTextFragment : ModelPackFragment() {
         val app = requireContext().applicationContext
         val my = ++modelGen
         App.io.execute {
-            val missing = LocalOcr.missing()
+            val missing = if (engine == OcrEngine.OCR6T) Ocr6tOcr.missing(speedEnum) else LocalOcr.missing()
             val ready = LocalOcr.ready
             val optional = if (engine == OcrEngine.OCR6T) Ocr6tOcr.lastMissing else emptyList()
             val names = missing.joinToString { Models.pack(it)?.title ?: it }

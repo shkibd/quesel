@@ -113,7 +113,11 @@ object ModelInstaller {
                         if (jobs[id] !== job || id in cancelled || Thread.interrupted())
                             throw IOException(App.instance.getString(R.string.ml_download_cancelled))
                     }
-                    if (id == Models.RUNTIME) RuntimeDownload.download(job) else downloadPack(job, Models.pack(id) ?: error(App.instance.getString(R.string.ml_unknown_pack, id)))
+                    when (id) {
+                        Models.RUNTIME -> RuntimeDownload.download(job)
+                        Ocr6tOcr.MODEL_DIR -> Ocr6tDownload.download(job)
+                        else -> downloadPack(job, Models.pack(id) ?: error(App.instance.getString(R.string.ml_unknown_pack, id)))
+                    }
                 } catch (e: Throwable) {
                     failure = if (id in cancelled) App.instance.getString(R.string.ml_download_cancelled) else (e.message ?: e.javaClass.simpleName)
                 } finally {
@@ -154,7 +158,8 @@ object ModelInstaller {
         }
     }
 
-    private fun fetchFile(job: Job, f: ModelFile, dest: File, progress: (Long) -> Unit) {
+    /** Fetches [f] into [dest] with resume, size limit, SHA check and stamp; also used by ocr6t downloads. */
+    internal fun fetchFile(job: Job, f: ModelFile, dest: File, progress: (Long) -> Unit) {
         val id = job.id
         val parent = dest.parentFile ?: throw IOException(App.instance.getString(R.string.ml_no_parent_dir, dest.path))
         parent.mkdirs()

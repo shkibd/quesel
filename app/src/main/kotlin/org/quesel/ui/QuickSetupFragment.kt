@@ -26,10 +26,13 @@ import org.quesel.core.mt.MtLanguages
 import org.quesel.core.net.Feature
 import org.quesel.core.ocr.Script
 import org.quesel.core.settings.AfterSelection
+import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.QuickSetup
 import org.quesel.ml.BergamotModel
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Models
+import org.quesel.ml.Ocr6tDownload
+import org.quesel.ml.Ocr6tOcr
 import org.quesel.ml.SmartSelect
 import org.quesel.net.Net
 
@@ -136,7 +139,11 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         val suggestedScripts = QuickSetup.scripts(languages)
         // Scripts already switched on elsewhere are shown too, so the page writes the whole choice.
         val scripts = (suggestedScripts + Prefs.ocrScriptSet).distinct()
-        val ocr = scripts.mapNotNull { s ->
+        val ocr = if (Prefs.ocrEngine == OcrEngine.OCR6T) {
+            // Script.LATIN only keeps the row in the OCR group; LocalOcr.packs returns the ocr6t set for it.
+            if (Ocr6tDownload.enabled) listOf(Offer(Ocr6tOcr.MODEL_DIR, getString(R.string.set_ocr6t_model_title), Ocr6tDownload.cachedSize(), Script.LATIN, true))
+            else emptyList()
+        } else scripts.mapNotNull { s ->
             Models.packs.firstOrNull { it.kindType == PackKind.OCR_REC && it.script == s }
                 ?.let { Offer(it.id, it.title, it.size, s, s in suggestedScripts) }
         }
@@ -184,7 +191,8 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
                 o.id in installed -> getString(R.string.set_installed)
                 o.id in failed -> getString(R.string.set_failed, failed[o.id])
                 o.id in tracking -> getString(R.string.set_starting_download)
-                else -> size(o.size)
+                o.size > 0 -> size(o.size)
+                else -> getString(R.string.set_model_download_unknown)
             }
             box.isChecked = checked(o)
             // An installed pack is managed on the models pages; here it only shows as done.
@@ -214,7 +222,11 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         return (ocr + offers.filter { it.script == null && checked(it) }.map { it.id }).distinct()
     }
 
-    private fun packSize(id: String) = Models.pack(id)?.size ?: 0L
+    private fun packSize(id: String) = when (id) {
+        Ocr6tOcr.MODEL_DIR -> Ocr6tDownload.cachedSize()
+        Models.RUNTIME -> Models.runtimeDownloadSize
+        else -> Models.pack(id)?.size ?: 0L
+    }
 
     private fun showProgress() {
         val root = view ?: return
@@ -223,12 +235,19 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         val button = root.findViewById<MaterialButton>(R.id.setup_download)
         val missing = wanted().filter { it !in installed }
         if (tracking.isNotEmpty()) {
-            val total = tracking.keys.sumOf(::packSize).coerceAtLeast(1)
+            val total = tracking.keys.sumOf(::packSize)
             val done = tracking.entries.sumOf { (id, d) -> d.coerceAtMost(packSize(id)) }
             bar.visibility = View.VISIBLE
             state.visibility = View.VISIBLE
-            bar.setProgressCompat((done * 1000 / total).toInt(), true)
-            state.text = getString(R.string.set_setup_downloading, size(done), size(total))
+            if (total > 0) {
+                val every = total.coerceAtLeast(1)
+                bar.isIndeterminate = false
+                bar.setProgressCompat((done * 1000 / every).toInt(), true)
+                state.text = getString(R.string.set_setup_downloading, size(done), size(total))
+            } else {
+                bar.isIndeterminate = true
+                state.text = getString(R.string.set_starting_download)
+            }
             button.isEnabled = false
             return
         }
@@ -237,10 +256,10 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         // With nothing left to fetch the button goes, and Done is the way on.
         button.isEnabled = true
         button.visibility = if (missing.isEmpty()) View.GONE else View.VISIBLE
-        button.text = getString(R.string.set_setup_download, size(bytes))
+        button.text = if (bytes > 0) getString(R.string.set_setup_download, size(bytes)) else getString(R.string.set_download)
         val lastFailure = failed.entries.lastOrNull { it.key in missing }
         state.text = when {
-            lastFailure != null -> getString(R.string.set_setup_failed, Models.pack(lastFailure.key)?.title ?: lastFailure.key, lastFailure.value)
+            lastFailure != null -> getString(R.string.set_setup_failed, if (lastFailure.key == Ocr6tOcr.MODEL_DIR) getString(R.string.set_ocr6t_model_title) else Models.pack(lastFailure.key)?.title ?: lastFailure.key, lastFailure.value)
             missing.isNotEmpty() -> if (Net.allowed(Feature.MODELS)) "" else getString(R.string.set_download_prompt_blocked).trim()
             wanted().isEmpty() -> getString(R.string.set_setup_nothing)
             else -> getString(R.string.set_setup_all_installed)

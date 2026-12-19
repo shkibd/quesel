@@ -15,6 +15,9 @@ enum class Ocr6tFileCheck { OK, MISSING, SIZE, SHA, UNREADABLE }
  * tests can drive the checks without a model tree.
  */
 object Ocr6tManifest {
+    /** Manifest file name inside the model root. */
+    const val MANIFEST = "MANIFEST.tsv"
+
     /** Parses `<size>\t<sha256>\t<relative path>` lines; rejects malformed or unsafe entries. */
     fun parse(text: String): List<Ocr6tManifestEntry> {
         val out = ArrayList<Ocr6tManifestEntry>()
@@ -59,6 +62,51 @@ object Ocr6tManifest {
         }
         val prefix = canonicalRoot.path + File.separator
         return if (canonical.path == canonicalRoot.path || canonical.path.startsWith(prefix)) candidate else null
+    }
+
+    /** The download URL for [path] under [baseUrl], rejecting unsafe manifest paths. */
+    fun downloadUrl(baseUrl: String, path: String): String {
+        require(safePath(path)) { "unsafe manifest path: $path" }
+        val base = baseUrl.trimEnd('/')
+        require(base.isNotEmpty()) { "empty download base URL" }
+        return "$base/$path"
+    }
+
+    /**
+     * Manifest entries in download order: profiles first, then the files of [requiredDirs],
+     * then everything else, preserving manifest order within each group so the engine is
+     * usable early if the download is cancelled.
+     */
+    fun downloadOrder(entries: List<Ocr6tManifestEntry>, requiredDirs: List<String>): List<Ocr6tManifestEntry> {
+        val profiles = ArrayList<Ocr6tManifestEntry>()
+        val required = ArrayList<Ocr6tManifestEntry>()
+        val rest = ArrayList<Ocr6tManifestEntry>()
+        for (entry in entries) {
+            when {
+                entry.path.startsWith("profiles/") -> profiles.add(entry)
+                requiredDirs.any { entry.path.startsWith("models/$it/") } -> required.add(entry)
+                else -> rest.add(entry)
+            }
+        }
+        return profiles + required + rest
+    }
+
+    /**
+     * Relative paths from [existing] under the model root that a manifest does not account
+     * for: old-drop files, their stamps and their parts. The manifest, the listed files and
+     * their `.sha256` stamps and `.part` resumes are kept.
+     */
+    fun stalePaths(existing: Collection<String>, entries: List<Ocr6tManifestEntry>): List<String> {
+        val keep = HashSet<String>()
+        keep.add(MANIFEST)
+        keep.add("$MANIFEST.part")
+        keep.add("$MANIFEST.sha256")
+        for (entry in entries) {
+            keep.add(entry.path)
+            keep.add(entry.path + ".part")
+            keep.add(entry.path + ".sha256")
+        }
+        return existing.filter { it !in keep }
     }
 
     /** Checks a file's presence, size and SHA-256 against [entry]; [sha256Of] is the host/app's hash. */

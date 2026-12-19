@@ -61,8 +61,10 @@ object LocalOcr {
      * OCR gate is [required], so a selected-but-missing script never blocks the installed ones.
      */
     fun missing(): List<String> =
-        if (Prefs.ocrEngine == OcrEngine.OCR6T) Ocr6tOcr.missing(Prefs.ocrSpeed)
-        else packs(Prefs.ocrScriptSet).filter { !Models.installed(it) }
+        if (Prefs.ocrEngine == OcrEngine.OCR6T) {
+            if (Ocr6tOcr.missing(Prefs.ocrSpeed).isEmpty()) emptyList()
+            else Ocr6tOcr.packs(Prefs.ocrScriptSet, Prefs.ocrSpeed)
+        } else packs(Prefs.ocrScriptSet).filter { !Models.installed(it) }
 
     /**
      * Every pack OCR uses with [enabled] at the current speed, installed or not: the detector,

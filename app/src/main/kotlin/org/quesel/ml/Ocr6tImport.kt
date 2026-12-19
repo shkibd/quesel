@@ -4,8 +4,6 @@ import android.content.Context
 import android.util.Log
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import org.quesel.App
 import org.quesel.BuildConfig
 import org.quesel.Sha256
@@ -70,7 +68,7 @@ object Ocr6tImport {
                         dest.setWritable(true)
                         if (!dest.delete()) throw IOException("could not replace ${entry.path}")
                     }
-                    moveReplacing(part, dest)
+                    replaceModelFile(part, dest)
                     ModelStamps.stamp(dest, entry.sha256)
                     installed++
                 }
@@ -84,7 +82,7 @@ object Ocr6tImport {
         val manifestDest = File(target, "MANIFEST.tsv")
         val manifestPart = File(target, "MANIFEST.tsv.part")
         manifestSource.copyTo(manifestPart, overwrite = true)
-        moveReplacing(manifestPart, manifestDest)
+        replaceModelFile(manifestPart, manifestDest)
         Ocr6tOcr.onModelsChanged()
         LocalOcr.invalidate()
         if (BuildConfig.DEBUG) {
@@ -103,18 +101,6 @@ object Ocr6tImport {
         val stamp = File(dest.path + ".sha256")
         if (stamp.exists()) stamp.delete()
         File(dest.path + ".part").delete()
-    }
-
-    private fun moveReplacing(part: File, dest: File) {
-        if (dest.exists()) dest.setWritable(true)
-        try {
-            Files.move(part.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        } catch (e: IOException) {
-            // Files.move can fail on some Android storage; a plain copy in the same directory
-            // finishes the job.
-            part.copyTo(dest, overwrite = true)
-            part.delete()
-        }
     }
 
     private fun requireWorker(where: String) {

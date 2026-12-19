@@ -324,6 +324,14 @@
     <string name="set_speed_ocr6t_accurate_summary">ocr6t accurate profile: best plus the larger detector on photos and rescue re-reads.</string>
     <string name="set_ocr6t_header_ready">Speed: %1$s (ocr6t profile %2$s). All required files are installed.</string>
     <string name="set_ocr6t_header_missing">Speed: %1$s (ocr6t profile %2$s). Missing: %3$s.</string>
+    <string name="set_ocr6t_models">ocr6t models</string>
+    <string name="set_ocr6t_model_title">ocr6t model set</string>
+    <string name="set_ocr6t_model_extra">Detector, readers, classifiers and profiles for the ocr6t engine.</string>
+    <string name="set_ocr6t_no_download">This build has no ocr6t model download source.</string>
+    <string name="set_ocr6t_folder_failed">Could not create the ocr6t model folder.</string>
+    <string name="set_ocr6t_bad_manifest">The ocr6t model manifest could not be read.</string>
+    <string name="set_ocr6t_bad_path">Unsafe path in the ocr6t model manifest: %1$s</string>
+    <string name="set_model_download_unknown">download · tap to get</string>
     <string name="set_ocr_speed">Text recognition speed</string>
     <string name="set_fast">Fast</string>
     <string name="set_balanced">Balanced</string>
