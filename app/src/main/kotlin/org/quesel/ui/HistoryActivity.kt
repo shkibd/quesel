@@ -16,6 +16,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -182,6 +183,8 @@ class HistoryActivity : AppCompatActivity() {
     }
 
     private fun reload() {
+        // Hidden state stays empty; a late delete/clear callback must not load while stopped.
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         val my = ++loadGen
         HistoryStore.entries { list ->
             if (isDestroyed) return@entries

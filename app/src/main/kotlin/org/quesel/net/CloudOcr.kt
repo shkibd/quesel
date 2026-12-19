@@ -52,12 +52,12 @@ object CloudOcr {
                 // lines, so another crop of this image only transforms them.
                 val text = fetch(jpeg, cancelled)
                 val lines = CloudVisionParser.read(text)
-                parsed.put(key, text, lines, generation)
+                parsed.putPending(key, text, lines, generation)
                 text
             }
-            // A Net cache hit skips the computation above; the lines parsed with that answer are
-            // here. A clear between the two caches can miss once: parse then, as the fetch did.
-            parsed.get(key, json) ?: CloudVisionParser.read(json).also { parsed.put(key, json, it, generation) }
+            // The raw answer is committed (or came from its cache): schedule and read its parse; a clear between the two caches reparses.
+            parsed.commit(key, json)
+            parsed.get(key, json) ?: CloudVisionParser.read(json).also { parsed.putReparsed(key, json, it, generation) }
         }
         return CloudVisionParser.toFrame(lines, scale, dx, dy)
     }

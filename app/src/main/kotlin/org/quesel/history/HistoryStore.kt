@@ -141,7 +141,7 @@ object HistoryStore {
         val result = HistoryLog.prune(loadOrNull() ?: return, now, Prefs.historyKeepDays, HistoryLog.CAP)
         if (result.removed.isNotEmpty() && publish(result.kept)) result.removed.forEach(::deleteThumbnail)
         if (!sweep) return
-        val referenced = load().mapTo(HashSet()) { it.thumbnail }
+        val referenced = (loadOrNull() ?: return).mapTo(HashSet()) { it.thumbnail }
         files.thumbs.listFiles()?.filter { it.name !in referenced }?.forEach { it.delete() }
     }
 

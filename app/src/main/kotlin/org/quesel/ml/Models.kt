@@ -125,6 +125,7 @@ object Models {
                             val trash = File(root, "$id.deleting")
                             clearReadOnly(trash)
                             trash.deleteRecursively()
+                            dir.walkBottomUp().forEach { if (it.isFile) ModelStamps.forget(it) }
                             val target = if (dir.exists() && dir.renameTo(trash)) trash else dir
                             clearReadOnly(target)
                             if (!target.deleteRecursively()) err = App.instance.getString(R.string.ml_delete_failed)

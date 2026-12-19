@@ -207,9 +207,8 @@ class LensActions(private val activity: LensActivity) {
         if (!Net.allowed(Feature.IMAGE)) { activity.fail(BlockedException(activity.getString(R.string.ov_image_search_disabled))) {}; return }
         val engines = Engines.imageOrder.filter { it != "custom" || Prefs.imageCustomUrl.isNotBlank() }
         panel.showWeb(ResultKind.IMAGE, engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, engine) { e -> searchImage(rect, e, q, picked = true, all = all) }
-        // Load the WebView cookie store on the UI thread for the picked provider, so a consent
-        // choice stored for it is there when the page opens.
-        cookieUrl(engine)?.let(org.quesel.ui.Web::cookies)
+        // Warm the cookie store off the main thread for the picked provider's stored consent choice.
+        cookieUrl(engine)?.let { u -> org.quesel.App.io.execute { org.quesel.ui.Web.warmCookies(u) } }
         // An engine that is not set up must fail, not hand the image to the next provider.
         if (engine !in engines) {
             val name = Engines.IMAGE_NAMES[engine] ?: engine

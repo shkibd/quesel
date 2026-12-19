@@ -159,7 +159,8 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
 
     /** Each strip's posted hold, warm-up and tap callbacks: a removed strip must not fire them. */
     private val unposts = ArrayList<() -> Unit>()
-    private fun detach() { unposts.forEach { it() }; unposts.clear(); handles.forEach { runSafely { wm.removeViewImmediate(it) } }; handles.clear(); heldStrip = null; stripsVisible = false }
+    private fun detach() { unposts.forEach { it() }; unposts.clear(); handles.forEach { runSafely { wm.removeViewImmediate(it) } }; handles.clear(); heldStrip = null; stripsVisible = false; holding = false
+        if (Shot.graceUntil == Long.MAX_VALUE) Shot.graceUntil = SystemClock.elapsedRealtime() + LauncherHold.REFRONT_FOR_MS }
 
     private fun attach() {
         detach(); bubble?.attach()

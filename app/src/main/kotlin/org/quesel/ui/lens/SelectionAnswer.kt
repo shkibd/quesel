@@ -81,8 +81,9 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             SelectionAction.TEXT, SelectionAction.TRANSLATE -> Unit
         }
         // A long capture is always read on device, whatever its height (FEATURES.md).
-        val cloud = activity.online && CloudOcr.ready && Net.allowed(Feature.OCR) &&
-            OcrUploadPolicy.cloudEligible(frames.kind)
+        val long = !OcrUploadPolicy.cloudEligible(frames.kind)
+        val cloud = activity.online && CloudOcr.ready && Net.allowed(Feature.OCR) && !long
+        reader.noteCloudBlocked(long)
         val wantText = action == SelectionAction.TEXT || action == SelectionAction.TRANSLATE
         val full = Rect(0, 0, f.width, f.height)
         // Text already read for the whole screen (Text mode, or read in advance) answers at once,
@@ -190,32 +191,27 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
                 val pendingRead = appHit != null && (reader.isReading || reader.preReadDone())
                 if (text != null && automatic.take(settled = !pendingRead)) activity.actions.translateText(text, route?.engine)
             }
-            // Answered from the apps' own text: when the screen read ends and finds more in the
-            // selection (text in a picture), answer again with it; the automatic translation
-            // waits for that settled text and runs once (the gate). The read is awaited in its
-            // own five-second slices, so a failed read still lets the early text translate and
-            // no worker holds the answer.
+            // Answered from the apps' own text: when the screen read ends before one absolute
+            // deadline and finds more in the selection (text in a picture), answer again with it;
+            // otherwise the early text is final and the automatic translation runs once on it.
+            // The deadline is not extended on timeout, so a stuck read cannot defer it for ever,
+            // and a read that ends later is ignored: only one outcome is delivered.
             if (appHit != null) {
                 val work = activity.gen.current()
-                fun settle() {
-                    reader.linesWithin(work) { !work.isCancelled }.whenComplete { read, _ ->
-                        App.ui {
-                            if (work.isCancelled || activity.isDestroyed || areas.current !== a || activity.selRect != rect) return@ui
-                            // Still reading after the slice, or the timeout won a race with the
-                            // read's completion: look again instead of deciding on missing lines.
-                            if (read == null && (reader.isReading || reader.preReadDone())) { settle(); return@ui }
-                            val all = read?.lines
-                            if (all != null && reader.inside(all, full, rect).size > appHit.size) {
-                                answer(r, action, null, null, again = true)
-                            } else if (action == SelectionAction.TRANSLATE) {
-                                // The early text is final: commit the automatic action on it.
-                                val text = activity.selText
-                                if (text != null && automatic.take(settled = true)) activity.actions.translateText(text, route?.engine)
-                            }
+                val deadline = SystemClock.elapsedRealtime() + ScreenReader.PRE_READ_WAIT_MS
+                reader.linesWithin(work, deadline) { !work.isCancelled }.whenComplete { read, _ ->
+                    App.ui {
+                        if (work.isCancelled || activity.isDestroyed || areas.current !== a || activity.selRect != rect) return@ui
+                        val all = read?.lines
+                        if (all != null && reader.inside(all, full, rect).size > appHit.size) {
+                            answer(r, action, null, null, again = true)
+                        } else if (action == SelectionAction.TRANSLATE) {
+                            // The early text is final: commit the automatic action on it.
+                            val text = activity.selText
+                            if (text != null && automatic.take(settled = true)) activity.actions.translateText(text, route?.engine)
                         }
                     }
                 }
-                settle()
             }
             after?.invoke()
         }

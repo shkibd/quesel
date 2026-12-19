@@ -7,6 +7,7 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.Work
+import org.quesel.core.work.DeadlineAnswer
 import org.quesel.runSafely
 import org.quesel.capture.ScreenText
 import org.quesel.capture.Shot
@@ -27,7 +28,6 @@ import org.quesel.ui.toPixelRect
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Reads the screen: the apps' own text (exact, tens of milliseconds) and the on-device OCR
@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * to reading the selection itself when it missed something (very small text).
  */
 class ScreenReader(private val activity: LensActivity, private val frames: FrameStore) {
+    companion object { internal const val PRE_READ_WAIT_MS = 5_000L }
     /** Whole-screen lines read for this overlay; null until the first read answers. */
     var lines: List<TextLine>? = null
         private set
@@ -64,6 +65,18 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
      */
     private fun cloudAllowed(long: Boolean): Boolean =
         !long && activity.online && CloudOcr.ready && Net.allowed(Feature.OCR)
+
+    /**
+     * Shows the blocked-cloud notice once, as a Snackbar in the visible overlay (never raising
+     * the panel), when Online with a key would use Cloud Vision but the network rules keep it
+     * local. A long capture always reads locally and is not a policy block.
+     */
+    fun noteCloudBlocked(long: Boolean) {
+        if (cloudBlockedNoted || long || !activity.online || !CloudOcr.ready || Net.allowed(Feature.OCR)) return
+        if (activity.isFinishing || activity.isDestroyed) return
+        activity.notify(activity.getString(R.string.ov_cloud_ocr_blocked))
+        cloudBlockedNoted = true
+    }
 
     /** Starts reading the whole screen on device in the background as soon as the overlay opens. */
     fun preRead() {
@@ -138,26 +151,27 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
     }
 
     /**
-     * The pre-read's lines and counts when it ends within five seconds and [isCurrent] still
-     * holds; null otherwise (no pre-read, a failed one, or one still running at the limit).
+     * The pre-read's lines and counts when it ends before [deadline] and [isCurrent] still
+     * holds; null otherwise (no pre-read, a failed one, or one still running at the deadline).
      *
-     * Both ends settle once here, on [App.work]: the caller's next step may read the selection
+     * Both ends settle once, on [App.work]: the caller's next step may read the selection
      * itself, and that belongs on the interactive pool, never inline on the pre-read's
-     * background worker and never on the main thread. The five-second limit is owned by [work]
-     * on the main thread, so [App.bg] busy with the read itself cannot postpone the signal; the
+     * background worker and never on the main thread. The timeout is owned by [work] on the
+     * main thread, so [App.bg] busy with the read itself cannot postpone the signal; the
      * explicit handoff keeps the timeout from running its continuation on the main thread.
      */
-    internal fun linesWithin(work: Work, isCurrent: () -> Boolean): CompletableFuture<Read?> {
+    internal fun linesWithin(work: Work, deadline: Long = SystemClock.elapsedRealtime() + PRE_READ_WAIT_MS,
+                             isCurrent: () -> Boolean): CompletableFuture<Read?> {
         val pre = screenRead ?: return CompletableFuture.completedFuture(null)
         if (pre.isDone) return CompletableFuture.completedFuture(if (isCurrent()) runSafely { pre.getNow(null) }.getOrNull() else null)
         val out = CompletableFuture<Read?>()
-        val settled = AtomicBoolean()
-        fun finish(read: Read?) { if (settled.compareAndSet(false, true)) out.complete(read) }
+        val answer = DeadlineAnswer<Read>(SystemClock::elapsedRealtime, deadline) { out.complete(it) }
         pre.whenComplete { read, error ->
-            App.work.execute { finish(if (error == null && isCurrent()) read else null) }
+            App.work.execute { if (error == null && read != null && isCurrent()) answer.complete(read) else answer.fail() }
         }
-        // The same five-second limit the blocking wait had: a slow pre-read must not hold the answer.
-        val timeout = work.postDelayed(5_000) { App.work.execute { finish(null) } }
+        val timeout = work.postDelayed((deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)) {
+            App.work.execute { answer.expire() }
+        }
         pre.whenComplete { _, _ -> work.remove(timeout) }
         return out
     }
@@ -178,12 +192,6 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         val long = !OcrUploadPolicy.cloudEligible(frames.kind)
         val cloudReady = activity.online && CloudOcr.ready
         val cloud = cloudAllowed(long)
-        val cloudBlocked = cloudReady && !long && !cloud
-        fun noteCloudBlocked() {
-            if (!cloudBlocked || cloudBlockedNoted) return
-            cloudBlockedNoted = true
-            activity.renderer.note(activity.getString(R.string.ov_cloud_ocr_blocked))
-        }
         if (activity.online && !cloudReady) {
             activity.results.removeAllViews()
             activity.onlineSetupHint(activity.getString(R.string.ov_online_ocr_hint_using_device))
@@ -203,13 +211,13 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         // Read in advance: answer at once. getNow never blocks; a read that failed in between
         // falls through to the normal path (get() would throw on the UI thread).
         if (pre != null && pre.isDone) runSafely { pre.getNow(null) }.getOrNull()?.let {
-            noteCloudBlocked()
+            noteCloudBlocked(long)
             got(it, activity.getString(R.string.ov_read_in_advance)); return
         }
         // The apps' own text: the whole answer when nothing can read pictures, otherwise shown
         // at once (when [partial] is wanted) while the pictures are read.
         val app = appLines()
-        if (app != null && !cloud && !LocalOcr.ready) { noteCloudBlocked(); got(Read(app, counts ?: LocalOcr.Counts()), activity.getString(R.string.ov_apps_own_text)); return }
+        if (app != null && !cloud && !LocalOcr.ready) { noteCloudBlocked(long); got(Read(app, counts ?: LocalOcr.Counts()), activity.getString(R.string.ov_apps_own_text)); return }
         if (app != null && partial) { activity.renderer.status(activity.resources.getQuantityString(R.plurals.ov_app_text_reading, app.size, app.size)); next(app) }
         val label = when {
             cloud -> R.string.ov_reading_text_online
@@ -242,8 +250,8 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
                     Formatter.formatShortFileSize(activity, sentBytes.get())))
             }.onFailure { activity.fail(it) { withScreenText(partial, next) } }
         }
-        // The progress note above cleared the column; this one stays beside the local answer.
-        noteCloudBlocked()
+        // The notice is a Snackbar, so it is visible even when the panel stays down.
+        noteCloudBlocked(long)
     }
 
     /** Lines worth translating: not in the captured status bar, and containing real words. */

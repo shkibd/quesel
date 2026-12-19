@@ -436,10 +436,26 @@
     <string name="set_skip_these">Skip these</string>
     <string name="set_imported_settings">Imported %1$d settings</string>
     <string name="set_imported_settings_partly">Imported %1$d settings, but some stored keys could not be removed.</string>
+    <plurals name="set_import_endpoints_summary">
+        <item quantity="one">%1$d endpoint (%2$s)</item>
+        <item quantity="other">%1$d endpoints (%2$s)</item>
+    </plurals>
+    <plurals name="set_import_urls_summary">
+        <item quantity="one">%1$d list (%2$s)</item>
+        <item quantity="other">%1$d lists (%2$s)</item>
+    </plurals>
+    <plurals name="set_import_hosts_summary">
+        <item quantity="one">%1$d host</item>
+        <item quantity="other">%1$d hosts</item>
+    </plurals>
     <string name="set_reset_question">Reset all settings?</string>
     <string name="set_reset_message">Translation API keys, downloaded models and search history are kept. AI endpoints are removed with their keys.</string>
     <string name="set_reset">Reset</string>
     <string name="set_reset_failed">Reset failed: %1$s</string>
+    <string name="set_reset_partly">Settings were reset, but cleanup could not finish: %1$s.</string>
+    <string name="set_reset_cleanup_done">Reset cleanup finished</string>
+    <string name="set_reset_cleanup_keys">AI endpoint keys</string>
+    <string name="set_reset_cleanup_blocklists">downloaded blocklist files</string>
 
     <!-- Blocklist -->
     <string name="set_blocklist_need_url">Add a blocklist URL or a preset list first</string>

@@ -196,6 +196,7 @@ private fun EdgeService.capture(mode: CaptureMode?, done: (() -> Unit)?, id: Int
         // dropped, so OCR reads these pixels, and the source is taken again.
         val windowNow = activeWindowKey()
         val sourceNow = appOnScreen()
+        if (excludedOnScreen() || sourceNow in org.quesel.Prefs.excludedApps) { ScreenText.clear(); bmp.recycle(); done?.invoke(); return@takeShot }
         if ((window.isNotEmpty() && windowNow.isNotEmpty() && windowNow != window) || sourceNow != source) {
             ScreenText.clear(); source = sourceNow
         }

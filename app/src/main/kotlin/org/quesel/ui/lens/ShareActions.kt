@@ -38,8 +38,9 @@ internal fun webBrowserIntent(url: String): Intent? =
 class ShareActions(private val activity: LensActivity) {
     private val frames get() = activity.frames
     private val renderer get() = activity.renderer
-    /** The latest share tap: an older encode that finishes late must not replace its offer. */
-    private val shareRequest = java.util.concurrent.atomic.AtomicInteger()
+    /** Guards the latest share tap and its offer: a late encode must not replace or leak an older one. */
+    private val shareLock = Any()
+    private var shareRequest = 0
 
     fun open(url: String) {
         // Links can come from result pages and SearXNG answers: web addresses only.
@@ -80,21 +81,22 @@ class ShareActions(private val activity: LensActivity) {
     }
 
     fun shareImage(rect: Rect?) {
-        val request = shareRequest.incrementAndGet()
+        val request = synchronized(shareLock) { ++shareRequest }
         frames.onWork {
             // A crop that cannot be encoded is a real failure and gets a message, not silence.
             val jpeg = runSafely { frames.selectionJpeg(rect) }.getOrElse {
                 App.ui {
-                    if (shareRequest.get() == request && !activity.isDestroyed) activity.notify(activity.getString(R.string.ov_could_not_share))
+                    if (synchronized(shareLock) { shareRequest == request } && !activity.isDestroyed) activity.notify(activity.getString(R.string.ov_could_not_share))
                 }
                 return@onWork
             }
-            // A newer tap owns the offer now: this encode must not replace it.
-            if (shareRequest.get() != request) return@onWork
-            val uri = ShareProvider.offer(activity.packageName, jpeg)
+            // The latest-request check and the publication are one step: a newer tap cannot slip between.
+            val uri = synchronized(shareLock) {
+                if (shareRequest != request) null else ShareProvider.offer(activity.packageName, jpeg)
+            } ?: return@onWork
             App.ui {
                 // The activity can close while the encode runs; release what the chooser never got.
-                if (shareRequest.get() != request || activity.isDestroyed || activity.isFinishing) {
+                if (synchronized(shareLock) { shareRequest != request } || activity.isDestroyed || activity.isFinishing) {
                     ShareProvider.release(uri)
                     return@ui
                 }

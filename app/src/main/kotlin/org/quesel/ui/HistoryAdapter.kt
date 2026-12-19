@@ -164,11 +164,11 @@ class HistoryAdapter(
             // waits on the disk and the Keystore, so it runs on the I/O pool, never while scrolling.
             val jpeg = HistoryStore.thumbnailBytes(entry)
             val bitmap = jpeg?.let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = 2 }) }
-            if (bitmap != null && isAlive() && gen == generation) thumbs.put(entry.id, bitmap)
             App.ui {
                 if (gen != generation || inflight[entry.id] !== read) return@ui // forgotten, or a later bind started a fresh read
                 inflight.remove(entry.id)
                 if (!isAlive()) return@ui
+                if (bitmap != null) thumbs.put(entry.id, bitmap)
                 for (waiting in read.holders) {
                     if (waiting.rowId != entry.id) continue
                     // The name looked like a thumbnail but the file is gone or invalid: no empty box.

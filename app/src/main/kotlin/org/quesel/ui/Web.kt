@@ -252,6 +252,7 @@ object Web {
         uploadGeneration.set(WebClear.generation)
         return runSafely { if (WebClear.await()) CookieManager.getInstance().getCookie(url) else null }.getOrNull()
     }
+    fun warmCookies(url: String) = runSafely { if (WebClear.await()) CookieManager.getInstance().getCookie(url) }.getOrNull() // warms the store off main, without claiming an upload on this thread
     /** Keeps an upload's cookies for the result page (none without a WebView): only for the upload that read
      *  [cookies] on this thread, and only if no site-data clear started since, which they would undo. */
     fun storeCookies(url: String, setCookie: List<String>?) {

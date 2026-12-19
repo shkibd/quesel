@@ -186,7 +186,7 @@ object ModelInstaller {
                     part.delete(); have = 0; md.reset(); continue
                 }
                 // A 206 for another range, or with no Content-Range at all, must not be appended.
-                if (code == 206 && !ContentRange.continues(c.getHeaderField("Content-Range"), have, f.size)) { have = 0; md.reset(); continue }
+                if (code == 206 && !ContentRange.continues(c.getHeaderField("Content-Range"), have, f.size)) { part.delete(); have = 0; md.reset(); continue }
                 if (code == 200 && have > 0) { have = 0; md.reset(); part.delete() } // server ignored Range
                 if (code != 200 && code != 206) throw IOException(App.instance.getString(R.string.ml_http_for_file, code, f.name))
                 c.inputStream.use { input ->

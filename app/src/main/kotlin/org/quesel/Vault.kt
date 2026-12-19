@@ -22,17 +22,19 @@ object Vault {
     private fun prefs(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     fun put(c: Context, name: String, secret: String?) {
-        // Answers cached under the old key (a Vision read, a translation) must not stand in for
-        // the new or removed one, and work in flight must not store them: the caches start over.
-        org.quesel.net.Net.clearCache(); org.quesel.net.CloudOcr.clearCache()
-        if (secret.isNullOrBlank()) { prefs(c).edit().remove(name).apply(); return }
+        // Answers cached under the old or removed key must not stand in for it: clear before and after the write commits.
+        clearAnswers()
+        if (secret.isNullOrBlank()) { prefs(c).edit().remove(name).apply(); clearAnswers(); return }
         val cipher = VaultKey.encryptCipher().apply { updateAAD(aad(name)) }
         // The String itself cannot be wiped; the byte copy made here can.
         val plain = secret.trim().toByteArray()
         val ct = try { cipher.doFinal(plain) } finally { plain.fill(0) }
         val blob = V2 + Base64.encodeToString(cipher.iv + ct, Base64.NO_WRAP)
         prefs(c).edit().putString(name, blob).apply()
+        clearAnswers()
     }
+
+    private fun clearAnswers() { org.quesel.net.Net.clearCache(); org.quesel.net.CloudOcr.clearCache() }
 
     /**
      * The secret, or null when there is none or it does not open (the Keystore key was reset, or

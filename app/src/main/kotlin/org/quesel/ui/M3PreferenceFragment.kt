@@ -63,6 +63,15 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
         Snackbar.make(root, text, Snackbar.LENGTH_SHORT).show()
     }
 
+    /** Feedback with a Snackbar action, such as retrying a partial reset's cleanup. */
+    internal fun snack(text: CharSequence, action: CharSequence, onAction: () -> Unit) {
+        if (!isAdded) return
+        val a = activity ?: return
+        if (a.isFinishing || a.isDestroyed) return
+        val root = view ?: return
+        Snackbar.make(root, text, Snackbar.LENGTH_LONG).setAction(action) { onAction() }.show()
+    }
+
     /** A value a setting accepts, or the error to show on its field. */
     private fun inputError(key: String, value: String): String? {
         // The field name goes into a multipart header: quotes, spaces or line breaks are not allowed.

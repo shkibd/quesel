@@ -34,6 +34,8 @@ internal object ScreenOffPurge {
         org.quesel.history.HistoryStore.release()
         org.quesel.net.Net.clearCache()
         org.quesel.net.CloudOcr.clearCache()
+        org.quesel.capture.ShareProvider.clear()
+        org.quesel.ui.EntityFinder.clear()
         org.quesel.ml.LocalMt.clearCache()
         org.quesel.ml.LangId.clearCache()
         org.quesel.ui.ChatHandoff.clear()

@@ -136,7 +136,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         visibility()
     }
 
-    override fun onResume() { super.onResume(); refresh(); refreshTriggerList() }
+    override fun onResume() { super.onResume(); refresh(); refreshTriggerList(); settingsBackup.showPendingReset() }
 
     override fun onPause() {
         super.onPause()
