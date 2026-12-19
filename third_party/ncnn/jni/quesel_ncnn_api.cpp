@@ -43,7 +43,8 @@ void startOmpAnchor() {
     pthread_attr_t attr;
     if (pthread_attr_init(&attr) != 0) return;
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-    pthread_attr_setstacksize(&attr, 64 * 1024);  // it only registers and then sleeps
+    // 256 KB: OpenMP initialisation on some bionic versions is deeper than the old 64 KB left.
+    pthread_attr_setstacksize(&attr, 256 * 1024);
     pthread_t thread;
     // If the thread cannot start, OCR still works; only the idle-restart protection is missing.
     static int (*s_register)() = nullptr;  // set once: loadApi runs under NcnnJni's lock
@@ -247,6 +248,11 @@ void configure(ncnn_option_t opt, int threads, bool fp16Arith, bool fp16Storage,
     a.ncnn_option_set_workspace_allocator(opt, work);
 }
 
+struct RestoreBaseOption {
+    NetHandle* net;
+    ~RestoreBaseOption() { a.ncnn_net_set_option(net->net, net->base); }
+};
+
 }  // namespace
 
 bool makeExtractor(JNIEnv* env, NetHandle* net, Run& run, jboolean fp16Arith, jboolean fp16Storage,
@@ -275,10 +281,9 @@ bool makeExtractor(JNIEnv* env, NetHandle* net, Run& run, jboolean fp16Arith, jb
         // keep pointers to allocators that die with this run.
         std::lock_guard<std::mutex> lock(net->lock);
         a.ncnn_net_set_option(net->net, run.opt);
+        // Restores the safe option on every exit, including an exception from extractor_create.
+        RestoreBaseOption restore{net};
         run.extractor.ex = a.ncnn_extractor_create(net->net);
-        // The extractor has its own copy of the option now; put the safe one back so Net::clear
-        // (at close) and any other reader never see allocators that die with this run or thread.
-        a.ncnn_net_set_option(net->net, net->base);
     }
     if (run.extractor.ex == nullptr) {
         throwJava(env, "java/lang/IllegalStateException", "ncnn extractor creation failed");
@@ -293,7 +298,9 @@ bool prepareInput(JNIEnv* env, Run& run, jfloatArray input, jint c, jint h, jint
         return false;
     }
     const jlong plane = static_cast<jlong>(w) * h;
-    if (c <= 0 || h <= 0 || w <= 0 || plane * c > env->GetArrayLength(input)) {
+    const jlong length = env->GetArrayLength(input);
+    // Divide instead of multiplying plane * c so an adversarial shape cannot wrap jlong.
+    if (c <= 0 || h <= 0 || w <= 0 || plane > length / c) {
         throwJava(env, "java/lang/IllegalArgumentException", "ncnn input shape does not match the tensor");
         return false;
     }
@@ -351,10 +358,14 @@ jfloatArray readOutput(JNIEnv* env, ncnn_mat_t out, jint* shape) {
         throwJava(env, "java/lang/IllegalStateException", "ncnn output is too large");
         return nullptr;
     }
+    const float* data = static_cast<const float*>(a.ncnn_mat_get_data(out));
+    if (data == nullptr) {
+        throwJava(env, "java/lang/IllegalStateException", "ncnn output has no data");
+        return nullptr;
+    }
     const jsize length = static_cast<jsize>(elements);
     jfloatArray array = env->NewFloatArray(length);
     if (array == nullptr) return nullptr;
-    const float* data = static_cast<const float*>(a.ncnn_mat_get_data(out));
     jfloat* dst = env->GetFloatArrayElements(array, nullptr);
     if (dst == nullptr) {
         env->DeleteLocalRef(array);

@@ -31,6 +31,7 @@ object ScreenObjectsRunner {
                             Models.file(SmartSelect.PACK, "picodet.param"),
                             Models.file(SmartSelect.PACK, "picodet.bin"),
                             threads = Runtime.threads(),
+                            recognizer = false,
                         ))
                         val tiles = ScreenObjects.tiles(img.width, img.height).size
                         val found = ScreenObjects.detect(detector, img, minSide = activity.dp(48).toFloat(),

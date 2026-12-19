@@ -15,7 +15,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <mutex>
 #include <new>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -23,6 +25,30 @@
 #include "quesel_jni_strings.h"
 
 namespace {
+
+// A Java caller can keep a handle after destroy or forge one; the registry turns that into a
+// Java exception instead of calling bt_translate/bt_destroy on freed or foreign memory.
+std::mutex g_handleMutex;
+std::set<void*> g_handles;
+
+void registerHandle(void* handle) {
+    std::lock_guard<std::mutex> lock(g_handleMutex);
+    g_handles.insert(handle);
+}
+
+void* acquireHandle(jlong value) {
+    if (value == 0) return nullptr;
+    auto* handle = reinterpret_cast<void*>(static_cast<intptr_t>(value));
+    std::lock_guard<std::mutex> lock(g_handleMutex);
+    return g_handles.count(handle) != 0 ? handle : nullptr;
+}
+
+void* unregisterHandle(jlong value) {
+    if (value == 0) return nullptr;
+    auto* handle = reinterpret_cast<void*>(static_cast<intptr_t>(value));
+    std::lock_guard<std::mutex> lock(g_handleMutex);
+    return g_handles.erase(handle) != 0 ? handle : nullptr;
+}
 
 bool require(JNIEnv* env, jobject value, const char* what) {
     if (value != nullptr) return true;
@@ -74,7 +100,8 @@ JNIEXPORT jlong JNICALL Java_org_quesel_ml_BergamotJni_create(JNIEnv* env, jclas
                                                               jint threads) {
     BT_TRY
     if (!require(env, config, "model config path")) return 0;
-    const std::string path = quesel_jni::toUtf8(env, config);
+    const std::string path = quesel_jni::toCString(env, config, "model config path");
+    if (env->ExceptionCheck()) return 0;
     if (path.empty()) {
         quesel_jni::throwJava(env, "java/io/IOException", "empty model path");
         return 0;
@@ -89,6 +116,7 @@ JNIEXPORT jlong JNICALL Java_org_quesel_ml_BergamotJni_create(JNIEnv* env, jclas
         std::free(error);
         return 0;
     }
+    registerHandle(handle);
     return static_cast<jlong>(reinterpret_cast<intptr_t>(handle));
     BT_CATCH(env, 0L)
 }
@@ -98,7 +126,8 @@ JNIEXPORT jobjectArray JNICALL Java_org_quesel_ml_BergamotJni_translate(JNIEnv* 
                                                                         jobjectArray texts) {
     BT_TRY
     if (!require(env, texts, "texts")) return nullptr;
-    if (handle == 0) {
+    void* model = acquireHandle(handle);
+    if (model == nullptr) {
         quesel_jni::throwJava(env, "java/io/IOException", "the model is closed");
         return nullptr;
     }
@@ -114,8 +143,9 @@ JNIEXPORT jobjectArray JNICALL Java_org_quesel_ml_BergamotJni_translate(JNIEnv* 
     for (jsize i = 0; i < n; ++i) {
         jstring text = static_cast<jstring>(env->GetObjectArrayElement(texts, i));
         if (text != nullptr) {
-            sources[static_cast<size_t>(i)] = quesel_jni::toUtf8(env, text);
+            sources[static_cast<size_t>(i)] = quesel_jni::toCString(env, text, "text");
             env->DeleteLocalRef(text);
+            if (env->ExceptionCheck()) return nullptr;
         }
         if (env->ExceptionCheck()) return nullptr;
     }
@@ -124,7 +154,6 @@ JNIEXPORT jobjectArray JNICALL Java_org_quesel_ml_BergamotJni_translate(JNIEnv* 
 
     char** out = nullptr;
     char* error = nullptr;
-    void* model = reinterpret_cast<void*>(static_cast<intptr_t>(handle));
     if (bt_translate_ex(model, pointers.data(), n, &out, &error) != 0 || out == nullptr) {
         // Keep the engine's own reason, but only its first 200 characters: a parser or model
         // error can carry a whole sentence, and the Java exception ends up in a toast.
@@ -155,7 +184,12 @@ JNIEXPORT jobjectArray JNICALL Java_org_quesel_ml_BergamotJni_translate(JNIEnv* 
 JNIEXPORT void JNICALL Java_org_quesel_ml_BergamotJni_destroy(JNIEnv* env, jclass, jlong handle) {
     if (handle == 0) return;
     BT_TRY
-    bt_destroy(reinterpret_cast<void*>(static_cast<intptr_t>(handle)));
+    void* model = unregisterHandle(handle);
+    if (model == nullptr) {
+        quesel_jni::throwJava(env, "java/lang/IllegalStateException", "the model is closed");
+        return;
+    }
+    bt_destroy(model);
     BT_CATCH_VOID(env)
 }
 

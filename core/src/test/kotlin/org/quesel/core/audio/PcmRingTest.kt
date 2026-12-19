@@ -55,6 +55,21 @@ class PcmRingTest {
     }
 
     @Test
+    fun clearResetsExistingReadersToTheNewStream() {
+        val ring = PcmRing(8, sampleRate = 1_000)
+        val busy = ring.reader()
+        val idle = ring.reader()
+        ring.write(shorts(1, 2, 3, 4))
+        assertArrayEquals(shorts(1, 2, 3, 4), drain(busy))
+        ring.clear()
+        ring.write(shorts(9, 10))
+        assertArrayEquals(shorts(9, 10), drain(busy))
+        assertArrayEquals(shorts(9, 10), drain(idle))
+        assertEquals(0L, busy.droppedSamples())
+        assertEquals(0L, idle.droppedSamples())
+    }
+
+    @Test
     fun concurrentWriterAndReaderLoseNothingSilently() {
         val ring = PcmRing(1_024, sampleRate = 1_000)
         val reader = ring.reader()

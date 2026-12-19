@@ -146,6 +146,9 @@ val buildBergamot = tasks.register("buildBergamot") {
         val ndk = project.findNdk() ?: error(
             "Android NDK $ncnnNdkRevision not found: set quesel.ndkDir or ANDROID_NDK_HOME, " +
                 "or install it under the Android SDK's ndk directory")
+        check(project.ndkRevision(ndk) == ncnnNdkRevision) {
+            "NDK at ${ndk.path} has Pkg.Revision=${project.ndkRevision(ndk)}, expected $ncnnNdkRevision"
+        }
         val work = bergamotDir.get().asFile
         val outDir = out.get().asFile
         outDir.deleteRecursively()

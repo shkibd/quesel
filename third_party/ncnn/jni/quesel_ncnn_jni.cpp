@@ -98,7 +98,8 @@ extern "C" {
 
 JNIEXPORT void JNICALL Java_org_quesel_core_ocr_NcnnJni_load(JNIEnv* env, jclass, jstring path) {
     QN_TRY
-    const std::string name = utf8(env, path);  // null means "by name"
+    const std::string name = quesel_jni::toCString(env, path, "library path");  // null means "by name"
+    if (env->ExceptionCheck()) return;
     loadApi(env, name.c_str());
     QN_CATCH_VOID(env)
 }
@@ -119,8 +120,10 @@ JNIEXPORT jlong JNICALL Java_org_quesel_core_ocr_NcnnJni_netCreate(JNIEnv* env, 
         return 0;
     }
     if (!createNet(h.get(), threads, fp16Arith, fp16Storage)) return 0;
-    const std::string paramPath = utf8(env, param);
-    const std::string binPath = utf8(env, bin);
+    const std::string paramPath = quesel_jni::toCString(env, param, "model param path");
+    if (env->ExceptionCheck()) return 0;
+    const std::string binPath = quesel_jni::toCString(env, bin, "model bin path");
+    if (env->ExceptionCheck()) return 0;
     if (a.ncnn_net_load_param(h->net, paramPath.c_str()) != 0 ||
         !loadModel(h.get(), binPath)) {
         return 0;  // the unique_ptr destroys the half-loaded net and the base option
@@ -153,7 +156,8 @@ JNIEXPORT jlong JNICALL Java_org_quesel_core_ocr_NcnnJni_netCreateFromMemory(
         env->GetByteArrayRegion(param, 0, size, reinterpret_cast<jbyte*>(text.data()));
         if (env->ExceptionCheck()) return 0;
     }
-    const std::string binPath = utf8(env, bin);
+    const std::string binPath = quesel_jni::toCString(env, bin, "model bin path");
+    if (env->ExceptionCheck()) return 0;
     if (a.ncnn_net_load_param_memory(h->net, reinterpret_cast<const char*>(text.data())) != 0 ||
         !loadModel(h.get(), binPath)) {
         return 0;
@@ -295,7 +299,12 @@ JNIEXPORT jint JNICALL Java_org_quesel_core_ocr_NcnnJni_classify(JNIEnv* env, jc
         const int dims = a.ncnn_mat_get_dims(out.mat);
         const int steps = a.ncnn_mat_get_h(out.mat);
         const int classes = a.ncnn_mat_get_w(out.mat);
-        if (dims < 2 || steps <= 0 || classes <= 0) {
+        if (dims != 2 || steps <= 0 || classes <= 0) {
+            throwJava(env, "java/lang/IllegalStateException", "unexpected recognition output shape");
+            return -1;
+        }
+        const float* data = static_cast<const float*>(a.ncnn_mat_get_data(out.mat));
+        if (data == nullptr) {
             throwJava(env, "java/lang/IllegalStateException", "unexpected recognition output shape");
             return -1;
         }
@@ -304,7 +313,6 @@ JNIEXPORT jint JNICALL Java_org_quesel_core_ocr_NcnnJni_classify(JNIEnv* env, jc
         if (env->GetArrayLength(ids) < steps || env->GetArrayLength(scores) < steps) {
             result = -steps;
         } else {
-            const float* data = static_cast<const float*>(a.ncnn_mat_get_data(out.mat));
             jint* idBuf = env->GetIntArrayElements(ids, nullptr);
             jfloat* scoreBuf = env->GetFloatArrayElements(scores, nullptr);
             if (idBuf == nullptr || scoreBuf == nullptr) {

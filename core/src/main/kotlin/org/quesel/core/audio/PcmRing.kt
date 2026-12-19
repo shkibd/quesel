@@ -20,6 +20,8 @@ class PcmRing(val capacity: Int, val sampleRate: Int = DEFAULT_RATE) {
     private var oldest = 0L
     /** Absolute index one past the newest written sample. */
     private var newest = 0L
+    /** Bumped by [clear] so readers notice the stream restarted. */
+    private var epoch = 0L
 
     init {
         require(capacity > 0) { "capacity must be positive" }
@@ -62,9 +64,12 @@ class PcmRing(val capacity: Int, val sampleRate: Int = DEFAULT_RATE) {
     }
 
     /** A reader with its own position, for a recognizer that consumes the stream chunk by chunk. */
-    fun reader(): Reader = Reader(this)
+    fun reader(): Reader = synchronized(lock) { Reader(this) }
 
     fun clear() = synchronized(lock) {
+        // Existing readers start over at the new stream's beginning instead of stalling until
+        // newest passes their old position.
+        epoch++
         oldest = 0
         newest = 0
     }
@@ -73,6 +78,7 @@ class PcmRing(val capacity: Int, val sampleRate: Int = DEFAULT_RATE) {
     class Reader internal constructor(private val ring: PcmRing) {
         private var position = 0L
         private var dropped = 0L
+        private var epoch = ring.epoch
 
         /** Samples this reader missed because the writer wrapped past its position. */
         fun droppedSamples(): Long = synchronized(ring.lock) { dropped }
@@ -84,6 +90,11 @@ class PcmRing(val capacity: Int, val sampleRate: Int = DEFAULT_RATE) {
         fun drainTo(consumer: (ShortArray, Int, Int) -> Unit): Int {
             val chunk: ShortArray
             synchronized(ring.lock) {
+                if (epoch != ring.epoch) {
+                    // The ring was cleared: the old position belongs to a discarded stream.
+                    epoch = ring.epoch
+                    position = ring.oldest
+                }
                 val from = maxOf(position, ring.oldest)
                 dropped += from - position
                 position = from

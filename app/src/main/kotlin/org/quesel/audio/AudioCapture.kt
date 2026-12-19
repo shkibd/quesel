@@ -8,11 +8,13 @@ import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.SystemClock
 import org.quesel.App
 import org.quesel.core.audio.Downmix
 import org.quesel.core.audio.PcmRing
 import org.quesel.core.audio.Resampler
 import org.quesel.runSafely
+import java.util.concurrent.RejectedExecutionException
 
 /**
  * One audio capture: an [AudioRecord] read on [App.io], downmixed to mono and resampled into a
@@ -22,6 +24,9 @@ import org.quesel.runSafely
  * [start] and [stop] are idempotent. A missing permission, a refused or revoked projection and a
  * device that cannot open the requested source all end the capture with a [CaptureState.Failed]
  * reason, so the caller can say why instead of leaving a silent, dead service.
+ *
+ * Only one [AudioRecord] exists at a time: a start while another capture's record is still being
+ * released is queued, and its record opens only after the previous one has been released.
  */
 class AudioCapture(
     private val context: Context,
@@ -38,6 +43,43 @@ class AudioCapture(
         /** Rates playback capture and microphones commonly run at; the first that opens wins. */
         private val RATES = intArrayOf(48_000, 44_100)
         private const val BUFFER_MS = 100
+        /** A read returning 0 repeatedly is a broken HAL or paused stream, not a pause. */
+        private const val ZERO_READ_LIMIT = 25
+        private const val ZERO_READ_PAUSE_MS = 20L
+
+        /** Serialises captures: the next record opens only after the previous one was released. */
+        private object Gate {
+            private val lock = Any()
+            private var active: AudioCapture? = null
+            private var waiting: AudioCapture? = null
+
+            fun request(cap: AudioCapture) {
+                var runNow = false
+                var replaced: AudioCapture? = null
+                synchronized(lock) {
+                    if (active == null) {
+                        active = cap
+                        runNow = true
+                    } else {
+                        replaced = waiting
+                        waiting = cap
+                    }
+                }
+                if (replaced != null && replaced !== cap) replaced.cancelledWhileWaiting()
+                if (runNow) cap.submit()
+            }
+
+            fun release(cap: AudioCapture): AudioCapture? = synchronized(lock) {
+                if (active !== cap) {
+                    null
+                } else {
+                    val next = waiting
+                    waiting = null
+                    active = if (next != null && next.wantsRun()) next else null
+                    if (active === next) next else null
+                }
+            }
+        }
     }
 
     val ring = PcmRing(TARGET_RATE * SECONDS, TARGET_RATE)
@@ -59,7 +101,7 @@ class AudioCapture(
             active = true
             running = true
         }
-        App.io.execute { loop() }
+        Gate.request(this)
     }
 
     fun stop() {
@@ -70,10 +112,30 @@ class AudioCapture(
         runSafely { r?.stop() }
     }
 
+    private fun wantsRun(): Boolean = synchronized(lock) { active && running }
+
+    private fun cancelledWhileWaiting() {
+        running = false
+        synchronized(lock) { active = false }
+    }
+
+    /** Starts the loop on [App.io]; a rejected pool must not leave the capture stuck active. */
+    private fun submit() {
+        try {
+            App.io.execute { loop() }
+        } catch (e: RejectedExecutionException) {
+            running = false
+            synchronized(lock) { active = false }
+            dispatch(CaptureState.Failed(AudioFailure.INIT))
+            Gate.release(this)?.let { it.submit() }
+        }
+    }
+
     private fun loop() {
         var rec: AudioRecord? = null
         var failure: AudioFailure? = null
         try {
+            if (!running) return
             if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 failure = AudioFailure.PERMISSION
                 return
@@ -110,7 +172,14 @@ class AudioCapture(
             }
             val reason = failure
             dispatch(if (reason != null) CaptureState.Failed(reason) else CaptureState.Stopped)
+            // The record is released before the next capture is allowed to open its own.
+            Gate.release(this)?.let { it.runQueued() }
         }
+    }
+
+    /** Runs a capture that was queued behind a releasing record, on the same worker thread. */
+    private fun runQueued() {
+        loop()
     }
 
     /** Opens the best supported record for the source; null when none of the rates works. */
@@ -169,10 +238,19 @@ class AudioCapture(
         val raw = ShortArray(frames * channelCount)
         val mono = ShortArray(frames + 1)
         val out = ShortArray((frames.toLong() * TARGET_RATE / rec.sampleRate).toInt() + 8)
+        var zeros = 0
         while (running) {
             val n = rec.read(raw, 0, raw.size)
             if (n < 0) throw IllegalStateException("AudioRecord.read returned $n")
-            if (n == 0) continue
+            if (n == 0) {
+                zeros++
+                if (zeros >= ZERO_READ_LIMIT) {
+                    throw IllegalStateException("AudioRecord.read returned 0 $zeros times")
+                }
+                SystemClock.sleep(ZERO_READ_PAUSE_MS)
+                continue
+            }
+            zeros = 0
             val m = downmix.process(raw, 0, n, mono)
             val o = resampler.process(mono, 0, m, out)
             if (o > 0) ring.write(out, 0, o)

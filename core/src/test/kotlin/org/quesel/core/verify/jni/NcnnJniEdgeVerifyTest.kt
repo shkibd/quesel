@@ -54,6 +54,36 @@ class NcnnJniEdgeVerifyTest {
     }
 
     @Test
+    fun aShapeThatWouldOverflowTheTensorSizeIsRejected() {
+        requireFixture()
+        val h = newHandle()
+        try {
+            val ids = IntArray(1)
+            val data = arrayOfNulls<FloatArray>(1)
+            val shapes = IntArray(5)
+            assertThrows(IllegalArgumentException::class.java) {
+                NcnnJni.run(h, input, 3, 2_000_000_000, 2_000_000_000, false, false, ids, data, shapes)
+            }
+        } finally {
+            NcnnJni.netDestroy(h)
+        }
+    }
+
+    @Test
+    fun pathsWithAnEmbeddedNulAreRejected() {
+        requireFixture()
+        assertThrows(IllegalArgumentException::class.java) {
+            NcnnJni.netCreate(param().path + "\u0000x", bin().path, 1, false, false)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            NcnnJni.netCreateFromMemory(ByteArray(1), bin().path + "\u0000x", 1, false, false)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            NcnnJni.load("lib\u0000ncnn.so")
+        }
+    }
+
+    @Test
     fun aNetworkThatCannotBeLoadedReturnsZero() {
         requireFixture()
         assertEquals(0L, NcnnJni.netCreate("/no/such/model.param", "/no/such/model.bin", 1, false, false))

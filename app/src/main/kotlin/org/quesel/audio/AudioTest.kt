@@ -13,6 +13,10 @@ import java.lang.ref.WeakReference
  * reports its seconds and peak in a Snackbar. The capture itself (and the exact five seconds)
  * belongs to [AudioCaptureService]; this only launches the consent screen and polls the result,
  * with a weak reference so a settings page that is gone is never held.
+ *
+ * The pending run survives rotation: a recreated Sound page calls [attach], and the poll waits
+ * for a live page instead of dropping the result. It is also what [AudioConsentActivity] checks
+ * before starting the service, so a consent answered after the timeout starts no orphan capture.
  */
 object AudioTest {
     private const val SECONDS = 5
@@ -23,14 +27,26 @@ object AudioTest {
     private var startedAt = 0L
     private var fragment: WeakReference<M3PreferenceFragment>? = null
 
+    /** Whether a settings test is still waiting for its result; the consent screen consults it. */
+    internal val isPending: Boolean get() = pending
+
     private val poll = object : Runnable {
         override fun run() {
+            if (!pending) return
             val f = fragment?.get()
-            if (!pending || f == null || !f.isAdded) {
-                clear()
+            val result = AudioCaptureHolder.lastTest
+            val failure = AudioCaptureHolder.failure
+            if (f == null || !f.isAdded) {
+                // Rotation or a temporarily gone page: keep waiting for a Sound page to attach,
+                // but do not keep a pending run alive for ever when no page comes back.
+                if (AudioCaptureHolder.capture == null &&
+                    SystemClock.elapsedRealtime() - startedAt > TIMEOUT_MS) {
+                    clear()
+                    return
+                }
+                App.main.postDelayed(this, POLL_MS)
                 return
             }
-            val result = AudioCaptureHolder.lastTest
             if (result != null) {
                 if (!f.isResumed) {
                     App.main.postDelayed(this, POLL_MS)
@@ -40,7 +56,6 @@ object AudioTest {
                 showResult(f, result)
                 return
             }
-            val failure = AudioCaptureHolder.failure
             if (failure != null) {
                 if (!f.isResumed) {
                     App.main.postDelayed(this, POLL_MS)
@@ -55,7 +70,8 @@ object AudioTest {
                 clear()
                 return
             }
-            if (SystemClock.elapsedRealtime() - startedAt > TIMEOUT_MS) {
+            if (AudioCaptureHolder.capture == null &&
+                SystemClock.elapsedRealtime() - startedAt > TIMEOUT_MS) {
                 clear()
                 if (f.isResumed) f.snack(f.getString(R.string.audio_test_not_started))
                 return
@@ -78,6 +94,11 @@ object AudioTest {
                 .putExtra(AudioCaptureService.EXTRA_TEST_SECONDS, SECONDS),
         )
         App.main.postDelayed(poll, POLL_MS)
+    }
+
+    /** Rebinds a pending run to the Sound page after the settings screen was recreated. */
+    fun attach(f: M3PreferenceFragment) {
+        if (pending) fragment = WeakReference(f)
     }
 
     private fun showResult(f: M3PreferenceFragment, result: AudioTestResult) {

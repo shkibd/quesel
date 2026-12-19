@@ -6,10 +6,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.IBinder
 import android.widget.Toast
 import androidx.core.content.IntentCompat
@@ -25,6 +27,12 @@ import org.quesel.runSafely
  * [MediaProjection]. Playback starts with the `mediaProjection` type only after the projection
  * consent result has reached the service (Android 14 requires the service to be in the
  * foreground before `getMediaProjection`); the microphone run uses only the `microphone` type.
+ *
+ * `startForeground` always receives one concrete declared type, never
+ * `FOREGROUND_SERVICE_TYPE_MANIFEST`: on Android 14+ that expands to every manifest type, and a
+ * missing `RECORD_AUDIO` then throws a SecurityException instead of establishing the foreground
+ * state. If the permission is gone, the service starts with the one declared type that does not
+ * need it (media projection), reports the failure and stops at once.
  *
  * It stops when the user taps Stop, when the projection is revoked, or when a [AudioTest] run's
  * seconds are up. [AudioCaptureHolder] exposes the running capture to in-process callers.
@@ -47,6 +55,7 @@ class AudioCaptureService : Service() {
     private var projectionCallback: MediaProjection.Callback? = null
     @Volatile private var stopping = false
     private var testSeconds = 0
+    private var testTimerArmed = false
 
     /** A callback that belongs to [mp] only, so an older revoked projection cannot end a newer run. */
     private fun callbackFor(mp: MediaProjection) = object : MediaProjection.Callback() {
@@ -86,16 +95,14 @@ class AudioCaptureService : Service() {
         AudioCaptureHolder.lastTest = null
         val kind = AudioSourceKind.of(intent.getStringExtra(EXTRA_SOURCE)) ?: AudioSourceKind.PLAYBACK
         val permitted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        try {
-            // With the permission missing, start with the manifest's types first: the 5 s
-            // foreground deadline must not be missed. A media-projection getMediaProjection call
-            // (which needs the typed service) is never reached without the permission.
-            val type = if (permitted) foregroundType(kind) else ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST
-            startForeground(NOTIFICATION_ID, notification(kind), type)
-        } catch (e: SecurityException) {
-            // The microphone permission or the projection type was refused between the consent
-            // screen and here: say why and leave, never run a capture the system will not show.
+            PackageManager.PERMISSION_GRANTED
+        val data = if (kind == AudioSourceKind.PLAYBACK) {
+            IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
+        } else null
+        val projectionReady = kind == AudioSourceKind.PLAYBACK && data != null && intent.hasExtra(EXTRA_RESULT_CODE)
+        if (!startForegroundFor(kind, permitted, projectionReady)) {
+            // No declared type could be entered: report and stop inside the foreground deadline
+            // rather than run the capture unseen.
             val reason = if (permitted) AudioFailure.PROJECTION else AudioFailure.PERMISSION
             AudioCaptureHolder.failure = reason
             toast(getString(reason.messageRes()))
@@ -109,10 +116,13 @@ class AudioCaptureService : Service() {
         val source = when (kind) {
             AudioSourceKind.MICROPHONE -> AudioSource.Microphone
             AudioSourceKind.PLAYBACK -> {
-                val data = IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
+                if (data == null) {
+                    fail(AudioFailure.PROJECTION)
+                    return START_NOT_STICKY
+                }
                 val code = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
                 val manager = getSystemService(MediaProjectionManager::class.java)
-                val mp = if (data == null) null else runSafely { manager?.getMediaProjection(code, data) }.getOrNull()
+                val mp = runSafely { manager?.getMediaProjection(code, data) }.getOrNull()
                 if (mp == null) {
                     fail(AudioFailure.PROJECTION)
                     return START_NOT_STICKY
@@ -127,7 +137,6 @@ class AudioCaptureService : Service() {
         val cap = AudioCapture(applicationContext, source) { state -> onCaptureState(state) }
         capture = cap
         AudioCaptureHolder.capture = cap
-        if (testSeconds > 0) App.main.postDelayed(testDone, testSeconds * 1_000L)
         cap.start()
         return START_NOT_STICKY
     }
@@ -141,7 +150,16 @@ class AudioCaptureService : Service() {
 
     private fun onCaptureState(state: CaptureState) {
         when (state) {
-            CaptureState.Started, CaptureState.Stopped -> Unit
+            CaptureState.Started -> {
+                // The 5 s test window starts when the recorder actually runs, not while
+                // AudioRecord is still initialising.
+                val cap = capture
+                if (cap != null && testSeconds > 0 && !testTimerArmed) {
+                    testTimerArmed = true
+                    App.main.postDelayed(testDone, testSeconds * 1_000L)
+                }
+            }
+            CaptureState.Stopped -> Unit
             is CaptureState.Failed -> if (capture != null) fail(state.reason)
         }
     }
@@ -163,6 +181,7 @@ class AudioCaptureService : Service() {
     /** Stops the capture and the projection, and removes it from the process-wide holder. */
     private fun stopCapture() {
         App.main.removeCallbacks(testDone)
+        testTimerArmed = false
         val cap = capture
         capture = null
         cap?.listener = null
@@ -180,9 +199,41 @@ class AudioCaptureService : Service() {
         }
     }
 
-    private fun foregroundType(kind: AudioSourceKind): Int =
-        if (kind == AudioSourceKind.PLAYBACK) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-        else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+    /**
+     * Enters the foreground with one concrete declared type. Playback with a projection result
+     * uses `mediaProjection`; microphone (also the safe fallback when a playback intent lost its
+     * result) uses `microphone`; without RECORD_AUDIO only `mediaProjection` is possible, since
+     * the microphone type would throw.
+     */
+    private fun startForegroundFor(kind: AudioSourceKind, permitted: Boolean, projectionReady: Boolean): Boolean {
+        val notification = notification(kind)
+        for (type in foregroundCandidates(kind, permitted, projectionReady)) {
+            try {
+                startForeground(NOTIFICATION_ID, notification, type)
+                return true
+            } catch (e: SecurityException) {
+                // Permission refused between the check and the call: try the next safe type.
+            }
+        }
+        return false
+    }
+
+    private fun foregroundCandidates(kind: AudioSourceKind, permitted: Boolean, projectionReady: Boolean): List<Int> {
+        // The per-type FGS permissions exist from Android 14 (API 34); before it the manifest
+        // type alone is what matters, and checkSelfPermission for an unknown name is DENIED.
+        val typed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        val projection = !typed || checkSelfPermission(android.Manifest.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION) ==
+            PackageManager.PERMISSION_GRANTED
+        val microphone = !typed || checkSelfPermission(android.Manifest.permission.FOREGROUND_SERVICE_MICROPHONE) ==
+            PackageManager.PERMISSION_GRANTED
+        val out = ArrayList<Int>(3)
+        if (permitted && kind == AudioSourceKind.PLAYBACK && projectionReady && projection) {
+            out += ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        }
+        if (!permitted && projection) out += ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        if (permitted && microphone) out += ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        return out
+    }
 
     private fun notification(kind: AudioSourceKind): Notification {
         val stop = PendingIntent.getService(

@@ -210,6 +210,19 @@ inline void throwJava(JNIEnv* env, const char* cls, const std::string& message) 
     throwJava(env, cls, message.c_str());
 }
 
+/**
+ * UTF-8 for a C API that takes a null-terminated string: an embedded U+0000 would silently
+ * truncate the path or text there, so it is rejected as an IllegalArgumentException instead.
+ */
+inline std::string toCString(JNIEnv* env, jstring value, const char* what) {
+    std::string out = toUtf8(env, value);
+    if (out.find('\0') != std::string::npos) {
+        throwJava(env, "java/lang/IllegalArgumentException", std::string(what) + " contains a NUL character");
+        return std::string();
+    }
+    return out;
+}
+
 /** Turns an escaping C++ exception into an IllegalStateException with its message. */
 inline void throwCppError(JNIEnv* env, const char* message, const std::exception& error) {
     try {
