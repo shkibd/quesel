@@ -105,9 +105,7 @@ class LongCapture(private val svc: EdgeService) {
      *  is never scrolled; the picture is the first frame when the page is already at the top. */
     private fun preflight() {
         if (!run) return
-        val service = live() ?: return
-        if (LensActivity.current != null) { abort(svc.getString(R.string.ov_overlay_opened)); return }
-        if (service.excludedOnScreen()) { abort(svc.getString(R.string.ov_not_captured_excluded)); return }
+        val service = captureService() ?: return
         busy = true
         service.takeShot { bmp, code ->
             busy = false
@@ -122,9 +120,7 @@ class LongCapture(private val svc: EdgeService) {
      *  the capture runs downward; an app that reports no scroller is captured from where it is. */
     private fun seekTop(steps: Int) {
         if (!run) { dropFirstFrame(); return }
-        val service = live() ?: return
-        if (LensActivity.current != null) { abort(svc.getString(R.string.ov_overlay_opened)); return }
-        if (service.excludedOnScreen()) { abort(svc.getString(R.string.ov_not_captured_excluded)); return }
+        val service = captureService() ?: return
         if (steps == 0) {
             startPackage = service.appOnScreen()
             // The probe walks the accessibility tree: off the main thread.
@@ -136,7 +132,7 @@ class LongCapture(private val svc: EdgeService) {
             }
             return
         }
-        if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) {
+        if (sourceChanged(service)) {
             abort(svc.getString(R.string.ov_app_changed)); return
         }
         topStep(service, steps)
@@ -161,12 +157,10 @@ class LongCapture(private val svc: EdgeService) {
     private fun shoot() {
         if (!run || busy) return
         if (frames >= MAX_FRAMES) { finish(); return }
-        val service = live() ?: return
-        if (LensActivity.current != null) { abort(svc.getString(R.string.ov_overlay_opened)); return }
-        if (service.excludedOnScreen()) { abort(svc.getString(R.string.ov_not_captured_excluded)); return }
+        val service = captureService() ?: return
         // Learned from the first frame that names it; an app change is only seen against it.
         if (startPackage.isEmpty()) startPackage = service.appOnScreen()
-        if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) { finish(); return }
+        if (sourceChanged(service)) { finish(); return }
         // Already at the top after the preflight shot: that picture is the first frame, no second
         // shot of the same screen (and no wait for the one-second rate limit).
         val first = if (frames == 0) firstFrame.also { firstFrame = null } else null
@@ -189,7 +183,7 @@ class LongCapture(private val svc: EdgeService) {
         // The screen may have changed while it was hidden for the shot.
         if (service.excludedOnScreen()) { bmp.recycle(); busy = false; abort(svc.getString(R.string.ov_not_captured_excluded)); return }
         if (LensActivity.current != null) { bmp.recycle(); busy = false; abort(svc.getString(R.string.ov_overlay_opened)); return }
-        if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) {
+        if (sourceChanged(service)) {
             bmp.recycle(); busy = false; finish(); return
         }
         // Captured on the main thread: the worker must not read a field another path can replace.
@@ -230,11 +224,8 @@ class LongCapture(private val svc: EdgeService) {
      * it needs the app to report that it can still scroll up.
      */
     private fun gesture() {
-        val service = live() ?: return
-        // The screen may have changed while the frame was matched: never swipe another app.
-        if (LensActivity.current != null) { abort(svc.getString(R.string.ov_overlay_opened)); return }
-        if (service.excludedOnScreen()) { abort(svc.getString(R.string.ov_not_captured_excluded)); return }
-        if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) { finish(); return }
+        val service = captureService() ?: return
+        if (sourceChanged(service)) { finish(); return }
         val up = direction == Direction.UP
         ScrollProbe.probe(service, up) { probe ->
             if (targetChanged(service)) return@probe
@@ -337,10 +328,19 @@ class LongCapture(private val svc: EdgeService) {
         chain = chain.thenRunAsync({ logged("long screenshot worker") { task() } }, App.bg)
     }
 
-    /** The live service instance; a rebind would leave the pill and this session on a dead one. */
-    private fun live(): EdgeService? {
+    /** Unknown windows cannot establish a change. Check again at each capture boundary. */
+    private fun sourceChanged(service: EdgeService): Boolean {
+        if (startPackage.isEmpty()) return false
+        val current = service.appOnScreen()
+        return current.isNotEmpty() && current != startPackage
+    }
+
+    /** Recheck the service, overlay and exclusions before each scroll, shot or probe callback. */
+    private fun captureService(): EdgeService? {
         val now = EdgeService.instance
         if (now == null || now !== svc) { abort(svc.getString(R.string.ov_a11y_restarted)); return null }
+        if (LensActivity.current != null) { abort(svc.getString(R.string.ov_overlay_opened)); return null }
+        if (now.excludedOnScreen()) { abort(svc.getString(R.string.ov_not_captured_excluded)); return null }
         return now
     }
 
@@ -349,10 +349,8 @@ class LongCapture(private val svc: EdgeService) {
      * the capture was stopped (or finished) instead.
      */
     private fun targetChanged(service: EdgeService, appChanged: String? = null): Boolean {
-        if (!run || live() == null) return true
-        if (LensActivity.current != null) { abort(svc.getString(R.string.ov_overlay_opened)); return true }
-        if (service.excludedOnScreen()) { abort(svc.getString(R.string.ov_not_captured_excluded)); return true }
-        if (startPackage.isNotEmpty() && service.appOnScreen().let { it.isNotEmpty() && it != startPackage }) {
+        if (!run || captureService() == null) return true
+        if (sourceChanged(service)) {
             if (appChanged != null) abort(appChanged) else finish(); return true
         }
         return false

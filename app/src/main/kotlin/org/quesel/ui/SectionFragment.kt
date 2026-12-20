@@ -15,6 +15,8 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import org.quesel.App
+import org.quesel.ml.Models
+import org.quesel.ml.LocalOcr
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.capture.ReadyHint
@@ -138,6 +140,11 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
 
     override fun onResume() { super.onResume(); refresh(); refreshTriggerList(); settingsBackup.showPendingReset() }
 
+    override fun onDestroyView() {
+        refreshGen++
+        super.onDestroyView()
+    }
+
     override fun onPause() {
         super.onPause()
         view?.removeCallbacks(recheck)
@@ -225,32 +232,41 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         TriggerEdge.RIGHT -> R.string.set_edge_name_right
     }
 
+    /** Only the start page needs a model directory walk. The search page alone shows host counts. */
+    private fun refreshSummaries(c: Context) {
+        val my = ++refreshGen
+        val app = c.applicationContext
+        val models = findPreference<Preference>("models")
+        val lists = findPreference<Preference>("web_block_update")
+        val traffic = findPreference<Preference>("traffic")
+        App.io.execute {
+            Net.persistCounters()
+            if (models == null && lists == null && traffic == null) return@execute
+            val packs = if (models != null) Models.installedPacks().size else 0
+            val used = if (models != null) Models.usedBytes() else 0L
+            val ready = models == null || LocalOcr.ready
+            val summary = if (lists != null) blocklistSummary(app) else null
+            App.ui {
+                if (!isAdded || my != refreshGen) return@ui
+                traffic?.summary = getString(R.string.set_traffic_summary,
+                    Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_sent", 0)),
+                    Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_received", 0)))
+                if (models != null) {
+                    ocrMissing = !ready
+                    showStatus(c, ocrMissing)
+                    models.summary = getString(R.string.set_models_summary, packs, Formatter.formatShortFileSize(c, used))
+                }
+                lists?.summary = summary
+            }
+        }
+    }
+
     internal fun refresh() {
-        Net.persistCounters()
         val c = requireContext()
-        findPreference<Preference>("traffic")?.summary = getString(R.string.set_traffic_summary,
-            Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_sent", 0)),
-            Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_received", 0)))
         showStatus(c, ocrMissing)
         findPreference<Preference>("edge_excluded")?.summary =
             Prefs.excludedApps.size.let { if (it == 0) getString(R.string.set_none) else resources.getQuantityString(R.plurals.set_n_apps, it, it) }
-        // Model stamps (a dozen file reads) and blocklist host counts are disk work: off the UI thread.
-        val my = ++refreshGen
-        val app = c.applicationContext
-        App.bg.execute {
-            val packs = org.quesel.ml.Models.installedPacks().size
-            val used = org.quesel.ml.Models.usedBytes()
-            val lists = blocklistSummary(app)
-            val ocrReady = org.quesel.ml.LocalOcr.ready
-            App.ui {
-                if (!isAdded || my != refreshGen) return@ui
-                ocrMissing = !ocrReady
-                showStatus(c, ocrMissing)
-                findPreference<Preference>("models")?.summary = getString(R.string.set_models_summary, packs,
-                    Formatter.formatShortFileSize(c, used))
-                findPreference<Preference>("web_block_update")?.summary = lists
-            }
-        }
+        refreshSummaries(c)
         val style = Prefs.bubbleStyle
         findPreference<ListPreference>("bubble_style")?.value = Prefs.bubbleStyleId // its summary is the simple provider from the XML
         findPreference<Preference>("bubble_system_settings")?.apply {

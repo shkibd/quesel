@@ -22,6 +22,7 @@ import org.quesel.ui.motionDuration
 import org.quesel.ui.LensActivity
 import org.quesel.ui.LensView
 import org.quesel.ui.Opt
+import org.quesel.ui.SelectionAreas
 import org.quesel.ui.SelectionMenu
 import org.quesel.ui.dp
 import org.quesel.ui.ScreenTranscription
@@ -39,6 +40,8 @@ class SelectionController(internal val activity: LensActivity) {
     private var revealed: RectF? = null
     private var revealBelow = 0
     private var adding = false
+    // The canvas reads these copies on the UI thread, independently of edits to the selection.
+    private val viewAreas = ArrayList<RectF>(SelectionAreas.MAX)
 
     private val lens get() = activity.lens
     private val panel get() = activity.panel
@@ -163,7 +166,13 @@ class SelectionController(internal val activity: LensActivity) {
 
     /** One tab per area (with a close icon) once there are several. */
     internal fun syncAreas() {
-        lens.areas = areas.areas.map { RectF(it.rectF) }; lens.active = areas.active.coerceAtLeast(0)
+        while (viewAreas.size > areas.size) viewAreas.removeAt(viewAreas.lastIndex)
+        for (i in areas.areas.indices) {
+            val rect = areas.areas[i].rectF
+            if (i == viewAreas.size) viewAreas.add(RectF(rect)) else viewAreas[i].set(rect)
+        }
+        lens.areas = viewAreas
+        lens.active = areas.active.coerceAtLeast(0)
         if (activity.sheetReady) activity.areaBar.visibility = if (areas.size > 1) View.VISIBLE else View.GONE
         if (activity.sheetReady && areas.size > 1) activity.areaTabs.render(areas, { toggleArea(it) }, { removeArea(it) }, { showIdle() })
         activity.codeChips.sync()

@@ -34,6 +34,7 @@ import org.quesel.core.history.HistoryKind
 import org.quesel.core.history.HistoryFit
 import org.quesel.core.net.TextSearch
 import org.quesel.core.history.HistoryLog
+import org.quesel.core.history.newestFirst
 import org.quesel.core.net.Feature
 import org.quesel.history.HistoryStore
 import org.quesel.net.Engines
@@ -190,8 +191,8 @@ class HistoryActivity : AppCompatActivity() {
             if (isDestroyed) return@entries
             // Sorting and the lowercase search fields are the heavy part: keep them off the UI thread.
             App.work.execute {
-                val sorted = list.sortedWith(compareByDescending<HistoryEntry> { it.time }.thenByDescending { it.id })
-                val hay = sorted.map { HistoryLog.haystack(it) }
+                val sorted = list.newestFirst()
+                val hay = sorted.map(HistoryLog::haystack)
                 App.ui { if (!isDestroyed && my == loadGen) { all = sorted; haystacks = hay; refresh() } }
             }
         }

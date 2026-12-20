@@ -287,8 +287,7 @@ class LensView(c: Context) : View(c) {
      * selection range follows it), each line numbered anew.
      */
     private fun mixedWords(): List<Word> {
-        val key = translatedWords to originalWords
-        mixedOf?.let { if (it.first === key.first && it.second === key.second) return mixed }
+        mixedOf?.let { if (it.first === translatedWords && it.second === originalWords) return mixed }
         // Index the translated boxes by screen row once, so a word is tested only against boxes
         // that can contain it instead of every box. The filter keeps the words' order; its result
         // and the merged list are the same as the full scan's ([BoxIndex] answers identically).
@@ -303,7 +302,8 @@ class LensView(c: Context) : View(c) {
             for (w in units[i].second) { if (w.line != last) { line++; last = w.line }; out += Word(w.rect, w.text, line) }
             line++
         }
-        mixed = out; mixedOf = key
+        mixed = out
+        mixedOf = translatedWords to originalWords
         return out
     }
 
