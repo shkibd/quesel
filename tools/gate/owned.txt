@@ -1,0 +1,16 @@
+# Protected paths, one extended regular expression per line. Each must match the full path.
+# The gate reads these rules from the base revision so a change cannot exempt itself.
+app/src/[a-z]+/AndroidManifest\.xml
+app/src/main/kotlin/org/quesel/(Vault|VaultKey|ApiKeys|AiEndpoints)\.kt
+app/src/main/kotlin/org/quesel/net/(Net|AnswerCache|LocalPin)\.kt
+app/src/main/kotlin/org/quesel/ui/(Web|WebClear|ChatHandoff|Blocklist|SettingsSecrets)\.kt
+app/src/main/kotlin/org/quesel/capture/(EdgeService|LockWatch|ScreenOffPurge|Shots|ScreenState)\.kt
+app/src/main/kotlin/org/quesel/history/(HistoryKey|SealedHistory|SealedThumbs|HistoryStore)\.kt
+core/src/(main|test)/kotlin/org/quesel/core/history/(HistorySeal|HistorySegments|WrappedKey)(Test)?\.kt
+core/src/(main|test)/kotlin/org/quesel/core/io/DurableFile(Test)?\.kt
+core/src/(main|test)/kotlin/org/quesel/core/net/BoundKey(Test)?\.kt
+tools/gate/.*
+tools/gate(-selftest)?\.sh
+AGENTS\.md
+# The vendored engine changes only by a new copy from upstream (third_party/ocr6t/SOURCE.md).
+third_party/ocr6t/.*

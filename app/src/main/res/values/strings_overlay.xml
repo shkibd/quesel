@@ -13,8 +13,6 @@
     <string name="ov_circle_select">Circle to select</string>
     <string name="ov_text">Text</string>
     <string name="ov_translate">Translate</string>
-    <string name="ov_translation">Translation</string>
-    <string name="ov_translation_from">Translation from %1$s</string>
     <string name="ov_search">Search</string>
     <string name="ov_share">Share</string>
     <string name="ov_copy">Copy</string>
@@ -44,7 +42,6 @@
     <string name="ov_online">Online</string>
     <string name="ov_on_device_result">On-device</string>
     <string name="ov_auto_to_en">Auto → EN</string>
-    <string name="ov_translation_language">Translation language</string>
     <string name="ov_translation_language_desc">Translation language, %1$s</string>
     <string name="ov_translation_source_desc">Translation source, %1$s</string>
     <string name="ov_translation_target_desc">Translation target, %1$s</string>

@@ -1,0 +1,7 @@
+activity .ui.SettingsActivity -
+service .capture.AssistService android.permission.BIND_VOICE_INTERACTION
+service .capture.AssistSessionService android.permission.BIND_VOICE_INTERACTION
+service .capture.NoSpeechService -
+service .capture.Tile1 android.permission.BIND_QUICK_SETTINGS_TILE
+service .capture.Tile2 android.permission.BIND_QUICK_SETTINGS_TILE
+service .capture.Tile3 android.permission.BIND_QUICK_SETTINGS_TILE
