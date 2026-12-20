@@ -20,8 +20,13 @@ fun EdgeService.keyguardLocked(): Boolean =
  * the other half of split screen, or under a dialog or panel of another app. Every capture
  * path (triggers, bubble, tiles, long screenshots, live translation) checks this just before
  * taking the screenshot.
+ *
+ * [seen] carries the packages of windows read earlier for the same capture, by window id. A
+ * window's package never changes, so a window read before the screenshot and unreadable after
+ * it (the launcher animating under a hold on the bottom edge) is still known. Windows found
+ * readable here are added to it.
  */
-fun EdgeService.excludedOnScreen(): Boolean {
+fun EdgeService.excludedOnScreen(seen: MutableMap<Int, String>? = null): Boolean {
     val excluded = Prefs.excludedApps
     if (excluded.isEmpty()) return false
     // The focused app; the cached package from window events only when the window is unknown.
@@ -31,7 +36,11 @@ fun EdgeService.excludedOnScreen(): Boolean {
         try {
             // An app window whose tree is not available (starting, redrawing, not responding) is
             // unknown, and so treated as excluded.
-            all.any { w -> w.type == AccessibilityWindowInfo.TYPE_APPLICATION && (packageOf(w) ?: return@any true) in excluded }
+            all.any { w ->
+                if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) return@any false
+                val pkg = packageOf(w)?.also { seen?.put(w.id, it) } ?: seen?.get(w.id)
+                (pkg ?: return@any true) in excluded
+            }
         } finally { all.forEach(::recycle) }
     } catch (_: RuntimeException) {
         true // the window list could not be read (service disconnecting): unknown, do not capture

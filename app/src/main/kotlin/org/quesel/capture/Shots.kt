@@ -48,18 +48,18 @@ private fun wrap(s: AccessibilityService.ScreenshotResult): Bitmap? =
 
 /**
  * The full-screen screenshot path for triggers and long capture (live translation on Android
- * 14+ uses [takeAppWindowShot]): rate-limited by elapsed real time,
- * with the strips and any mode overlays hidden for the shot, and the capture re-checked for
- * excluded windows immediately before the platform call.
+ * 14+ uses [takeAppWindowShot]): rate-limited by elapsed real time, with the strips and any mode
+ * overlays hidden for the shot, and the capture re-checked for excluded windows (with the
+ * caller's [seen], see [excludedOnScreen]) right before the platform call.
  */
-fun EdgeService.takeShot(after: (Bitmap?, Int) -> Unit) {
+fun EdgeService.takeShot(seen: MutableMap<Int, String>? = null, after: (Bitmap?, Int) -> Unit) {
     // A rebound service is the live one; the old instance's connection no longer exists.
-    EdgeService.instance?.let { if (it !== this) { it.takeShot(after); return } }
+    EdgeService.instance?.let { if (it !== this) { it.takeShot(seen, after); return } }
     // The service was disabled: no retry chain may keep the destroyed instance alive.
     if (EdgeService.instance == null) { after(null, Shots.FAILED); return }
-    if (shotInFlight) { App.main.postDelayed({ takeShot(after) }, 100); return }
+    if (shotInFlight) { App.main.postDelayed({ takeShot(seen, after) }, 100); return }
     val wait = 1000 - (SystemClock.elapsedRealtime() - lastShot)
-    if (wait > 0) { App.main.postDelayed({ takeShot(after) }, wait); return }
+    if (wait > 0) { App.main.postDelayed({ takeShot(seen, after) }, wait); return }
     // Claimed from the start of the hide delay, so a second request cannot slip in while the first
     // one's overlays are leaving, nor shoot after they came back.
     shotInFlight = true
@@ -72,7 +72,7 @@ fun EdgeService.takeShot(after: (Bitmap?, Int) -> Unit) {
         // Re-check right before the platform call: the screen may have changed while hidden.
         // A running mode can outlive an unlock (a lock without the screen going off).
         if (keyguardLocked()) { if (endShot(token)) showAfterShot(); after(null, Shots.LOCKED); return@postDelayed }
-        if (excludedOnScreen()) { if (endShot(token)) showAfterShot(); after(null, Shots.EXCLUDED); return@postDelayed }
+        if (excludedOnScreen(seen)) { if (endShot(token)) showAfterShot(); after(null, Shots.EXCLUDED); return@postDelayed }
         lastShot = SystemClock.elapsedRealtime()
         val answer = answerOnce(token, restore = true, after)
         takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
@@ -171,13 +171,13 @@ private fun EdgeService.capture(mode: CaptureMode?, done: (() -> Unit)?, id: Int
         }, wait)
         return
     }
-    // The app on screen now: kept with the history entry, and checked against the exclusions.
-    var source = appOnScreen()
-    if (excludedOnScreen()) { done?.invoke(); return }
+    // The app on screen now, kept with the history entry; the windows' packages, for the checks at the shot.
+    var source = appOnScreen(); val seen = HashMap<Int, String>()
+    if (excludedOnScreen(seen)) { done?.invoke(); return }
     val window = activeWindowKey()
     Shot.t0 = SystemClock.elapsedRealtime()
     ScreenText.start(this)
-    takeShot { bmp, code ->
+    takeShot(seen) { bmp, code ->
         if (bmp == null) {
             if (code != Shots.EXCLUDED && code != Shots.LOCKED) Toast.makeText(this,
                 if (code == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) getString(R.string.ov_app_blocks_screenshots) else getString(R.string.ov_screenshot_failed, code),
@@ -196,7 +196,7 @@ private fun EdgeService.capture(mode: CaptureMode?, done: (() -> Unit)?, id: Int
         // dropped, so OCR reads these pixels, and the source is taken again.
         val windowNow = activeWindowKey()
         val sourceNow = appOnScreen()
-        if (excludedOnScreen() || sourceNow in org.quesel.Prefs.excludedApps) { ScreenText.clear(); bmp.recycle(); done?.invoke(); return@takeShot }
+        if (excludedOnScreen(seen) || sourceNow in org.quesel.Prefs.excludedApps) { ScreenText.clear(); bmp.recycle(); done?.invoke(); return@takeShot }
         if ((window.isNotEmpty() && windowNow.isNotEmpty() && windowNow != window) || sourceNow != source) {
             ScreenText.clear(); source = sourceNow
         }
