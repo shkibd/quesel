@@ -2,7 +2,6 @@ package org.quesel.ml
 
 import android.os.SystemClock
 import org.quesel.core.ml.LruCache
-import org.quesel.core.ml.PackKind
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
@@ -17,42 +16,11 @@ import java.util.concurrent.CancellationException
 
 /** On-device translation: routes between language pairs, loads the models and caches results. */
 object LocalMt {
-    /** Packs that can run on this phone (Bergamot needs its bundled engine for this ABI). */
-    private fun usable(p: Pack) = p.kindType == PackKind.MT && (!p.bergamot || BergamotModel.available)
+    private val routes by lazy { TranslationPacks(Models.packs, Models::installed) { BergamotModel.available } }
 
-    /**
-     * Translation route: direct pair, or pivot through English; returns pack ids, or null.
-     * Firefox Translations (Bergamot) packs come first in the catalogue, so they are preferred.
-     */
-    fun route(src: String?, tgt: String): List<String>? {
-        fun has(s: String, t: String): String? {
-            Models.packs.firstOrNull { usable(it) && it.src == s && it.tgt == t && Models.installed(it.id) }?.let { return it.id }
-            // Traditional text with only the Simplified source pack installed still translates
-            // through it rather than not at all; the Hant pack is preferred when present.
-            if (s == "zh-Hant") Models.packs.firstOrNull { usable(it) && it.src == "zh" && it.tgt == t && Models.installed(it.id) }?.let { return it.id }
-            return null
-        }
-        val anyEn = Models.packs.firstOrNull { usable(it) && it.src == "*" && it.tgt == "en" && Models.installed(it.id) }?.id
-        if (src != null) has(src, tgt)?.let { return listOf(it) }
-        val toEn = if (src == "en") null else (src?.let { has(it, "en") } ?: anyEn)
-        if (tgt == "en") return toEn?.let { listOf(it) }
-        val fromEn = has("en", tgt) ?: return null
-        return if (src == "en") listOf(fromEn) else toEn?.let { listOf(it, fromEn) }
-    }
-
-    /** Source languages with an installed route to [tgt] (not "any language" packs). */
-    fun sources(tgt: String): Set<String> =
-        Models.packs.filter { usable(it) && it.src != "*" && it.src != tgt && Models.installed(it.id) }
-            .mapNotNull { it.src }.filterTo(HashSet()) { route(it, tgt) != null }
-
-    /** Packs to suggest for download when no route exists (both halves of a pivot). */
-    fun suggest(src: String?, tgt: String): List<String> {
-        fun pack(s: String?, t: String) = Models.packs.firstOrNull { usable(it) && it.src == s && it.tgt == t }?.id
-        pack(src, tgt)?.let { return listOf(it) }
-        val toEn = if (src == "en") null else pack(src, "en") ?: "mt-mul-en"
-        val fromEn = if (tgt == "en") null else pack("en", tgt)
-        return listOfNotNull(toEn, fromEn).filter { !Models.installed(it) }
-    }
+    fun route(src: String?, tgt: String) = routes.route(src, tgt)
+    fun sources(tgt: String) = routes.sources(tgt)
+    fun suggest(src: String?, tgt: String) = routes.suggest(src, tgt)
 
     /** Whether [route] needs the downloadable ONNX Runtime (Opus-MT packs do, Bergamot does not). */
     fun needsRuntime(route: List<String>) = route.any { Models.pack(it)?.bergamot != true }
@@ -112,9 +80,12 @@ object LocalMt {
     }
     /** Drops expired translations now: the cache time was shortened. */
     fun sweepCache() = sweep.now()
-    private fun cached(k: String): String? = cache.get(k)?.takeIf { SystemClock.elapsedRealtime() - it.at < Prefs.cacheMinutes * 60_000L }?.text
-        ?: run { cache.remove(k); null }
-
+    private fun cached(k: String): String? = synchronized(cacheLock) {
+        val hit = cache.get(k) ?: return null
+        if (SystemClock.elapsedRealtime() - hit.at < Prefs.cacheMinutes * 60_000L) return hit.text
+        cache.remove(k)
+        null
+    }
 
     /**
      * Translates each text in order; [each] receives results as they finish (progressive

@@ -7,7 +7,6 @@ import androidx.preference.Preference
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
-import org.quesel.core.ml.PackKind
 import org.quesel.core.ocr6t.Ocr6tBridge
 import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.OcrSpeed
@@ -66,12 +65,12 @@ class ModelsTextFragment : ModelPackFragment() {
         category(screen, getString(R.string.set_scripts)) {
             addPreference(MultiSelectListPreference(ctx).apply {
                 key = "ocr_scripts"; title = getString(R.string.set_scripts_to_recognize); isIconSpaceReserved = false; setDefaultValue(setOf("latin"))
-                val recs = Models.packs.filter { it.kindType == PackKind.OCR_REC && it.script != null }
+                val recs = Models.recognizers.filter { it.script != null }
                 entries = recs.map { it.title }.toTypedArray(); entryValues = recs.map { checkNotNull(it.script).id }.toTypedArray()
                 isEnabled = Prefs.ocrEngine == OcrEngine.CLASSIC
                 summaryProvider = scriptsSummaryProvider(recs)
             })
-            Models.packs.filter { it.kindType == PackKind.OCR_REC }.forEach {
+            Models.recognizers.forEach {
                 addPreference(item(it.id, it.title, getString(R.string.set_ppocr_mobile)))
             }
         }
@@ -98,7 +97,7 @@ class ModelsTextFragment : ModelPackFragment() {
         val speedEnum = Prefs.ocrSpeed
         findPreference<MultiSelectListPreference>("ocr_scripts")?.let { p ->
             p.isEnabled = engine == OcrEngine.CLASSIC
-            val recs = Models.packs.filter { it.kindType == PackKind.OCR_REC && it.script != null }
+            val recs = Models.recognizers.filter { it.script != null }
             p.summaryProvider = scriptsSummaryProvider(recs)
         }
         findPreference<ListPreference>("ocr_speed")?.summary = speedSummary(engine, speedEnum)

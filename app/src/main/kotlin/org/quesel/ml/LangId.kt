@@ -20,6 +20,19 @@ object LangId {
     private const val MAX_TEXT = 500
     private const val TOP_GUESSES = 32
 
+    /** Same prefix as joining the untranslated blocks, including the spaces around empty ones. */
+    internal fun sample(texts: List<String>, langs: List<String?>, target: String): String = buildString {
+        var first = true
+        for (i in texts.indices) {
+            if (langs[i] == target) continue
+            if (!first) append(' ')
+            first = false
+            val text = texts[i]
+            append(text, 0, minOf(text.length, MAX_TEXT - length))
+            if (length == MAX_TEXT) break
+        }
+    }
+
     /**
      * The catalogue's id for an upstream CLD3 code. Romanised `*-Latn` variants are not the
      * base language, so they answer null; CLD3's `fil` is the catalogue's `tl`. CLD3 has one

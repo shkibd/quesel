@@ -1,6 +1,5 @@
 package org.quesel.ml
 
-import org.quesel.core.ml.PackKind
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
@@ -40,9 +39,11 @@ object LocalOcr {
      * so they step aside. Every other enabled script keeps its own v5 recognizer: v6 returns
      * blanks for Cyrillic, Greek, Korean and the rest, and [ScriptMerge] then prefers the v5 line.
      */
-    private fun scriptPacks(speed: OcrSpeed, enabled: Set<Script>) = Models.packs.filter { p ->
-        p.kindType == PackKind.OCR_REC && p.script in enabled &&
-            (v6RecPack(speed) == null || (p.script != Script.LATIN && p.script != Script.CJK))
+    private fun scriptPacks(speed: OcrSpeed, enabled: Set<Script>): List<Pack> {
+        val v6 = v6RecPack(speed) != null
+        return Models.recognizers.filter { p ->
+            p.script in enabled && (!v6 || (p.script != Script.LATIN && p.script != Script.CJK))
+        }
     }
 
     /** One recognizer with the dictionary its pack ships (v5 YAML or v6 ppocr_keys text). */
@@ -69,7 +70,7 @@ object LocalOcr {
     /**
      * Every pack OCR uses with [enabled] at the current speed, installed or not: the detector,
      * the speed mode's recognizer and the script packs. Reads only the catalogue. ocr6t has its
-     * own model folder and no catalogue packs, so its answer is empty.
+     * own model folder and offers one download when the build provides a source.
      */
     fun packs(enabled: Set<Script>, speed: OcrSpeed = Prefs.ocrSpeed): List<String> {
         if (Prefs.ocrEngine == OcrEngine.OCR6T) return Ocr6tOcr.packs(enabled, speed)
@@ -116,11 +117,11 @@ object LocalOcr {
     val ready get(): Boolean {
         val engine = Prefs.ocrEngine
         val speed = Prefs.ocrSpeed
-        val enabled = Prefs.ocrScriptSet
+        val enabled = if (engine == OcrEngine.OCR6T) emptySet() else Prefs.ocrScriptSet
         // An Int key: the engine, the speed ordinal and (for Classic) a bitmask of the enabled
         // scripts. Script has 8 values, so the mask is 8 bits.
         val key = ((engine.ordinal * OcrSpeed.entries.size + speed.ordinal) shl 8) or
-            (if (engine == OcrEngine.OCR6T) 0 else scriptMask(enabled))
+            scriptMask(enabled)
         readyCache?.takeIf { it.key == key }?.let { return it.value }
         val generation = synchronized(readyLock) { readyGeneration }
         val value = if (engine == OcrEngine.OCR6T) Ocr6tOcr.missing(speed).isEmpty()
@@ -180,7 +181,6 @@ object LocalOcr {
      * The recognizers, and with them their tensors, are made per run on purpose: kept per thread
      * they held 15-30 MB through the idle window and measured no faster.
      */
-    /** A detector and one recognizer per enabled script, all backed by cached ncnn networks. */
     class Engines(val detector: PaddleDetector, val recognizers: List<Pair<Script, PaddleRecognizer>>)
 
     private fun engines(): Engines = engines(Prefs.ocrSpeed, Prefs.ocrScriptSet)
@@ -194,7 +194,9 @@ object LocalOcr {
         // Tagged Latin: it stands in for the Latin script pack. ScriptMerge still looks at the
         // text itself, so its Chinese reading is scored as CJK.
         if (v6 != null) out += Script.LATIN to recognizer(v6)
-        for (p in scriptPacks(speed, enabled).filter { Models.installed(it.id) }) out += (p.script ?: Script.LATIN) to recognizer(p)
+        for (p in scriptPacks(speed, enabled)) {
+            if (Models.installed(p.id)) out += (p.script ?: Script.LATIN) to recognizer(p)
+        }
         // No script enabled (or none installed yet): read with Latin rather than nothing.
         if (out.isEmpty()) Models.pack("ocr-latin")?.takeIf { Models.installed(it.id) }?.let { out += Script.LATIN to recognizer(it) }
         return Engines(PaddleDetector(det, post), out)
@@ -319,16 +321,23 @@ object LocalOcr {
     fun rows(lines: List<TextLine>): List<List<TextLine>> {
         if (lines.isEmpty()) return emptyList()
         // Bounds once per line: the old comparators allocated a FloatArray per comparison.
-        val keyed = lines.map { RowLine(it, it.quad.bounds()) }.sortedBy { (it.bounds[1] + it.bounds[3]) / 2 }
+        val keyed = lines.mapTo(ArrayList(lines.size)) { RowLine(it, it.quad.bounds()) }
+        keyed.sortBy { it.center }
         val out = ArrayList<MutableList<RowLine>>()
         for (k in keyed) {
-            val b = k.bounds; val c = (b[1] + b[3]) / 2; val h = b[3] - b[1]
-            val row = out.lastOrNull()?.takeIf { r -> val rb = r[0].bounds; kotlin.math.abs((rb[1] + rb[3]) / 2 - c) < 0.5f * minOf(h, rb[3] - rb[1]) }
+            val row = out.lastOrNull()?.takeIf { r ->
+                val first = r.first()
+                kotlin.math.abs(first.center - k.center) < 0.5f * minOf(k.height, first.height)
+            }
             if (row != null) row.add(k) else out.add(mutableListOf(k))
         }
-        out.forEach { r -> r.sortWith(compareBy { it.bounds[0] }) }
+        out.forEach { r -> r.sortBy { it.left } }
         return out.map { r -> r.map { it.line } }
     }
 
-    private class RowLine(val line: TextLine, val bounds: FloatArray)
+    private class RowLine(val line: TextLine, bounds: FloatArray) {
+        val left = bounds[0]
+        val center = (bounds[1] + bounds[3]) / 2
+        val height = bounds[3] - bounds[1]
+    }
 }

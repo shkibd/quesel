@@ -144,7 +144,7 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
             if (Ocr6tDownload.enabled) listOf(Offer(Ocr6tOcr.MODEL_DIR, getString(R.string.set_ocr6t_model_title), Ocr6tDownload.cachedSize(), Script.LATIN, true))
             else emptyList()
         } else scripts.mapNotNull { s ->
-            Models.packs.firstOrNull { it.kindType == PackKind.OCR_REC && it.script == s }
+            Models.recognizers.firstOrNull { it.script == s }
                 ?.let { Offer(it.id, it.title, it.size, s, s in suggestedScripts) }
         }
         val pairs = if (BergamotModel.available) QuickSetup.translations(languages, target) else emptyList()
@@ -240,9 +240,8 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
             bar.visibility = View.VISIBLE
             state.visibility = View.VISIBLE
             if (total > 0) {
-                val every = total.coerceAtLeast(1)
                 bar.isIndeterminate = false
-                bar.setProgressCompat((done * 1000 / every).toInt(), true)
+                bar.setProgressCompat((done * 1000 / total).toInt(), true)
                 state.text = getString(R.string.set_setup_downloading, size(done), size(total))
             } else {
                 bar.isIndeterminate = true

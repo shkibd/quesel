@@ -15,6 +15,7 @@ object Models {
     const val RUNTIME = "runtime"
 
     val packs get() = ModelCatalog.packs
+    val recognizers get() = ModelCatalog.recognizers
     fun pack(id: String) = ModelCatalog.pack(id)
 
     val abi get() = ModelCatalog.abi
@@ -29,10 +30,12 @@ object Models {
     private val root get() = File(App.instance.noBackupFilesDir, "models")
     fun dir(id: String) = File(root, id)
     fun file(id: String, name: String) = File(dir(id), name)
-    fun installed(id: String) = when (id) {
-        RUNTIME -> runtimeInstalled
-        Ocr6tOcr.MODEL_DIR -> Ocr6tDownload.installed()
-        else -> pack(id)?.files?.all { current(File(dir(id), it.name), it.sha256) } == true
+    fun installed(id: String): Boolean {
+        if (id == RUNTIME) return runtimeInstalled
+        if (id == Ocr6tOcr.MODEL_DIR) return Ocr6tDownload.installed()
+        val pack = pack(id) ?: return false
+        val folder = dir(id)
+        return pack.files.all { current(File(folder, it.name), it.sha256) }
     }
 
     internal fun current(f: File, sha256: String) = ModelStamps.current(f, sha256)
@@ -79,8 +82,13 @@ object Models {
 
     /** Hashes unstamped installed files once (see [ModelStamps]); run in the background at start. */
     fun verifyInstalled() {
-        ModelStamps.verify(packs.flatMap { p -> p.files.map { File(dir(p.id), it.name) to it.sha256 } } +
-            listOfNotNull(runtimeSha?.let { runtimeFile() to it }))
+        ModelStamps.verify(buildList {
+            for (p in packs) {
+                val folder = dir(p.id)
+                for (file in p.files) add(File(folder, file.name) to file.sha256)
+            }
+            runtimeSha?.let { add(runtimeFile() to it) }
+        })
         invalidate()
     }
 

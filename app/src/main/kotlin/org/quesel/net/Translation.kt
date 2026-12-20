@@ -30,10 +30,12 @@ object Translation {
     fun languages(texts: List<String>, target: String): Pair<List<String?>, String?> {
         val letters = texts.map { t -> t.count { it.isLetter() } }
         val own = texts.indices.map { i -> TranslationLanguages.own(letters[i], LangId.answer(texts[i])) }
-        val main = TranslationLanguages.main(letters, own, target) ?: LangId.detect(texts.joinToString(" "))
+        val identified = TranslationLanguages.main(letters, own, target)
+        val joined = if (identified == null) texts.joinToString(" ") else null
+        val main = identified ?: joined?.let(LangId::detect)
         // A line of Polish on a Polish page read as Czech (or as the target language, and then
         // left untranslated) goes with the page when the page's language is a fair reading of it.
-        val page = main?.let(Script::forLanguage) ?: ScriptMerge.dominant(texts.joinToString(" "))
+        val page = main?.let(Script::forLanguage) ?: ScriptMerge.dominant(joined ?: texts.joinToString(" "))
         val langs = TranslationLanguages.assign(letters, own, main,
             plausible = { i -> main != null && LangId.plausible(texts[i], main) },
             otherScript = { i -> ScriptMerge.dominant(texts[i]).let { it != null && page != null && it != page } })
@@ -92,14 +94,18 @@ object Translation {
                                cancelled: () -> Boolean, each: ((Int, String) -> Unit)?): List<String> {
         if (cancelled()) throw CancellationException("translation cancelled")
         val out = texts.toMutableList()
-        val groups = texts.indices.filter { langs[it] != target }.groupBy { langs[it] }
+        val groups = linkedMapOf<String?, MutableList<Int>>()
+        for (i in texts.indices) {
+            val language = langs[i]
+            if (language != target) groups.getOrPut(language) { ArrayList() }.add(i)
+        }
         // The main language first: its text is most of the screen.
         val order = groups.keys.sortedByDescending { if (it == main) Int.MAX_VALUE else groups.getValue(it).size }
-        val routes = order.associateWith { LocalMt.route(it, target) }.toMutableMap()
+        val routes = order.associateWithTo(HashMap()) { LocalMt.route(it, target) }
         if (routes[main] == null) {
             // Too little text to identify, or identified as a language without a model (a short
             // Polish caption read as Czech): the likeliest language that can be translated.
-            LangId.likeliest(texts.filterIndexed { i, _ -> langs[i] != target }.joinToString(" "), LocalMt.sources(target))?.let { guess ->
+            LangId.likeliest(LangId.sample(texts, langs, target), LocalMt.sources(target))?.let { guess ->
                 routes[main] = LocalMt.route(guess, target)
             }
         }
