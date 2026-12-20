@@ -154,6 +154,12 @@ class PaddleRecognizer(private val rec: OcrNet, private val dict: List<String>) 
         /** The input width [recognize] uses for [quad]: the longer side, scaled to REC_HEIGHT. */
         fun recWidth(quad: Quad): Int = shapeInto(quad, null)
 
+        /** Widest first, in detection order for ties. Each width needs four distance calculations. */
+        fun readOrder(quads: List<Quad>): List<Int> {
+            val widths = IntArray(quads.size) { recWidth(quads[it]) }
+            return widths.indices.sortedByDescending { widths[it] }
+        }
+
         /**
          * Fills [out] (when not null) with cropWidth, cropHeight, targetWidth and the rotated
          * flag, and returns the target width: the one definition of the recognizer input

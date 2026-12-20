@@ -51,7 +51,10 @@ class Quad(val xs: FloatArray, val ys: FloatArray) {
     }
 
     /** Axis-aligned bounds as left, top, right, bottom. */
-    fun bounds(): FloatArray {
+    fun bounds(): FloatArray = withBounds { l, t, r, b -> floatArrayOf(l, t, r, b) }
+
+    /** A block can accumulate bounds without allocating an array per line. */
+    internal inline fun <T> withBounds(use: (Float, Float, Float, Float) -> T): T {
         var left = xs[0]
         var right = xs[0]
         var top = ys[0]
@@ -62,7 +65,7 @@ class Quad(val xs: FloatArray, val ys: FloatArray) {
             if (ys[i] < top) top = ys[i]
             if (ys[i] > bottom) bottom = ys[i]
         }
-        return floatArrayOf(left, top, right, bottom)
+        return use(left, top, right, bottom)
     }
 
     /** Direction of the top edge in radians; positive turns clockwise on screen (y grows down). */

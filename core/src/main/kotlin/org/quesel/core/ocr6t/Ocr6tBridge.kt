@@ -115,8 +115,7 @@ object Ocr6tBridge {
     fun charPositions(line: Ocr6tLine, quad: Quad): FloatArray {
         val text = line.text
         if (text.isEmpty()) return FloatArray(0)
-        val pos = FloatArray(text.length)
-        for (i in text.indices) pos[i] = (i + 0.5f) / text.length
+        val pos = FloatArray(text.length) { (it + 0.5f) / text.length }
         if (line.words.isEmpty()) return pos
         val b = quad.bounds()
         val left = b[0]
@@ -127,18 +126,18 @@ object Ocr6tBridge {
             if (word.text.isEmpty()) continue
             val at = text.indexOf(word.text, search)
             if (at < 0) continue
-            val wb = word.quad.bounds()
-            val a = ((wb[0] - left) / width).coerceIn(0f, 1f)
-            val c = ((wb[2] - left) / width).coerceIn(0f, 1f)
-            val lo = min(a, c)
-            val hi = max(a, c)
             val len = word.text.length
-            for (k in 0 until len) pos[at + k] = lo + (k + 0.5f) / len * (hi - lo)
-            // Adjacent words share the space character between them: place it midway through
-            // the word gap so the derivation keeps both word boxes separated.
-            if (at > 0 && text[at - 1] == ' ') pos[at - 1] = (pos[at - 1] + lo) / 2f
-            if (at + len < text.length && text[at + len] == ' ') pos[at + len] = hi
             search = at + len
+            word.quad.withBounds { wordLeft, _, wordRight, _ ->
+                val a = ((wordLeft - left) / width).coerceIn(0f, 1f)
+                val c = ((wordRight - left) / width).coerceIn(0f, 1f)
+                val lo = min(a, c)
+                val hi = max(a, c)
+                for (k in 0 until len) pos[at + k] = lo + (k + 0.5f) / len * (hi - lo)
+                // Put a shared space halfway between the adjacent word boxes.
+                if (at > 0 && text[at - 1] == ' ') pos[at - 1] = (pos[at - 1] + lo) / 2f
+                if (search < text.length && text[search] == ' ') pos[search] = hi
+            }
         }
         return pos
     }

@@ -30,7 +30,7 @@ object ReadPool {
             return lines
         }
         // Reader time grows with the crop width, so the widest lines go first.
-        val order = quads.indices.sortedByDescending { PaddleRecognizer.recWidth(quads[it]) }
+        val order = PaddleRecognizer.readOrder(quads)
         val next = AtomicInteger(); val stop = java.util.concurrent.atomic.AtomicBoolean()
         val found = arrayOfNulls<TextLine>(quads.size)
         val futures = (0 until n).map { pool.submit {

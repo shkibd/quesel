@@ -36,19 +36,16 @@ class TextBlock(val lines: List<TextLine>) {
 
     fun bounds(): FloatArray {
         if (lines.isEmpty()) return floatArrayOf(0.0f, 0.0f, 0.0f, 0.0f)
-        val first = lines[0].quad.bounds()
-        var left = first[0]
-        var top = first[1]
-        var right = first[2]
-        var bottom = first[3]
+        val result = lines.first().quad.bounds()
         for (i in 1 until lines.size) {
-            val b = lines[i].quad.bounds()
-            if (b[0] < left) left = b[0]
-            if (b[1] < top) top = b[1]
-            if (b[2] > right) right = b[2]
-            if (b[3] > bottom) bottom = b[3]
+            lines[i].quad.withBounds { l, t, r, b ->
+                if (l < result[0]) result[0] = l
+                if (t < result[1]) result[1] = t
+                if (r > result[2]) result[2] = r
+                if (b > result[3]) result[3] = b
+            }
         }
-        return floatArrayOf(left, top, right, bottom)
+        return result
     }
 
     /**
