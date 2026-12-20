@@ -9,7 +9,7 @@ import org.junit.Test
 import org.quesel.core.json.MiniJson
 
 /**
- * Review 4.8.1 and 4.8.2: building the transformed character buffer once and selecting the top N
+ * Building the transformed character buffer once and selecting the top N
  * with primitive arithmetic must leave the feature scores, the language order and the
  * probabilities bit for bit as they were. [OldK1Features] and [OldK1Cld3] are the old copies.
  */

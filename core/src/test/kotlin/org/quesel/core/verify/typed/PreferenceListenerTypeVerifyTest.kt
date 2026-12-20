@@ -7,7 +7,7 @@ import org.junit.Test
 import org.quesel.core.settings.BubbleStyle
 
 /**
- * The type trap behind the dead bubble-style permission gate (review 23 area), kept as a
+ * The type trap behind the dead bubble-style permission gate, kept as a
  * regression guard: the listener receives the stored String, never the enum constant, so the
  * production check must compare the wire form (`BubbleStyle.SYSTEM.wire`).
  */

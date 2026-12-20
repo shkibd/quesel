@@ -48,6 +48,7 @@ val fetchOcr6tSources = tasks.register("fetchOcr6tSources") {
         Triple(ocrLeptTar, "https://github.com/DanBloomberg/leptonica/releases/download/1.87.0/$ocrLeptTar", ocrLeptSha),
         Triple(ocrTessTar, "https://github.com/tesseract-ocr/tesseract/archive/refs/tags/5.5.1.tar.gz", ocrTessSha),
     )
+    inputs.property("pins", sources.associate { it.first to it.third })
     outputs.files(sources.map { layout.buildDirectory.file("ocr6t/sources/${it.first}") })
     doLast {
         val outDir = ocrSourceDir.get().asFile
@@ -66,6 +67,7 @@ val fetchOcr6tSources = tasks.register("fetchOcr6tSources") {
 
 val buildOcr6t = tasks.register("buildOcr6t") {
     dependsOn(fetchOcr6tSources, tasks.named("buildNcnn"))
+    inputs.dir(layout.buildDirectory.dir("ncnn/jniLibs"))
     inputs.dir(rootProject.file("third_party/ocr6t"))
     inputs.dir(rootProject.file("third_party/ocr6t-jni"))
     inputs.dir(rootProject.file("third_party/ncnn/patches"))

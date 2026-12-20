@@ -11,8 +11,8 @@ import org.quesel.core.ocr.ScriptMerge
 import java.io.File
 
 /**
- * Short labels follow the page unless they are written in another script (review 7 #3, replacing
- * review 6 B10's own guesses, which sent most English buttons of an English page to the translator).
+ * Short labels follow the page unless they are written in another script.
+ * Guessing each button separately sent most English labels on an English page for translation.
  * The model-backed cases read the bundled CLD3 asset and skip when the build has no path to it.
  */
 class TranslationLanguagesTest {
@@ -98,7 +98,7 @@ class TranslationLanguagesTest {
 
     @Test
     fun anEnglishPageWithButtonsSendsNothing() {
-        // Review 7 #3's fixture: 28 of these 36 labels went to the online translator.
+        // With per-label detection, 28 of these 36 labels went to the online translator.
         val cld3 = model()
         val texts = listOf("This is an English page containing common action buttons and labels.") +
             ("Settings,Save,Cancel,Edit,My account,Back,Clear,Close,Search,New,File,Home,Login,Copy,Next,Reset,Delete," +

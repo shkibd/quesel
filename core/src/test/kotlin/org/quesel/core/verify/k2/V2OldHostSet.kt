@@ -80,7 +80,7 @@ class V2OldHostSet private constructor(
         }
     }
 
-    /** Bytes retained by the two arrays (used by the review's measurement test). */
+    /** Bytes retained by the two arrays (used for memory measurements). */
     internal fun compactBytes(): Int = data.size + starts.size * Int.SIZE_BYTES
 
     /** Stored index for the reversed query, or `-(insertionPoint + 1)` when it is absent. */

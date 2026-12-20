@@ -15,7 +15,7 @@ import org.junit.rules.TemporaryFolder
 import kotlin.random.Random
 
 /**
- * Review 3.3 follow-up: the compact builder must produce exactly the bytes the old
+ * The compact builder must produce exactly the bytes the old
  * ByteArray-per-host `HostSet.of` produced, and the streaming output must rebuild the same set.
  */
 class HostSetBuilderTest {

@@ -19,7 +19,7 @@ import kotlin.math.min
 import kotlin.math.round
 
 /**
- * Review 3.6.1: the column-extreme hull must return exactly the old hull's rectangle, both on
+ * The column-extreme hull must return exactly the old hull's rectangle, both on
  * seeded point sets and on the real detector components of the fixture screenshots. The old code
  * is copied unchanged in [OldHotGeometry].
  */

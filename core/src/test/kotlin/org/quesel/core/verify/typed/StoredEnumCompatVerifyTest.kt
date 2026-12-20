@@ -44,7 +44,7 @@ class StoredEnumCompatVerifyTest {
         }
     }
 
-    // ---------------------------------------------------------------- capture (review 23)
+    // Capture
 
     @Test
     fun captureModesKeepTheBaseStoredStrings() {
@@ -69,7 +69,7 @@ class StoredEnumCompatVerifyTest {
         for (slot in listOf(-1, 0, 1, 2, 3, 4)) assertEquals("slot $slot default", base(slot), head(slot)?.id)
     }
 
-    // ---------------------------------------------------------------- triggers (review 34)
+    // Triggers
 
     @Test
     fun triggerSettingsKeepTheBaseStoredStrings() {
@@ -82,7 +82,7 @@ class StoredEnumCompatVerifyTest {
         assertEquals(false, TriggerEdge.TOP.vertical)
     }
 
-    // ---------------------------------------------------------------- appearance (review 34)
+    // Appearance
 
     @Test
     fun appearanceSettingsKeepTheBaseStoredStrings() {
@@ -99,7 +99,7 @@ class StoredEnumCompatVerifyTest {
         assertRoundTrips(listOf("text", "translate", "image", "none"), AfterSelection.entries, { v -> AfterSelection.of(v) })
     }
 
-    // ---------------------------------------------------------------- engines (review 26, 34)
+    // Engines
 
     @Test
     fun engineSettingsKeepTheBaseStoredStrings() {
@@ -152,7 +152,7 @@ class StoredEnumCompatVerifyTest {
         }
     }
 
-    // ---------------------------------------------------------------- model catalogue (review 8)
+    // Model catalogue
 
     @Test
     fun packKindsMatchTheCatalogueStrings() {

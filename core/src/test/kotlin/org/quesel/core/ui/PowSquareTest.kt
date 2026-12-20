@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Review 4.2.1 replaces `x.pow(2)` with `x * x` in the distance checks. The JVM must return the
+ * Compare `x.pow(2)` with `x * x` in distance checks. The JVM must return the
  * same double bits, otherwise the k-means groups and the chosen colours could differ.
  */
 class PowSquareTest {

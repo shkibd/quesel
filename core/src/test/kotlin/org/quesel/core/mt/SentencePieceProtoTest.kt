@@ -4,7 +4,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Review 2.13: the SentencePiece protobuf reader must not narrow lengths or recurse unbounded. */
+/** The SentencePiece protobuf reader must not narrow lengths or recurse unbounded. */
 class SentencePieceProtoTest {
 
     private fun varint(value: Long): ByteArray {

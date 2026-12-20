@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Review 2.4: right-to-left text must not be split into one character per line. */
+/** Right-to-left text must not be split into one character per line. */
 class VisualLineTest {
     private val line = VisualLine()
     private val top = 10f

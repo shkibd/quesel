@@ -10,8 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicIntegerArray
 
 /**
- * The cancellation scope's contract (review 5.4 Option B), tested independently of the branch's
- * own tests: cancelling is idempotent, a child is cancelled with its parent, a child of an
+ * Cancelling is idempotent. A child is cancelled with its parent, a child of an
  * already cancelled parent is born cancelled, a callback registered after cancel runs at once,
  * concurrent cancel/registration loses nothing and runs nothing twice, no lock is held while a
  * callback runs, and a long-lived parent does not retain every cancelled child.

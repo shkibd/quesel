@@ -251,7 +251,7 @@ class HistoryActivity : AppCompatActivity() {
             snack(getString(R.string.set_history_shortened_copied))
             return
         }
-        // An address too long to keep is built again from the whole query (review 6 #9).
+        // An address too long to keep is built again from the whole query.
         val url = entry.url.ifEmpty { rebuiltUrl(entry).orEmpty() }
         val uri = Uri.parse(url)
         // Uri keeps the scheme as written: an imported "HTTPS://" entry is a web address too.

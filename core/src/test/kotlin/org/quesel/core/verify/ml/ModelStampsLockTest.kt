@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Review finding 1: the base `ModelStamps.check` called `Runtime.unloadAll()` while holding the
+ * The base `ModelStamps.check` called `Runtime.unloadAll()` while holding the
  * ModelStamps monitor, and `Runtime.session` called into ModelStamps while holding the Runtime
  * monitor (a lock inversion). The two `check`/`current` shapes are copied here with a stub
  * runtime to show whether the unload runs with the stamp monitor held.

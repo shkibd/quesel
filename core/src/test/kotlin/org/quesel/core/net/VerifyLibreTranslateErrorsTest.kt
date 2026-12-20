@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Independent checks of the error-classification specification from the verification brief.
+ * Independent checks of the error-classification specification.
  * Configuration errors make every request of a split batch fail; request-content errors do not.
  * One test per documented example keeps every decision visible when one of them fails.
  */

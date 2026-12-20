@@ -9,7 +9,7 @@ import org.quesel.core.net.ProviderUrls
 
 /**
  * Independent verification of the two server values that are interpolated into provider URLs
- * (review finding 1.7): Google's consent redirect host and TinEye's query hash.
+ * including Google's consent redirect host and TinEye's query hash.
  */
 class ProviderUrlsVerifyTest {
     // ---- Google consent hosts ----

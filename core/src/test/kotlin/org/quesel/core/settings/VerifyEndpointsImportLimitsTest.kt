@@ -6,8 +6,7 @@ import org.junit.Test
 
 /**
  * Independent checks of the [SettingsImport.endpoints] cap and of files mixing valid and invalid
- * entries. Split from [VerifyEndpointsImportTest] only to keep each new test file under the merge
- * gate's line limit; the cases are the verifier's own.
+ * entries. [VerifyEndpointsImportTest] covers individual endpoint values.
  */
 class VerifyEndpointsImportLimitsTest {
 

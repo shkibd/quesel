@@ -13,7 +13,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Audit 4.1a/4.1b: the hoisted `rotated` branch and the per-row/per-column constants must keep
+ * The hoisted `rotated` branch and the per-row/per-column constants must keep
  * `cropToTensor` bit-identical to the 7b16e4b implementation in [OldPerfImageOps].
  */
 class PerfImageOpsTest {

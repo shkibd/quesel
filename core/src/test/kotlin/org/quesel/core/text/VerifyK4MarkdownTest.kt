@@ -130,7 +130,6 @@ class VerifyK4MarkdownTest {
     @Test
     fun handPickedMarkers() {
         val cases = listOf(
-            // The brief's cases.
             "***a***", "**a*b**", "_a_b_", "a_b_c", "*a *", "* a*",
             "*a **b**", "`a\nb`",
             // Nested and adjacent markers, both weights.
@@ -271,8 +270,7 @@ class VerifyK4MarkdownTest {
     }
 
     private companion object {
-        // Alphabet from the brief: markers, letters, space, tab, line terminators (\u2028 is the
-        // U+2028 line separator in the brief's list), é, digit, dot.
+        // Include Markdown markers, letters, whitespace, line separators, é, a digit and a dot.
         const val ALPHABET: String = "*_`ab \t\n\r\u0085\u2028é1."
     }
 }

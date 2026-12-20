@@ -10,8 +10,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Review finding 8: `ReadPool.readTimed` cancels the sibling futures when one worker throws and
- * then calls `get()` on all of them so the caller's `Runtime.use` does not end while they still
+ * The original `ReadPool.readTimed` cancelled the sibling futures when one worker throws and
+ * then called `get()` on all of them so the caller's `Runtime.use` does not end while they still
  * read. `Future.get()` on a cancelled future throws immediately even if the task is still
  * running, so the loop now asks the siblings to stop and waits for every `get()` instead. The
  * loop is copied here with a worker that models a native `recognize` call (an interrupt is not

@@ -8,7 +8,7 @@ import org.junit.Test
 import org.quesel.core.mt.Fixtures
 import java.io.File
 
-/** Independent check of review finding 16: a partially fetched fixture tree must skip, not fail. */
+/** A partially fetched fixture tree must skip, not fail. */
 class FixtureGuardVerifyTest {
 
     @Test

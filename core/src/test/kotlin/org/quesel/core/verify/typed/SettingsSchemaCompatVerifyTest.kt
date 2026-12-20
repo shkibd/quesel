@@ -12,7 +12,7 @@ import org.quesel.core.settings.SettingType
 import org.quesel.core.settings.SettingsSchema
 
 /**
- * Independent verification of review finding 34 and of settings import compatibility: the base
+ * Settings import compatibility depends on stable keys. The base
  * (42b0255) schema used bare chars ('b', 'i', 's', 'S'); the head uses [SettingType]. The base
  * functions are copied here and run next to the head ones on the same inputs, so a changed type
  * or an accepted value that is now rejected fails.

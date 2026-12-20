@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.quesel.core.mt.MarianConfig
 
-/** Independent check of review finding 10: every config field generation needs is required. */
+/** Every config field generation needs is required. */
 class MarianConfigVerifyTest {
 
     private fun json(omit: String? = null, replace: Pair<String, String>? = null): String {

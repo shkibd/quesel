@@ -8,7 +8,7 @@ import java.io.RandomAccessFile
 /**
  * The history log split into numbered segment files of at most [size] lines (`<seq>.jsonl` in
  * [dir]), so that dropping the oldest entry at the cap, or deleting one entry, rewrites one small
- * segment instead of re-encrypting the whole history (review 6). Lines are opaque here: the
+ * segment instead of re-encrypting the whole history. Lines are opaque here: the
  * caller seals and parses them. Every method throws [IOException] and changes a file only through
  * a durable replace or an append, so a crash leaves each segment old or new, never cut short
  * (an append cut off by a crash costs that one line, which the reader skips).

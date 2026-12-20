@@ -5,7 +5,7 @@ import org.junit.Test
 import java.util.Locale
 
 /**
- * Review finding 16: `LangId.code` lost the Chinese script, so Traditional text was routed to
+ * The earlier `LangId.code` lost the Chinese script, so Traditional text was routed to
  * `bt-zh-Hans-en`. `LangId` itself is Android code; the language mapping and the catalogue
  * router are copied here to compare the old and the new behaviour on the JVM.
  */
@@ -89,8 +89,7 @@ class LangIdCodeTest {
 
     @Test
     fun traditionalTextFallsBackToTheHansModelWhenThatIsAllThatIsInstalled() {
-        // The orchestrator kept a Hans fallback for Traditional text when the Hant pack is not
-        // installed: it is the wrong script but better than no translation at all.
+        // Traditional text can use the Simplified pack when the Traditional pack is missing.
         assertEquals(listOf("bt-zh-Hans-en"), route("zh", "en", chinese) { it == "bt-zh-Hans-en" })
         assertEquals(listOf("bt-zh-Hans-en"), route("zh-Hant", "en", chinese) { it == "bt-zh-Hans-en" })
     }

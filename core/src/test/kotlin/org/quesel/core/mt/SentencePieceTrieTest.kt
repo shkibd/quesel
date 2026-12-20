@@ -5,7 +5,7 @@ import org.junit.Test
 import kotlin.random.Random
 
 /**
- * Review 3.6: the compact array trie must encode exactly like the HashMap trie it replaced.
+ * The compact array trie must encode exactly like the HashMap trie it replaced.
  * A reference encoder in this test is the old node/child-map implementation, run on the same
  * synthetic model and random inputs.
  */

@@ -118,7 +118,7 @@ class MarkdownInlineTest {
 
     @Test
     fun plainTextMatchesTheOldRendererOnRandomText() {
-        // The alphabet the review named: markers, letters, a space, a newline, é and a digit.
+        // Exercise markers, letters, a space, a newline, é and a digit.
         val alphabet = "*_`ab \né1"
         val random = Random(421_694)
         repeat(3000) {

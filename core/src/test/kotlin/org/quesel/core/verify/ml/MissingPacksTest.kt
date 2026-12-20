@@ -4,9 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Review finding 10: `missing()` must report every enabled script pack, but its result is also
- * the gate `LocalOcr.run` throws on. The old and the new `missing()` are copied here with a fake
- * catalogue to show what the gate does in each speed mode.
+ * Compare two historical download checks against a fake catalogue. In the app, `missing()`
+ * lists optional downloads and `required()` decides whether recognition can run.
  */
 class MissingPacksTest {
     private class P(val id: String, val kind: String, val script: String?)

@@ -9,7 +9,7 @@ import java.io.IOException
 import java.util.concurrent.CancellationException
 
 /**
- * Review 6 item 2: blocks are published as they arrive, and a failed attempt's blocks are taken
+ * Blocks are published as they arrive, and a failed attempt's blocks are taken
  * back, so a failed cloud group can never stay on screen beside a fallback that skips its block.
  */
 class TranslationAttemptTest {

@@ -7,7 +7,7 @@ import org.junit.Test
 import org.quesel.core.net.AiTranslationReply
 
 /**
- * Independent verification of the AI translator's reply parser (review finding 1.11). The parser
+ * Independent verification of the AI translator's reply parser. The parser
  * is the guard that keeps a line break or a faked "[n]" marker inside one segment from shifting
  * the translations onto the wrong segment, so the shapes a model really answers are checked here.
  */

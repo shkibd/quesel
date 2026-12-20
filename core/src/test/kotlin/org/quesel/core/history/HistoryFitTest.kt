@@ -28,7 +28,7 @@ class HistoryFitTest {
     fun onlyFixedAddressesAreRebuilt() {
         assertTrue(HistoryFit.rebuildable(HistoryKind.TEXT, "google"))
         assertTrue(HistoryFit.rebuildable(HistoryKind.TEXT, "duckduckgo"))
-        // Review 7 #2: their address is a setting that may have changed or been cleared since.
+        // The provider address is a setting that may have changed or been cleared since.
         assertEquals(false, HistoryFit.rebuildable(HistoryKind.TEXT, "searxng"))
         assertEquals(false, HistoryFit.rebuildable(HistoryKind.TEXT, "custom"))
         assertEquals(false, HistoryFit.rebuildable(HistoryKind.TEXT, "unknown"))

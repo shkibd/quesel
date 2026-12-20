@@ -7,7 +7,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Review 4.8.1 and 4.8.2 timing: prints old and new cost on 500-character texts. It asserts only
+ * Prints old and new cost on 500-character texts. It asserts only
  * the results, never the time (a busy machine must not fail the test). Rounds alternate the two
  * implementations and keep the minimum, so a GC pause does not decide the number.
  */

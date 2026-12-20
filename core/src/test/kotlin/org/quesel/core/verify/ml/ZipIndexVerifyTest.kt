@@ -19,7 +19,7 @@ import org.quesel.core.zip.ZipEntry as IndexEntry
 import org.quesel.core.zip.ZipIndex
 
 /**
- * Independent verification of the ZIP range parser moved to `core/zip` for review finding 2.9.
+ * Independent verification of the ZIP range parser moved to `core/zip`.
  * Builds real archives (deflated and stored entries, with a global comment and an entry comment)
  * and hostile ones: truncated, wrong signatures, offsets and sizes past the end, a directory
  * pointing outside the file, and zip64 markers. A valid archive must extract exactly as

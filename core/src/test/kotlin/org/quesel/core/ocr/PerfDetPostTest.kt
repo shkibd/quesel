@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Audit 4.1c/4.1d: the visited bookkeeping (no full-map fill) and the row-extreme geometry must
+ * The visited bookkeeping (no full-map fill) and the row-extreme geometry must
  * produce exactly the boxes of the 7b16e4b detector in [OldPerfPaddleDetector].
  */
 class PerfDetPostTest {

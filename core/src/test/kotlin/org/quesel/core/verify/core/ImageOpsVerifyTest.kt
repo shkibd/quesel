@@ -10,7 +10,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 
 /**
- * Independent verification of review 3.2: the affine fast path must produce the same tensor as
+ * The affine fast path must produce the same tensor as
  * the projective sampler at 0e8c998 for every transform it accepts, including near-affine ones
  * with the projective terms at the epsilon threshold.
  */

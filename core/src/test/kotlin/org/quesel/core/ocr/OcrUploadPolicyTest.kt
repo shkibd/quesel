@@ -6,7 +6,7 @@ import org.junit.Test
 import org.quesel.core.capture.CaptureKind
 
 /**
- * The frames are the review's regression cases for a 1080-wide phone: a one-frame long capture
+ * These frames cover a 1080-wide phone: a one-frame long capture
  * (1080x2400), a two-frame stitch with a small shift (1080x2580), the old aspect cutoff (2700),
  * just above it (2701), landscape, and an ordinary screenshot of the same sizes.
  *

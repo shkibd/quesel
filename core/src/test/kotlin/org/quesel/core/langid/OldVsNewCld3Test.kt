@@ -10,7 +10,7 @@ import kotlin.math.abs
 import kotlin.random.Random
 
 /**
- * Differential check of review 4.3a-d: ranking by raw scores, the single softmax pass, `1/sum`
+ * Ranking by raw scores, the single softmax pass, `1/sum`
  * for the maximum, the single-buffer span squeeze and the limit==1 fast path must keep the old
  * order and probabilities. The reference is [OldCld3], the old implementation copied verbatim.
  */

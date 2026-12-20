@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Independent checks of the batching specification from the verification brief. Nothing here
+ * Independent checks of the batching specification. Nothing here
  * looks at the implementation; every case is derived from the documented limits and the greedy
  * rule of [TranslateBatches.split].
  */

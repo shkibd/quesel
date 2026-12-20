@@ -10,7 +10,7 @@ import org.quesel.core.ocr.ScriptMerge
 import org.quesel.core.ocr.TextLine
 
 /**
- * Independent verification of review finding 8: the script id became a core enum. The base
+ * The script id became a core enum. The base
  * (42b0255) functions are copied here as strings and compared with the typed ones, so a renamed
  * id, a lost Unicode script or a changed merge rule fails.
  */

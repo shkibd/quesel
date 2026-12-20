@@ -11,11 +11,10 @@ import org.quesel.core.settings.SettingsSchema
 import java.net.URL
 
 /**
- * Independent verification of the settings-import checks added in this branch (review findings
- * 1.6, 1.3's settings side and 4.2). `SettingsFile.importValues` is app code and cannot be run in
+ * Compare settings import rules. `SettingsFile.importValues` is app code and cannot be run in
  * this module, so both gates are copied here: the base one (`git show 0e8c998:...SettingsFile.kt`)
  * and the HEAD one, over the same values. The comparison is what matters: a file the base
- * accepted must still arrive with the same meaning unless the review asked for a restriction.
+ * accepted must still arrive with the same meaning except where validation has tightened.
  */
 class SettingsImportVerifyTest {
     // The XML-declared types this branch touches (SettingsFile.schema.types at HEAD).
@@ -140,7 +139,7 @@ class SettingsImportVerifyTest {
 
     @Test
     fun lanPlainHttpAndTemplatesSurviveForEveryAddressForm() {
-        // The review's own cases: %s templates and LAN http:// addresses (SearXNG, Ollama, Libre).
+        // Preserve %s templates and LAN http:// addresses (SearXNG, Ollama, Libre).
         for (url in listOf(
             "http://192.168.1.9:8080/search?q=%s", "http://10.1.2.3:8888/?q=%s", "http://172.20.0.9:8080/?q=%s",
             "http://127.0.0.1:8080/?q=%s", "https://search.example.org/?q=%s",

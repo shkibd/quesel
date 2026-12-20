@@ -47,8 +47,8 @@ class FrameStore(initial: Bitmap?, val kind: CaptureKind = CaptureKind.SCREEN, p
     /**
      * Runs [task] on a background thread with the frame kept alive. An unexpected exception is
      * logged and reported once instead of escaping to the pool's uncaught handler, which would
-     * kill the process and lose the overlay. An Error is not caught: it crashes, as AGENTS.md
-     * requires. Work started through [WorkController] catches its Exception in `runSafely` and
+     * kill the process and lose the overlay. Fatal errors still propagate.
+     * Work started through [WorkController] catches its Exception in `runSafely` and
      * delivers it to its own `done`, so the busy indicator is reset and the task's retry is shown.
      */
     fun onWorker(task: () -> Unit) = onWorker(task) {}

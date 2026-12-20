@@ -16,7 +16,7 @@ import org.quesel.core.ocr.Quad
 import org.quesel.core.ocr.TextLine
 
 /**
- * Review 3.8: the single-quad `recognize` must return exactly what the batch form did, without
+ * The single-quad `recognize` must return exactly what the batch form did, without
  * the one-element list and the result list. [OldPaddleRecognizer] is the old class, copied
  * unchanged; [PaddleRecognizer] is the new one, with the old batch call still available.
  */

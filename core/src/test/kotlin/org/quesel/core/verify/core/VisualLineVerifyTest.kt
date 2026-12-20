@@ -8,7 +8,7 @@ import org.quesel.core.ocr.VisualLine
 import kotlin.random.Random
 
 /**
- * Independent verification of review 2.4: left-to-right splitting must stay byte-identical to
+ * Left-to-right splitting must stay byte-identical to
  * `ScreenTextReader` at 0e8c998, and a right-to-left box must give one line per visual line.
  */
 class VisualLineVerifyTest {

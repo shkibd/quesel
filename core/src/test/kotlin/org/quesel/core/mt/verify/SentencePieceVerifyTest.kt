@@ -8,7 +8,7 @@ import org.quesel.core.mt.Fixtures
 import org.quesel.core.mt.SentencePiece
 import java.io.File
 
-/** Independent check of review finding 9: the byte-fallback flag is rejected, not ignored. */
+/** The byte-fallback flag is rejected, not ignored. */
 class SentencePieceVerifyTest {
 
     // ModelProto { pieces: [{ piece: "a" }] } + TrainerSpec { byte_fallback: flag }.

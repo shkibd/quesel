@@ -40,7 +40,7 @@ object Ort {
         if (!loaded) {
             val fresh = synchronized(initLock) { if (loaded) null else load() }
             // Outside both Ort locks: ModelStamps has its own monitor, and a loader there must
-            // never wait on an Ort lock (AGENTS.md lock order).
+            // never wait on an Ort lock.
             fresh?.let { (lib, sha) -> if (lib.exists()) ModelStamps.stamp(lib, sha) }
         }
         return OrtEnvironment.getEnvironment().also { if (!telemetryOff) { it.setTelemetry(false); telemetryOff = true } }

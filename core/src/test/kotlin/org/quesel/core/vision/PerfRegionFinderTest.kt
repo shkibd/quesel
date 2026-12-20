@@ -9,7 +9,7 @@ import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.Fixtures
 
 /**
- * Audit 4.3g/4.3h: the sliding luminance windows and the rolling `smooth()` must return exactly
+ * The sliding luminance windows and the rolling `smooth()` must return exactly
  * the boxes of the 7b16e4b [OldPerfRegionFinder].
  */
 class PerfRegionFinderTest {

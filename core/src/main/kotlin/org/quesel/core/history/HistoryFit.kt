@@ -2,7 +2,7 @@ package org.quesel.core.history
 
 import org.quesel.core.net.TextSearch
 
-/** What a history entry keeps of a long result (review 6 #9). */
+/** What a history entry keeps of a long result. */
 object HistoryFit {
     /**
      * Whether an entry's result page can be built again from its whole text: a web search with a

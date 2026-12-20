@@ -38,7 +38,7 @@ class SettingsSchemaTest {
 
     @Test
     fun theOnlineSwitchTravelsAndAsksFirst() {
-        // The owner's choice (review 5, B05): the overlay's On device / Online switch is part of
+        // The overlay's On device / Online switch is part of
         // a backup, and as a setting that decides where data goes it needs the user's consent.
         assertEquals(true, SettingsSchema.validate(mapOf("source_online" to true), emptyMap())["source_online"])
         assertNull(SettingsSchema.validate(mapOf("source_online" to "yes"), emptyMap())["source_online"])

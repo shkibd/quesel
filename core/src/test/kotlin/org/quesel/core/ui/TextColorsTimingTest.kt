@@ -7,7 +7,7 @@ import org.quesel.core.ocr.ArgbImage
 import kotlin.math.min
 
 /**
- * Review 4.2.1-4.2.5 timing: prints old and new cost of a 1080 x 200 block. It asserts only the
+ * Prints old and new cost of a 1080 x 200 block. It asserts only the
  * result, never the time (a busy machine must not fail the test). Rounds alternate the two
  * implementations and keep the minimum, so a GC pause does not decide the number.
  */

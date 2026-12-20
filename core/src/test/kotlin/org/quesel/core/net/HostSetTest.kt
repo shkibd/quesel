@@ -9,7 +9,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import kotlin.random.Random
 
-/** Review 5.3: the compact host set must block exactly what the old String set blocked. */
+/** The compact host set must block exactly what the old String set blocked. */
 class HostSetTest {
     @get:Rule
     val folder = TemporaryFolder()
@@ -137,7 +137,7 @@ class HostSetTest {
         assertEquals(200_000, loaded?.size)
         assertTrue(loaded?.matches("a.b.ads199999.tracker999.example") == true)
 
-        // Measured on this desktop; quoted in the review report. The HashSet heap number is a GC
+        // Measured on the host JVM. The HashSet heap number is a GC
         // estimate (good to a few hundred KiB); the compact size is exact.
         println(
             "200k hosts: parse=${parseNanos / 1_000_000} ms setHeap=${setHeap / 1024} KiB " +

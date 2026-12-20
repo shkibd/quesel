@@ -7,7 +7,7 @@ package org.quesel.core.net
  * A block under [SHORT_LETTERS] letters is usually a button or a label, and one or two words give
  * the classifier almost nothing: within one script its answer is close to random ("Settings" is
  * Malay at 0.90, "Edit" Ukrainian at 0.98, "Guten Morgen" Dutch), and no threshold separates a
- * real foreign phrase from an English button (review 7 #3). So a short block follows the page,
+ * real foreign phrase from an English button. So a short block follows the page,
  * unless it is written in another script than the page: "Настройки" or "設定" on an English page
  * is foreign whatever word it is, and keeps its own answer. A short block never votes for the
  * page's language either: what the page is written in comes from its sentences.

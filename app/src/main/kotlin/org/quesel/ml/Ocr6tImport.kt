@@ -9,6 +9,7 @@ import org.quesel.BuildConfig
 import org.quesel.Sha256
 import org.quesel.core.ocr6t.Ocr6tFileCheck
 import org.quesel.core.ocr6t.Ocr6tManifest
+import org.quesel.core.ocr6t.Ocr6tManifestEntry
 import org.quesel.runSafely
 
 /**
@@ -31,15 +32,17 @@ object Ocr6tImport {
         }
     }
 
+    @Synchronized
     private fun importNow(source: File) {
         requireWorker("Ocr6tImport")
-        val manifestSource = File(source, "MANIFEST.tsv")
+        val manifestSource = File(source, Ocr6tManifest.MANIFEST)
         if (!manifestSource.isFile) {
             if (BuildConfig.DEBUG) Log.w("Quesel", "OCR6T import rejected: no MANIFEST.tsv")
             return
         }
-        val entries = runSafely { Ocr6tManifest.parse(manifestSource.readText()) }.getOrNull()
-        if (entries == null) {
+        val manifest = runSafely { manifestSource.readBytes() }.getOrNull()
+        val entries = manifest?.let { runSafely { Ocr6tManifest.parse(it.decodeToString()) }.getOrNull() }
+        if (manifest == null || entries == null) {
             if (BuildConfig.DEBUG) Log.w("Quesel", "OCR6T import rejected: bad MANIFEST.tsv")
             return
         }
@@ -59,19 +62,13 @@ object Ocr6tImport {
                 if (dest != null) removeInstalled(dest)
                 continue
             }
-            when (Ocr6tManifest.verify(entry, src, { f -> Sha256.of(f) })) {
-                Ocr6tFileCheck.OK -> {
-                    dest.parentFile?.mkdirs()
-                    val part = File(dest.path + ".part")
-                    src.copyTo(part, overwrite = true)
-                    if (dest.exists()) {
-                        dest.setWritable(true)
-                        if (!dest.delete()) throw IOException("could not replace ${entry.path}")
-                    }
-                    replaceModelFile(part, dest)
-                    ModelStamps.stamp(dest, entry.sha256)
-                    installed++
-                }
+            val result = stageVerified(entry, src, dest) { part ->
+                ModelStamps.forget(dest)
+                replaceModelFile(part, dest)
+                ModelStamps.stamp(dest, entry.sha256)
+            }
+            when (result) {
+                Ocr6tFileCheck.OK -> installed++
                 Ocr6tFileCheck.MISSING -> { missing++; removeInstalled(dest) }
                 Ocr6tFileCheck.SIZE -> { sizeErrors++; removeInstalled(dest) }
                 Ocr6tFileCheck.SHA -> { hashErrors++; removeInstalled(dest) }
@@ -79,15 +76,37 @@ object Ocr6tImport {
             }
         }
         // Copy the manifest last: it lists every file the ready check will look for.
-        val manifestDest = File(target, "MANIFEST.tsv")
-        val manifestPart = File(target, "MANIFEST.tsv.part")
-        manifestSource.copyTo(manifestPart, overwrite = true)
-        replaceModelFile(manifestPart, manifestDest)
+        val manifestDest = File(target, Ocr6tManifest.MANIFEST)
+        val manifestPart = File.createTempFile("manifest-", ".part", target)
+        try {
+            manifestPart.writeBytes(manifest)
+            replaceModelFile(manifestPart, manifestDest)
+        } finally {
+            manifestPart.delete()
+        }
         Ocr6tOcr.onModelsChanged()
         LocalOcr.invalidate()
         if (BuildConfig.DEBUG) {
             Log.i("Quesel", "OCR6T import: $installed installed, ${missing + sizeErrors + hashErrors + unsafe} rejected " +
                 "(missing=$missing size=$sizeErrors sha=$hashErrors unsafe=$unsafe)")
+        }
+    }
+
+    /** Verify the bytes being installed. The external source may change while a drop is copied. */
+    internal fun stageVerified(entry: Ocr6tManifestEntry, src: File, dest: File, publish: (File) -> Unit): Ocr6tFileCheck {
+        if (!src.isFile) return Ocr6tFileCheck.MISSING
+        if (src.length() != entry.size) return Ocr6tFileCheck.SIZE
+        val folder = requireNotNull(dest.parentFile)
+        folder.mkdirs()
+        val part = File.createTempFile("ocr6t-", ".part", folder)
+        try {
+            val input = try { src.inputStream() } catch (e: IOException) { return Ocr6tFileCheck.UNREADABLE }
+            input.use { from -> part.outputStream().use { to -> from.copyTo(to) } }
+            val result = Ocr6tManifest.verify(entry, part, Sha256::of)
+            if (result == Ocr6tFileCheck.OK) publish(part)
+            return result
+        } finally {
+            part.delete()
         }
     }
 

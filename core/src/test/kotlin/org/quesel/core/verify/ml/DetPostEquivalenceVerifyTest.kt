@@ -12,8 +12,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Independent verification of review item 3.6 (`DetPost` retention plus the BFS coordinate
- * packing) and of the scope's requirement that the OCR boxes stay exactly the same: the base
+ * Reusing `DetPost` buffers and packing BFS coordinates must preserve OCR boxes. The base
  * post-processing is copied verbatim below and run on the same probability maps as the current
  * `PaddleDetector`. The boxes must match bit for bit, including edge shapes, exact thresholds,
  * NaN/Inf cells, single rows/columns and components larger than the initial buffer.

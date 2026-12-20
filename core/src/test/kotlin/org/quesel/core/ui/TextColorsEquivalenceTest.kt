@@ -10,7 +10,7 @@ import org.quesel.core.geom.TurnedBox
 import org.quesel.core.ocr.ArgbImage
 
 /**
- * Review 4.2.1-4.2.5: the rewritten colour extraction must return exactly the old code's
+ * The rewritten colour extraction must return exactly the old code's
  * colours, on seeded synthetic blocks and on the evaluation screenshots. The reference is
  * [OldTextColors], copied verbatim from 421d694.
  */

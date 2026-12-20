@@ -11,7 +11,7 @@ import org.quesel.core.ocr.Fixtures
 import org.quesel.core.vision.RegionFinder
 
 /**
- * Review 3.4: the row-major vertical profile pass must sample the same rows and return the same
+ * The row-major vertical profile pass must sample the same rows and return the same
  * box as the old column-major pass. [OldRegionFinder] is the old object, copied unchanged.
  */
 class RegionFinderEquivalenceTest {

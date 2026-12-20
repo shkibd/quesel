@@ -87,8 +87,7 @@ class ScriptReadGateTest {
     @Test
     fun skipLatinTable() {
         val q = quad(0, 300f)
-        // The brief's table lists «Москва» at 0.96 as a skip, but with the given constant only «в»
-        // is outside CYRILLIC_LOOKALIKES: one letter short of two, so the Latin reader runs.
+        // Only «в» in «Москва» is outside CYRILLIC_LOOKALIKES. Skipping Latin needs two such letters.
         assertFalse(ScriptReadGate.skipLatin(line("Москва", q, 0.96f)))
         assertTrue(ScriptReadGate.skipLatin(line("Привет", q, 0.96f)))
         assertFalse(ScriptReadGate.skipLatin(line("НОРЕ", q, 0.99f)))

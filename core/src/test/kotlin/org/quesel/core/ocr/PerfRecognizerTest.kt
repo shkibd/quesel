@@ -9,7 +9,7 @@ import org.junit.Test
 import org.quesel.core.geom.Quad
 
 /**
- * Audit 4.1e: reusing the StringBuilder and the character-position scratch across lines must
+ * Reusing the StringBuilder and the character-position scratch across lines must
  * decode exactly like the per-line allocations of the 7b16e4b [OldPerfPaddleRecognizer].
  */
 class PerfRecognizerTest {

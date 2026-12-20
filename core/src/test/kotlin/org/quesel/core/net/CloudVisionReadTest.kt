@@ -152,7 +152,7 @@ class CloudVisionReadTest {
         assertTrue(lines.flatMap { it.charPos.toList() }.all { it in 0f..1f })
     }
 
-    /** The review's four-symbol word: one box 0..100 x 0..20 around "ABCD", break after B (or before C). */
+    /** Four-symbol word: one box 0..100 x 0..20 around "ABCD", break after B (or before C). */
     private fun fourSymbols(type: String, prefix: Boolean = false, symbolBoxes: Boolean = false): String {
         val symbols = "ABCD".mapIndexed { index, c ->
             val box = if (symbolBoxes) {

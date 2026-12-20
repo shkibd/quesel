@@ -3,7 +3,7 @@ package org.quesel.core.langid
 /** Feature extraction and the forward pass of CLD3's embedding network. */
 internal object Features {
     private const val CONCAT_SIZE = 80
-    /** Audit 2.1 called this a hang hazard; [TextSqueeze.select] caps the input near 705 bytes. */
+    /** [TextSqueeze.select] caps the input near 705 bytes, so the counter has room to probe. */
     private const val COUNTER_CAPACITY = 4096
 
     fun scores(model: Cld3Model, text: ByteArray): FloatArray {

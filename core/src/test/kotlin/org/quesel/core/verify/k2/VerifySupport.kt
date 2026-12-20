@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.AssumptionViolatedException
 import org.quesel.core.geom.Quad
 import org.quesel.core.ocr.ArgbImage
 import java.io.File
@@ -72,6 +73,9 @@ internal object V2Support {
     fun outcome(block: () -> Any?): Outcome =
         try {
             Outcome.Value(block())
+        } catch (skip: AssumptionViolatedException) {
+            // A missing model skips the comparison even if the generator loads it lazily.
+            throw skip
         } catch (t: Throwable) {
             Outcome.Failure(t.javaClass.name, t.message)
         }

@@ -21,7 +21,7 @@ import org.quesel.core.ocr.PaddleRecognizer
 import org.quesel.core.ocr.Quad
 
 /**
- * Review 3.6.3: hoisting the affine branch and sampling all three channels in one pass must be
+ * Hoisting the affine branch and sampling all three channels in one pass must be
  * bit-identical to the old per-channel bilinear calls. The old code is copied unchanged in
  * [OldHotImageOps].
  */

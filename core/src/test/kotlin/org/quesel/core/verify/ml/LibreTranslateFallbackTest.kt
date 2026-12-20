@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Review finding 13: LibreTranslate now sends one batched array request and falls back to the old
+ * LibreTranslate now sends one batched array request and falls back to the old
  * per-text string request when a server does not take arrays. The decision table at the end of
  * `Translators.LibreTranslate.translate` is copied here; the base always sent one string request
  * per text, so a one-text overlay translation is the case that must not change.

@@ -11,7 +11,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Review 3.2: the affine fast path must sample exactly like the projective path. */
+/** The affine fast path must sample exactly like the projective path. */
 class ImageOpsAffineTest {
     private val random = Random(20261209)
 

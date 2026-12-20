@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Independent check of the R2 Marian refactor: the new generator must return exactly the ids of
+ * The Marian generator must return exactly the ids of
  * the old one (17d54e6) for first steps, cache steps, the max-length stop, long inputs and empty
  * input, and one translator must be safe to use from several threads.
  */

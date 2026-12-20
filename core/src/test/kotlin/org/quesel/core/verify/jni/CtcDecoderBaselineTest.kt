@@ -18,7 +18,7 @@ import org.quesel.core.ocr.TextLine
 import org.quesel.core.verify.ocr.VerifyNcnn
 
 /**
- * Independent check of the argmax split introduced for review finding 3.1: the base decoder
+ * Independent check of the argmax split: the base decoder
  * (copied from 0e8c998) run over the float tensor must produce exactly the text, confidence and
  * character positions the new path produces from its per-step ids and scores.
  */

@@ -23,7 +23,7 @@ import org.quesel.core.settings.ThemeColor
  */
 class BaseBehaviourDifferenceVerifyTest {
 
-    // ---------------------------------------------------------------- network policy (review 26)
+    // Network policy
 
     /** Base Prefs.s: a missing, blank or wrong-typed value reads the default. */
     private fun baseS(stored: String?, default: String) = stored?.takeIf { it.isNotBlank() } ?: default
@@ -58,7 +58,7 @@ class BaseBehaviourDifferenceVerifyTest {
 
     @Test
     fun unknownPoliciesBlockDeliberatelyWhereTheBaseAllowed() {
-        // Decision after the review: an unknown policy stays OFF (privacy first). The base let
+        // An unknown policy stays OFF to protect privacy. The base let
         // any value that is not exactly off/wifi through, so this one difference is kept on
         // purpose. Only a hand-edited preference, an older/newer build or an import written for
         // a future schema reaches it (SettingsFile rejects other values today); a missing or
@@ -75,7 +75,7 @@ class BaseBehaviourDifferenceVerifyTest {
         assertEquals(Policy.WIFI, headPolicy("models", null))
     }
 
-    // ---------------------------------------------------------------- appearance
+    // Appearance
 
     /** Base Theming.ACCENTS names, copied; the base else branch used this map. */
     private val baseAccents = setOf("blue", "teal", "green", "amber", "red", "pink")
@@ -127,7 +127,7 @@ class BaseBehaviourDifferenceVerifyTest {
         assertEquals("text", headAction)
     }
 
-    // ---------------------------------------------------------------- triggers
+    // Triggers
 
     @Test
     fun unknownTriggerGestureAndOpenNowBehaveLikeAHold() {
@@ -159,7 +159,7 @@ class BaseBehaviourDifferenceVerifyTest {
         assertEquals("text", lensChecked(headExtra, startMode = "text"))
     }
 
-    // ---------------------------------------------------------------- translation (review 26)
+    // Translation
 
     /** Base Translation.translate chain; copied. */
     private fun baseChain(engine: String, fallback: String) =
@@ -192,7 +192,7 @@ class BaseBehaviourDifferenceVerifyTest {
         assertTrue(baseChain("bogus", "deepl").first() != headChain("bogus", "deepl").first().id)
     }
 
-    // ---------------------------------------------------------------- model kinds (review 8)
+    // Model kinds
 
     @Test
     fun aFutureOcrKindIsNoLongerCountedInTheModelSummary() {

@@ -7,9 +7,8 @@ import org.quesel.core.settings.SettingType
 import org.quesel.core.settings.SettingsSchema
 
 /**
- * Independent verification of the settings import schema (review findings 3, 36, 41 and the
- * "secret keys are never imported" rule). The failing tests are the defect evidence, not a
- * mistake in the test: the import schema is the only pure gate [org.quesel.SettingsFile] uses.
+ * Check that the settings import schema filters invalid values and excludes secrets before
+ * [org.quesel.SettingsFile] applies preferences.
  */
 class SettingsSchemaVerifyTest {
     /** The XML pages + hard-coded keys, as SettingsFile.knownTypes builds them. */
@@ -98,7 +97,7 @@ class SettingsSchemaVerifyTest {
 
     @Test
     fun secretKeysMustNeverSurviveTheImportSchema() {
-        // The brief: the secret keys are never imported. SettingsFile passes the XML keys
+        // Secret keys are never imported. SettingsFile passes the XML keys
         // (including secret_*) as known types; nothing else filters them before importJson
         // writes them into the default SharedPreferences, and exportJson then exports them.
         assertTrue(
@@ -109,7 +108,7 @@ class SettingsSchemaVerifyTest {
 
     @Test
     fun derivedBlocklistCountersMustNotBeImported() {
-        // Review 41: blocklist_hosts_* are derived counters, rewritten on the next update.
+        // blocklist_hosts_* are derived counters, rewritten on the next update.
         // exportJson skips them now, but a base-exported file still carries them and
         // SettingsFile.knownTypes treats a key already in Prefs.sp.all as known (SettingType.INT).
         val withCounter = HashMap(types)

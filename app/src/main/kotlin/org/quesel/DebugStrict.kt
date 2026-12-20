@@ -3,7 +3,7 @@ package org.quesel
 import android.os.StrictMode
 
 /**
- * Debug builds log UI-thread disk and network access and leaked closeables (second audit 5.4):
+ * Debug builds log UI-thread disk and network access and leaked closeables:
  * the rules forbid them, and a log line finds a slip before a person feels the stutter. Only a
  * log, never a crash: the platform's and libraries' own violations would otherwise stop the app.
  */

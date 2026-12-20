@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Review 5 P1: coalescing the block publishes per display frame must not change the overlay set
+ * Coalescing the block publishes per display frame must not change the overlay set
  * the run ends with. The reference is [OldOverlaySlots], the old per-callback array.
  */
 class OverlaySlotsEquivalenceTest {

@@ -10,7 +10,7 @@ import java.nio.FloatBuffer
 import java.nio.LongBuffer
 
 /**
- * Verbatim copy of the greedy decoder from commit 17d54e6, before the R2 split. The verification
+ * Verbatim copy of the greedy decoder from commit 17d54e6, before the decoder split. The verification
  * tests run it next to `MarianGenerator` to prove the refactor did not change output ids.
  */
 internal class OldMarianGenerator(

@@ -13,7 +13,7 @@ import org.quesel.core.text.MarkdownTable
  * The base renderer was an Android span builder; its text structure (which lines are headings,
  * bullets, numbered lines and table rows, and what plain text each produces) is copied here and
  * compared with the new parser plus the table helper. Colours and text appearances are
- * Android-only and were deliberately changed by the review, so only structure is compared.
+ * Android-only and depend on the theme, so only structure is compared.
  *
  * The base renderer skipped the per-line newline after a table (`continue`); the new renderer
  * appends one newline per block, so a table is followed by a blank line. That difference is

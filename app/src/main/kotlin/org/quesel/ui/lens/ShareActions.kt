@@ -197,7 +197,7 @@ class ShareActions(private val activity: LensActivity) {
                to: String = "", thumb: Rect?) {
         if (!Prefs.historyOn) return
         // A Clear history since this overlay opened (every action of it started after that) drops
-        // the entry, however late the result or its thumbnail arrives (review 6 R09).
+        // the entry, however late the result or its thumbnail arrives.
         val clears = activity.historyClears
         // The task is skipped once the overlay is released; `always` then writes the text entry
         // without a thumbnail, so a result recorded just before a close is never lost.
@@ -205,7 +205,7 @@ class ShareActions(private val activity: LensActivity) {
         frames.onWorker({
             val crop = if (Prefs.historyThumbs && thumb != null) {
                 frames.useFrame { f ->
-                    // A whole-screen action keeps no picture (owner decision, review 5 B06b).
+                    // Whole-screen actions never save a thumbnail.
                     if (HistoryPicture.keeps(thumb.left, thumb.top, thumb.right, thumb.bottom, f.width, f.height)) thumbnail(f, thumb) else null
                 }
             } else null

@@ -5,7 +5,7 @@ import org.junit.Test
 import kotlin.random.Random
 
 /**
- * Review 3.3: the zero-allocation scanner must accept exactly the lines the old regex/split
+ * The zero-allocation scanner must accept exactly the lines the old regex/split
  * parser accepted, in the same order.
  */
 class BlocklistParserEquivalenceTest {

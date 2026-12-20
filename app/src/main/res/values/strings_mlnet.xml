@@ -62,7 +62,7 @@
     <string name="ml_could_not_store">Could not store %1$s</string>
     <string name="ml_file_too_large">%1$s is larger than its pinned size</string>
     <string name="ml_delete_failed">Could not remove all files</string>
-    <!-- Net.kt and Blocklist.kt (moved by Claude: owned files) -->
+    <!-- Network access and blocklists -->
     <string name="net_offline_on">Offline mode is on</string>
     <string name="net_feature_disabled">Network for “%1$s” is disabled in settings</string>
     <string name="net_feature_unmetered_only">Network for “%1$s” is limited to unmetered networks in settings</string>

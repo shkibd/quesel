@@ -19,6 +19,7 @@ val ncnnBuildScript = rootProject.file("third_party/ncnn/build.sh")
 
 val fetchNcnnSource = tasks.register("fetchNcnnSource") {
     val zip = ncnnSourceZip.get().asFile
+    inputs.property("sha256", ncnnSourceZipSha256)
     outputs.file(zip)
     doLast {
         if (!zip.exists() || sha256(zip) != ncnnSourceZipSha256) {

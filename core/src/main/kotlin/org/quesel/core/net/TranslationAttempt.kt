@@ -6,8 +6,7 @@ import java.util.concurrent.CancellationException
  * One translation run over the engine chain, publishing each block as soon as its engine answers
  * it (a screen fills in block by block) and taking back what a failed attempt published. Without
  * that, a cloud group that arrived before a later group failed stayed on screen when the fallback
- * ran and skipped that block, and a run whose engines all failed still showed partial cloud text
- * (review 6 item 2).
+ * ran and skipped that block, and a run whose engines all failed still showed partial cloud text.
  */
 object TranslationAttempt {
     /**
