@@ -21,6 +21,7 @@ class Resampler(val sourceRate: Int, val targetRate: Int = DEFAULT_RATE) {
         const val DEFAULT_RATE = 16_000
         /** Per-phase taps: enough for ~40 dB at 7 kHz while keeping 16 kHz output cheap. */
         private const val TAPS = 256
+        private val flushZeros = ShortArray(TAPS + 2)
         /** Speech band kept; the transition reaches the 7 kHz stopband well before 8 kHz. */
         private const val CUTOFF_HZ = 6_200.0
 
@@ -50,8 +51,7 @@ class Resampler(val sourceRate: Int, val targetRate: Int = DEFAULT_RATE) {
     private val l: Int
     /** Decimation factor of the reduced ratio. */
     private val m: Int
-    private val taps = TAPS
-    /** [l] phases, [taps] coefficients each, of the low-pass at the upsampled rate. */
+    /** [l] phases, [TAPS] coefficients each, of the low-pass at the upsampled rate. */
     private val coeff: FloatArray
 
     private var buf = ShortArray(4_096)
@@ -66,7 +66,7 @@ class Resampler(val sourceRate: Int, val targetRate: Int = DEFAULT_RATE) {
         val g = gcd(sourceRate, targetRate)
         l = targetRate / g
         m = sourceRate / g
-        val n = l * taps
+        val n = l * TAPS
         val fc = minOf(CUTOFF_HZ, 0.45 * sourceRate, 0.45 * targetRate)
         // Each phase must sum near 1, so the kernel is scaled per source sample and sampled at
         // the upsampled rate.
@@ -93,7 +93,7 @@ class Resampler(val sourceRate: Int, val targetRate: Int = DEFAULT_RATE) {
         out: ShortArray,
         outOff: Int = 0,
     ): Int {
-        require(off >= 0 && len >= 0 && off + len <= input.size) { "range outside the array" }
+        require(off >= 0 && len >= 0 && off <= input.size - len) { "range outside the array" }
         require(outOff in 0..out.size) { "output offset outside the array" }
         if (len > 0) append(input, off, len)
         return emit(out, outOff)
@@ -102,8 +102,7 @@ class Resampler(val sourceRate: Int, val targetRate: Int = DEFAULT_RATE) {
     /** Emits the filter's tail by feeding silence; returns how many samples were written. */
     fun flush(out: ShortArray, outOff: Int = 0): Int {
         require(outOff in 0..out.size) { "output offset outside the array" }
-        val zeros = ShortArray(taps + 2)
-        append(zeros, 0, zeros.size)
+        append(flushZeros, 0, flushZeros.size)
         return emit(out, outOff)
     }
 
@@ -118,7 +117,7 @@ class Resampler(val sourceRate: Int, val targetRate: Int = DEFAULT_RATE) {
 
     /** Drops history the next output can no longer reach, so a long stream keeps no more. */
     private fun compact() {
-        val keepFrom = maxOf(0L, next * m / l - taps + 1)
+        val keepFrom = maxOf(0L, next * m / l - TAPS + 1)
         if (keepFrom <= base) return
         val drop = minOf((keepFrom - base).toInt(), size)
         if (drop <= 0) return
@@ -137,12 +136,12 @@ class Resampler(val sourceRate: Int, val targetRate: Int = DEFAULT_RATE) {
             if (q > last) break
             val phase = (mm % l).toInt()
             var acc = 0.0
-            var index = q
+            // Earlier samples are silent. Stop at the start of the retained history.
+            val count = minOf(TAPS.toLong(), q - base + 1).toInt()
+            var index = (q - base).toInt()
             var k = phase
-            for (j in 0 until taps) {
-                if (index >= base) acc += coeff[k] * buf[(index - base).toInt()]
-                // Indexes before the first captured sample are silence, not a lost part of the stream.
-                index--
+            for (j in 0 until count) {
+                acc += coeff[k] * buf[index--]
                 k += l
             }
             out[n++] = acc.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()

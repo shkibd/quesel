@@ -11,6 +11,11 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 class ResamplerTest {
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsOverflowingRangeBeforeAllocating() {
+        Resampler(48_000).process(ShortArray(1), Int.MAX_VALUE, 1, ShortArray(1))
+    }
+
     private fun sine(frames: Int, rate: Int, hz: Double, amplitude: Double = 20_000.0): ShortArray =
         ShortArray(frames) { (amplitude * sin(2.0 * PI * hz * it / rate)).toInt().toShort() }
 
