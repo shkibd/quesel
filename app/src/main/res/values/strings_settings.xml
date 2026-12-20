@@ -626,7 +626,7 @@
         <item quantity="one">%1$d host</item>
         <item quantity="other">%1$d hosts</item>
     </plurals>
-    <string name="set_models_summary">%1$d packs installed · %2$s used. Text recognition scripts and translation models.</string>
+    <string name="set_models_summary">%1$d installed · %2$s used. Text recognition scripts and translation models.</string>
     <plurals name="set_blocklists_cached">
         <item quantity="one">%1$d list, %2$d hosts cached</item>
         <item quantity="other">%1$d lists, %2$d hosts cached</item>

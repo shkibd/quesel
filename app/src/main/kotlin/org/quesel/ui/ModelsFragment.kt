@@ -65,15 +65,17 @@ abstract class ModelPackFragment : M3PreferenceFragment() {
     private val extras = HashMap<String, String?>()
     private val listener = Models.Listener { id, done, total, err ->
         val p = items[id] ?: return@Listener
+        // Captured on the UI thread: the IO branch below must not read [extras].
+        val head = rowHead(id)
         when {
-            err != null -> { p.summary = getString(R.string.set_failed, err); onModelChanged() }
-            Models.running(id) && total > 0 -> p.summary = getString(R.string.set_downloading_progress, (done * 100 / total).toInt(), fmt(total))
-            Models.running(id) -> p.summary = getString(R.string.set_starting_download)
+            err != null -> { p.summary = head + getString(R.string.set_failed, err); onModelChanged() }
+            Models.running(id) && total > 0 -> p.summary = head + getString(R.string.set_downloading_progress, (done * 100 / total).toInt(), fmt(total))
+            Models.running(id) -> p.summary = head + getString(R.string.set_starting_download)
             else -> {
                 // The job is gone (removed before this event): read the final state off the UI thread.
                 val app = requireContext().applicationContext
                 App.io.execute {
-                    val text = describeBlocking(app, id)
+                    val text = head + describeBlocking(app, id)
                     App.ui { if (isAdded) { p.summary = text; onModelChanged() } }
                 }
             }
@@ -81,6 +83,9 @@ abstract class ModelPackFragment : M3PreferenceFragment() {
     }
 
     protected fun fmt(b: Long) = Formatter.formatShortFileSize(requireContext(), b)
+
+    /** A row's description line, kept above every state line as [item] lays the row out. */
+    private fun rowHead(id: String) = extras[id]?.let { "$it\n" } ?: ""
 
     /** The last snapshot is enough for a row; a cold row shows "download" until the IO refresh. */
     private fun installedNow(id: String) = Models.snapshot()?.installed?.contains(id) == true
@@ -109,7 +114,7 @@ abstract class ModelPackFragment : M3PreferenceFragment() {
             Models.running(id) -> MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(R.string.set_cancel_download_message)
                 .setPositiveButton(R.string.set_cancel_download) { _, _ -> Models.cancel(id) }.setNegativeButton(R.string.set_keep, null).show()
             Models.installed(id) -> MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(R.string.set_remove_model_message)
-                .setPositiveButton(R.string.set_remove) { _, _ -> items[id]?.summary = getString(R.string.set_removing); Models.delete(id) }
+                .setPositiveButton(R.string.set_remove) { _, _ -> items[id]?.summary = rowHead(id) + getString(R.string.set_removing); Models.delete(id) }
                 .setNegativeButton(R.string.set_cancel, null).show()
             else -> {
                 val size = when (id) {

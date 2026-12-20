@@ -242,8 +242,10 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         App.io.execute {
             Net.persistCounters()
             if (models == null && lists == null && traffic == null) return@execute
-            val packs = if (models != null) Models.installedPacks().size else 0
-            val used = if (models != null) Models.usedBytes() else 0L
+            // The same snapshot as the models page header, so both count the ocr6t set and the runtime.
+            val snap = if (models != null) Models.snapshotBlocking() else null
+            val packs = snap?.installed?.size ?: 0
+            val used = snap?.usedBytes ?: 0L
             val ready = models == null || LocalOcr.ready
             val summary = if (lists != null) blocklistSummary(app) else null
             App.ui {
