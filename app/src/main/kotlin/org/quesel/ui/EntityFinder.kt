@@ -21,6 +21,7 @@ import org.quesel.core.text.EntityText
 import org.quesel.core.text.FoundDate
 import org.quesel.core.text.FoundMoney
 import org.quesel.core.text.Money
+import org.quesel.core.text.PhoneText
 import org.quesel.core.text.TextLineSpan
 
 /**
@@ -42,7 +43,6 @@ object EntityFinder {
     /** The slow pass scans more, but a stitched long screenshot must not make the classifier and
      *  the address/date regexes walk hundreds of KB on the background pool. */
     private const val SLOW_LIMIT = 16 * 1024
-    private val ISO_DAY = Regex("""^\d{4}-\d{2}-\d{2}$""")
 
     /** The classifier lane: bounded-sample caches, one call in flight and the timeout backoff. */
     private val jobs = EntityJobs(
@@ -123,9 +123,9 @@ object EntityFinder {
         }
         Patterns.PHONE.matcher(sample).let { m ->
             while (m.find()) {
-                val p = m.group(); val digits = p.count { it.isDigit() }
-                if (digits in 7..15 && !p.contains('.') && !ISO_DAY.matches(p.trim()))
-                    add("p:$digits" + p.filter { it.isDigit() }, Action(p.trim(), Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + p.filter { it.isDigit() || it == '+' }))))
+                val p = m.group()
+                if (PhoneText.plausible(p))
+                    add("p:" + p.filter { it.isDigit() }, Action(p.trim(), Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + p.filter { it.isDigit() || it == '+' }))))
             }
         }
         return out.values.toList()
