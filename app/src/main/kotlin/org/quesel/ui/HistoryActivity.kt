@@ -382,6 +382,6 @@ class HistoryActivity : AppCompatActivity() {
 
     private fun snack(s: String) {
         if (isFinishing || isDestroyed) return // back was pressed: no snack on a closing screen
-        Snackbar.make(findViewById(R.id.root), s, Snackbar.LENGTH_SHORT).show()
+        Snackbar.make(findViewById(R.id.root), s, snackTime(s)).show()
     }
 }

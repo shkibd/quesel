@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.View
 import androidx.annotation.AttrRes
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.snackbar.Snackbar
 
 /**
  * Shared view helpers. Use these instead of a local `dp()` or a hard-coded colour: sizes follow
@@ -23,6 +24,9 @@ fun View.themeColor(@AttrRes role: Int): Int = MaterialColors.getColor(this, rol
 
 /** A colour role of the context's theme. */
 fun Context.themeColor(@AttrRes role: Int): Int = MaterialColors.getColor(this, role, javaClass.simpleName)
+
+/** How long a Snackbar without a button shows [text]: a whole sentence needs more than the short 1.5 s. */
+internal fun snackTime(text: CharSequence): Int = if (text.length <= 30) Snackbar.LENGTH_SHORT else Snackbar.LENGTH_LONG
 
 /**
  * With "Use Android's text classifier" off, selecting text in this view must not hand it to the

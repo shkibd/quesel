@@ -60,7 +60,7 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
         val a = activity ?: return
         if (a.isFinishing || a.isDestroyed) return // back was pressed: no snack on a closing screen
         val root = view ?: return
-        Snackbar.make(root, text, Snackbar.LENGTH_SHORT).show()
+        Snackbar.make(root, text, snackTime(text)).show()
     }
 
     /** Feedback with a Snackbar action: a retry after a partial reset or a failed site-data clear. */
