@@ -12,12 +12,12 @@ class PhotoMap private constructor(val width: Int, val height: Int, private val 
     /** Cells in a picture, with gaps closed (a plain sky inside a photo belongs to it). */
     private val picture: Integral
     private val border: BooleanArray
-    private val parts by lazy { PhotoParts(width, height) { picture.sum(it % width, it / width, it % width + 1, it / width + 1) > 0.5f } }
+    private val raw = Integral(width, height) { i ->
+        if (sums.mean(i % width - 2, i / width - 2, i % width + 3, i / width + 3) > BUSY) 1f else 0f
+    }
+    private val parts by lazy { PhotoParts(width, height, { picture.isSet(it) }, { raw.isSet(it) }) }
 
     init {
-        val raw = Integral(width, height) { i ->
-            if (sums.mean(i % width - 2, i / width - 2, i % width + 3, i / width + 3) > BUSY) 1f else 0f
-        }
         val grown = Integral(width, height) { i -> if (raw.sum(i % width - 4, i / width - 4, i % width + 5, i / width + 5) > 0f) 1f else 0f }
         picture = Integral(width, height) { i -> if (grown.mean(i % width - 4, i / width - 4, i % width + 5, i / width + 5) > FULL) 1f else 0f }
         // Off the screen counts as outside: a mask cut by the screen edge is cropped there too.
@@ -45,8 +45,8 @@ class PhotoMap private constructor(val width: Int, val height: Int, private val 
         return if (edge == 0) 0f else rim.toFloat() / edge
     }
 
-    /** Whether [mask] is the wall, sky or ground of its picture rather than something in it. */
-    fun isBackdrop(mask: ObjectMask): Boolean = parts.isBackdrop(mask)
+    /** Whether [mask] is the wall, sky or ground of its picture rather than something in it; [solid] is its share of the hull around it. */
+    fun isBackdrop(mask: ObjectMask, solid: Float): Boolean = parts.isBackdrop(mask, solid)
 
     /** Sums of any rectangle of the grid in constant time; rectangles are cut to the grid. */
     private class Integral(private val w: Int, private val h: Int, value: (Int) -> Float) {
@@ -66,6 +66,8 @@ class PhotoMap private constructor(val width: Int, val height: Int, private val 
             val x0 = l.coerceIn(0, w); val x1 = r.coerceIn(0, w); val y0 = t.coerceIn(0, h); val y1 = b.coerceIn(0, h)
             return s[y1 * (w + 1) + x1] - s[y0 * (w + 1) + x1] - s[y1 * (w + 1) + x0] + s[y0 * (w + 1) + x0]
         }
+
+        fun isSet(i: Int): Boolean = sum(i % w, i / w, i % w + 1, i / w + 1) > 0.5f
 
         fun mean(l: Int, t: Int, r: Int, b: Int): Float {
             val n = (r.coerceIn(0, w) - l.coerceIn(0, w)) * (b.coerceIn(0, h) - t.coerceIn(0, h))

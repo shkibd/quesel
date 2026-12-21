@@ -38,16 +38,27 @@ class PhotoMapTest {
 
     @Test
     fun theWallAndTheGroundOfAPictureAreItsBackdrop() {
-        assertTrue("a wall in the top corners", map.isBackdrop(box(0, 75, 112, 100)))
-        assertTrue("one top corner is enough", map.isBackdrop(box(80, 75, 112, 110)))
-        assertTrue("ground from side to side", map.isBackdrop(box(0, 150, 112, 175)))
+        assertTrue("a wall in the top corners", map.isBackdrop(box(0, 75, 112, 100), 1f))
+        assertTrue("one top corner is enough", map.isBackdrop(box(80, 75, 112, 110), 1f))
+        assertTrue("round an object, over half the photo tall", map.isBackdrop(box(0, 100, 112, 175), 0.6f))
+        assertTrue("ground from side to side", map.isBackdrop(box(0, 150, 112, 175), 1f))
     }
 
     @Test
     fun objectsAndPeopleCroppedByThePictureAreNotItsBackdrop() {
-        assertFalse("inside", map.isBackdrop(box(40, 100, 70, 140)))
-        assertFalse("cropped by one side", map.isBackdrop(box(0, 100, 30, 150)))
-        assertFalse("a portrait standing on the lower edge", map.isBackdrop(box(0, 100, 112, 175)))
-        assertFalse("not in a picture at all", map.isBackdrop(box(40, 10, 70, 40)))
+        assertFalse("inside", map.isBackdrop(box(40, 100, 70, 140), 1f))
+        assertFalse("cropped by one side", map.isBackdrop(box(0, 100, 30, 150), 1f))
+        assertFalse("a portrait standing on the lower edge", map.isBackdrop(box(0, 100, 112, 175), 1f))
+        assertFalse("not in a picture at all", map.isBackdrop(box(40, 10, 70, 40), 1f))
+    }
+
+    @Test
+    fun aNarrowMarginAroundThePictureDoesNotHideItsSides() {
+        // 16 px (4 cells) of margin, as in most galleries: the closed picture reaches the screen edge, the photo does not.
+        val inset = PhotoMap.of(ArgbImage(448, 1024, IntArray(448 * 1024) {
+            if (it / 448 in 300 until 700 && it % 448 in 16 until 432) (0xFF shl 24) or r.nextInt(0xFFFFFF) else 0xFFEEEEEE.toInt()
+        }))
+        assertTrue("ground from side to side", inset.isBackdrop(box(5, 150, 107, 174), 1f))
+        assertFalse("inside", inset.isBackdrop(box(40, 100, 70, 140), 1f))
     }
 }

@@ -90,7 +90,7 @@ class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
             if (repeated) continue
             // A backdrop is kept without a mark, or a smaller piece of it would get one instead.
             kept += c.mask
-            if (!map.isBackdrop(c.mask)) marks += outline(c, s)
+            if (!map.isBackdrop(c.mask, c.solid)) marks += outline(c, s)
         }
         return marks
     }

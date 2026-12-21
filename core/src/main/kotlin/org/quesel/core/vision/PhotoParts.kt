@@ -5,7 +5,7 @@ package org.quesel.core.vision
  * photo from what the photo shows: a wall, sky or lawn runs into the corners and along the sides
  * of its picture, an object in front of it seldom does.
  */
-internal class PhotoParts(private val width: Int, height: Int, inPicture: (Int) -> Boolean) {
+internal class PhotoParts(private val width: Int, private val height: Int, inPicture: (Int) -> Boolean, busy: (Int) -> Boolean) {
     private class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
     /** Per cell the picture it belongs to, counted from 1; 0 outside. */
@@ -33,12 +33,28 @@ internal class PhotoParts(private val width: Int, height: Int, inPicture: (Int) 
                     if (part[n] == 0 && inPicture(n)) { part[n] = id; queue[tail++] = n }
                 }
             }
-            bounds += Bounds(l, t, r, b)
+            bounds += trimmed(Bounds(l, t, r, b), queue, tail, busy)
         }
     }
 
-    /** Whether [mask] lies in its picture the way a backdrop does. */
-    fun isBackdrop(mask: ObjectMask): Boolean {
+    /**
+     * [box] without the rows and columns that hold little of the picture itself: closing the gaps
+     * in a picture stretches it, over a narrow margin as far as the edge of the screen.
+     */
+    private fun trimmed(box: Bounds, cells: IntArray, count: Int, busy: (Int) -> Boolean): Bounds {
+        val columns = IntArray(width)
+        val rows = IntArray(height)
+        for (k in 0 until count) if (busy(cells[k])) { columns[cells[k] % width]++; rows[cells[k] / width]++ }
+        val inColumn = (box.bottom - box.top) * FILLED
+        val inRow = (box.right - box.left) * FILLED
+        val l = columns.indexOfFirst { it >= inColumn }
+        val t = rows.indexOfFirst { it >= inRow }
+        if (l < 0 || t < 0) return box
+        return Bounds(l, t, columns.indexOfLast { it >= inColumn } + 1, rows.indexOfLast { it >= inRow } + 1)
+    }
+
+    /** Whether [mask] lies in its picture the way a backdrop does; [solid] is its share of the hull around it. */
+    fun isBackdrop(mask: ObjectMask, solid: Float): Boolean {
         val p = pictureOf(mask) ?: return false
         if (covers(mask, p.left, p.top) || covers(mask, p.right - CORNER, p.top)) return true
         val rows = p.top until p.bottom
@@ -47,8 +63,9 @@ internal class PhotoParts(private val width: Int, height: Int, inPicture: (Int) 
         val right = rows.share { y -> (1..SIDE).any { mask[p.right - it, y] } }
         val top = columns.share { x -> (0 until SIDE).any { mask[x, p.top + it] } }
         val bottom = columns.share { x -> (1..SIDE).any { mask[x, p.bottom - it] } }
-        // Someone cropped by the lower edge of a portrait also reaches the sides, but stands up from there.
-        val standing = bottom > TOUCH && top <= TOUCH && (mask.bottom - mask.top) >= STANDING * (p.bottom - p.top)
+        // Someone cropped by the lower edge of a portrait also reaches the sides, but stands up from there
+        // in one compact shape; a backdrop has a bay where the object in front of it is.
+        val standing = bottom > TOUCH && top <= TOUCH && solid >= COMPACT && (mask.bottom - mask.top) >= STANDING * (p.bottom - p.top)
         if (standing) return false
         return listOf(left, right, top, bottom).count { it > TOUCH } >= 3 || left + right + top + bottom > MAX_ALONG
     }
@@ -77,11 +94,14 @@ internal class PhotoParts(private val width: Int, height: Int, inPicture: (Int) 
         // Chosen on the same screens as the rules in ScreenOutlines (docs/research/objects.md).
         /** Cells from a picture's border that still count as touching it. */
         const val SIDE = 4
+        /** Share of a row or column that must be busy for the picture to reach it. */
+        const val FILLED = 0.25f
         const val CORNER = 6
         const val CORNER_SHARE = 0.3f
         const val TOUCH = 0.1f
         /** Sides' worth of a picture's border along which an object may run. */
         const val MAX_ALONG = 1f
         const val STANDING = 0.5f
+        const val COMPACT = 0.8f
     }
 }
