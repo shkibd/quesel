@@ -19,6 +19,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.runSafely
 import org.quesel.ui.Motion
 import org.quesel.ui.dp
 import org.quesel.ui.dpF
@@ -139,7 +140,7 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
     }
 
     private fun dropGhost(from: Origin) {
-        ghost?.let { runCatching { wm.removeViewImmediate(it) } } // the window may already be gone
+        ghost?.let { runSafely { wm.removeViewImmediate(it) } } // the window may already be gone
         ghost = null; ghostLanguage = null
         release(from)
     }
@@ -230,8 +231,8 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
         val v = view
         view = null; language = null
         morph?.cancel(); morph = null
-        ghost?.let { runCatching { wm.removeViewImmediate(it) } } // already gone: harmless
+        ghost?.let { runSafely { wm.removeViewImmediate(it) } } // already gone: harmless
         ghost = null; ghostLanguage = null
-        v?.let { runCatching { wm.removeViewImmediate(it) } } // already gone: harmless
+        v?.let { runSafely { wm.removeViewImmediate(it) } } // already gone: harmless
     }
 }

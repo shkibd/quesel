@@ -19,6 +19,7 @@ import android.widget.Toast
 import org.quesel.Prefs
 import org.quesel.core.settings.BubbleStyle
 import org.quesel.R
+import org.quesel.runSafely
 import org.quesel.ui.LensActivity
 
 /**
@@ -104,7 +105,7 @@ object SystemBubble {
 
     /** Cancels the bubble, if any. Safe when the style is the overlay one. */
     fun hide(context: Context) {
-        runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(TAG, ID) } // not posted: harmless
+        runSafely { context.getSystemService(NotificationManager::class.java)?.cancel(TAG, ID) } // not posted: harmless
         posted = false
         if (!Prefs.bubbleOn || Prefs.bubbleStyle != BubbleStyle.SYSTEM) removeShortcut(context)
     }
@@ -118,7 +119,7 @@ object SystemBubble {
     }
 
     /** Whether this app's bubble notification is still active. */
-    private fun active(context: Context): Boolean = runCatching {
+    private fun active(context: Context): Boolean = runSafely {
         context.getSystemService(NotificationManager::class.java)?.activeNotifications
             ?.any { it.id == ID && it.tag == TAG } == true
     }.getOrDefault(false) // no notification service: treat as not posted
@@ -200,8 +201,8 @@ object SystemBubble {
 
     /** Removes the long-lived capture shortcut once the system bubble is no longer used. */
     private fun removeShortcut(context: Context) {
-        runCatching {
-            val sm = context.getSystemService(ShortcutManager::class.java) ?: return@runCatching
+        runSafely {
+            val sm = context.getSystemService(ShortcutManager::class.java) ?: return@runSafely
             sm.removeLongLivedShortcuts(listOf(SHORTCUT))
             sm.removeDynamicShortcuts(listOf(SHORTCUT))
         } // an already removed shortcut: harmless

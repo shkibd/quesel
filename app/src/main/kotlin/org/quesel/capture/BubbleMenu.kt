@@ -13,6 +13,7 @@ import android.widget.TextView
 import com.google.android.material.card.MaterialCardView
 import org.quesel.R
 import org.quesel.core.capture.TileAction
+import org.quesel.runSafely
 import org.quesel.ui.serviceTheme
 import org.quesel.ui.dp
 
@@ -67,7 +68,7 @@ internal class BubbleMenu(private val svc: EdgeService) {
     }
 
     fun dismiss() {
-        root?.let { runCatching { wm.removeViewImmediate(it) } } // already gone: harmless
+        root?.let { runSafely { wm.removeViewImmediate(it) } } // already gone: harmless
         root = null
     }
 

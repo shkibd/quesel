@@ -14,6 +14,7 @@ import org.quesel.capture.Triggers
 import org.quesel.capture.describe
 import org.quesel.core.capture.TriggerEdge
 import org.quesel.core.settings.BubbleStyle
+import org.quesel.runSafely
 
 /** Activation page: bubble style, the assistant row and the per-trigger list. */
 internal fun SectionFragment.setupActivation() {
@@ -28,7 +29,7 @@ internal fun SectionFragment.setupActivation() {
             ?: Intent(Settings.ACTION_SETTINGS)
         // A device without an assistant role may not resolve the request: Settings is the
         // expected fallback and nothing needs to be shown.
-        if (runCatching { startActivity(intent) }.isFailure) runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        if (runSafely { startActivity(intent) }.isFailure) runSafely { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         true
     }
 }

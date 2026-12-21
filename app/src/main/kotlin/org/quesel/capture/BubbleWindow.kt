@@ -20,10 +20,10 @@ import androidx.dynamicanimation.animation.SpringForce
 import com.google.android.material.card.MaterialCardView
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.runSafely
 import org.quesel.ui.Motion
 import org.quesel.ui.serviceTheme
 import org.quesel.ui.dp
-import org.quesel.ui.dpF
 import org.quesel.ui.themeColor
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -76,7 +76,7 @@ internal class BubbleWindow(
         val face = LayoutInflater.from(context).inflate(R.layout.bubble_face, v, false) as MaterialCardView
         face.findViewById<ImageView>(R.id.bubble_face_icon).apply {
             // A package manager that cannot load our own icon leaves the face plain: harmless.
-            setImageDrawable(runCatching { svc.applicationInfo.loadIcon(svc.packageManager) }.getOrNull())
+            setImageDrawable(runSafely { svc.applicationInfo.loadIcon(svc.packageManager) }.getOrNull())
             setPadding(size / 7, size / 7, size / 7, size / 7)
         }
         face.radius = size / 2f
@@ -114,7 +114,7 @@ internal class BubbleWindow(
             releaseTracker()
             hideTarget(immediate = true)
         }
-        runCatching { wm.updateViewLayout(v, p) } // hidden and updating at once: harmless
+        runSafely { wm.updateViewLayout(v, p) } // hidden and updating at once: harmless
     }
 
     /** The circle's place on screen, for the long-press menu. */
@@ -129,10 +129,10 @@ internal class BubbleWindow(
         root?.let { v -> longPress?.let { v.removeCallbacks(it) } }
         dragging = false
         target?.animate()?.cancel()
-        target?.let { runCatching { wm.removeViewImmediate(it) } } // already gone: harmless
+        target?.let { runSafely { wm.removeViewImmediate(it) } } // already gone: harmless
         target = null
         root?.animate()?.cancel()
-        root?.let { runCatching { wm.removeViewImmediate(it) } } // already gone: harmless
+        root?.let { runSafely { wm.removeViewImmediate(it) } } // already gone: harmless
         root = null
     }
 
@@ -151,6 +151,9 @@ internal class BubbleWindow(
         }
         longPress = press
         v.setOnClickListener { onTap() }
+        // Touch never reaches this one (the touch listener consumes it): it answers the long press
+        // that accessibility services perform.
+        v.setOnLongClickListener { onLongPress(); true }
         v.setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -178,7 +181,7 @@ internal class BubbleWindow(
                         val dragX = e.rawX - downX; val dragY = e.rawY - downY
                         p.x = (startX + dragX).roundToInt().coerceIn(a.left, (a.right - p.width).coerceAtLeast(a.left))
                         p.y = (startY + dragY).roundToInt().coerceIn(a.top, (a.bottom - p.height).coerceAtLeast(a.top))
-                        runCatching { wm.updateViewLayout(v, p) } // removed mid-drag: harmless
+                        runSafely { wm.updateViewLayout(v, p) } // removed mid-drag: harmless
                         highlight(overTarget(p))
                     }
                 }
@@ -248,7 +251,7 @@ internal class BubbleWindow(
         override fun setValue(v: View, value: Float) {
             val a = dragArea
             p.x = value.roundToInt().coerceIn(a.left, (a.right - p.width).coerceAtLeast(a.left))
-            runCatching { wm.updateViewLayout(v, p) } // hidden mid-spring: harmless
+            runSafely { wm.updateViewLayout(v, p) } // hidden mid-spring: harmless
         }
     }
 
@@ -257,7 +260,7 @@ internal class BubbleWindow(
         override fun setValue(v: View, value: Float) {
             val a = dragArea
             p.y = value.roundToInt().coerceIn(a.top, (a.bottom - p.height).coerceAtLeast(a.top))
-            runCatching { wm.updateViewLayout(v, p) } // hidden mid-spring: harmless
+            runSafely { wm.updateViewLayout(v, p) } // hidden mid-spring: harmless
         }
     }
 

@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import org.quesel.runSafely
 import org.quesel.ui.Motion
 import org.quesel.ui.serviceTheme
 
@@ -64,7 +65,7 @@ internal class PinReveal(
         closed = true
         animator?.cancel()
         animator = null
-        runCatching { wm.removeViewImmediate(view) } // already gone: harmless
+        runSafely { wm.removeViewImmediate(view) } // already gone: harmless
     }
 
     /** Jumps to the end, showing the pin. */
@@ -74,7 +75,7 @@ internal class PinReveal(
         if (closed) return
         closed = true
         animator = null
-        runCatching { wm.removeViewImmediate(view) } // already gone: harmless
+        runSafely { wm.removeViewImmediate(view) } // already gone: harmless
         onDone()
     }
 

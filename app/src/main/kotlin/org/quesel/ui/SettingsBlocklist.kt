@@ -8,6 +8,7 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.net.Net
+import org.quesel.runSafely
 
 /** Search page: the user's blocklist sources, extras and the WebView data action. */
 internal fun SectionFragment.setupBlocklist() {
@@ -24,7 +25,7 @@ internal fun SectionFragment.setupBlocklist() {
         if (!Net.allowed(Feature.MODELS)) { snack(getString(R.string.set_downloads_blocked)); return@setOnPreferenceClickListener true }
         p.summary = getString(R.string.set_downloading)
         App.bg.execute {
-            val r = runCatching { Blocklist.update() }
+            val r = runSafely { Blocklist.update() }
             App.ui {
                 if (!isAdded) return@ui
                 p.summary = blocklistSummary(requireContext())

@@ -19,6 +19,7 @@ import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.transition.MaterialContainerTransform
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.runSafely
 import org.quesel.ui.Motion
 import org.quesel.ui.dp
 import org.quesel.ui.dpF
@@ -113,7 +114,7 @@ class LongControl(
         (frame.layoutParams as? WindowManager.LayoutParams)?.let { lp ->
             lp.width = WindowManager.LayoutParams.MATCH_PARENT; lp.height = frame.height
             lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            runCatching { wm.updateViewLayout(frame, lp) } // the mode may have been stopped meanwhile
+            runSafely { wm.updateViewLayout(frame, lp) } // the mode may have been stopped meanwhile
         }
         // In case the transform never reports its end (cancelled, window hidden): the menu goes anyway.
         frame.postDelayed({ if (root === frame && from.parent != null) { frame.removeView(from); wrap(frame) } }, 900)
@@ -155,7 +156,7 @@ class LongControl(
     fun destroy() {
         val v = root
         root = null; menu = null; pill = null; status = null
-        v?.let { runCatching { wm.removeViewImmediate(it) } } // already detached by the system: harmless
+        v?.let { runSafely { wm.removeViewImmediate(it) } } // already detached by the system: harmless
     }
 
     private fun choose(direction: LongCapture.Direction) {

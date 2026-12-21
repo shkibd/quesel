@@ -7,6 +7,7 @@ import org.quesel.core.capture.TriggerEdge
 import org.quesel.core.capture.TriggerGesture
 import org.quesel.core.capture.TriggerOpen
 import org.quesel.core.capture.TriggerIds
+import org.quesel.runSafely
 
 /**
  * Screen-edge triggers. Each one is a strip on one edge of the screen with its own gesture, size,
@@ -18,7 +19,7 @@ class Trigger(val id: String) {
     private fun b(n: String, d: Boolean) = Prefs.sp.getBoolean(key(n), d)
     private fun s(n: String, d: String) = Prefs.sp.getString(key(n), d)?.takeIf { it.isNotBlank() } ?: d
     // A setting imported from an older build can have another type; its string form is used then.
-    private fun i(n: String, d: Int) = runCatching { Prefs.sp.getInt(key(n), d) }.getOrElse { Prefs.sp.getString(key(n), null)?.toIntOrNull() ?: d }
+    private fun i(n: String, d: Int) = runSafely { Prefs.sp.getInt(key(n), d) }.getOrElse { Prefs.sp.getString(key(n), null)?.toIntOrNull() ?: d }
 
     val enabled get() = b("enabled", true)
     /** bottom | top | left | right; an unknown stored value is the bottom edge. */

@@ -12,6 +12,7 @@ import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputLayout
 import kotlin.math.roundToInt
 import org.quesel.R
+import org.quesel.runSafely
 
 /**
  * An integer setting shown as a Material slider with the exact value in a text field next to it.
@@ -48,7 +49,7 @@ class SliderPreference(ctx: Context, attrs: AttributeSet?) : Preference(ctx, att
     override fun onSetInitialValue(defaultValue: Any?) {
         val d = (defaultValue as? Int) ?: min
         // Older imports could store the number as a string; read that too instead of crashing.
-        val stored = runCatching { getPersistedInt(d) }
+        val stored = runSafely { getPersistedInt(d) }
             .getOrElse { sharedPreferences?.getString(key, null)?.toIntOrNull() ?: d }
         // A corrupted or older file can hold any number; never hand Slider a value outside its range.
         value = stored.coerceIn(min, max)

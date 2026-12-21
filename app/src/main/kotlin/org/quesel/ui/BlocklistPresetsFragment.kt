@@ -8,6 +8,7 @@ import org.quesel.R
 import org.quesel.core.net.BlocklistPresets
 import org.quesel.core.net.Feature
 import org.quesel.net.Net
+import org.quesel.runSafely
 
 /**
  * "Add a preset list": each row is a known blocklist with its URL and a one-line description.
@@ -42,7 +43,7 @@ class BlocklistPresetsFragment : M3PreferenceFragment() {
         }
         p.summary = prefix + (if (existed) getString(R.string.set_preset_refresh) else getString(R.string.set_preset_downloading))
         App.bg.execute {
-            val r = runCatching { Blocklist.update(listOf(preset.url)) }
+            val r = runSafely { Blocklist.update(listOf(preset.url)) }
             App.ui {
                 if (!isAdded) return@ui
                 p.summary = prefix + r.fold(

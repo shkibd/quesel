@@ -1,5 +1,7 @@
 package org.quesel.capture
 
+import org.quesel.runSafely
+
 /**
  * The two screen modes that run on the accessibility service: scrolling capture and live
  * translation. Kept out of [EdgeService] so the service stays the small trigger and screenshot
@@ -47,12 +49,12 @@ object EdgeModes {
     /** Clears the long capture reference; an old session cannot clear a newer one. */
     fun longFinished(capture: LongCapture? = null) {
         if (capture == null || longShot === capture) longShot = null
-        EdgeService.instance?.let { runCatching { it.refreshEventFilter() } } // gone: harmless
+        EdgeService.instance?.let { runSafely { it.refreshEventFilter() } } // gone: harmless
     }
 
     fun liveFinished(svc: EdgeService, mode: LiveTranslate? = null) {
         if (mode == null || live === mode) live = null
-        runCatching { svc.refreshEventFilter() } // the old service may already be gone
+        runSafely { svc.refreshEventFilter() } // the old service may already be gone
     }
 
     fun onForeground() { live?.checkExcluded() }
