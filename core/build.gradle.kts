@@ -24,10 +24,8 @@ tasks.test {
     inputs.files(listOf("kotlin/org/quesel/Prefs.kt", "kotlin/org/quesel/capture/Triggers.kt", "kotlin/org/quesel/AiEndpoints.kt", "AndroidManifest.xml").map { rootProject.file("app/src/main/$it") })
         .withPropertyName("appSources").withPathSensitivity(PathSensitivity.RELATIVE)
     // Fixtures are test inputs: a run after fetching or changing one must not be UP-TO-DATE.
-    inputs.dir(rootProject.file("core/fixtures"))
-        .withPropertyName("fixtures").withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.file(rootProject.file("app/src/main/assets/langid/cld3.bin"))
-        .withPropertyName("langidAsset").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.file("core/fixtures")).withPropertyName("fixtures").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.file("app/src/main/assets/langid/cld3.bin")).withPropertyName("langidAsset").withPathSensitivity(PathSensitivity.RELATIVE)
     // The ground-truth evaluation is opt-in: -Dquesel.ocrEval=true. Otherwise its tests are
     // excluded, so the normal :core:test run does not run the eval harness.
     val ocrEval = providers.systemProperty("quesel.ocrEval")
@@ -40,5 +38,7 @@ tasks.test {
     }
     filter { if (!ocrEval.isPresent) excludeTestsMatching("org.quesel.core.ocr.eval.*") }
     maxHeapSize = "2g"
+    // Classes share nothing. Half the cores: the OCR engine starts threads of its own.
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
     testLogging { events("failed", "skipped"); showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
