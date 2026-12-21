@@ -70,6 +70,8 @@ class HistoryActivity : AppCompatActivity() {
     private val startFilter = Runnable { filterNow() }
     private var web: android.webkit.WebView? = null
     private var searchItem: MenuItem? = null
+    /** Swiped entries, hidden from the list; deleted when their Undo snackbar goes. */
+    private val deleting = LinkedHashSet<Long>()
 
     override fun attachBaseContext(newBase: android.content.Context) {
         Theming.prepare() // before the AppCompat delegate reads the day/night mode
@@ -106,10 +108,7 @@ class HistoryActivity : AppCompatActivity() {
                 val position = vh.bindingAdapterPosition
                 val entry = (adapter.rowAt(position) as? HistoryRow.Item)?.entry
                 if (entry == null) { if (position >= 0) adapter.notifyItemChanged(position); return }
-                HistoryStore.delete(entry.id) { ok ->
-                    if (isDestroyed) return@delete
-                    reload(); snack(if (ok) getString(R.string.set_deleted) else getString(R.string.set_could_not_delete))
-                }
+                swipedAway(entry)
             }
         }).attachToRecyclerView(list)
         findViewById<View>(R.id.web_close).setOnClickListener { closeWeb() }
@@ -130,7 +129,11 @@ class HistoryActivity : AppCompatActivity() {
     }
 
     // Hidden: the decrypted rows and thumbnails go with the store's copy; onResume reads them again.
-    override fun onStop() { super.onStop(); forget(); HistoryStore.release() }
+    override fun onStop() {
+        super.onStop()
+        deleting.toList().forEach(::deleteNow) // leaving the screen is the end of the undo
+        forget(); HistoryStore.release()
+    }
 
     /** Drops the shown entries, their search fields, pending loads and filters, and the thumbnails. */
     private fun forget() {
@@ -218,7 +221,8 @@ class HistoryActivity : AppCompatActivity() {
     }
 
     /** Builds the day headings on the UI thread, where the date labels' strings are resolved. */
-    private fun showRows(found: List<HistoryEntry>, q: String) {
+    private fun showRows(matches: List<HistoryEntry>, q: String) {
+        val found = if (deleting.isEmpty()) matches else matches.filterNot { it.id in deleting }
         val rows = ArrayList<HistoryRow>(found.size + 8)
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
@@ -232,7 +236,7 @@ class HistoryActivity : AppCompatActivity() {
         }
         adapter.submit(rows)
         empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
-        empty.text = if (all.isEmpty()) getString(R.string.set_history_empty)
+        empty.text = if (all.all { it.id in deleting }) getString(R.string.set_history_empty)
             else getString(R.string.set_history_no_match, q)
     }
 
@@ -334,6 +338,28 @@ class HistoryActivity : AppCompatActivity() {
         // fire another app's intent from the history.
         val i = webBrowserIntent(url) ?: return
         runSafely { startActivity(i) }.onFailure { snack(getString(R.string.set_no_browser)) }
+    }
+
+    /** A swipe is easily made by accident, so it can be undone until its snackbar goes. */
+    private fun swipedAway(entry: HistoryEntry) {
+        deleting += entry.id
+        refresh()
+        Snackbar.make(findViewById(R.id.root), R.string.set_deleted, Snackbar.LENGTH_LONG)
+            .setAction(R.string.set_undo) { deleting -= entry.id; refresh() }
+            .addCallback(object : Snackbar.Callback() {
+                override fun onDismissed(bar: Snackbar?, event: Int) {
+                    if (event != DISMISS_EVENT_ACTION) deleteNow(entry.id)
+                }
+            }).show()
+    }
+
+    private fun deleteNow(id: Long) {
+        if (id !in deleting) return
+        HistoryStore.delete(id) { ok ->
+            deleting -= id
+            if (isDestroyed) return@delete
+            reload(); if (!ok) snack(getString(R.string.set_could_not_delete))
+        }
     }
 
     private fun confirmDelete(entry: HistoryEntry) {
