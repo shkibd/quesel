@@ -1,21 +1,25 @@
 package org.quesel.core.vision
 
-import org.quesel.core.geom.Box
+import org.quesel.core.geom.Region
 import org.quesel.core.ocr.ArgbImage
 
 /**
  * Inputs of the EdgeTAM outline networks (Meta, Apache-2.0; the RepViT encoder and SAM 2 mask
  * decoder, exported for ncnn): the whole screen squashed to [WIDTH] x [HEIGHT], close to a
- * phone's own shape, and one box prompt per detected object.
+ * phone's own shape, and one point prompt per question "what is the object here?".
  */
 object EdgeTam {
     const val WIDTH = 448
     const val HEIGHT = 1024
-    /** Decoder prompt slots: two box corners, the rest padding. */
+    /** Decoder prompt slots: one point, the rest padding. */
     const val POINTS = 5
     /** The decoder's mask logits are a quarter of the input size. */
     const val GRID_W = WIDTH / 4
     const val GRID_H = HEIGHT / 4
+
+    /** Images between these height-to-width ratios are squashed to the input as they are. */
+    private const val SQUAREST = 1.3f
+    private const val TALLEST = 2.6f
 
     private val MEAN = floatArrayOf(0.485f, 0.456f, 0.406f)
     private val STD = floatArrayOf(0.229f, 0.224f, 0.225f)
@@ -54,26 +58,23 @@ object EdgeTam {
     }
 
     /**
-     * A box prompt in the decoder's input space: coordinates ([POINTS] x 2) and labels
-     * ([POINTS]): the corners labelled 2 and 3 as SAM 2 expects, the rest -1 (no point).
+     * The part of a [width] x [height] image to look at for a tap at ([x], [y]): all of an upright
+     * screen, but only a window around the finger in a landscape screen or a long screenshot,
+     * which would be squashed beyond recognition.
      */
-    fun boxPrompt(box: Box, frameW: Int, frameH: Int): Pair<FloatArray, FloatArray> {
-        val sx = WIDTH.toFloat() / frameW
-        val sy = HEIGHT.toFloat() / frameH
-        val coords = FloatArray(POINTS * 2)
-        val labels = FloatArray(POINTS) { -1f }
-        coords[0] = box.left * sx; coords[1] = box.top * sy
-        coords[2] = box.right * sx; coords[3] = box.bottom * sy
-        labels[0] = 2f; labels[1] = 3f
-        return coords to labels
+    fun window(width: Int, height: Int, x: Float, y: Float): Region {
+        val w = minOf(width, (height / SQUAREST).toInt()).coerceAtLeast(1)
+        val h = minOf(height, (width * TALLEST).toInt()).coerceAtLeast(1)
+        return Region((x - w / 2f).toInt().coerceIn(0, width - w), (y - h / 2f).toInt().coerceIn(0, height - h), w, h)
     }
 
-    /** The object's box in logit-grid cells, grown by [grow] of its size on every side (masks may reach a little past a tight box). */
-    fun gridWindow(box: Box, frameW: Int, frameH: Int, grow: Float = 0.12f): Box {
-        val sx = GRID_W.toFloat() / frameW
-        val sy = GRID_H.toFloat() / frameH
-        val gx = (box.right - box.left) * grow
-        val gy = (box.bottom - box.top) * grow
-        return Box((box.left - gx) * sx, (box.top - gy) * sy, (box.right + gx) * sx, (box.bottom + gy) * sy)
+    /** The object at ([x], [y]) in frame pixels as a decoder prompt: coordinates and labels, the unused slots labelled -1. */
+    fun pointPrompt(x: Float, y: Float, frameW: Int, frameH: Int): Pair<FloatArray, FloatArray> {
+        val coords = FloatArray(POINTS * 2)
+        coords[0] = x * WIDTH / frameW
+        coords[1] = y * HEIGHT / frameH
+        val labels = FloatArray(POINTS) { -1f }
+        labels[0] = 1f
+        return coords to labels
     }
 }

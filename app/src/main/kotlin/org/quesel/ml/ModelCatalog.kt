@@ -3,8 +3,10 @@ package org.quesel.ml
 import android.os.Build
 import org.json.JSONObject
 import org.quesel.App
+import org.quesel.BuildConfig
 import org.quesel.core.ml.PackKind
 import org.quesel.core.ocr.Script
+import org.quesel.core.ocr6t.Ocr6tManifest
 
 class ModelFile(val name: String, val url: String, val sha256: String, val size: Long)
 class Pack(val id: String, kind: String, val title: String, val files: List<ModelFile>,
@@ -16,6 +18,8 @@ class Pack(val id: String, kind: String, val title: String, val files: List<Mode
     /** Whether the bundled bergamot engine runs this translation pack (no ONNX Runtime download). */
     val bergamot get() = engine == "bergamot"
     val size = files.sumOf { it.size }
+    /** False for a pack from the project's own model host in a build that has none configured. */
+    val downloadable = files.all { it.url.isNotEmpty() }
 }
 
 /**
@@ -32,11 +36,18 @@ object ModelCatalog {
             val o = arr.getJSONObject(i); val fa = o.getJSONArray("files")
             Pack(o.getString("id"), o.getString("kind"), o.getString("title"),
                 List(fa.length()) { j -> fa.getJSONObject(j).let { f ->
-                    ModelFile(f.getString("name"), f.getString("url"), f.getString("sha256"), f.getLong("size")) } },
+                    ModelFile(f.getString("name"), address(f.getString("url")), f.getString("sha256"), f.getLong("size")) } },
                 Script.of(o.optString("script").ifEmpty { null }), o.optString("src").ifEmpty { null }, o.optString("tgt").ifEmpty { null },
                 o.optString("engine").ifEmpty { null })
         }
         Catalog(packs, root.getJSONObject("runtime"))
+    }
+
+    /** A relative address is a file on the project's own model host, the one the ocr6t models come from; empty when the build has none. */
+    private fun address(url: String): String = when {
+        "://" in url -> url
+        BuildConfig.OCR6T_BASE_URL.isEmpty() -> ""
+        else -> Ocr6tManifest.downloadUrl(BuildConfig.OCR6T_BASE_URL, url)
     }
 
     val packs get() = catalog.packs

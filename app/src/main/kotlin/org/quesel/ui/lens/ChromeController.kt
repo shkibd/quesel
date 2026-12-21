@@ -5,7 +5,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.LinearLayout
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
@@ -17,7 +16,6 @@ import org.quesel.core.capture.CaptureMode
 import org.quesel.core.net.SelectionRetry
 import org.quesel.core.settings.PullAction
 import org.quesel.core.settings.ScreenAction
-import org.quesel.ml.ScreenObjectsRunner
 import org.quesel.ui.AiChat
 import org.quesel.ui.AreaTabs
 import org.quesel.ui.LensActivity
@@ -334,7 +332,7 @@ class ChromeController(private val activity: LensActivity) {
 
         activity.lens.onSelect = { activity.panel.consent.clear(); activity.selection.newSelection(it) }
         activity.lens.onEdit = { activity.panel.consent.clear(); activity.selection.editSelection(it) }
-        activity.lens.onTapSelect = { square, x, y -> activity.panel.consent.clear(); activity.answers.smartSelection(square, x, y) }
+        activity.lens.onTapSelect = { square, x, y -> activity.panel.consent.clear(); activity.taps.select(square, x, y) }
         // Selected words stay above the panel: the screen moves up with it, as for a circled area.
         activity.lens.onText = { t -> activity.panel.consent.clear(); activity.menu.showTextBar(t); activity.lens.textSelectionBounds()?.let { activity.selection.reveal(android.graphics.RectF(it), activity.lens.textHandleHeight()) } }
         activity.lens.onTextMoving = { activity.menu.hideTextBar() }
@@ -368,8 +366,6 @@ class ChromeController(private val activity: LensActivity) {
             })
         }
         activity.reader.preRead()
-        // After the opening read is scheduled: the marker pass may run beside it but never delays it.
-        ScreenObjectsRunner.start(activity)
         activity.selection.showIdle()
         intro()
         activity.menu.syncLanguage()
@@ -378,6 +374,7 @@ class ChromeController(private val activity: LensActivity) {
             org.quesel.ui.Haptics.tick(activity.findViewById(R.id.root), android.view.HapticFeedbackConstants.CONFIRM)
         }
         if (Prefs.autoQr) activity.selection.scanScreenCodes()
+        activity.objects.start() // last: the opening read and the code scan go first
         // A mode from the trigger wins; none (or "default") is the start-mode setting, and an
         // unknown one opens in Select, as the plain string did.
         val asked = activity.intent.getStringExtra("mode")?.let { CaptureMode.of(it) ?: CaptureMode.SELECT }

@@ -4,31 +4,22 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
 import com.google.android.material.bottomsheet.BottomSheetBehavior
-import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
-import org.quesel.capture.Shot
 import org.quesel.core.net.TranslationPlan
-import org.quesel.core.ocr.TextLine
-import org.quesel.ml.Code
-import org.quesel.ml.LocalOcr
-import org.quesel.ml.Qr
-import org.quesel.ml.SmartSelect
+import org.quesel.core.vision.ObjectOutline
 import org.quesel.core.ui.LensLayout
 import org.quesel.core.ui.SheetEdge
 import org.quesel.ui.SelectionActions
 import org.quesel.ui.emphasizedEasing
 import org.quesel.ui.motionDuration
 import org.quesel.ui.LensActivity
-import org.quesel.ui.LensView
 import org.quesel.ui.Opt
 import org.quesel.ui.SelectionAreas
 import org.quesel.ui.SelectionMenu
 import org.quesel.ui.dp
 import org.quesel.ui.ScreenTranscription
 import org.quesel.ui.textWordsOf
-import java.util.concurrent.CancellationException
-import java.util.concurrent.CompletableFuture
 
 /**
  * The selection state and every transition between modes and areas: add/replace/edit, the area
@@ -67,6 +58,7 @@ class SelectionController(internal val activity: LensActivity) {
         // A hidden panel is not inflated: its content is shown when ensureSheet() first runs.
         if (!activity.sheetReady && activity.sheet.state != BottomSheetBehavior.STATE_HIDDEN) activity.ensureSheet()
         if (activity.sheetReady) activity.idleContent() else activity.idlePending = true
+        activity.objects.mark()
         if (stay) return
         if (keepPanel) panel.show(BottomSheetBehavior.STATE_COLLAPSED) else panel.idle()
     }
@@ -122,8 +114,11 @@ class SelectionController(internal val activity: LensActivity) {
         }
     }
 
-    /** A new gesture selection: by default it replaces every area; "Add another area" appends one. */
-    fun newSelection(r: RectF, after: (() -> Unit)? = null, add: Boolean = adding) {
+    /**
+     * A new gesture selection: by default it replaces every area; "Add another area" appends one.
+     * [found] is the object [r] was drawn around, when a tap found one.
+     */
+    fun newSelection(r: RectF, after: (() -> Unit)? = null, add: Boolean = adding, found: ObjectOutline? = null) {
         adding = false; lens.addMode = false
         if (add && !areas.canAdd) return
         if (!add) panel.endResults(clearPage = true)
@@ -143,15 +138,17 @@ class SelectionController(internal val activity: LensActivity) {
             activity.codeChips.clearAreas()
             areas.replace(r, Prefs.afterSelection)
         }
+        areas.current?.found = found
         syncAreas(); onSelection(r, after = after)
     }
 
-    fun editSelection(r: RectF) {
+    fun editSelection(r: RectF, found: ObjectOutline? = null) {
         val a = areas.current ?: return
         // A changed region cancels old reads and answers; its codes and chips go with the old shape.
         activity.gen.next(); activity.busy(false, null)
         activity.codeChips.drop(a)
         a.rectF = RectF(r)
+        a.found = found
         // A resize is a new selection: it resolves the route as it is now, never the area's stored
         // plan, so an On device switch made while another area was active cannot bring DeepL back.
         syncAreas(); onSelection(r)
@@ -172,6 +169,7 @@ class SelectionController(internal val activity: LensActivity) {
             if (i == viewAreas.size) viewAreas.add(RectF(rect)) else viewAreas[i].set(rect)
         }
         lens.areas = viewAreas
+        lens.shapes = areas.areas.map { a -> a.found?.let { AreaShape(it, a.alone) } }
         lens.active = areas.active.coerceAtLeast(0)
         if (activity.sheetReady) activity.areaBar.visibility = if (areas.size > 1) View.VISIBLE else View.GONE
         if (activity.sheetReady && areas.size > 1) activity.areaTabs.render(areas, { toggleArea(it) }, { removeArea(it) }, { showIdle() })
@@ -227,7 +225,7 @@ class SelectionController(internal val activity: LensActivity) {
         return LensLayout.panelTop(edge, ph, sheet.halfExpandedRatio, sheet.expandedOffset, sheet.peekHeight)
     }
 
-    /** The answer path lives next door; it owns the selection's read and the smart-selection tap. */
+    /** The answer path lives next door; it owns the selection's read. */
     internal lateinit var answers: SelectionAnswer
 
     fun onSelection(r: RectF, action: SelectionAction = Prefs.afterSelection, after: (() -> Unit)? = null, plan: TranslationPlan? = null) =
@@ -239,10 +237,7 @@ class SelectionController(internal val activity: LensActivity) {
         val t = activity.selText
         val list = ArrayList<Triple<String, Int, () -> Unit>>()
         for (action in SelectionActions.actions()) when (action) {
-            SelectionActions.Action.IMAGE -> list += Triple(activity.getString(R.string.ov_search_image), R.drawable.ic_image_search) {
-                if (areas.size > 1) activity.actions.searchImage(ImageSearchRequest.EnabledAreas)
-                else activity.selRect?.let { activity.actions.searchImage(ImageSearchRequest.Region(it)) }
-            }
+            SelectionActions.Action.IMAGE -> list += Triple(activity.getString(R.string.ov_search_image), R.drawable.ic_image_search) { searchImage() }
             SelectionActions.Action.CHAT -> list += Triple(activity.getString(R.string.ov_ai_chat), R.drawable.ic_chat) { activity.chatActions.chat() }
             SelectionActions.Action.READ -> list += Triple(activity.getString(R.string.ov_read_text), R.drawable.ic_ocr) {
                 val text = activity.selText
@@ -256,14 +251,34 @@ class SelectionController(internal val activity: LensActivity) {
             SelectionActions.Action.SHARE -> list += Triple(activity.getString(R.string.ov_share), R.drawable.ic_share) { activity.shareImage(activity.selRect) }
         }
         renderer.setActions(*list.toTypedArray())
-        val region = activity.selRectF ?: return
-        activity.selectionMenu.show(
-            lens.mapToView(region),
-            listOf(
-                SelectionMenu.Item(activity.getString(R.string.ov_pin), R.drawable.ic_pin) { pinSelection(region) },
-                SelectionMenu.Item(activity.getString(R.string.ov_select_more), R.drawable.ic_layers, enabled = areas.canAdd) { startAdd() },
-            ),
+        showToolbar()
+    }
+
+    private fun searchImage() {
+        if (areas.size > 1) activity.actions.searchImage(ImageSearchRequest.EnabledAreas)
+        else activity.selRect?.let { activity.actions.searchImage(ImageSearchRequest.Region(it)) }
+    }
+
+    private fun showToolbar() {
+        val a = areas.current ?: return
+        val items = arrayListOf(
+            SelectionMenu.Item(activity.getString(R.string.ov_pin), R.drawable.ic_pin) { pinSelection(a.rectF) },
+            SelectionMenu.Item(activity.getString(R.string.ov_select_more), R.drawable.ic_layers, enabled = areas.canAdd) { startAdd() },
         )
+        // Only an object with a known edge can be told from its background.
+        if (a.found != null) items += if (a.alone) SelectionMenu.Item(activity.getString(R.string.ov_whole_area), R.drawable.ic_select_all) { setAlone(a, false) }
+            else SelectionMenu.Item(activity.getString(R.string.ov_object_only), R.drawable.ic_lasso_select) { setAlone(a, true) }
+        activity.selectionMenu.show(lens.mapToView(a.rectF), items)
+    }
+
+    /** With or without the background: changes what an image search sends, and repeats the one being shown. */
+    private fun setAlone(a: SelectionAreas.Area, alone: Boolean) {
+        if (areas.current !== a) return
+        a.alone = alone
+        syncAreas(); showToolbar()
+        if (panel.webKind != ResultKind.IMAGE) return
+        val page = a.panel.page?.takeIf { it.kind == ResultKind.IMAGE }
+        if (page != null) page.pick(page.current) else searchImage()
     }
 
     /** Keeps a small copy of the cropped selection above other apps through the accessibility service. */
@@ -313,7 +328,7 @@ class SelectionController(internal val activity: LensActivity) {
     }
 
     /** Removes the pending smart-selection timeouts at teardown. */
-    fun release() { if (::answers.isInitialized) answers.release() }
+    fun release() { activity.smartGen.next() }
 
     private companion object {
         val MOTION_MEDIUM2 = com.google.android.material.R.attr.motionDurationMedium2

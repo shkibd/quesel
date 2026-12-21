@@ -3,6 +3,7 @@ package org.quesel.core.vision
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.quesel.core.geom.Box
 
 class TapTargetTest {
     private val phoneW = 1080
@@ -38,5 +39,13 @@ class TapTargetTest {
     fun degeneratePicturesAreNotObjects() {
         assertFalse(TapTarget.isPicture(0f, 100f, phoneW, phoneH))
         assertFalse(TapTarget.isPicture(100f, -1f, phoneW, phoneH))
+    }
+
+    @Test
+    fun anObjectInsideAPictureIsTakenUnlessItIsThePicture() {
+        val picture = Box(100f, 100f, 900f, 900f)
+        assertTrue(TapTarget.isInside(picture, Box(300f, 300f, 600f, 700f)))
+        assertFalse(TapTarget.isInside(picture, Box(105f, 105f, 898f, 898f)))
+        assertFalse("an object beside the picture", TapTarget.isInside(picture, Box(800f, 1000f, 1000f, 1300f)))
     }
 }

@@ -38,5 +38,5 @@ esac
 CXX="${CXX:-c++}"
 "$CXX" -std=c++17 -O2 -fPIC -shared -fvisibility=hidden "${JNI_INCLUDES[@]}" \
   -o "$OUT/libquesel_ncnn.so" \
-  "$ROOT/third_party/ncnn/jni/quesel_ncnn_jni.cpp" "$ROOT/third_party/ncnn/jni/quesel_ncnn_api.cpp"
+  "$ROOT"/third_party/ncnn/jni/*.cpp
 echo "built $OUT/libquesel_ncnn.so"

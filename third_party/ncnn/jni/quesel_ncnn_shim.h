@@ -156,6 +156,13 @@ bool forward(JNIEnv* env, NetHandle* net, Run& run);
 /** Copies one output Mat into a new Java float[]; [shape] receives dims, w, h, c, d. */
 jfloatArray readOutput(JNIEnv* env, ncnn_mat_t out, jint* shape);
 
+/**
+ * Extracts output [indices][i] into [outData][i] with its shape at [outShapes][i * 5]; the number
+ * of outputs written, fewer than asked after a Java exception.
+ */
+jint fillOutputs(JNIEnv* env, NetHandle* net, Run& run, jintArray indices, jobjectArray outData,
+                 jintArray outShapes);
+
 /** Looks [value] up in the live-handle registry; null for 0 or an unknown/closed handle. */
 NetHandle* acquireHandle(jlong value);
 

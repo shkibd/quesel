@@ -45,6 +45,8 @@ internal class ImageSearch(private val activity: LensActivity) {
         val payload = request.payload(areas.selected.map { Rect(it.rect) }) ?: return
         val rects = (payload as? ImageSearchPayload.Regions)?.rects.orEmpty()
         val many = rects.size > 1
+        // Read when the search starts: the switch may change while this one runs.
+        val objects = rects.map(areas::aloneIn)
         val owner = if (request is ImageSearchRequest.WholeScreen) null else areas.current
         if (!Net.allowed(Feature.IMAGE)) {
             activity.fail(BlockedException(activity.getString(R.string.ov_image_search_disabled))) {}
@@ -74,7 +76,7 @@ internal class ImageSearch(private val activity: LensActivity) {
             if (cancellation.isCancelled()) throw CancellationException("image search superseded")
             val jpeg = when (payload) {
                 ImageSearchPayload.WholeScreen -> frames.selectionJpeg(null)
-                is ImageSearchPayload.Regions -> frames.selectionJpeg(null, payload.rects)
+                is ImageSearchPayload.Regions -> frames.selectionJpeg(null, payload.rects, objects)
             }
             // What the providers really put on the wire: a cached answer sends nothing.
             val sent0 = Net.sentByThisThread()

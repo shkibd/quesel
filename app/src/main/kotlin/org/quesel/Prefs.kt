@@ -25,9 +25,9 @@ import java.util.Locale
 object Prefs {
     val sp: SharedPreferences by lazy { PreferenceManager.getDefaultSharedPreferences(App.instance) }
     // A preference written with another type falls back to the default instead of crashing the screen.
-    private fun b(k: String, d: Boolean) = runCatching { sp.getBoolean(k, d) }.getOrDefault(d)
-    private fun i(k: String, d: Int) = runCatching { sp.getInt(k, d) }.getOrElse { sp.getString(k, null)?.toIntOrNull() ?: d }
-    private fun s(k: String, d: String) = runCatching { sp.getString(k, d) }.getOrNull()?.takeIf { it.isNotBlank() } ?: d
+    private fun b(k: String, d: Boolean) = runSafely { sp.getBoolean(k, d) }.getOrDefault(d)
+    private fun i(k: String, d: Int) = runSafely { sp.getInt(k, d) }.getOrElse { sp.getString(k, null)?.toIntOrNull() ?: d }
+    private fun s(k: String, d: String) = runSafely { sp.getString(k, d) }.getOrNull()?.takeIf { it.isNotBlank() } ?: d
     // Activation. The old single-strip edge_* keys are read only by Triggers.migrate().
     val edgeHideLandscape get() = b("edge_hide_landscape", true)
     // Read on every window change and edge touch: parsed again only when the setting changed.
@@ -104,11 +104,11 @@ object Prefs {
     val preRead get() = b("pre_read", true)
     /** Whether selected text may go to the platform TextClassifier for dates and addresses (another app: ASI or the maker's); language identification does not use it. */
     val textClassifier get() = b("text_classifier", true)
-    /** Take the text apps expose to accessibility services at capture time (exact and instant). */
-    val appText get() = b("app_text", true)
+    val appText get() = b("app_text", true) // take the text apps expose to accessibility services (exact and instant)
     /** Select the object under the finger instead of a fixed square; falls back to the square. */
     val smartSelect get() = b("smart_select", true)
     val markObjects get() = b("mark_objects", true) // glow objects at open; a tap inside one selects it
+    val objectAlone get() = b("object_alone", false) // image search leaves out what is around a tapped object
     /** Text recognition speed; an unknown stored value uses Balanced (PP-OCRv5 mobile). */
     val ocrSpeed get() = OcrSpeed.of(s("ocr_speed", OcrSpeed.BALANCED.wire)) ?: OcrSpeed.BALANCED
     val ocrEngine get() = org.quesel.core.settings.OcrEngine.of(s("ocr_engine", org.quesel.core.settings.OcrEngine.CLASSIC.wire)) ?: org.quesel.core.settings.OcrEngine.CLASSIC // an unknown value uses Classic
@@ -136,7 +136,7 @@ object Prefs {
             val urls = org.quesel.core.net.BlocklistPresets.migrated(blocklistUrls, sp.getBoolean("web_block_full", false))
             sp.edit().putString("web_block_urls", urls.joinToString("\n")).remove("web_block_full").apply()
             // Best effort: a leftover cache file is harmless, the new URL list is what matters.
-            runCatching { java.io.File(App.instance.filesDir, "blocklist-hosts.txt").delete() }
+            runSafely { java.io.File(App.instance.filesDir, "blocklist-hosts.txt").delete() }
         }
         // Text recognition no longer uses the GPU; drop the switch and its crash guard once.
         if (sp.contains("ocr_gpu") || sp.contains("gpu_trial") || sp.contains("gpu_crashed")) {
@@ -212,7 +212,7 @@ object Prefs {
     // Network
     val offline get() = b("offline", false)
     /** A feature's network policy; a blank, unknown or wrongly typed (ClassCastException) value blocks, as [Policy] promises; not through [s]. */
-    fun policy(feature: Feature): Policy = Policy.of(runCatching { sp.getString("net_${feature.key}",
+    fun policy(feature: Feature): Policy = Policy.of(runSafely { sp.getString("net_${feature.key}",
         if (feature == Feature.MODELS) Policy.WIFI.wire else Policy.ANY.wire) }.getOrNull()) ?: Policy.OFF
     val cacheMinutes get() = i("cache_minutes", 30)
 

@@ -138,9 +138,12 @@ class FrameStore(initial: Bitmap?, val kind: CaptureKind = CaptureKind.SCREEN, p
         }
     }
 
-    /** The picture uploaded for a selection, or for several areas combined into one. */
-    fun selectionJpeg(rect: Rect?, rects: List<Rect> = listOfNotNull(rect)): ByteArray {
-        if (rects.size > 1) return withPixels { MultiSearch.jpeg(it, rects) }
+    /**
+     * The picture uploaded for a selection, or for several areas combined into one. An area with
+     * an entry in [objects] (an object's edge, see [org.quesel.core.ocr.cutOut]) is sent without its background.
+     */
+    fun selectionJpeg(rect: Rect?, rects: List<Rect> = listOfNotNull(rect), objects: List<FloatArray?> = emptyList()): ByteArray {
+        if (rects.size > 1 || objects.any { it != null }) return withPixels { MultiSearch.jpeg(it, rects, objects) }
         return useFrame { f ->
             val r = rects.firstOrNull() ?: Rect(0, 0, f.width, f.height)
             jpegOf(f, r, Prefs.imageMaxSide, Prefs.imageQuality.coerceIn(40, 95))

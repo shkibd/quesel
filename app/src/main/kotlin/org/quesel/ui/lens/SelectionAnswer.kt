@@ -7,7 +7,6 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
-import org.quesel.runSafely
 import org.quesel.core.net.AutomaticTranslation
 import org.quesel.core.net.Feature
 import org.quesel.core.net.TranslationPlan
@@ -18,12 +17,10 @@ import org.quesel.net.CloudOcr
 import org.quesel.ml.Code
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Qr
-import org.quesel.ml.SmartSelect
 import org.quesel.net.Net
 import org.quesel.ui.LensActivity
 import org.quesel.ui.downloadPrompt
 import org.quesel.ui.dp
-import org.quesel.ui.SelectionAreas
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 
@@ -216,128 +213,4 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             after?.invoke()
         }
     }
-
-    /**
-     * A tap. The square is already on screen; on a worker thread this narrows it to the image
-     * region, the object under the finger or an edge-defined region. The square's action starts
-     * after 140 ms if inference is still busy, and the panel is updated again when the box
-     * arrives, so a slow phone still reacts at once.
-     */
-    fun smartSelection(square: RectF, tapX: Float, tapY: Float) {
-        // Several areas are on screen together: a tap inside another one's rectangle makes it the
-        // one being edited (turning it on if it was off) instead of starting a new tap selection.
-        // While adding an area, a tap is the new area, wherever it lands.
-        if (areas.size > 1 && !lens.addMode) {
-            val hit = areas.areas.indexOfFirst { it !== areas.current && it.rectF.contains(tapX, tapY) }
-            if (hit >= 0) { areas.areas[hit].on = true; selection.switchArea(hit); return }
-        }
-        val my = activity.smartGen.next()
-        val add = selection.takeAddMode(); lens.addMode = false
-        if (!Prefs.smartSelect) { selection.newSelection(square, add = add); return }
-        val f = frames.frame ?: return
-        // An object already glowing on the frozen screen is exactly what the finger points at:
-        // take its box directly, before the accessibility picture and the detector.
-        val marked = if (Prefs.markObjects) lens.objectMarks.hit(tapX, tapY) else null
-        if (marked != null) {
-            if (marked != square) lens.refineSelection(marked)
-            selection.newSelection(marked, add = add)
-            return
-        }
-        val frameArea = f.width.toFloat() * f.height
-        // Pictures from this overlay's own capture only; a read that has not arrived yet gives none.
-        // A picture covering most of the screen is a window or a container, not the object tapped.
-        val region = reader.imageAt(tapX, tapY)
-            ?.takeIf { org.quesel.core.vision.TapTarget.isPicture(it.width(), it.height(), f.width, f.height) }
-        fun show(r: RectF) { if (r != square) lens.refineSelection(r) }
-        fun prompt() {
-            if (!SmartSelect.ready)
-                activity.downloadPrompt(SmartSelect.missing(), activity.getString(R.string.ov_smart_select_model)) { }
-        }
-        var placed = false
-        // The square is answered at once and replaced when the object box arrives: one area, re-run.
-        fun deliver(r: RectF, after: (() -> Unit)? = null) {
-            if (placed) selection.editSelection(r) else selection.newSelection(r, after, add)
-            placed = true
-        }
-        if (!SmartSelect.ready) {
-            // Without the model the accessibility picture and the straight-edge rectangle still
-            // work; the detector is offered after this selection has been answered.
-            val base = region?.let { RectF(it) } ?: square
-            show(base)
-            if (region != null) { deliver(base) { prompt() }; return }
-            frames.onWork {
-                if (my.isCancelled) return@onWork
-                val box = runSafely {
-                    val side = minOf(800, f.width, f.height)
-                    val left = (tapX - side / 2f).toInt().coerceIn(0, f.width - side)
-                    val top = (tapY - side / 2f).toInt().coerceIn(0, f.height - side)
-                    // A tap already replaced by a newer one stops before the crop and the finder.
-                    if (my.isCancelled) null else {
-                        val crop = frames.pixelsFast(Rect(left, top, left + side, top + side))
-                        if (my.isCancelled) null else org.quesel.core.vision.RegionFinder.find(crop, tapX - left, tapY - top)
-                            ?.let { RectF(it.left + left, it.top + top, it.right + left, it.bottom + top) }
-                    }
-                }.getOrNull()
-                App.ui {
-                    if (my.isCancelled || activity.isDestroyed || lens.selection != square) return@ui
-                    val r = box ?: square
-                    show(r)
-                    deliver(r) { prompt() }
-                }
-            }
-            return
-        }
-        // A small picture or icon is exactly the object; no need to spend a model run on it.
-        if (region != null && region.width() * region.height() < frameArea * 0.06f) {
-            val r = RectF(region); show(r); deliver(r); return
-        }
-        // A local action may start on the square and run again on the refined box; an upload may
-        // not (it would send the screen twice), so it waits for the box, up to 1.5 s. A long
-        // capture never uploads its frame, so it needs no such wait.
-        val cloudFrame = OcrUploadPolicy.cloudEligible(frames.kind)
-        val uploads = Prefs.afterSelection == SelectionAction.IMAGE || (cloudFrame && activity.online && CloudOcr.ready && Net.allowed(Feature.OCR)) ||
-            (Prefs.afterSelection == SelectionAction.TRANSLATE && activity.actions.translationMayUpload())
-        var started = false
-        // The timeout belongs to the tap's generation: the next tap or the overlay closing
-        // removes it, and the worker removes it when the box arrives first.
-        val timeout = my.postDelayed(if (uploads) 1500 else 140) {
-            if (!my.isCancelled && !activity.isDestroyed && lens.selection == square) { started = true; deliver(square) }
-        }
-        frames.onWork {
-            if (my.isCancelled) return@onWork
-            val result = runSafely {
-                val side = minOf(800, f.width, f.height)
-                val left = (tapX - side / 2f).toInt().coerceIn(0, f.width - side)
-                val top = (tapY - side / 2f).toInt().coerceIn(0, f.height - side)
-                // Ten rapid taps coalesce to the latest: an old one stops before the crop and the
-                // native inference, not only before publishing its box.
-                if (my.isCancelled) null else {
-                    val crop = frames.pixelsFast(Rect(left, top, left + side, top + side))
-                    if (my.isCancelled) null else {
-                        val box = SmartSelect.select(crop, tapX - left, tapY - top,
-                            region?.let { RectF(it.left - left, it.top - top, it.right - left, it.bottom - top) })
-                        val mapped = region?.let { RectF(it) }
-                        when {
-                            // The detector found nothing smaller than the picture: the whole picture is the object.
-                            mapped != null && (box == null || box.width * box.height >= mapped.width() * mapped.height() * 0.92f) -> mapped
-                            box != null -> RectF(box.left + left, box.top + top, box.right + left, box.bottom + top)
-                            else -> null
-                        }
-                    }
-                }
-            }.getOrNull()
-            App.ui {
-                if (my.isCancelled || activity.isDestroyed) return@ui
-                my.remove(timeout)
-                if (result != null && lens.selection == square && !(started && uploads)) {
-                    lens.refineSelection(result)
-                    deliver(result)
-                } else if (!started && lens.selection == square) deliver(square)
-            }
-        }
-    }
-
-
-    /** Removes the pending smart-selection timeout at teardown. */
-    fun release() { activity.smartGen.next() }
 }

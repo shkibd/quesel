@@ -10,11 +10,18 @@
     app:cardElevation="@dimen/overlay_card_elevation"
     app:shapeAppearance="?attr/shapeAppearanceCornerMedium">
 
-    <LinearLayout
-        android:id="@+id/selection_menu_row"
+    <!-- Three actions with long labels or a large font are wider than a small phone. -->
+    <HorizontalScrollView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="4dp" />
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/selection_menu_row"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="4dp" />
+    </HorizontalScrollView>
 </com.google.android.material.card.MaterialCardView>

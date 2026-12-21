@@ -5,18 +5,15 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.snackbar.Snackbar
@@ -40,12 +37,13 @@ import org.quesel.ui.lens.ChromeController
 import org.quesel.ui.lens.LensActions
 import org.quesel.ui.lens.MenuController
 import org.quesel.ui.lens.ScreenReader
+import org.quesel.ui.lens.ObjectPass
 import org.quesel.ui.lens.PanelController
-import org.quesel.ui.lens.ResultKind
 import org.quesel.ui.lens.ResultsRenderer
 import org.quesel.ui.lens.SelectionAnswer
 import org.quesel.ui.lens.SelectionController
 import org.quesel.ui.lens.ShareActions
+import org.quesel.ui.lens.TapSelection
 import org.quesel.ui.lens.WorkController
 
 /**
@@ -118,6 +116,8 @@ class LensActivity : AppCompatActivity() {
     internal val translationRoute = org.quesel.core.net.TranslationRoute()
     internal lateinit var selection: SelectionController
     internal lateinit var answers: SelectionAnswer
+    internal lateinit var taps: TapSelection
+    internal lateinit var objects: ObjectPass
     internal lateinit var actions: LensActions
     internal lateinit var chatActions: ChatActions
     internal lateinit var share: ShareActions
@@ -169,6 +169,8 @@ class LensActivity : AppCompatActivity() {
         actions = LensActions(this)
         chatActions = ChatActions(this)
         share = ShareActions(this)
+        objects = ObjectPass(this)
+        taps = TapSelection(this, selection)
         answers = SelectionAnswer(this, selection)
         selection.answers = answers
         chrome = ChromeController(this)

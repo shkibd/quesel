@@ -3698,23 +3698,35 @@
    ]
   },
   {
-    "id": "select-picodet",
-    "kind": "vision",
-    "title": "Object selection (PP-PicoDet 320, Apache-2.0 weights; ncnn conversion BSD-3-Clause)",
-    "files": [
-      {
-        "name": "picodet.param",
-        "url": "https://raw.githubusercontent.com/Qengineering/PP-PicoDet-ncnn-Raspberry-Pi-4/e778b08a49dac7bbc8db24330f1c0ebafa452e83/picodet_s_320_coco_lcnet-opt.param",
-        "sha256": "bd1c2a5ea3b6e6cbf6eecacb5dd074965367798e804b87a79b0a0d2c92f6535a",
-        "size": 27314
-      },
-      {
-        "name": "picodet.bin",
-        "url": "https://raw.githubusercontent.com/Qengineering/PP-PicoDet-ncnn-Raspberry-Pi-4/e778b08a49dac7bbc8db24330f1c0ebafa452e83/picodet_s_320_coco_lcnet-opt.bin",
-        "sha256": "a8dc8836acbacb1258c9a391675326186cface6dde95ba6f916f8014af645963",
-        "size": 4707224
-      }
-    ]
+   "id": "edgetam",
+   "kind": "vision",
+   "title": "Object outlines (EdgeTAM, Apache-2.0)",
+   "files": [
+    {
+     "name": "encoder.param",
+     "url": "edgetam/edgetam_enc_1024x448.ncnn.param",
+     "sha256": "d5284469ccc96f3e698ddbc47ca428d0358dddbda64f6315801965315612acf8",
+     "size": 21482
+    },
+    {
+     "name": "encoder.bin",
+     "url": "edgetam/edgetam_enc_1024x448.ncnn.bin",
+     "sha256": "cd301ca40c4f4e016cdd18aee8564caffa2d82df57720bba4a027d8d14bab9d3",
+     "size": 9831364
+    },
+    {
+     "name": "decoder.param",
+     "url": "edgetam/edgetam_dec_n5_1024x448.ncnn.param",
+     "sha256": "60a65480be1a8c9770b1eed9466393c50f9b67f4869028e68ef4287c664ff186",
+     "size": 17066
+    },
+    {
+     "name": "decoder.bin",
+     "url": "edgetam/edgetam_dec_n5_1024x448.ncnn.bin",
+     "sha256": "fb2e1292fdf941b9de4e07bbf9cab92fcbc29977bf60069196ce345281fc6c7d",
+     "size": 11815352
+    }
+   ]
   }
  ]
 }

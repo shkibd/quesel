@@ -133,8 +133,8 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
     /** Whether the pre-read future finished successfully. */
     fun preReadDone(): Boolean = screenRead?.let { it.isDone && !it.isCompletedExceptionally && !it.isCancelled } == true
 
-    /** Runs [block] when the pre-read ends; the caller checks on the UI thread that it still wants it. */
-    fun thenPreRead(block: (List<TextLine>) -> Unit) { screenRead?.thenAccept { block(it.lines) } }
+    /** Runs [block] when the pre-read has ended, however it ended, or at once without one; on any thread. */
+    fun afterPreRead(block: () -> Unit) { screenRead?.whenComplete { _, _ -> block() } ?: block() }
 
     /** The picture the accessibility tree reported at [x], [y], when it has arrived. */
     fun imageAt(x: Float, y: Float): android.graphics.RectF? = appRead?.getNow(null)?.imageAt(x, y)

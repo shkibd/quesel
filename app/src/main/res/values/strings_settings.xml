@@ -150,7 +150,9 @@
     <string name="set_smart_select">Smart selection on tap</string>
     <string name="set_smart_select_summary">Taps select the object under your finger (a product, plant, face or picture) instead of a fixed square. Falls back to the square when nothing is found; the object model is a one-time download</string>
     <string name="set_mark_objects">Glow objects when the overlay opens</string>
-    <string name="set_mark_objects_summary">Outline the objects on the frozen screen and let a tap select exactly one. Runs on the device with the same object model as smart selection; nothing is uploaded. Off also skips the extra work when the overlay opens</string>
+    <string name="set_mark_objects_summary">Draws a light along the edges of the objects in the pictures on screen, and a tap inside one selects exactly that object. Runs on the device with the same model as smart selection; nothing is uploaded</string>
+    <string name="set_object_alone">Search objects without their background</string>
+    <string name="set_object_alone_summary">An image search sends only the object you tapped, on white, and not what is around it. The selection\'s toolbar changes it for one search</string>
     <string name="set_find_codes">Find QR codes and barcodes</string>
     <string name="set_find_codes_summary">Scans the frozen screen on device as soon as it opens</string>
     <string name="set_text_classifier">Use Android\'s text classifier</string>
@@ -274,6 +276,7 @@
     <string name="set_yesterday">Yesterday</string>
     <string name="set_delete_entry">Delete this entry?</string>
     <string name="set_deleted">Deleted</string>
+    <string name="set_undo">Undo</string>
     <string name="set_could_not_delete">Could not delete</string>
     <string name="set_history_empty_short">History is empty</string>
     <string name="set_search_image">Search image</string>
@@ -385,8 +388,8 @@
     <string name="set_benchmark">Benchmark</string>
     <string name="set_benchmark_summary">Measures on-device latency and memory with synthetic content</string>
     <string name="set_running">Running…</string>
-    <string name="set_object_selection">Object selection (PP-PicoDet, Apache-2.0)</string>
-    <string name="set_object_summary">The object under a tap in the overlay; the fixed square is used when nothing is found</string>
+    <string name="set_object_selection">Object outlines</string>
+    <string name="set_object_summary">Finds the object under a tap and its edges; a fixed square is used without it</string>
     <string name="set_models_search_summary">Text recognition scripts, translation models, engine, threads</string>
     <string name="set_text_search_summary">Scripts and speed modes</string>
     <string name="set_translation_search_summary">Offline language packs</string>

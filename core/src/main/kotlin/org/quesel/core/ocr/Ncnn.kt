@@ -8,24 +8,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Text recognition engine: Tencent ncnn (BSD-3-Clause), bundled as the official prebuilt
- * `libncnn.so` and called through Quesel's small JNI shim ([NcnnJni]). Pre- and post-processing
- * stay in Kotlin ([OcrNet]).
- */
-object Ncnn {
-    /** Hands the freed buffers of a full-screen read back to the system (bionic M_PURGE). */
-    fun purge() {
-        // Purging is best effort: a missing native library must never fail a read.
-        try {
-            NcnnJni.ensureLoaded()
-        } catch (e: UnsatisfiedLinkError) {
-            return
-        }
-        NcnnJni.purge()
-    }
-}
-
-/**
  * One network (`.param` text or file + `.bin` weights) running on the CPU with its thread count.
  *
  * Safe to call [run]/[runAll]/[classify] from several threads: each run has its own extractor,
@@ -63,7 +45,7 @@ class NcnnNet private constructor(created: Long, private val fp16: Boolean? = nu
      * storage and arithmetic, false plain fp32 (the outline encoder loses edge accuracy in fp16).
      */
     constructor(param: File, bin: File, threads: Int, fp16: Boolean) :
-        this(createWith(param.path, bin.path, threads, fp16), fp16)
+        this(create(param.path, bin.path, threads, fp16, fp16), fp16)
 
     private val arith get() = fp16 ?: fp16Arith
     private val storage get() = fp16 ?: fp16Storage
@@ -104,34 +86,13 @@ class NcnnNet private constructor(created: Long, private val fp16: Boolean? = nu
         steps
     } }
 
-    /** One input of [runInputs]: an ncnn blob name, its data and its ncnn shape (c, h, w; fewer for 1D/2D). */
-    class Input(val name: String, val data: FloatArray, vararg val shape: Int)
-
     /** Runs a network with several named inputs and reads the outputs at [indices]. */
-    fun runInputs(inputs: List<Input>, indices: IntArray): List<Pair<FloatArray, IntArray>> = timed { guarded {
+    fun runInputs(inputs: List<NcnnInput>, indices: IntArray): List<Pair<FloatArray, IntArray>> = timed { guarded {
         val shapes = IntArray(inputs.size * 4)
-        inputs.forEachIndexed { i, input ->
-            val s = input.shape
-            require(s.size in 1..3) { "ncnn input ${input.name}: 1 to 3 dims" }
-            shapes[i * 4] = s.size
-            shapes[i * 4 + 1] = if (s.size == 3) s[0] else 1
-            shapes[i * 4 + 2] = if (s.size >= 2) s[s.size - 2] else 1
-            shapes[i * 4 + 3] = s[s.size - 1]
-        }
-        val data = arrayOfNulls<FloatArray>(indices.size)
-        val outShapes = IntArray(indices.size * 5)
-        val t0 = System.nanoTime()
-        try {
-            val n = NcnnJni.runInputs(handle, Array(inputs.size) { inputs[it].name }, Array(inputs.size) { inputs[it].data },
-                shapes, arith, storage, indices, data, outShapes)
-            if (n != indices.size) throw IOException("ncnn returned $n of ${indices.size} outputs")
-        } finally {
-            extractNanos.addAndGet(System.nanoTime() - t0)
-        }
-        indices.indices.map { i ->
-            val found = data[i] ?: throw IOException("ncnn returned an empty output")
-            found to intArrayOf(outShapes[i * 5 + 3], outShapes[i * 5 + 2], outShapes[i * 5 + 1])
-        }
+        inputs.forEachIndexed { i, input -> input.shapeInto(shapes, i * 4) }
+        val names = Array(inputs.size) { inputs[it].name }
+        val tensors = Array(inputs.size) { inputs[it].data }
+        collect(indices) { data, out -> NcnnJni.runInputs(handle, names, tensors, shapes, arith, storage, indices, data, out) }
     } }
 
     /**
@@ -177,29 +138,29 @@ class NcnnNet private constructor(created: Long, private val fp16: Boolean? = nu
     fun stats(): String { val s = "${calls.get()} calls, ${nanos.get() / 1_000_000} ms in run, ${extractNanos.get() / 1_000_000} ms in ncnn"
         calls.set(0); nanos.set(0); extractNanos.set(0); return s }
 
-    private fun execute(input: FloatArray, shape: IntArray, indices: IntArray): List<Pair<FloatArray, IntArray>> {
-        val c = shape[1]
-        val h = shape[2]
-        val w = shape[3]
+    private fun execute(input: FloatArray, shape: IntArray, indices: IntArray): List<Pair<FloatArray, IntArray>> =
+        collect(indices) { data, out ->
+            NcnnJni.run(handle, input, shape[1], shape[2], shape[3], arith, storage, indices, data, out)
+        }
+
+    /** Lets [native] fill the output arrays for [indices] and pairs each tensor with its shape. */
+    private inline fun collect(indices: IntArray, native: (Array<FloatArray?>, IntArray) -> Int): List<Pair<FloatArray, IntArray>> {
         val data = arrayOfNulls<FloatArray>(indices.size)
         val shapes = IntArray(indices.size * 5)
         val t0 = System.nanoTime()
         try {
-            val n = NcnnJni.run(handle, input, c, h, w, arith, storage, indices, data, shapes)
+            val n = native(data, shapes)
             if (n != indices.size) throw IOException("ncnn returned $n of ${indices.size} outputs")
         } finally {
             extractNanos.addAndGet(System.nanoTime() - t0)
         }
         return indices.indices.map { i ->
             val found = data[i] ?: throw IOException("ncnn returned an empty output")
-            val dims = shapes[i * 5]
-            val ow = shapes[i * 5 + 1]
-            val oh = shapes[i * 5 + 2]
-            val oc = shapes[i * 5 + 3]
+            val (dims, w, h) = shapes.slice(i * 5 until i * 5 + 3)
             found to when {
-                dims >= 3 -> intArrayOf(oc, oh, ow)
-                dims == 2 -> intArrayOf(oh, ow)
-                else -> intArrayOf(ow)
+                dims >= 3 -> intArrayOf(shapes[i * 5 + 3], h, w)
+                dims == 2 -> intArrayOf(h, w)
+                else -> intArrayOf(w)
             }
         }
     }
@@ -218,25 +179,15 @@ class NcnnNet private constructor(created: Long, private val fp16: Boolean? = nu
         @Volatile var fp16Arith = true
         @Volatile var fp16Storage = true
 
-        private fun create(param: String, bin: String, threads: Int): Long {
-            NcnnJni.ensureLoaded()
-            val created = NcnnJni.netCreate(param, bin, threads, fp16Arith, fp16Storage)
-            if (created == 0L) throw IOException("Could not load ${File(param).name}")
-            return created
-        }
+        private fun create(param: String, bin: String, threads: Int, arith: Boolean = fp16Arith, storage: Boolean = fp16Storage): Long =
+            created(File(param).name) { NcnnJni.netCreate(param, bin, threads, arith, storage) }
 
-        private fun createWith(param: String, bin: String, threads: Int, fp16: Boolean): Long {
-            NcnnJni.ensureLoaded()
-            val created = NcnnJni.netCreate(param, bin, threads, fp16, fp16)
-            if (created == 0L) throw IOException("Could not load ${File(param).name}")
-            return created
-        }
+        private fun createFromMemory(param: ByteArray, bin: String, threads: Int): Long =
+            created("the bundled .param") { NcnnJni.netCreateFromMemory(param, bin, threads, fp16Arith, fp16Storage) }
 
-        private fun createFromMemory(param: ByteArray, bin: String, threads: Int): Long {
+        private inline fun created(what: String, native: () -> Long): Long {
             NcnnJni.ensureLoaded()
-            val created = NcnnJni.netCreateFromMemory(param, bin, threads, fp16Arith, fp16Storage)
-            if (created == 0L) throw IOException("Could not load the bundled .param")
-            return created
+            return native().also { if (it == 0L) throw IOException("Could not load $what") }
         }
 
         /** Pins the calling thread (and ncnn's threads it starts) to 0 = all, 1 = little, 2 = big cores. */

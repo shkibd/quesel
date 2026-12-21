@@ -119,7 +119,9 @@
     <string name="ov_online_ocr_hint_using_device">Online text recognition needs a Google Cloud API key with the Vision API enabled. Using on-device recognition.</string>
     <string name="ov_cloud_ocr_blocked">Online text recognition is blocked by the network rules. Using on-device recognition.</string>
     <string name="ov_recognize_text_on_device">Recognize text on device</string>
-    <string name="ov_smart_select_model">Select objects on tap · PP-PicoDet (Apache-2.0)</string>
+    <string name="ov_smart_select_model">Find the object under your finger · EdgeTAM (Apache-2.0)</string>
+    <string name="ov_object_only">Object only</string>
+    <string name="ov_whole_area">Whole area</string>
     <string name="ov_google_cloud_vision">Google Cloud Vision</string>
     <string name="ov_on_device_ocr">On-device OCR</string>
     <string name="ov_read_in_advance">read in advance</string>

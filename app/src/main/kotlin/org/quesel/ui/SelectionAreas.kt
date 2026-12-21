@@ -27,6 +27,10 @@ class SelectionAreas {
         var on = true
         /** Image-pixel form of [rectF], computed so the two geometry forms cannot disagree. */
         val rect: Rect get() = rectF.toImageRect()
+        /** The object a tap found here; null for a drawn or resized area. */
+        var found: org.quesel.core.vision.ObjectOutline? = null
+        /** An image search sends only [found], on white, instead of the whole rectangle. */
+        var alone = org.quesel.Prefs.objectAlone
         var text: String? = null
         /** The translation route this action began with; null when no safe plan could be kept. */
         var translationPlan: org.quesel.core.net.TranslationPlan? = null
@@ -72,6 +76,8 @@ class SelectionAreas {
     val current: Area? get() = areas.getOrNull(active)
     /** The areas that are on, in order: what the image search and the AI chat send. */
     val selected: List<Area> get() = areas.filter { it.on }
+    /** The edge of the object an image search of [rect] sends alone; null when it sends the whole rectangle. */
+    fun aloneIn(rect: Rect): FloatArray? = areas.firstOrNull { it.alone && it.rect == rect }?.found?.loop
     val size: Int get() = areas.size
     val canAdd: Boolean get() = areas.size < MAX
 

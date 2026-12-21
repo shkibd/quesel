@@ -5,6 +5,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.quesel.BuildConfig
 import org.quesel.core.ml.PackKind
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -22,5 +23,15 @@ class ModelCatalogTest {
             assertEquals(pack.files.sumOf { it.size }, pack.size)
         }
         assertTrue(Models.runtimeVersion.isNotBlank())
+    }
+
+    @Test fun everyDownloadHasAnAddressThisBuildCanUse() {
+        for (pack in Models.packs) {
+            val hosted = pack.id == Outlines.PACK
+            assertEquals(pack.id, !hosted || BuildConfig.OCR6T_BASE_URL.isNotEmpty(), pack.downloadable)
+            if (pack.downloadable) for (f in pack.files) assertTrue(f.url, "://" in f.url)
+        }
+        // A pack that cannot be downloaded must not be offered.
+        assertEquals(Models.pack(Outlines.PACK)?.downloadable == true, Outlines.missing().isNotEmpty())
     }
 }

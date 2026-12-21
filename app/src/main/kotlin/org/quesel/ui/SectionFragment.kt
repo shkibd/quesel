@@ -1,6 +1,5 @@
 package org.quesel.ui
 
-import android.Manifest
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
@@ -84,8 +83,8 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         }
         for ((kind, kd) in Theming.FILTER_COLORS) findPreference<Preference>(kd.first)?.isVisible = f == kind
         findPreference<Preference>("theme_bg_custom")?.isVisible = Prefs.themeBackground == ThemeBackground.CUSTOM
-        // The markers stand or fall with smart selection: without a tap that uses them they are noise.
-        findPreference<Preference>("mark_objects")?.isVisible = Prefs.smartSelect
+        // These stand or fall with smart selection: without a tap that uses them they are noise.
+        listOf("mark_objects", "object_alone").forEach { findPreference<Preference>(it)?.isVisible = Prefs.smartSelect }
         findPreference<Preference>("theme_mode")?.isEnabled = Prefs.themeBackground != ThemeBackground.CUSTOM
         findPreference<Preference>("theme_black")?.isEnabled = Prefs.themeBackground != ThemeBackground.CUSTOM
         listOf("capture_strength", "capture_grain").forEach { findPreference<Preference>(it)?.isVisible = f != CaptureFilter.NONE }

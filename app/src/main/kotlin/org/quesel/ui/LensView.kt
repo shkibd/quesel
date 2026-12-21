@@ -19,6 +19,8 @@ import android.view.View
 import android.view.ViewConfiguration
 import com.google.android.material.color.MaterialColors
 import org.quesel.ml.Code
+import org.quesel.ui.lens.AreaMarks
+import org.quesel.ui.lens.AreaShape
 import org.quesel.ui.lens.LensBadges
 import org.quesel.ui.lens.LensMode
 import org.quesel.ui.lens.LensEffects
@@ -79,6 +81,8 @@ class LensView(c: Context) : View(c) {
     /** Every selected area in image pixels and the one being edited; badges show when there are several. */
     var areas: List<RectF> = emptyList(); set(v) { field = v; invalidate() }
     var active = 0; set(v) { field = v; invalidate() }
+    /** Per area, the object it was snapped to; null where none is known. */
+    internal var shapes: List<AreaShape?> = emptyList(); set(v) { field = v; invalidate() }
     /** The next gesture starts another area instead of moving the active one. */
     var addMode = false
     var busy = false; set(v) { field = v; effects.busy = v; invalidate() }
@@ -154,6 +158,7 @@ class LensView(c: Context) : View(c) {
     private val effects = LensEffects(this, primary, tertiary)
     /** The objects found on the frozen screen at open: their glow and the tap hit test. */
     internal val objectMarks = ObjectMarks(this)
+    private val areaMarks = AreaMarks(d, primary)
     private val textSelection = TextSelection(
         this, d, primary,
         toImage = { x, y -> toImage(x, y) },
@@ -176,8 +181,7 @@ class LensView(c: Context) : View(c) {
     private var dragCorner = -1
     private var downX = 0f; private var downY = 0f
     private val tmp = RectF(); private val pts = FloatArray(2)
-    /** Scratch rects for per-area drawing: onDraw must not allocate for every area and frame. */
-    private val areaTmp = RectF(); private val selView = RectF()
+    private val selView = RectF()
     private var lastTickX = 0f; private var lastTickY = 0f
     private var lassoTicked = false
     /** Bounds scratch for drawing code highlights: onDraw must not allocate per code and frame. */
@@ -333,12 +337,6 @@ class LensView(c: Context) : View(c) {
     /** [r] (frame pixels) in this view's coordinates. */
     fun mapToView(r: RectF): RectF = RectF().also { m.mapRect(it, r) }
 
-    /** [r] (frame pixels) into [out], this view's coordinates: drawing code reuses one scratch rect. */
-    internal fun mapToView(r: RectF, out: RectF): RectF = out.also { m.mapRect(it, r) }
-
-    /** [p] (frame pixels) into [out], this view's coordinates. */
-    internal fun mapToView(p: android.graphics.Path, out: android.graphics.Path) = p.transform(m, out)
-
     override fun onDraw(c: Canvas) {
         val f = frame ?: return
         if (f.isRecycled) return
@@ -359,7 +357,7 @@ class LensView(c: Context) : View(c) {
             else { val n = c.saveLayer(null, overlayLayerPaint); drawOverlays(c); c.restoreToCount(n) }
         }
         effects.drawIntro(c)
-        objectMarks.draw(c)
+        objectMarks.draw(c, m, frameScale)
         val sel = selection
         if (translations) {
             // The overlays stay visible under the selection: translated words are washed, and a
@@ -377,14 +375,7 @@ class LensView(c: Context) : View(c) {
             // Undim every word with one clipped frame draw, not one full-screen draw per word.
             textSelection.draw(c, m, f, framePaint, wordsT)
         } else if (sel != null) {
-            val r = toView(sel, selView)
-            c.save()
-            if (areas.size > 1) areas.forEachIndexed { i, a -> c.clipOutRect(if (i == active) r else toView(a, areaTmp)) } else c.clipOutRect(r)
-            dimPaint.alpha = (0x66 * selT).toInt()
-            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dimPaint); dimPaint.alpha = 0x66; c.restore()
-            if (areas.size > 1) for (i in areas.indices) if (i != active) {
-                val o = toView(areas[i], areaTmp); c.drawRoundRect(o, 6 * d, 6 * d, cornerPaint)
-            }
+            areaMarks.draw(c, m, areas, shapes, active, toView(sel, selView), selT)
             drawSelectionMarks(c, sel)
         } else if (busy) effects.drawBusyScan(c)
 
@@ -468,6 +459,7 @@ class LensView(c: Context) : View(c) {
                 dragCorner = if (addMode) -1 else selection?.let { cornerAt(it, x, y) } ?: -1
                 if (dragCorner >= 0) {
                     lastTickX = x; lastTickY = y
+                    shapes = shapes.mapIndexed { i, s -> s.takeIf { i != active } } // a resized area is no longer that object
                     Haptics.tick(this, HapticFeedbackConstants.CLOCK_TICK)
                 } else {
                     codeAt(x, y)?.let { code ->

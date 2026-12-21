@@ -33,9 +33,9 @@ class ModelsGeneralFragment : ModelPackFragment() {
             title = getString(R.string.set_benchmark); summary = getString(R.string.set_benchmark_summary); isIconSpaceReserved = false
             setOnPreferenceClickListener { p -> p.summary = getString(R.string.set_running); App.bg.execute { val r = Bench.run(); App.ui { if (isAdded) p.summary = r } }; true }
         })
-        category(screen, getString(R.string.set_object_selection)) {
-            Models.packs.filter { it.kindType == PackKind.VISION }.forEach { addPreference(item(it.id, it.title,
-                getString(R.string.set_object_summary))) }
+        val vision = Models.packs.filter { it.kindType == PackKind.VISION && (it.downloadable || Models.installed(it.id)) }
+        if (vision.isNotEmpty()) category(screen, getString(R.string.set_object_selection)) {
+            vision.forEach { addPreference(item(it.id, it.title, getString(R.string.set_object_summary))) }
         }
     }
 

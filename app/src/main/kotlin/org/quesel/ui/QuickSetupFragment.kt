@@ -33,7 +33,7 @@ import org.quesel.ml.LocalOcr
 import org.quesel.ml.Models
 import org.quesel.ml.Ocr6tDownload
 import org.quesel.ml.Ocr6tOcr
-import org.quesel.ml.SmartSelect
+import org.quesel.ml.Outlines
 import org.quesel.net.Net
 
 /**
@@ -152,7 +152,7 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
             Models.packs.firstOrNull { it.kindType == PackKind.MT && it.bergamot && it.src == s && it.tgt == t }
                 ?.let { Offer(it.id, it.title, it.size, null, true) }
         }
-        val extra = listOfNotNull(Models.pack(SmartSelect.PACK)?.let {
+        val extra = listOfNotNull(Models.pack(Outlines.PACK)?.takeIf { it.downloadable || Outlines.ready }?.let {
             Offer(it.id, getString(R.string.set_setup_object_model), it.size, null, Prefs.smartSelect)
         })
         offers = ocr + mt + extra
@@ -176,8 +176,8 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
     private fun rows() {
         val root = view ?: return
         fill(root.findViewById(R.id.ocr_list), offers.filter { it.script != null })
-        fill(root.findViewById(R.id.mt_list), offers.filter { it.script == null && it.id != SmartSelect.PACK })
-        fill(root.findViewById(R.id.extra_list), offers.filter { it.id == SmartSelect.PACK })
+        fill(root.findViewById(R.id.mt_list), offers.filter { it.script == null && it.id != Outlines.PACK })
+        fill(root.findViewById(R.id.extra_list), offers.filter { it.id == Outlines.PACK })
         showProgress()
     }
 

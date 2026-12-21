@@ -30,7 +30,7 @@ bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
   -Wl,--gc-sections -Wl,--icf=safe \
   -Wl,--build-id=sha1 -Wl,-z,max-page-size=16384 -Wl,-soname,libquesel_ncnn.so \
   -o "$out/libquesel_ncnn.so" \
-  "$root/jni/quesel_ncnn_jni.cpp" "$root/jni/quesel_ncnn_api.cpp"
+  "$root"/jni/*.cpp
 "$bin/llvm-strip" --strip-unneeded "$out/libquesel_ncnn.so"
 # Both packaged libraries must depend only on Android system libraries.
 "$root/../../tools/check_android_so.sh" "$bin/llvm-readelf" "$out/libncnn.so" "$out/libquesel_ncnn.so"
