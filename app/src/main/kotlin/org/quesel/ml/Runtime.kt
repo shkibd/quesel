@@ -34,14 +34,15 @@ object Runtime {
 
     /**
      * A cached ncnn network; re-arms the idle timer. [recognizer]: a recognition network, whose
-     * threads a test sweep can override; the detector always gets [threads]. Only inside [use].
+     * threads a test sweep can override; the detector always gets [threads]. [fp16] fixes the
+     * network's precision instead of the global knobs. Only inside [use].
      */
-    fun ncnn(param: File, bin: File, threads: Int, recognizer: Boolean = true): NcnnNet {
+    fun ncnn(param: File, bin: File, threads: Int, recognizer: Boolean = true, fp16: Boolean? = null): NcnnNet {
         check(busy > 0 || !BuildConfig.DEBUG) { "Runtime.ncnn outside Runtime.use" }
         touch()
         return nets.get(param.path) {
             val t = if (recognizer) DebugOptions.recThreads ?: threads else threads
-            NcnnNet(param, bin, t)
+            if (fp16 == null) NcnnNet(param, bin, t) else NcnnNet(param, bin, t, fp16)
         }
     }
 

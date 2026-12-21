@@ -261,6 +261,86 @@ JNIEXPORT jint JNICALL Java_org_quesel_core_ocr_NcnnJni_run(JNIEnv* env, jclass,
     QN_CATCH(env, -1)
 }
 
+// Runs a network with several named inputs (the outline decoder takes five). inShapes holds
+// [dims, c, h, w] per input; outputs are filled as in run().
+JNIEXPORT jint JNICALL Java_org_quesel_core_ocr_NcnnJni_runInputs(JNIEnv* env, jclass, jlong value,
+                                                                  jobjectArray inNames, jobjectArray inputs,
+                                                                  jintArray inShapes, jboolean fp16Arith,
+                                                                  jboolean fp16Storage, jintArray indices,
+                                                                  jobjectArray outData, jintArray outShapes) {
+    QN_TRY
+    NetHandle* net = acquireHandle(value);
+    if (net == nullptr) {
+        throwJava(env, "java/lang/IllegalStateException", "the network is closed");
+        return -1;
+    }
+    if (!require(env, inNames, "input names") || !require(env, inputs, "input tensors") ||
+        !require(env, inShapes, "input shapes") || !require(env, indices, "output indices") ||
+        !require(env, outData, "output arrays") || !require(env, outShapes, "output shapes")) {
+        return -1;
+    }
+    const jsize nIn = env->GetArrayLength(inNames);
+    const jsize count = env->GetArrayLength(indices);
+    if (nIn <= 0 || env->GetArrayLength(inputs) < nIn || env->GetArrayLength(inShapes) < nIn * 4 ||
+        count <= 0 || env->GetArrayLength(outData) < count || env->GetArrayLength(outShapes) < count * 5) {
+        throwJava(env, "java/lang/IllegalArgumentException", "ncnn input or output arrays are too small");
+        return -1;
+    }
+    Run run;
+    if (!makeExtractor(env, net, run, fp16Arith, fp16Storage, false)) return -1;
+    std::vector<MatGuard> mats(static_cast<size_t>(nIn));
+    std::vector<jint> dims(static_cast<size_t>(nIn) * 4);
+    env->GetIntArrayRegion(inShapes, 0, nIn * 4, dims.data());
+    if (env->ExceptionCheck()) return -1;
+    for (jsize i = 0; i < nIn; ++i) {
+        auto name = static_cast<jstring>(env->GetObjectArrayElement(inNames, i));
+        auto data = static_cast<jfloatArray>(env->GetObjectArrayElement(inputs, i));
+        const std::string n = name != nullptr ? utf8(env, name) : std::string();
+        const jint* d = dims.data() + static_cast<size_t>(i) * 4;
+        const bool ok = name != nullptr && prepareMat(env, mats[static_cast<size_t>(i)], data, d[0], d[1], d[2], d[3]);
+        if (name != nullptr) env->DeleteLocalRef(name);
+        if (data != nullptr) env->DeleteLocalRef(data);
+        if (!ok) {
+            if (!env->ExceptionCheck()) throwJava(env, "java/lang/NullPointerException", "ncnn input name");
+            return -1;
+        }
+        if (a.ncnn_extractor_input(run.extractor.ex, n.c_str(), mats[static_cast<size_t>(i)].mat) != 0) {
+            throwJava(env, "java/io/IOException", "ncnn input failed");
+            return -1;
+        }
+    }
+    jint* ids = env->GetIntArrayElements(indices, nullptr);
+    jint* shapes = env->GetIntArrayElements(outShapes, nullptr);
+    if (ids == nullptr || shapes == nullptr) {
+        if (ids != nullptr) env->ReleaseIntArrayElements(indices, ids, JNI_ABORT);
+        if (shapes != nullptr) env->ReleaseIntArrayElements(outShapes, shapes, JNI_ABORT);
+        return -1;
+    }
+    jint done = 0;
+    for (jsize i = 0; i < count && !env->ExceptionCheck(); ++i) {
+        const jint index = ids[i];
+        if (index < 0 || static_cast<size_t>(index) >= net->outputs.size()) {
+            throwJava(env, "java/lang/IllegalArgumentException", "ncnn output index out of range");
+            break;
+        }
+        MatGuard out;
+        if (a.ncnn_extractor_extract(run.extractor.ex, net->outputs[static_cast<size_t>(index)].c_str(),
+                                     &out.mat) != 0) {
+            throwJava(env, "java/io/IOException", "ncnn inference failed");
+            break;
+        }
+        jfloatArray array = readOutput(env, out.mat, shapes + i * 5);
+        if (array == nullptr) break;
+        env->SetObjectArrayElement(outData, i, array);
+        env->DeleteLocalRef(array);
+        ++done;
+    }
+    env->ReleaseIntArrayElements(indices, ids, JNI_ABORT);
+    env->ReleaseIntArrayElements(outShapes, shapes, 0);
+    return done;
+    QN_CATCH(env, -1)
+}
+
 // Recognition in one call: forward, greedy CTC argmax on the Mat, per-step ids and scores out.
 // Returns the number of steps, or -steps when the caller's arrays are smaller than the output
 // (the caller grows them and calls again). The steps x classes tensor stays in native memory.

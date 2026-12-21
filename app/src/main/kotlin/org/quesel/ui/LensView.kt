@@ -336,6 +336,9 @@ class LensView(c: Context) : View(c) {
     /** [r] (frame pixels) into [out], this view's coordinates: drawing code reuses one scratch rect. */
     internal fun mapToView(r: RectF, out: RectF): RectF = out.also { m.mapRect(it, r) }
 
+    /** [p] (frame pixels) into [out], this view's coordinates. */
+    internal fun mapToView(p: android.graphics.Path, out: android.graphics.Path) = p.transform(m, out)
+
     override fun onDraw(c: Canvas) {
         val f = frame ?: return
         if (f.isRecycled) return

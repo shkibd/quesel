@@ -5,6 +5,7 @@ import org.quesel.App
 import org.quesel.BuildConfig
 import org.quesel.Prefs
 import org.quesel.runSafely
+import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.vision.ObjectDetector
 import org.quesel.core.vision.ScreenObjects
 import org.quesel.ui.LensActivity
@@ -42,6 +43,7 @@ object ScreenObjectsRunner {
                             if (found.isNotEmpty()) work.post {
                                 if (!activity.isDestroyed) activity.lens.objectMarks.set(found)
                             }
+                            if (found.isNotEmpty() && ObjectOutlines.ready) outline(activity, work, img, found)
                         }
                     }
                 }
@@ -50,5 +52,18 @@ object ScreenObjectsRunner {
                 if (BuildConfig.DEBUG) android.util.Log.w("Quesel", "object markers failed", result.exceptionOrNull())
             }
         }
+    }
+
+    /** Prototype: replaces the boxes' glow with outlines that follow each object, when the outline networks are present. */
+    private fun outline(activity: LensActivity, work: org.quesel.Work, img: ArgbImage, found: List<ScreenObjects.Marker>) {
+        val t0 = SystemClock.elapsedRealtime()
+        val result = runSafely { ObjectOutlines.trace(img, found) { work.isCancelled } }
+        val loops = result.getOrNull()
+        if (BuildConfig.DEBUG) {
+            if (result.isFailure) android.util.Log.w("Quesel", "object outlines failed", result.exceptionOrNull())
+            else android.util.Log.d("Quesel", "outlines: ${found.size} objects, ${SystemClock.elapsedRealtime() - t0} ms")
+        }
+        if (loops == null || work.isCancelled) return
+        work.post { if (!activity.isDestroyed) activity.lens.objectMarks.setOutlines(found, loops) }
     }
 }

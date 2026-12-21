@@ -124,6 +124,8 @@ bool loadApi(JNIEnv* env, const char* path) {
     NEED(ncnn_extractor_destroy);
     NEED(ncnn_extractor_input);
     NEED(ncnn_extractor_extract);
+    NEED(ncnn_mat_create_1d);
+    NEED(ncnn_mat_create_2d);
     NEED(ncnn_mat_create_3d);
     NEED(ncnn_mat_destroy);
     NEED(ncnn_mat_get_dims);
@@ -293,26 +295,35 @@ bool makeExtractor(JNIEnv* env, NetHandle* net, Run& run, jboolean fp16Arith, jb
 }
 
 bool prepareInput(JNIEnv* env, Run& run, jfloatArray input, jint c, jint h, jint w) {
+    return prepareMat(env, run.in, input, 3, c, h, w);
+}
+
+bool prepareMat(JNIEnv* env, MatGuard& mat, jfloatArray input, jint dims, jint c, jint h, jint w) {
     if (input == nullptr) {
         throwJava(env, "java/lang/NullPointerException", "ncnn input");
         return false;
     }
+    if (dims < 3) c = 1;
+    if (dims < 2) h = 1;
     const jlong plane = static_cast<jlong>(w) * h;
     const jlong length = env->GetArrayLength(input);
     // Divide instead of multiplying plane * c so an adversarial shape cannot wrap jlong.
-    if (c <= 0 || h <= 0 || w <= 0 || plane > length / c) {
+    if (dims < 1 || dims > 3 || c <= 0 || h <= 0 || w <= 0 || plane > length / c) {
         throwJava(env, "java/lang/IllegalArgumentException", "ncnn input shape does not match the tensor");
         return false;
     }
-    run.in.mat = a.ncnn_mat_create_3d(w, h, c, nullptr);
-    if (run.in.mat == nullptr) {
+    mat.mat = dims == 1 ? a.ncnn_mat_create_1d(w, nullptr)
+            : dims == 2 ? a.ncnn_mat_create_2d(w, h, nullptr)
+            : a.ncnn_mat_create_3d(w, h, c, nullptr);
+    if (mat.mat == nullptr) {
         throwJava(env, "java/lang/OutOfMemoryError", "ncnn input mat");
         return false;
     }
     jfloat* src = env->GetFloatArrayElements(input, nullptr);
     if (src == nullptr) return false;
-    float* dst = static_cast<float*>(a.ncnn_mat_get_data(run.in.mat));
-    const size_t cstep = a.ncnn_mat_get_cstep(run.in.mat);
+    float* dst = static_cast<float*>(a.ncnn_mat_get_data(mat.mat));
+    // 1D and 2D Mats are one contiguous plane; only 3D Mats pad each channel (cstep).
+    const size_t cstep = dims == 3 ? a.ncnn_mat_get_cstep(mat.mat) : static_cast<size_t>(plane);
     if (cstep < static_cast<size_t>(plane)) {
         env->ReleaseFloatArrayElements(input, src, JNI_ABORT);
         throwJava(env, "java/lang/IllegalStateException", "ncnn input mat has an unexpected stride");

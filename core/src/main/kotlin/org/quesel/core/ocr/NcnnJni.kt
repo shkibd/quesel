@@ -76,6 +76,16 @@ object NcnnJni {
     ): Int
 
     /**
+     * One forward pass with several named inputs; [inShapes] holds four ints per input (dims, c,
+     * h, w; dims 1 uses w only, dims 2 h and w). Outputs as in [run].
+     */
+    @JvmStatic external fun runInputs(
+        handle: Long, inNames: Array<String>, inputs: Array<FloatArray>, inShapes: IntArray,
+        fp16Arith: Boolean, fp16Storage: Boolean,
+        outIndices: IntArray, data: Array<FloatArray?>, shapes: IntArray,
+    ): Int
+
+    /**
      * Forward and CTC greedy argmax in native code. Returns the number of steps, or -steps when
      * [ids]/[scores] are smaller than the output (grow them and call again).
      */

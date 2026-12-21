@@ -34,7 +34,7 @@ object Ncnn {
  * when the last one returns, so a close can never pull the net out from under an extractor.
  * Closing twice is a no-op.
  */
-class NcnnNet private constructor(created: Long) : OcrNet, Closeable {
+class NcnnNet private constructor(created: Long, private val fp16: Boolean? = null) : OcrNet, Closeable {
     private val handle: Long
     /** Every output the network exposes, in ncnn's order (object detectors have one per head). */
     val outputs: List<String>
@@ -57,6 +57,16 @@ class NcnnNet private constructor(created: Long) : OcrNet, Closeable {
 
     /** A network from a `.param` file and its `.bin` weights file. */
     constructor(param: File, bin: File, threads: Int) : this(create(param.path, bin.path, threads))
+
+    /**
+     * A network with its own precision instead of the global knobs: [fp16] true runs fp16
+     * storage and arithmetic, false plain fp32 (the outline encoder loses edge accuracy in fp16).
+     */
+    constructor(param: File, bin: File, threads: Int, fp16: Boolean) :
+        this(createWith(param.path, bin.path, threads, fp16), fp16)
+
+    private val arith get() = fp16 ?: fp16Arith
+    private val storage get() = fp16 ?: fp16Storage
 
     /**
      * A network whose param text is already in memory (a bundled rewrite read from the APK),
@@ -84,14 +94,44 @@ class NcnnNet private constructor(created: Long) : OcrNet, Closeable {
         val h = shape[2]
         val w = shape[3]
         val t0 = System.nanoTime()
-        var steps = NcnnJni.classify(handle, input, c, h, w, fp16Arith, fp16Storage, out.ids, out.scores)
+        var steps = NcnnJni.classify(handle, input, c, h, w, arith, storage, out.ids, out.scores)
         if (steps < 0) {
             out.ensure(-steps)
-            steps = NcnnJni.classify(handle, input, c, h, w, fp16Arith, fp16Storage, out.ids, out.scores)
+            steps = NcnnJni.classify(handle, input, c, h, w, arith, storage, out.ids, out.scores)
         }
         extractNanos.addAndGet(System.nanoTime() - t0)
         if (steps < 0) throw IOException("ncnn returned no recognition output")
         steps
+    } }
+
+    /** One input of [runInputs]: an ncnn blob name, its data and its ncnn shape (c, h, w; fewer for 1D/2D). */
+    class Input(val name: String, val data: FloatArray, vararg val shape: Int)
+
+    /** Runs a network with several named inputs and reads the outputs at [indices]. */
+    fun runInputs(inputs: List<Input>, indices: IntArray): List<Pair<FloatArray, IntArray>> = timed { guarded {
+        val shapes = IntArray(inputs.size * 4)
+        inputs.forEachIndexed { i, input ->
+            val s = input.shape
+            require(s.size in 1..3) { "ncnn input ${input.name}: 1 to 3 dims" }
+            shapes[i * 4] = s.size
+            shapes[i * 4 + 1] = if (s.size == 3) s[0] else 1
+            shapes[i * 4 + 2] = if (s.size >= 2) s[s.size - 2] else 1
+            shapes[i * 4 + 3] = s[s.size - 1]
+        }
+        val data = arrayOfNulls<FloatArray>(indices.size)
+        val outShapes = IntArray(indices.size * 5)
+        val t0 = System.nanoTime()
+        try {
+            val n = NcnnJni.runInputs(handle, Array(inputs.size) { inputs[it].name }, Array(inputs.size) { inputs[it].data },
+                shapes, arith, storage, indices, data, outShapes)
+            if (n != indices.size) throw IOException("ncnn returned $n of ${indices.size} outputs")
+        } finally {
+            extractNanos.addAndGet(System.nanoTime() - t0)
+        }
+        indices.indices.map { i ->
+            val found = data[i] ?: throw IOException("ncnn returned an empty output")
+            found to intArrayOf(outShapes[i * 5 + 3], outShapes[i * 5 + 2], outShapes[i * 5 + 1])
+        }
     } }
 
     /**
@@ -145,7 +185,7 @@ class NcnnNet private constructor(created: Long) : OcrNet, Closeable {
         val shapes = IntArray(indices.size * 5)
         val t0 = System.nanoTime()
         try {
-            val n = NcnnJni.run(handle, input, c, h, w, fp16Arith, fp16Storage, indices, data, shapes)
+            val n = NcnnJni.run(handle, input, c, h, w, arith, storage, indices, data, shapes)
             if (n != indices.size) throw IOException("ncnn returned $n of ${indices.size} outputs")
         } finally {
             extractNanos.addAndGet(System.nanoTime() - t0)
@@ -181,6 +221,13 @@ class NcnnNet private constructor(created: Long) : OcrNet, Closeable {
         private fun create(param: String, bin: String, threads: Int): Long {
             NcnnJni.ensureLoaded()
             val created = NcnnJni.netCreate(param, bin, threads, fp16Arith, fp16Storage)
+            if (created == 0L) throw IOException("Could not load ${File(param).name}")
+            return created
+        }
+
+        private fun createWith(param: String, bin: String, threads: Int, fp16: Boolean): Long {
+            NcnnJni.ensureLoaded()
+            val created = NcnnJni.netCreate(param, bin, threads, fp16, fp16)
             if (created == 0L) throw IOException("Could not load ${File(param).name}")
             return created
         }

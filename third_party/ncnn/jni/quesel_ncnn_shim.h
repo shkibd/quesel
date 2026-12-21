@@ -63,6 +63,8 @@ struct Api {
     void (*ncnn_extractor_destroy)(ncnn_extractor_t);
     int (*ncnn_extractor_input)(ncnn_extractor_t, const char*, const ncnn_mat_t);
     int (*ncnn_extractor_extract)(ncnn_extractor_t, const char*, ncnn_mat_t*);
+    ncnn_mat_t (*ncnn_mat_create_1d)(int, ncnn_allocator_t);
+    ncnn_mat_t (*ncnn_mat_create_2d)(int, int, ncnn_allocator_t);
     ncnn_mat_t (*ncnn_mat_create_3d)(int, int, int, ncnn_allocator_t);
     void (*ncnn_mat_destroy)(ncnn_mat_t);
     int (*ncnn_mat_get_dims)(const ncnn_mat_t);
@@ -145,6 +147,8 @@ void throwJava(JNIEnv* env, const char* cls, const std::string& message);
 std::string utf8(JNIEnv* env, jstring s);
 
 bool prepareInput(JNIEnv* env, Run& run, jfloatArray input, jint c, jint h, jint w);
+/** Fills [mat] from [input] with [dims] 1 (w), 2 (h, w) or 3 (c, h, w); false after a Java exception. */
+bool prepareMat(JNIEnv* env, MatGuard& mat, jfloatArray input, jint dims, jint c, jint h, jint w);
 bool makeExtractor(JNIEnv* env, NetHandle* net, Run& run, jboolean fp16Arith,
                    jboolean fp16Storage, bool reuse);
 bool forward(JNIEnv* env, NetHandle* net, Run& run);

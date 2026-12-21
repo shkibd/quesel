@@ -133,13 +133,13 @@ for p in "${patch_files[@]}"; do
 done
 
 # ---- layers --------------------------------------------------------------------------------
-# Only the layers Quesel's OCR/selection networks use (models.json, assets/ncnn-lat) plus those
+# Only the layers Quesel's OCR/selection/outline networks use (models.json, assets/ncnn-lat) plus those
 # ncnn creates internally; another layer fails to load, add it here with the model. With
 # NCNN_INT8=OFF no model needs the int8 Quantize/Dequantize/Requantize layers.
 KEEP_LAYERS="BinaryOp Convolution ConvolutionDepthWise HardSwish Split Swish Reshape Gemm LayerNorm
   Pooling HardSigmoid Permute GELU MultiHeadAttention Input Concat Squeeze Softmax Interp Reduction
   Deconvolution Sigmoid Padding ExpandDims BatchNorm Packing Cast Crop Flatten InnerProduct Clip ReLU
-  Mish Bias Scale Noop MemoryData Eltwise UnaryOp QueselLatV1"
+  Mish Bias Scale Noop MemoryData Eltwise UnaryOp QueselLatV1 SDPA MatMul Slice"
 layer_flags=()
 while read -r layer; do
   [[ " $(echo $KEEP_LAYERS) " == *" $layer "* ]] || layer_flags+=("-DWITH_LAYER_${layer,,}=OFF")
