@@ -12,6 +12,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 - [Translation](#translation)
 - [AI assistant](#ai-assistant)
 - [Capture modes and pins](#capture-modes-and-pins)
+- [Sound](#sound)
 - [Network and privacy](#network-and-privacy)
 - [Backup and reset](#backup-and-reset)
 - [About Quesel](#about-quesel)
@@ -70,10 +71,11 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
   - **Select text**: every word selectable; the text bar has Copy, Search, Translate, Share, Select all and an action for a detected link, address, date, price or other item; the panel's checked **Text** chip leaves the mode.
   - **Translate screen**: translation drawn over the original text; tap to compare; a drag circles a region over the translation, and the **Circle to select** button in the bar turns that off or on.
   - **Select text** and **Translate screen** combine: the translation's words and the text left untranslated are selectable, and a tap on no word shows the original, whose words are then selectable.
-- The floating bar has a pull-up arrow under it that opens the full panel; with a word selection the frozen screen slides up so the selection stays above the panel, and the panel rises just enough to keep the search field above the keyboard.
+- The floating bar has an arrow under it that hides the controls or opens the full panel (**Bottom arrow**); with a word selection the frozen screen slides up so the selection stays above the panel, and the panel rises just enough to keep the search field above the keyboard.
 - **More** menu, growing out of its button: **Long screenshot**, **Live translate** (service running), **Save**, **Share**, **History**, **Settings**; starting **Live translate** from the floating bar turns the bar into the live translation bar.
 - A capture started while the overlay is open (a tile, the assistant gesture) closes the overlay first and captures the app underneath.
-- Chips follow **Action order**, only applicable: **Search image**, **AI chat**, **Read text** (the transcription, with Copy, when the text is already read), **Translate**, **Search text**, **Save**, **Share**; the toolbar has **Pin** and **Select more**.
+- Chips follow **Action order**, only applicable: **Search image**, **AI chat**, **Read text** (the transcription, with Copy, when the text is already read), **Translate**, **Search text**, **Save**, **Share**; the toolbar has **Pin**, **Select more** and, for an object found by a tap, **Object only** / **Whole area**.
+- Objects in the pictures on screen get a light along their own edges, and a tap inside one selects it. **Object only** makes an image search send just that object, on white; **Whole area** sends the rectangle around it. Switching while the results of an image search are open repeats the search. Landscape screens and long screenshots get no lights, but a tap there still finds the object.
 - **Save** writes the selection or whole screen as PNG to Pictures/Quesel; **Share** sends a JPEG through the system share sheet from memory, dropped after two minutes; no storage permission.
 ### Overlay settings
 | Setting | Choices | Default |
@@ -85,6 +87,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Screen button in the search bar** | Search the screen image, Transcribe the screen, Translate the screen, Ask an AI chat about the screen | Search the screen image |
 | **Action order** | drag to reorder the seven actions | Search image, AI chat, Read text, Translate, Search text, Save, Share |
 | **Panel style** | Bottom panel, Floating bar | Floating bar |
+| **Bottom arrow** | Hides the controls, Opens the panel | Hides the controls |
 | **Show the panel when opened** | on, off | on |
 | **Close button** | on, off | on |
 | **Settings button in the overlay** | on, off | off |
@@ -101,11 +104,13 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Use the apps' own text** | on, off | on |
 | **Read the screen in advance** | on, off | on |
 | **Smart selection on tap** | on, off | on |
+| **Glow objects when the overlay opens** | on, off | on |
+| **Search objects without their background** | on, off | off |
 | **Find QR codes and barcodes** | on, off | on |
 | **Use Android's text classifier** | on, off | on |
 
 - **Use the apps' own text**: exact accessibility text at capture, on device; text in pictures is still read with OCR. **Read the screen in advance**: whole-screen OCR on open, using extra battery.
-- **Smart selection on tap**: object under the finger instead of a square, with fallback; the object model is a one-time download. **Find QR codes and barcodes**: scans and outlines codes on open.
+- **Smart selection on tap**: object under the finger instead of a square, with fallback; the object model is a one-time download. **Glow objects when the overlay opens** needs the same model and works after the screen has been read; on a screen without pictures it does nothing. **Search objects without their background** is the starting choice for **Object only**. **Find QR codes and barcodes**: scans and outlines codes on open.
 - **Use Android's text classifier**: selected text goes to the platform classifier (Android System Intelligence on phones with Google services, otherwise the maker's service) for extra date and address chips; off keeps text inside Quesel, with only its own patterns. Language identification never uses it.
 ### Codes and detected details
 - Formats: QR Code, Data Matrix, Aztec, PDF417, EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39 and ITF.
@@ -182,7 +187,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Benchmark** | action | — |
 
 - **Threads** sets the inference thread count and unloads models when changed; **Free model memory after idle (s)** is how long models stay loaded after the last use; **Benchmark** measures latency and memory and shows the result in its summary.
-- The object-selection model (PP-PicoDet, Apache-2.0) is used by **Smart selection on tap**; the **On-device models** overview shows installed packs, space used, models in memory and a summary per page; models are app-private and excluded from Android backups, and a pack is removed from its row.
+- The object outline model (EdgeTAM, Apache-2.0) is used by **Smart selection on tap** and the object glow; the **On-device models** overview shows installed packs, space used, models in memory and a summary per page; models are app-private and excluded from Android backups, and a pack is removed from its row.
 
 ## Web search
 - Web search opens the chosen provider with the query, in a locked-down in-app WebView or as a Custom Tab in the default browser; the result page's provider row switches provider while keeping the query.
@@ -217,7 +222,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 
 ## Image search
 - Image search uploads the selection to a reverse image search provider and shows that provider's result page; it runs from **Search image**, the screen button set to image search, or **After selecting a region** set to Search the image.
-- The upload is the cropped selection, downscaled and re-encoded as JPEG without EXIF or other metadata; several areas are combined into one image; words in the search field are passed to Google Lens, Bing and Yandex, while TinEye and custom endpoints take no words.
+- The upload is the cropped selection (or only the tapped object, see **Object only**), downscaled and re-encoded as JPEG without EXIF or other metadata; several areas are combined into one image; words in the search field are passed to Google Lens, Bing and Yandex, while TinEye and custom endpoints take no words.
 ### Image search settings
 | Setting | Choices | Default |
 |---|---|---|
@@ -234,7 +239,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 
 ## History
 - Local history of searches, translations, image searches, AI chats and opened codes; the **Search history** row opens it; it is grouped by day and stored app-private, excluded from Android backups and the settings export.
-- Toolbar search; tap to reopen a result page (overlay or browser, per settings) or copy a translation; long-press or swipe deletes; the toolbar has clear history and a settings shortcut.
+- Toolbar search; tap to reopen a result page (overlay or browser, per settings) or copy a translation; long-press or swipe deletes, and a swipe can be undone; the toolbar has clear history and a settings shortcut.
 - A result address too long to keep is built again from the query when reopened (web searches with a built-in provider, Google Translate's page); an entry whose text was cut, or whose page cannot be built again (SearXNG, a custom search, uploads), shows **Shortened** and is only copied.
 ### History settings
 | Setting | Choices | Default |
@@ -301,6 +306,11 @@ In **Overlay**:
 - **Scroll direction**: **Ask each time** (default), **Down, from here to the end**, **Up, from here to the top** or **Both ways, the whole page from the top**; a fixed direction starts without the menu.
 - **Scrolling pace**: **Normal** waits 0.9 s after each scroll; **Slow, for pages that load as they scroll** waits 2 s.
 
+## Sound
+Capturing sound is in place, searching with it is not yet: the page only tests a capture.
+- **Capture source**: **Playback (what is playing)** (default) or **Microphone**.
+- **Test capture** records 5 seconds through the chosen source; the audio stays in memory.
+
 ## Network and privacy
 ### Network settings
 | Setting | Choices | Default |
@@ -312,10 +322,12 @@ In **Overlay**:
 | **Online translation** | Allowed, Unmetered networks only, Blocked | Allowed |
 | **AI assistant and chats** | Allowed, Unmetered networks only, Blocked | Allowed |
 | **Model downloads** | Allowed, Unmetered networks only, Blocked | Unmetered networks only |
+| **Hide copied text** | on, off | off |
 | **Keep results in memory** | 0–240 minutes, steps of 5 | 30 minutes |
 | **Data used** | tap to reset the counters | — |
 
 - **Offline mode** blocks every request, including model and blocklist downloads; the per-feature rows apply before any connection; **Model downloads** also covers blocklists and the optional ONNX Runtime.
+- **Hide copied text** marks what Quesel copies as private: Android 13 and newer shows dots in the copy preview, and keyboards that respect the marker keep it out of their clipboard history.
 - **Keep results in memory** reuses identical answers for web, image and AI results and for translations, and 0 disables the cache; **Data used** shows sent and received bytes including model downloads and resets on tap.
 ### What stays on the device
 - Screenshots stay in memory and are discarded when the overlay closes, except history thumbnails, an explicit **Save**, **Share** (JPEG from memory, dropped after two minutes) and pins (until the service stops); text recognition and on-device translation run on the device, and the apps' own text is read at capture time only.

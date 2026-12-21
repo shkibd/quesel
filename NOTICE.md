@@ -30,7 +30,7 @@ against their SHA-256 before use.
 | What | License | From |
 |---|---|---|
 | PP-OCRv5 / PP-OCRv6 text detection and recognition models (PaddlePaddle) | Apache-2.0 | ncnn conversions by huggingface.co/qefro/pp-OCRv5-6-ncnn, checked against PaddlePaddle's official models |
-| PP-PicoDet 320 object detector (PaddleDetection) | Apache-2.0 weights; BSD-3-Clause conversion | Qengineering's ncnn conversion |
+| EdgeTAM object outlines (Meta Platforms, Inc.) | Apache-2.0 | Our ncnn conversion of the official checkpoint (github.com/facebookresearch/EdgeTAM) for a fixed 1024 × 448 input |
 | Firefox Translations models (Mozilla) | MPL-2.0 | Firefox's own model CDN |
 | Opus-MT multilingual → English (Helsinki-NLP) | CC-BY 4.0 | ONNX export by Xenova on Hugging Face |
 | ONNX Runtime native library (Microsoft) | MIT | The official Maven Central AAR; only needed for the Opus-MT fallback |
