@@ -141,8 +141,11 @@ object Engines {
     /** Whether at least one endpoint is set up; the AI translation engine and the chat need one. */
     val aiConfigured get() = AiEndpoints.usable.isNotEmpty()
 
-    /** One chat completion; [jpegs] are sent as separate image parts. Works with OpenAI, OpenRouter, Ollama, llama.cpp, vLLM... */
-    /** [key] is read only on a cache miss (see [AiChat.ask]), after the cache key's key revision. */
+    /**
+     * One chat completion; [jpegs] are sent as separate image parts. Works with OpenAI, OpenRouter,
+     * Ollama, llama.cpp, vLLM... [key] is read only on a cache miss (see [AiChat.ask]), after the
+     * cache key's key revision.
+     */
     fun ask(endpoint: AiEndpoint, key: () -> String?, prompt: String, jpegs: List<ByteArray>,
             feature: Feature = Feature.AI, cancellation: Cancellation = Cancellation.NONE): String =
         AiChat.ask(endpoint, key, prompt, jpegs, feature, cancellation = cancellation)

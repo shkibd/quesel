@@ -75,7 +75,7 @@ object ScreenText {
         val width = metrics.widthPixels
         val height = metrics.heightPixels
         // WindowManager and its metrics are read here, on the main thread; the walk only gets values.
-        val (topBar, bottomBar) = ScreenTextReader.bars(svc)
+        val (topBar, bottomBar) = systemBarInsets(svc)
         val p = Pending()
         // Only an untaken read is superseded: a taken one is being used by an open overlay.
         pending?.cancelled = true

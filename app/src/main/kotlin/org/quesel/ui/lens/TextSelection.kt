@@ -29,7 +29,6 @@ internal class TextSelection(
     primary: Int,
     /** Maps a touch point to frame pixels (the view's inverse matrix). */
     private val toImage: (Float, Float) -> FloatArray,
-    /** A tap outside the words: the activity may open a code under the finger. */
     /** A tap away from the words: true when a code chip under it took the tap. */
     private val onCodeAt: (Float, Float) -> Boolean,
 ) {

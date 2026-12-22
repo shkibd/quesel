@@ -1,14 +1,14 @@
 package org.quesel.core.capture
 
 /**
- * The screen edge a trigger strip sits on; [wire] is the `trig_<id>_edge` setting and [label]
- * the settings row. An unknown stored value falls back to [BOTTOM] (see `Trigger.edgeSide`).
+ * The screen edge a trigger strip sits on; [wire] is the `trig_<id>_edge` setting.
+ * An unknown stored value falls back to [BOTTOM] (see `Trigger.edgeSide`).
  */
-enum class TriggerEdge(val wire: String, val label: String) {
-    BOTTOM("bottom", "Bottom"),
-    TOP("top", "Top"),
-    LEFT("left", "Left"),
-    RIGHT("right", "Right"),
+enum class TriggerEdge(val wire: String) {
+    BOTTOM("bottom"),
+    TOP("top"),
+    LEFT("left"),
+    RIGHT("right"),
     ;
 
     /** A strip on the left or right edge runs vertically. */

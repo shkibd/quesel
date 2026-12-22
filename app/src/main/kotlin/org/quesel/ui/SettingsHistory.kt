@@ -39,6 +39,3 @@ internal fun SectionFragment.setupHistory() {
             .setNegativeButton(R.string.set_cancel, null).show(); true
     }
 }
-
-/** Backup page: the controller is registered by [SectionFragment] at construction time. */
-internal fun SectionFragment.setupBackup() = settingsBackup.setup()

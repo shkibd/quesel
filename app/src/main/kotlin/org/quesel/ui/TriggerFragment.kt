@@ -11,6 +11,7 @@ import com.google.android.material.slider.Slider
 import java.util.Locale
 import org.quesel.R
 import org.quesel.capture.Trigger
+import org.quesel.capture.nameRes
 import org.quesel.core.capture.CaptureMode
 import org.quesel.core.capture.TriggerEdge
 import org.quesel.core.capture.TriggerGesture
@@ -52,7 +53,7 @@ class TriggerFragment : M3PreferenceFragment() {
             ListPreference(ctx).apply { entries = names; entryValues = values; summaryProvider = ListPreference.SimpleSummaryProvider.getInstance() }
                 .add(key, title, default)
         androidx.preference.SwitchPreferenceCompat(ctx).add("enabled", ctx.getString(R.string.set_on), true)
-        list("edge", ctx.getString(R.string.set_edge), TriggerEdge.BOTTOM.wire, TriggerEdge.entries.map { it.label }.toTypedArray(),
+        list("edge", ctx.getString(R.string.set_edge), TriggerEdge.BOTTOM.wire, TriggerEdge.entries.map { ctx.getString(it.nameRes) }.toTypedArray(),
             TriggerEdge.entries.map { it.wire }.toTypedArray())
         list("gesture", ctx.getString(R.string.set_gesture), TriggerGesture.HOLD.wire, resources.getStringArray(R.array.set_trigger_gestures),
             TriggerGesture.entries.map { it.wire }.toTypedArray())

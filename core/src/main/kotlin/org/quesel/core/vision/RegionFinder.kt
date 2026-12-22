@@ -12,8 +12,9 @@ import kotlin.math.min
  * of the tap; a box is returned only when all four sides are straight and long enough to be a
  * real surface rather than text or texture.
  *
- * This is the fallback for objects the COCO detector does not know, and the "region" half of
- * smart selection (a product tile, a picture in a feed) when the accessibility tree has nothing.
+ * This is the fallback where the outline network finds no object or is not installed, and the
+ * "region" half of smart selection (a product tile, a picture in a feed) when the accessibility
+ * tree has nothing.
  */
 object RegionFinder {
 

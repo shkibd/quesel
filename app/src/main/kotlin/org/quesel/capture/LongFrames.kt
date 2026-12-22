@@ -4,12 +4,6 @@ import android.graphics.Bitmap
 import org.quesel.core.ocr.LongShot
 
 /**
- * The status bar (with the cutout) and navigation bar heights in screen pixels: fixed rows of
- * every long-capture frame, even when the clock or an icon in them changes during the capture.
- */
-internal fun systemBars(svc: EdgeService): Pair<Int, Int> = systemBarInsets(svc)
-
-/**
  * Copies the stitched rows band by band and drops each band after it is copied, so the full
  * IntArray is never held next to the full bitmap (the stitcher used to return one).
  */

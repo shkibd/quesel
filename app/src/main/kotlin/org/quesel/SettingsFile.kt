@@ -1,6 +1,7 @@
 package org.quesel
 
 import org.json.JSONObject
+import org.quesel.core.settings.CleanupSteps
 import org.quesel.core.settings.ImportedSettings
 import org.quesel.core.settings.SettingType
 import org.quesel.core.settings.SettingsImport
@@ -34,9 +35,9 @@ object SettingsFile {
         internal val fileHasAfterSelect: Boolean,
     ) {
         /** What importing would change in the settings that decide where data goes, as key to new value. */
-        val changes: Map<String, String> = imported.values
-            .filter { (k, v) -> SettingsSensitivity.isSensitive(k) && Prefs.sp.all[k] != v }
-            .mapValues { it.value.toString() }
+        val changes: Map<String, String> = Prefs.sp.all.let { now ->
+            imported.values.filter { (k, v) -> SettingsSensitivity.isSensitive(k) && now[k] != v }.mapValues { it.value.toString() }
+        }
 
         /** The keys whose value in the file is invalid and will not be imported. */
         val skipped: List<String> get() = imported.skipped
@@ -139,22 +140,17 @@ object SettingsFile {
         }
         if (plan.removeAfterSelect) e.remove("after_select")
         e.apply()
-        val failures = ArrayList<String>()
-        cleanup("migration", failures) { Prefs.migrate() }
-        cleanup("endpoint keys", failures) { AiEndpoints.dropMovedKeys(endpointsBefore) }
-        // The LibreTranslate key belongs to its server: a file that moves the URL drops it.
-        if (Prefs.libreUrl != libreBefore && !AiEndpoints.sameServer(libreBefore, Prefs.libreUrl)) {
-            cleanup("LibreTranslate key", failures) { Vault.put(App.instance, "libre_key", null) }
-        }
+        val failures = CleanupSteps(listOf(
+            "migration" to { Prefs.migrate() },
+            "endpoint keys" to { AiEndpoints.dropMovedKeys(endpointsBefore) },
+            // The LibreTranslate key belongs to its server: a file that moves the URL drops it.
+            "LibreTranslate key" to {
+                if (Prefs.libreUrl != libreBefore && !AiEndpoints.sameServer(libreBefore, Prefs.libreUrl)) Vault.put(App.instance, "libre_key", null)
+            },
+        )).run()
         // A rejected value is named whatever the user chose for the sensitive settings: the file
         // could not supply it, so dropping it silently would hide a bad or partial export.
         return ImportResult(plan.applied, imported.skipped, failures)
-    }
-
-    /** Runs one idempotent cleanup step, retrying once; [failures] gets the step's name if it stays failed. */
-    private fun cleanup(name: String, failures: MutableList<String>, step: () -> Unit) {
-        if (runSafely(step).isSuccess) return
-        if (runSafely(step).isFailure) failures += name
     }
 
     /** What [importJson] applied, and the keys whose value was dropped or trimmed as invalid. */

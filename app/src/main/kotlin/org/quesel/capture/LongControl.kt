@@ -176,7 +176,6 @@ class LongControl(
             card.alpha = 0f; card.scaleX = 0.92f; card.scaleY = 0.92f
             card.post {
                 // Grows from its bottom edge, towards the middle of the screen.
-
                 card.pivotX = card.width / 2f; card.pivotY = card.height.toFloat()
                 card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(Motion.medium2(context).toLong())
                     .setInterpolator(Motion.standard(context)).start()

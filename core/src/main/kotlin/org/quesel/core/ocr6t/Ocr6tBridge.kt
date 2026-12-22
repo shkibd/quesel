@@ -108,7 +108,7 @@ object Ocr6tBridge {
 
     /**
      * Character centres as fractions of the line length, filled from the engine's word boxes so
-     * the overlay's word selection (`OcrTextWords` / `textWordsOf`) sees word-sized boxes.
+     * the overlay's word selection (`OcrTextWords`) sees word-sized boxes.
      * Spaces next to a word take that word's edge; a line without matching words falls back to
      * an even distribution.
      */

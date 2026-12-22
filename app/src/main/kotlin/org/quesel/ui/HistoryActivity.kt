@@ -45,8 +45,9 @@ import org.quesel.ui.lens.webBrowserIntent
 /**
  * The local search history: entries grouped by day, with the same actions the overlay offers.
  * Tapping an entry opens its result page (in the app's locked-down WebView or the browser, per
- * the settings) or copies a translation; long-pressing or swiping deletes one. The list is a
- * plain [RecyclerView]; nothing here touches the network except a result page the user opens.
+ * the settings) or copies a translation; long-pressing deletes one, and so does a swipe, which can
+ * be undone. The list is a plain [RecyclerView]; nothing here touches the network except a result
+ * page the user opens.
  */
 class HistoryActivity : AppCompatActivity() {
     private lateinit var list: RecyclerView

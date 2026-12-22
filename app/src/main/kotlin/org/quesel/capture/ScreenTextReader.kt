@@ -100,9 +100,6 @@ internal object ScreenTextReader {
         }
     }
 
-    /** Status bar and navigation bar heights, in screen pixels; call on the main thread. */
-    internal fun bars(svc: AccessibilityService): Pair<Int, Int> = systemBarInsets(svc)
-
     /**
      * Whether a node holds a password: the platform's flag, or an input type with a password
      * variation (custom and web views may set one without the accessibility flag). The variation

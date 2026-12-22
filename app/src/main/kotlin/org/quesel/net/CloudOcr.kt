@@ -32,8 +32,10 @@ object CloudOcr {
     /** Drops an expired parsed answer now: after the cache time was shortened. */
     fun sweepCache() = parsed.sweepNow()
 
-    /** [scale] maps image pixels back to frame pixels; [dx]/[dy] offset a cropped region. */
-    /** [cancelled] is checked through the last steps before transport: superseded work sends nothing. */
+    /**
+     * [scale] maps image pixels back to frame pixels; [dx]/[dy] offset a cropped region.
+     * [cancelled] is checked through the last steps before transport: superseded work sends nothing.
+     */
     fun run(jpeg: ByteArray, scale: Float, dx: Float = 0f, dy: Float = 0f, cancelled: () -> Boolean = { false }): List<TextLine> {
         val lines = if (Prefs.cacheMinutes <= 0) {
             // Caching was turned off since the last answer: its parsed screen goes now.

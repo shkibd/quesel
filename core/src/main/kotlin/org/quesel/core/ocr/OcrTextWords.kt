@@ -1,28 +1,18 @@
 package org.quesel.core.ocr
 
+import org.quesel.core.ui.BlockOrder
+
 /** A word with its box in image pixels and the index of the line it came from (reading order). */
 class OcrWord(val left: Float, val top: Float, val right: Float, val bottom: Float, val text: String, val line: Int)
 
 /** Splits OCR lines into words with image-space boxes using the CTC character positions. */
 object OcrTextWords {
     /**
-     * The overlay's base reading order: upright bounds, lines sorted by top, rows sharing half
-     * the smaller height, left to right within a row. This is the order word selection and the
-     * panel text were built on; the OCR pipeline has its own [TextLayout] order.
+     * The overlay's reading order ([BlockOrder]) over upright bounds: the order word selection and
+     * the panel text were built on. The OCR pipeline has its own [TextLayout] order.
      */
-    private fun overlayOrder(lines: List<TextLine>): List<TextLine> {
-        val sorted = lines.sortedBy { it.quad.bounds()[1] }
-        val rows = ArrayList<MutableList<TextLine>>()
-        var rowTop = 0f; var rowBottom = 0f
-        for (l in sorted) {
-            val b = l.quad.bounds()
-            val overlap = minOf(b[3], rowBottom) - maxOf(b[1], rowTop)
-            if (rows.isNotEmpty() && overlap >= 0.5f * minOf(b[3] - b[1], rowBottom - rowTop)) {
-                rows.last() += l; rowBottom = maxOf(rowBottom, b[3])
-            } else { rows += mutableListOf(l); rowTop = b[1]; rowBottom = b[3] }
-        }
-        return rows.flatMap { r -> r.sortedBy { it.quad.bounds()[0] } }
-    }
+    private fun overlayOrder(lines: List<TextLine>): List<TextLine> =
+        BlockOrder.order(lines.map { it.quad.bounds() }).map { lines[it] }
 
     fun words(lines: List<TextLine>, dx: Float = 0f, dy: Float = 0f): List<OcrWord> {
         val out = ArrayList<OcrWord>()

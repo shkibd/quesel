@@ -1,6 +1,6 @@
 package org.quesel.core.text
 
-/** One line of a text with its character range; [end] is the last character, inclusive. */
+/** One line of a text with its character range; [end] is the position after the last character. */
 data class TextLineSpan(val start: Int, val end: Int, val text: String)
 
 /**

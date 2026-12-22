@@ -87,7 +87,7 @@ class LongCapture(private val svc: EdgeService) {
         direction = dir
         settleMs = if (Prefs.longSlow) SLOW_SETTLE_MS else SETTLE_MS
         // Upward, a frame without overlap is a refresh or another screen rather than more page.
-        val (top, bottom) = systemBars(svc)
+        val (top, bottom) = systemBarInsets(svc)
         stitcher = LongShot.stitch(upward = dir == Direction.UP, jumps = dir != Direction.UP, top = top, bottom = bottom)
         // Without its pill a capture could not be stopped.
         if (control?.showRunning(if (dir == Direction.BOTH) svc.getString(R.string.ov_to_the_top) else dir.label(svc)) != true) {

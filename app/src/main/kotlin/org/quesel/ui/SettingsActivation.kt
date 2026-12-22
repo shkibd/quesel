@@ -12,6 +12,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.quesel.R
 import org.quesel.capture.Triggers
 import org.quesel.capture.describe
+import org.quesel.capture.nameRes
 import org.quesel.core.capture.TriggerEdge
 import org.quesel.core.settings.BubbleStyle
 import org.quesel.runSafely
@@ -52,7 +53,7 @@ internal fun SectionFragment.refreshTriggerList() {
         setOnPreferenceClickListener {
             val edges = TriggerEdge.entries
             MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.set_new_trigger_edge)
-                .setItems(edges.map { it.label }.toTypedArray()) { _, w -> Triggers.add(edges[w]); refreshTriggerList() }.show()
+                .setItems(edges.map { getString(it.nameRes) }.toTypedArray()) { _, w -> Triggers.add(edges[w]); refreshTriggerList() }.show()
             true
         }
     }

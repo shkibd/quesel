@@ -6,7 +6,7 @@ package org.quesel.core.ui
  * set is every slot that has arrived. Keeping the slots here makes one list for the whole run,
  * however many per-frame snapshots were drawn before it.
  */
-class OverlaySlots<T : Any>(private val count: Int) {
+class OverlaySlots<T : Any>(count: Int) {
     private val slots = arrayOfNulls<Any?>(count)
 
     /** Stores [block] at [index]; a repeated index replaces the earlier block. */
