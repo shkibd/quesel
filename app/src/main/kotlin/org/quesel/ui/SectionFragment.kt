@@ -75,20 +75,9 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
 
     /** Shows only the settings that apply to the current choices. */
     internal fun visibility() {
-        findPreference<Preference>("theme_custom")?.isVisible = Prefs.themeColor == ThemeColor.CUSTOM
-        val f = Prefs.captureFilter
-        findPreference<Preference>("capture_palette")?.isVisible = f == CaptureFilter.GLOW
-        listOf("capture_c1", "capture_c2", "capture_c3").forEach {
-            findPreference<Preference>(it)?.isVisible = f == CaptureFilter.GLOW && Prefs.capturePalette == CapturePalette.CUSTOM
-        }
-        for ((kind, kd) in Theming.FILTER_COLORS) findPreference<Preference>(kd.first)?.isVisible = f == kind
-        findPreference<Preference>("theme_bg_custom")?.isVisible = Prefs.themeBackground == ThemeBackground.CUSTOM
-        // These stand or fall with smart selection: without a tap that uses them they are noise.
-        listOf("mark_objects", "object_alone").forEach { findPreference<Preference>(it)?.isVisible = Prefs.smartSelect }
+        for (key in SettingVisibility.keys) findPreference<Preference>(key)?.isVisible = SettingVisibility.shows(key)
         findPreference<Preference>("theme_mode")?.isEnabled = Prefs.themeBackground != ThemeBackground.CUSTOM
         findPreference<Preference>("theme_black")?.isEnabled = Prefs.themeBackground != ThemeBackground.CUSTOM
-        listOf("capture_strength", "capture_grain").forEach { findPreference<Preference>(it)?.isVisible = f != CaptureFilter.NONE }
-        findPreference<Preference>("pull_action")?.isVisible = Prefs.floatingBar // only the floating bar has the arrow
         // Android before 13 ignores the marker; only keyboards that honour it can hide the text.
         findPreference<Preference>("copy_sensitive")?.summary =
             if (Build.VERSION.SDK_INT < 33) getString(R.string.set_copy_sensitive_summary_old)

@@ -6,15 +6,9 @@ import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.preference.Preference
 import java.util.Locale
-import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.capture.Triggers
 import org.quesel.core.capture.TriggerGesture
-import org.quesel.core.settings.BubbleStyle
-import org.quesel.core.settings.CaptureFilter
-import org.quesel.core.settings.CapturePalette
-import org.quesel.core.settings.ThemeBackground
-import org.quesel.core.settings.ThemeColor
 import org.xmlpull.v1.XmlPullParser
 
 /** Search across every settings page: XML pages, code-built pages and the trigger settings. */
@@ -80,21 +74,6 @@ class SearchFragment : M3PreferenceFragment() {
             return buildIndex(ctx.applicationContext, triggerIds).also { cache = it to triggerIds }
         }
 
-        /** Mirrors SectionFragment.visibility() for the keys the search can offer. */
-        private fun visibleKey(key: String?): Boolean = when {
-            key == null -> true
-            key == "theme_custom" -> Prefs.themeColor == ThemeColor.CUSTOM
-            key == "theme_bg_custom" -> Prefs.themeBackground == ThemeBackground.CUSTOM
-            key == "capture_palette" -> Prefs.captureFilter == CaptureFilter.GLOW
-            key == "capture_c1" || key == "capture_c2" || key == "capture_c3" ->
-                Prefs.captureFilter == CaptureFilter.GLOW && Prefs.capturePalette == CapturePalette.CUSTOM
-            key == "capture_strength" || key == "capture_grain" -> Prefs.captureFilter != CaptureFilter.NONE
-            key == "bubble_system_settings" -> Prefs.bubbleStyle == BubbleStyle.SYSTEM
-            else -> Theming.FILTER_COLORS.entries.firstOrNull { it.value.first == key }
-                ?.let { Prefs.captureFilter == it.key } ?: true
-        }
-
-
         private fun buildIndex(ctx: Context, triggerIds: List<String>): List<Entry> = buildList {
             val res = ctx.resources
             val root = res.getXml(R.xml.settings_root)
@@ -155,7 +134,7 @@ class SearchFragment : M3PreferenceFragment() {
                             else -> ({ page.fragment(title, key) })
                         }
                         prefs += Entry(title, key, prefTitle, attr(p, "summary") ?: "", group,
-                            visible = { visibleKey(key) }, open = open)
+                            visible = { SettingVisibility.shows(key) }, open = open)
                     }
                 } finally { p.close() }
                 add(Entry(title, null, title, "", "", open = { page.fragment(title) }))
