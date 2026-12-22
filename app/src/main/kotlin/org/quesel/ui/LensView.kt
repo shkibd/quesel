@@ -21,6 +21,7 @@ import com.google.android.material.color.MaterialColors
 import org.quesel.ml.Code
 import org.quesel.ui.lens.AreaMarks
 import org.quesel.ui.lens.AreaShape
+import org.quesel.ui.lens.CornerDrag
 import org.quesel.ui.lens.LensBadges
 import org.quesel.ui.lens.LensMode
 import org.quesel.ui.lens.LensEffects
@@ -178,7 +179,8 @@ class LensView(c: Context) : View(c) {
     private val path = Path(); private val cornerPath = Path()
     private var drawing = false
     private var pathBounds = RectF()
-    private var dragCorner = -1
+    private val corner = CornerDrag()
+    private var shapesFrom: List<AreaShape?> = emptyList() // what a cancelled corner drag goes back to
     private var downX = 0f; private var downY = 0f
     private val tmp = RectF(); private val pts = FloatArray(2)
     private val selView = RectF()
@@ -456,14 +458,13 @@ class LensView(c: Context) : View(c) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = x; downY = y
-                dragCorner = if (addMode) -1 else selection?.let { cornerAt(it, x, y) } ?: -1
-                if (dragCorner >= 0) {
-                    lastTickX = x; lastTickY = y
-                    shapes = shapes.mapIndexed { i, s -> s.takeIf { i != active } } // a resized area is no longer that object
+                val p = toImage(x, y)
+                // Checked in frame coordinates: 36 dp on screen around the nearest corner.
+                if (!addMode && selection?.let { corner.grab(it, p[0], p[1], 36 * d / frameScale) } == true) {
+                    lastTickX = x; lastTickY = y; shapesFrom = shapes
                     Haptics.tick(this, HapticFeedbackConstants.CLOCK_TICK)
                 } else {
                     codeAt(x, y)?.let { code ->
-                        dragCorner = -2
                         Haptics.tick(this, HapticFeedbackConstants.CONTEXT_CLICK)
                         onCode(code); return true
                     }
@@ -471,18 +472,14 @@ class LensView(c: Context) : View(c) {
                 }
             }
             MotionEvent.ACTION_MOVE -> {
-                if (dragCorner >= 0) {
-                    val s = selection ?: run { dragCorner = -1; invalidate(); return true }
+                if (corner.held) {
+                    val s = selection ?: run { corner.release(); invalidate(); return true }
                     val p = toImage(x, y)
+                    val first = !corner.moved
                     // 24 dp on screen, converted to the frame's pixels: a zoomed-out tall shot
                     // stores a larger minimum than a zoomed-in one would.
-                    val minS = 24 * d / scale()
-                    when (dragCorner) {
-                        0 -> { s.left = min(p[0], s.right - minS); s.top = min(p[1], s.bottom - minS) }
-                        1 -> { s.right = max(p[0], s.left + minS); s.top = min(p[1], s.bottom - minS) }
-                        2 -> { s.right = max(p[0], s.left + minS); s.bottom = max(p[1], s.top + minS) }
-                        3 -> { s.left = min(p[0], s.right - minS); s.bottom = max(p[1], s.top + minS) }
-                    }
+                    if (!corner.drag(s, p[0], p[1], touchSlop / frameScale, 24 * d / frameScale)) return true
+                    if (first) shapes = shapes.mapIndexed { i, o -> o.takeIf { i != active } } // a resized area is no longer that object
                     clampToFrame(s)
                     // A tick every few pixels while a corner is dragged, not on every touch event.
                     if (hypot(x - lastTickX, y - lastTickY) > 10 * d) {
@@ -500,7 +497,7 @@ class LensView(c: Context) : View(c) {
                 invalidate()
             }
             MotionEvent.ACTION_UP -> {
-                if (dragCorner >= 0) { selection?.let(onEdit) }
+                if (corner.held) { if (corner.moved) selection?.let(onEdit) }
                 else if (drawing) {
                     drawing = false
                     val tap = pathBounds.width() < 24 * d && pathBounds.height() < 24 * d
@@ -526,9 +523,12 @@ class LensView(c: Context) : View(c) {
                         }
                     }
                 }
-                dragCorner = -1; invalidate()
+                corner.release(); invalidate()
             }
-            MotionEvent.ACTION_CANCEL -> { drawing = false; dragCorner = -1; invalidate() }
+            MotionEvent.ACTION_CANCEL -> {
+                if (corner.moved) { selection?.let(corner::restore); shapes = shapesFrom }
+                drawing = false; corner.release(); invalidate()
+            }
         }
         return true
     }
@@ -539,31 +539,9 @@ class LensView(c: Context) : View(c) {
         r.top = r.top.coerceIn(0f, f.height - 1f); r.bottom = r.bottom.coerceIn(r.top + 1, f.height.toFloat())
     }
 
-    /** The frame-to-view scale; a zero-size view or unset matrix has none, so a tiny stand-in. */
-    private fun scale(): Float = frameScale
-
-    /**
-     * The corner of [r] (frame pixels) nearest to view point [x], [y] within 36 dp on screen;
-     * -1 when none is. Checked in frame coordinates, so no view rect or pair list is made per touch,
-     * and the nearest corner wins when two hit zones overlap.
-     */
-    private fun cornerAt(r: RectF, x: Float, y: Float): Int {
-        val p = toImage(x, y)
-        val hit = 36 * d / scale()
-        var best = -1
-        var bestD = hit
-        for (i in 0 until 4) {
-            val cx = if (i == 0 || i == 3) r.left else r.right
-            val cy = if (i < 2) r.top else r.bottom
-            val dist = hypot(p[0] - cx, p[1] - cy)
-            if (dist < bestD) { bestD = dist; best = i }
-        }
-        return best
-    }
-
     private fun codeAt(x: Float, y: Float): Code? {
         // A finger is about 24 dp wide in view pixels; the image may be scaled down from that.
-        val slop = context.dpF(24f) / scale()
+        val slop = context.dpF(24f) / frameScale
         val p = toImage(x, y)
         return codes.firstOrNull { code ->
             val r = code.bounds() ?: return@firstOrNull false

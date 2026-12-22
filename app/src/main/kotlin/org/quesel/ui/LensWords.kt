@@ -2,6 +2,7 @@ package org.quesel.ui
 
 import android.graphics.Matrix
 import android.graphics.RectF
+import android.text.Layout
 import kotlin.math.max
 import kotlin.math.min
 
@@ -33,8 +34,16 @@ internal fun buildTranslatedWords(
                 var j = i
                 while (j < end && !text[j].isWhitespace()) j++
                 if (j > i) {
-                    val left = layout.getPrimaryHorizontal(i)
-                    val right = layout.getPrimaryHorizontal(j)
+                    val from = layout.getPrimaryHorizontal(i)
+                    // The position after a line's last character belongs to the next line: a line
+                    // broken inside a run without spaces (Chinese, Thai) ends at its own edge.
+                    val to = when {
+                        j < end -> layout.getPrimaryHorizontal(j)
+                        layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT -> layout.getLineLeft(line)
+                        else -> layout.getLineRight(line)
+                    }
+                    val left = min(from, to)
+                    val right = max(from, to)
                     val top = layout.getLineTop(line).toFloat()
                     val bottom = layout.getLineBottom(line).toFloat()
                     val r = RectF(viewRect.left - 3 * d + left, viewRect.top - 2 * d + topOffset + top,
