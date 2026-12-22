@@ -11,8 +11,8 @@ val ncnnJniPath = layout.buildDirectory.dir("ncnn/jniLibs").get().asFile
 // To publish new models, upload them, then set the new commit, the SHA-256 of its
 // MANIFEST.tsv and the sum of the sizes listed in it.
 val ocr6tBaseUrl = "https://huggingface.co/shkibd/quesel-models/resolve/bcda72926bf68c9f7392f2e3e7235816a58f949f/"
-val ocr6tManifestSha256 = "624494c4f0b706a2c9254c2ee9f81790e9cbfde05958d945827d8e18fdf243fe"
-val ocr6tSetBytes = 240_551_339L
+val ocr6tManifestSha256 = "44c16b6c38e2424cccd781ca8e84e94643ed31e82a3b9a7ada3c5f11d46086b4"
+val ocr6tSetBytes = 246_809_758L
 
 android {
     namespace = "org.quesel"
