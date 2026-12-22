@@ -8,14 +8,17 @@ object ProviderUrls {
     fun tinEyeHash(value: String): String? = value.takeIf { TINEYE_HASH.matches(it) }
 
     /**
-     * Google's consent hosts: consent.google.* and consent.youtube.* with a real domain shape
-     * (com, a two- or three-letter ccTLD, com.<cc> or co.<cc>).
+     * The endings Google's own domains have: com, a country (de), com.<cc>, co.<cc>, and cat, the
+     * one longer ending. Any other word could be somebody else's domain (google.xyz).
      */
-    private val GOOGLE_CONSENT = Regex("""consent\.(google|youtube)\.(com|[a-z]{2,3}|com\.[a-z]{2}|co\.[a-z]{2})""")
+    internal const val GOOGLE_TLD = """(?:com|cat|[a-z]{2}|com\.[a-z]{2}|co\.[a-z]{2})"""
+
+    /** Google's consent hosts: consent.google.* and consent.youtube.*. */
+    private val GOOGLE_CONSENT = Regex("""consent\.(google|youtube)\.$GOOGLE_TLD""")
 
     fun isGoogleConsent(host: String): Boolean = GOOGLE_CONSENT.matches(host.lowercase())
 
-    private val GOOGLE = Regex("""(.+\.)?google\.(com|[a-z]{2}|com\.[a-z]{2}|co\.[a-z]{2})""")
+    private val GOOGLE = Regex("""(.+\.)?google\.$GOOGLE_TLD""")
     private val BING = Regex("""(.+\.)?bing\.com""")
 
     /** A Lens upload's redirect: HTTPS on a Google domain (lens.google.com, www.google.<cc>...). */

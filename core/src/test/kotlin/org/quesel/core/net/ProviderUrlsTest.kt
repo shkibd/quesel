@@ -23,6 +23,7 @@ class ProviderUrlsTest {
         assertTrue(ProviderUrls.isGoogleConsent("consent.google.de"))
         assertTrue(ProviderUrls.isGoogleConsent("consent.google.co.uk"))
         assertTrue(ProviderUrls.isGoogleConsent("consent.google.cat"))
+        assertFalse("not Google's own ending", ProviderUrls.isGoogleConsent("consent.google.xyz"))
         assertTrue(ProviderUrls.isGoogleConsent("consent.youtube.com"))
         assertTrue(ProviderUrls.isGoogleConsent("consent.youtube.de"))
         assertTrue(ProviderUrls.isGoogleConsent("consent.youtube.co.uk"))
@@ -39,6 +40,8 @@ class ProviderUrlsTest {
     fun imageUploadRedirectsMustBeHttpsOnTheProvidersOwnDomain() {
         assertTrue(ProviderUrls.isGoogleResult("https://lens.google.com/search?p=abc"))
         assertTrue(ProviderUrls.isGoogleResult("https://www.google.co.uk/search?vsrid=1"))
+        assertTrue(ProviderUrls.isGoogleResult("https://www.google.cat/search?vsrid=1"))
+        assertFalse(ProviderUrls.isGoogleResult("https://www.google.xyz/search?vsrid=1"))
         assertTrue(ProviderUrls.isGoogleResult("HTTPS://LENS.GOOGLE.COM/x"))
         assertFalse(ProviderUrls.isGoogleResult("http://lens.google.com/search"))
         assertFalse(ProviderUrls.isGoogleResult("http://127.0.0.1/search"))

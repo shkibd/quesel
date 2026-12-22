@@ -6,18 +6,17 @@ package org.quesel.core.net
  * configured search servers, compared by full scheme, host and port.
  */
 object WebHosts {
-    private val PROVIDER = Regex("""(^|\.)(google\.(com|[a-z]{2}|com\.[a-z]{2}|co\.[a-z]{2})|gstatic\.com|""" +
+    private val PROVIDER = Regex("""(^|\.)(google\.${ProviderUrls.GOOGLE_TLD}|gstatic\.com|""" +
         """bing\.com|microsoft\.com|msn\.com|yandex\.(com|[a-z]{2}|com\.[a-z]{2})|yastatic\.net|ya\.ru|tineye\.com|""" +
         """duckduckgo\.com|duck\.ai|startpage\.com|search\.brave\.com|ecosia\.org|qwant\.com)$""", RegexOption.IGNORE_CASE)
 
     private val USER_CONTENT = Regex("""(^|\.)((sites|docs|drive|script|groups|forms|colab|books|earth|jamboard|mail|myaccount)\.google\.|""" +
         """answers\.microsoft\.com$|(disk|mail)\.yandex\.)""", RegexOption.IGNORE_CASE)
 
-    private const val GOOGLE_TLD = """(?:com|[a-z]{2,3}|com\.[a-z]{2}|co\.[a-z]{2})"""
     private const val YANDEX_TLD = """(?:com|[a-z]{2}|com\.[a-z]{2})"""
 
     private val STRICT = Regex(
-        """^(?:(?:www|lens|translate|consent)\.google\.$GOOGLE_TLD|www\.bing\.com|""" +
+        """^(?:(?:www|lens|translate|consent)\.google\.${ProviderUrls.GOOGLE_TLD}|www\.bing\.com|""" +
             """(?:www\.)?yandex\.$YANDEX_TLD|(?:www\.)?ya\.ru|(?:www\.)?duckduckgo\.com|duck\.ai|""" +
             """search\.brave\.com|(?:www\.)?startpage\.com|(?:www\.)?ecosia\.org|(?:www\.)?qwant\.com|""" +
             """(?:www\.)?tineye\.com)$""",
