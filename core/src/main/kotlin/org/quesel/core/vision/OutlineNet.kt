@@ -41,9 +41,9 @@ interface OutlineNet {
 }
 
 /**
- * EdgeTAM in ncnn: [encoder] in fp32 (its edges drift in fp16) on all threads, [decoder] in fp16;
- * with PP-PicoDet ([detector]) and TopFormer ([scene]) for the clues. Those three are small and run
- * often: one thread for each run and several runs side by side use a phone's cores far better.
+ * EdgeTAM in ncnn: [encoder] on all threads, [decoder] on half of them, for the
+ * [ScreenOutlines.AT_ONCE] questions side by side. PP-PicoDet ([detector]) and TopFormer ([scene]) give the clues: small networks that look at
+ * several parts of the screen, one thread for each and side by side.
  */
 class EdgeTamNet(private val encoder: NcnnNet, private val decoder: NcnnNet,
                  private val detector: NcnnNet, private val scene: NcnnNet, override val workers: OutlineNet.Workers) : OutlineNet {

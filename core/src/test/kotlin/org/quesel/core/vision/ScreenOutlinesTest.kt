@@ -8,6 +8,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.quesel.core.geom.Box
 import org.quesel.core.ocr.ArgbImage
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.math.hypot
 import kotlin.random.Random
 
@@ -44,7 +48,7 @@ class ScreenOutlinesTest {
 
     private companion object {
         fun scene(img: ArgbImage, photo: Box, discs: List<FloatArray>): SceneMap {
-            val starts = ObjectBoxes.starts(img.height, img.width, img.width * 3 / 5).iterator()
+            val starts = ObjectBoxes.starts(img.height, img.width, img.width * 5 / 8).iterator()
             val n = SceneMap.OUTPUT
             val survey = SceneMap.Survey(img)
             survey.jobs {
@@ -132,12 +136,12 @@ class ScreenOutlinesTest {
     }
 
     @Test
-    fun aTapSelectsTheObjectBeforeAnyOtherPointWasAsked() {
+    fun aTapWhereNothingIsKnownAsksOneMoreAfterItsDeadline() {
         val net = Scripted(w, h, photo, listOf(floatArrayOf(140f, 400f, 90f)))
         val img = screen(photo)
         val s = ScreenOutlines(w, h)
         val hit = checkNotNull(s.at(net, img, 150f, 390f) { false })
-        assertEquals("only the tap itself: the deadline had passed", 1, net.asked)
+        assertEquals("the tap itself and the clue it lies in: the deadline had passed", 2, net.asked)
         assertTrue(hit.contains(140f, 400f)); assertFalse(hit.contains(300f, 400f))
     }
 
@@ -156,14 +160,54 @@ class ScreenOutlinesTest {
     }
 
     @Test
-    fun severalQuestionsAtOnceFindTheSame() {
-        val discs = listOf(floatArrayOf(140f, 300f, 90f), floatArrayOf(330f, 600f, 80f))
+    fun aTapDoesNotWaitForAQuestionOfTheSearch() {
+        val inside = CountDownLatch(1); val release = CountDownLatch(1)
+        val scripted = Scripted(w, h, photo, listOf(floatArrayOf(140f, 400f, 90f)))
+        val slow = object : OutlineNet by scripted {
+            override fun decode(features: OutlineNet.Features, coords: FloatArray, labels: FloatArray): OutlineNet.Masks {
+                inside.countDown(); release.await()
+                return scripted.decode(features, coords, labels)
+            }
+        }
         val img = screen(photo)
-        val one = ScreenOutlines(w, h).also { finish(it, Scripted(w, h, photo, discs), img) }.marks(48f)
-        // Backwards: nothing may depend on which question is answered first.
-        val net = Scripted(w, h, photo, discs).apply { workers = OutlineNet.Workers(4) { jobs -> jobs.asReversed().forEach { it() } } }
-        val four = ScreenOutlines(w, h).also { finish(it, net, img) }.marks(48f)
-        assertEquals(one.map { it.box }, four.map { it.box })
+        val s = ScreenOutlines(w, h).also { assertTrue(it.prepare(scripted, img)) }
+        val search = thread { s.step(slow, img) }
+        try {
+            inside.await()
+            val tap = CompletableFuture.supplyAsync { s.at(scripted, img, 150f, 390f) { false } }
+            assertNotNull("answered while the search still waits for its own", tap.get(20, TimeUnit.SECONDS))
+        } finally { release.countDown(); search.join() }
+        finish(s, scripted, img)
+        assertEquals("the search's answer is kept", 1, s.marks(48f).size)
+    }
+
+    @Test
+    fun aTapWhereNothingIsKnownAsksItsTwoQuestionsSideBySide() {
+        val scripted = Scripted(w, h, photo, listOf(floatArrayOf(140f, 400f, 90f)))
+        val both = CountDownLatch(2)
+        val net = object : OutlineNet by scripted {
+            override val workers = OutlineNet.Workers(2) { jobs -> jobs.map { thread(block = it) }.forEach { it.join() } }
+            override fun decode(features: OutlineNet.Features, coords: FloatArray, labels: FloatArray): OutlineNet.Masks {
+                both.countDown()
+                assertTrue("the second question starts before the first has ended", both.await(20, TimeUnit.SECONDS))
+                return synchronized(scripted) { scripted.decode(features, coords, labels) }
+            }
+        }
+        assertNotNull(ScreenOutlines(w, h).at(net, screen(photo), 150f, 390f) { false })
+        assertEquals(2, scripted.asked)
+    }
+
+    @Test
+    fun aStoppedPreparationGoesOnWhereItWas() {
+        val net = Scripted(w, h, photo, listOf(floatArrayOf(140f, 400f, 90f)))
+        val img = screen(photo)
+        val s = ScreenOutlines(w, h)
+        var checks = 0
+        assertFalse("stopped after the encoder", s.prepare(net, img) { ++checks > 1 })
+        assertFalse(s.cluesAsked); assertTrue(s.marks(48f).isEmpty())
+        assertTrue(s.prepare(net, img)); assertTrue("nothing left to do", s.prepare(net, img) { true })
+        assertEquals(1, net.encodes)
+        assertEquals("no question yet", 0, net.asked)
     }
 
     @Test

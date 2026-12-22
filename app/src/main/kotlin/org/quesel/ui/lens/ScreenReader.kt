@@ -95,17 +95,20 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         screenRead = future
         activity.syncReading()
         future.whenComplete { _, _ -> App.ui { if (!activity.isDestroyed) activity.syncReading() } }
-        frames.runEager {
-            val t0 = SystemClock.elapsedRealtime()
-            val counts = LocalOcr.Counts()
-            try {
-                // A dismissed overlay must stop the OCR itself, not only drop the result: the
-                // native loop would otherwise keep reading the whole screen in the background.
-                if (!work.isCancelled) future.complete(Read(
-                    withAppText(frames.withPixels { TallOcr.run(it, 1600, appSkip, { work.isCancelled }, counts) }), counts))
-                Shot.mark("pre-read ${SystemClock.elapsedRealtime() - t0} ms")
-            } catch (e: Exception) { future.completeExceptionally(e) }
-        }
+        // The outlines of a screen with pictures get ready first (see ObjectPass.first).
+        activity.objects.first.whenComplete { _, _ -> frames.runEager { readScreen(work, future) } }
+    }
+
+    private fun readScreen(work: Work, future: CompletableFuture<Read>) {
+        val t0 = SystemClock.elapsedRealtime()
+        val counts = LocalOcr.Counts()
+        try {
+            // A dismissed overlay must stop the OCR itself, not only drop the result: the
+            // native loop would otherwise keep reading the whole screen in the background.
+            if (!work.isCancelled) future.complete(Read(
+                withAppText(frames.withPixels { TallOcr.run(it, 1600, appSkip, { work.isCancelled }, counts) }), counts))
+            Shot.mark("pre-read ${SystemClock.elapsedRealtime() - t0} ms")
+        } catch (e: Exception) { future.completeExceptionally(e) }
     }
 
     /**

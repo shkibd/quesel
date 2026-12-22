@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.SweepGradient
+import android.os.SystemClock
 import android.view.animation.LinearInterpolator
 import org.quesel.Prefs
 import org.quesel.core.vision.ObjectOutline
@@ -30,7 +31,7 @@ internal fun ObjectOutline.toPath() = Path().apply {
  */
 internal class ObjectMarks(private val lens: LensView) {
     /** One mark with everything a frame needs, so that drawing allocates nothing. */
-    private inner class Mark(val outline: ObjectOutline, val fresh: Boolean) {
+    private inner class Mark(val outline: ObjectOutline, val since: Long) {
         val path = outline.toPath()
         val measure = PathMeasure(path, false)
         val sweep = SweepGradient(outline.box.centerX, outline.box.centerY, accents, null)
@@ -50,28 +51,36 @@ internal class ObjectMarks(private val lens: LensView) {
     private var marks: List<Mark> = emptyList()
     private var trace: ValueAnimator? = null
     private var drift: ValueAnimator? = null
-    /** 0..1 share of each new outline drawn; 0..1 turn of the colours. */
-    private var traced = 1f
+    private val traceMs = lens.context.motionDuration(com.google.android.material.R.attr.motionDurationExtraLong4, 1000)
+    private val easing = lens.context.emphasizedEasing()
+    /** 0..1 turn of the colours. */
     private var turn = 0f
     private val partPath = Path()
     private val turnMatrix = Matrix()
 
-    /** Shows [found]. Outlines that were not shown before trace in; the others just stay. */
+    /** Shows [found]. Outlines that were not shown before trace in; the others go on as they were. */
     fun set(found: List<ObjectOutline>) {
         val shown = marks
-        marks = found.map { o -> Mark(o, fresh = shown.none { it.outline.box.iou(o.box) > SAME }) }
-        trace?.cancel()
-        traced = 1f
-        if (Prefs.animations && marks.any { it.fresh }) {
-            trace = animator(lens.context.motionDuration(com.google.android.material.R.attr.motionDurationExtraLong4, 1000)) { traced = it }
-                .apply { interpolator = lens.context.emphasizedEasing(); start() }
+        val now = SystemClock.uptimeMillis()
+        var fresh = false
+        marks = found.map { o ->
+            shown.firstOrNull { it.outline.loop === o.loop }
+                ?: Mark(o, shown.firstOrNull { it.outline.box.iou(o.box) > SAME }?.since ?: now.also { fresh = true })
+        }
+        if (Prefs.animations && fresh) {
+            // Only drives the redraws until the newest outline is complete: each keeps its own time.
+            trace?.cancel()
+            trace = animator(traceMs) { }.apply { start() }
             // It ends after a few turns: an overlay left open must not redraw the screen for ever.
-            drift?.cancel()
-            drift = animator(TURN_MS) { turn = it }
+            if (drift?.isRunning != true) drift = animator(TURN_MS) { turn = it }
                 .apply { interpolator = LinearInterpolator(); repeatCount = TURNS - 1; start() }
         }
         lens.invalidate()
     }
+
+    /** 0..1 share of [mark]'s outline to draw now. */
+    private fun traced(mark: Mark): Float =
+        if (trace?.isRunning != true) 1f else easing.getInterpolation(((SystemClock.uptimeMillis() - mark.since).toFloat() / traceMs).coerceIn(0f, 1f))
 
     private fun animator(ms: Long, set: (Float) -> Unit) = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = ms
@@ -104,16 +113,17 @@ internal class ObjectMarks(private val lens: LensView) {
             halo.shader = mark.sweep
             line.shader = mark.sweep
             halo.alpha = 200
-            val path = if (mark.fresh && traced < 1f) tracedPart(mark.measure) else mark.path
+            val part = traced(mark)
+            val path = if (part < 1f) tracedPart(mark.measure, part) else mark.path
             c.drawPath(path, halo)
             c.drawPath(path, line)
         }
         c.restoreToCount(n)
     }
 
-    private fun tracedPart(measure: PathMeasure): Path {
+    private fun tracedPart(measure: PathMeasure, part: Float): Path {
         partPath.rewind()
-        measure.getSegment(0f, measure.length * traced, partPath, true)
+        measure.getSegment(0f, measure.length * part, partPath, true)
         return partPath
     }
 

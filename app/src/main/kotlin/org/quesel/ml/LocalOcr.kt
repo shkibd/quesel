@@ -207,6 +207,7 @@ object LocalOcr {
      * after opening does not pay for loading them. No-op when they are already loaded.
      */
     fun warm() {
+        Outlines.warm()
         if (Prefs.ocrEngine == OcrEngine.OCR6T) { Ocr6tOcr.warm(); return }
         if (!ready) return
         // A file can be removed between the check and the load; that is the same "download

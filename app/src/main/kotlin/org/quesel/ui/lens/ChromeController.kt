@@ -374,7 +374,6 @@ class ChromeController(private val activity: LensActivity) {
             org.quesel.ui.Haptics.tick(activity.findViewById(R.id.root), android.view.HapticFeedbackConstants.CONFIRM)
         }
         if (Prefs.autoQr) activity.selection.scanScreenCodes()
-        activity.objects.start() // last: the opening read and the code scan go first
         // A mode from the trigger wins; none (or "default") is the start-mode setting, and an
         // unknown one opens in Select, as the plain string did.
         val asked = activity.intent.getStringExtra("mode")?.let { CaptureMode.of(it) ?: CaptureMode.SELECT }
@@ -383,6 +382,7 @@ class ChromeController(private val activity: LensActivity) {
             CaptureMode.TRANSLATE -> modesCtl.setTranslate(true)
             else -> Unit
         }
+        activity.objects.start() // after the mode: Text and Translate need no objects
     }
 
 }

@@ -49,9 +49,9 @@ class SceneMap private constructor(private val width: Int, private val height: I
 
     /** One look over [img]: its [jobs] can run in any order and side by side; when all have, [map] has the answer. */
     class Survey(private val img: ArgbImage) {
-        // Overlapping squares as wide as the screen.
+        // Overlapping squares as wide as the screen: three for a phone.
         private val side = minOf(img.width, img.height)
-        private val starts = ObjectBoxes.starts(img.height, side, side * 3 / 5)
+        private val starts = ObjectBoxes.starts(img.height, side, side * 5 / 8)
         private val answers = arrayOfNulls<FloatArray>(starts.size)
 
         /**

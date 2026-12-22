@@ -63,9 +63,9 @@ object ObjectBoxes {
         return if (w <= 0f || h <= 0f) 0f else w * h / part.area
     }
 
-    /** The whole frame, then squares; the last row and column end at the frame's edge. */
+    /** The whole frame, then squares as wide as it (smaller ones found no more); the last row and column end at the frame's edge. */
     private fun tiles(width: Int, height: Int): List<Tile> {
-        val side = minOf(TILE, width, height)
+        val side = minOf(width, height)
         val step = maxOf(1, (side * (1f - OVERLAP)).toInt())
         return listOf(Tile(0, 0, width, height)) +
             starts(height, side, step).flatMap { y -> starts(width, side, step).map { x -> Tile(x, y, side, side) } }
@@ -100,7 +100,6 @@ object ObjectBoxes {
 
     private val MEAN = floatArrayOf(103.53f, 116.28f, 123.675f)
     private val SCALE = floatArrayOf(0.017429f, 0.017507f, 0.017125f)
-    private const val TILE = 800
     private const val OVERLAP = 0.25f
     private const val MAX_BOXES = 12
     /** Of the frame's short side: 33 dp, a little under the smallest marked object. */

@@ -21,6 +21,7 @@ internal object EdgeSnap {
     private const val CERTAIN = 0.02f
     /** How far a drawn line may be from the exact one, in input pixels: below what anyone can see. */
     private const val SLACK = 0.35f
+    private val SHARES = FloatArray(2 * R + 2) { if (it == 0) 0f else 1f / it }
 
     /** One grid of logits in a quarter of the memory. */
     fun pack(logits: FloatArray, offset: Int): ByteArray =
@@ -30,14 +31,20 @@ internal object EdgeSnap {
      * The outline of the largest part of [packed], in [EdgeTam] input pixels; null when nothing is
      * left of it. [picture] is the encoder's input ([EdgeTam.tensor]), [within] a mask that holds all of it.
      */
-    fun line(packed: ByteArray, within: ObjectMask, picture: FloatArray): FloatArray? {
+    fun line(packed: ByteArray, within: ObjectMask, picture: FloatArray, workers: OutlineNet.Workers): FloatArray? {
         val left = ((within.left - 2) * SCALE).coerceAtLeast(0); val right = ((within.right + 2) * SCALE).coerceAtMost(EdgeTam.WIDTH)
         val top = ((within.top - 2) * SCALE).coerceAtLeast(0); val bottom = ((within.bottom + 2) * SCALE).coerceAtMost(EdgeTam.HEIGHT)
         val w = right - left
         val out = FloatArray(w * (bottom - top))
-        val tile = Tile(packed, picture)
-        for (y in top until bottom step TILE) for (x in left until right step TILE)
-            tile.filter(x, y, minOf(TILE, right - x), minOf(TILE, bottom - y), out, (y - top) * w + x - left, w)
+        val tiles = (top until bottom step TILE).flatMap { y -> (left until right step TILE).map { x -> y * EdgeTam.WIDTH + x } }
+        // Each worker with buffers of its own, for every n-th tile: the work lies along the edge, so this spreads it evenly.
+        workers.all((0 until minOf(workers.count, tiles.size)).map { first -> {
+            val tile = Tile(packed, picture)
+            for (i in first until tiles.size step workers.count) {
+                val y = tiles[i] / EdgeTam.WIDTH; val x = tiles[i] % EdgeTam.WIDTH
+                tile.filter(x, y, minOf(TILE, right - x), minOf(TILE, bottom - y), out, (y - top) * w + x - left, w)
+            }
+        } })
         val loop = MaskOutline.trace(out, w, bottom - top) ?: return null
         for (i in loop.indices) loop[i] += if (i % 2 == 0) left else top
         return MaskOutline.simplify(loop, SLACK)
@@ -52,6 +59,7 @@ internal object EdgeSnap {
         private val shared = Array(3) { FloatArray(SIDE * SIDE) }
         private val average = FloatArray(SIDE * SIDE)
         private val sums = FloatArray(SIDE * SIDE)
+        private val column = FloatArray(SIDE)
         private var w = 0
         private var h = 0
 
@@ -123,18 +131,29 @@ internal object EdgeSnap {
 
         /** Means over squares of [R] pixels to every side, over what there is of them at the screen's edges. */
         private fun blur(v: FloatArray) {
-            for (j in 0 until h) line(v, j * w, 1, w, sums, j * w)
-            for (i in 0 until w) line(sums, i, w, h, v, i)
-        }
-
-        private fun line(v: FloatArray, at: Int, step: Int, n: Int, out: FloatArray, to: Int) {
-            var sum = 0f
-            for (i in 0 until minOf(R, n)) sum += v[at + i * step]
-            for (i in 0 until n) {
-                if (i + R < n) sum += v[at + (i + R) * step]
-                if (i - R - 1 >= 0) sum -= v[at + (i - R - 1) * step]
-                out[to + i * step] = sum / (minOf(n - 1, i + R) - maxOf(0, i - R) + 1)
+            for (j in 0 until h) {
+                val at = j * w
+                var sum = 0f
+                for (i in 0 until minOf(R, w)) sum += v[at + i]
+                for (i in 0 until w) {
+                    if (i + R < w) sum += v[at + i + R]
+                    if (i - R - 1 >= 0) sum -= v[at + i - R - 1]
+                    sums[at + i] = sum * share(i, w)
+                }
+            }
+            // Down the columns too, but all of them row by row, as they lie in memory.
+            column.fill(0f, 0, w)
+            for (j in 0 until minOf(R, h)) for (i in 0 until w) column[i] += sums[j * w + i]
+            for (j in 0 until h) {
+                val at = j * w
+                if (j + R < h) for (i in 0 until w) column[i] += sums[at + R * w + i]
+                if (j - R - 1 >= 0) for (i in 0 until w) column[i] -= sums[at - (R + 1) * w + i]
+                val share = share(j, h)
+                for (i in 0 until w) v[at + i] = column[i] * share
             }
         }
+
+        /** One over how many of [n] places lie within [R] of place [i]. */
+        private fun share(i: Int, n: Int): Float = SHARES[minOf(n - 1, i + R) - maxOf(0, i - R) + 1]
     }
 }

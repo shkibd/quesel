@@ -128,10 +128,10 @@ internal class TapSelection(private val activity: LensActivity, private val sele
         (Prefs.afterSelection == SelectionAction.TRANSLATE && activity.actions.translationMayUpload())
 
     private companion object {
-        const val LOCAL_WAIT_MS = 140L
+        const val LOCAL_WAIT_MS = 250L
         const val UPLOAD_WAIT_MS = 1500L
-        /** How long the outline networks may go on improving an answer they already have. */
-        const val SEARCH_MS = 1000L
+        /** From the tap on: until when the outline networks may start another question to improve an answer they already have. */
+        const val SEARCH_MS = 60L
         /** Pictures below this share of the screen are taken as they are. */
         const val SMALL_PICTURE = 0.06f
         const val EDGE_SEARCH_SIDE = 800

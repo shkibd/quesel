@@ -22,7 +22,7 @@ class ObjectBoxesTest {
     @Test
     fun aBoxFromATileComesBackInFramePixels() {
         // Only the last tile sees something: at the cell in the middle of its input.
-        val passes = 9
+        val passes = 4
         var pass = 0
         val search = ObjectBoxes.Search(ArgbImage(1080, 2400, IntArray(1080 * 2400) { -1 }))
         search.jobs {
@@ -33,11 +33,11 @@ class ObjectBoxesTest {
                 listOf(cls to intArrayOf(n, 80), FloatArray(n * 32) to intArrayOf(n, 32))
             }
         }.forEach { it() }
-        assertEquals("the whole frame and 2 x 4 tiles", passes, pass)
+        assertEquals("the whole frame and three tiles", passes, pass)
         // Cell (5, 5) of stride 32 is at 176 of 320, and equal bins mean 3.5 strides to each side.
         val b = search.boxes().single().box
-        assertEquals(280 + 176 * 2.5f, b.centerX, 0.5f); assertEquals(1600 + 176 * 2.5f, b.centerY, 0.5f)
-        assertEquals(2 * 3.5f * 32 * 2.5f, b.width, 0.5f)
+        assertEquals(176 * 3.375f, b.centerX, 0.5f); assertEquals(1320 + 176 * 3.375f, b.centerY, 0.5f)
+        assertEquals(2 * 3.5f * 32 * 3.375f, b.width, 0.5f)
     }
 
     @Test

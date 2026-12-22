@@ -1,5 +1,6 @@
 package org.quesel
 
+import android.os.Process
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -18,12 +19,13 @@ inline fun <T> runSafely(block: () -> T): Result<T> =
  * always-running accessibility service keeps no idle threads (and their stacks) between uses.
  * Tasks beyond [threads] wait in the queue. [background] lowers every thread to
  * THREAD_PRIORITY_BACKGROUND: use it only for work nobody is waiting for ([App.bg]); work the
- * user waits for goes to [App.work] at default priority.
+ * user waits for goes to [App.work] at default priority. [priority] sets another one.
  */
-fun idlePool(name: String, threads: Int, idleSeconds: Long = 30, background: Boolean = false): ExecutorService =
+fun idlePool(name: String, threads: Int, idleSeconds: Long = 30, background: Boolean = false,
+             priority: Int? = if (background) Process.THREAD_PRIORITY_BACKGROUND else null): ExecutorService =
     ThreadPoolExecutor(threads, threads, idleSeconds, TimeUnit.SECONDS, LinkedBlockingQueue()) { r ->
         Thread({
-            if (background) android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            if (priority != null) Process.setThreadPriority(priority)
             r.run()
         }, name).apply { isDaemon = true }
     }.apply { allowCoreThreadTimeOut(true) }

@@ -27,7 +27,8 @@ class EdgeSnapTest {
         (0 until loop.size / 2).map { abs(hypot(loop[2 * it] + 0.5f - cx, loop[2 * it + 1] + 0.5f - cy) - r) }.average()
 
     private fun snap(logits: FloatArray, picture: FloatArray) = checkNotNull(
-        EdgeSnap.line(EdgeSnap.pack(logits, 0), checkNotNull(ObjectMask.of(logits, EdgeTam.GRID_W, EdgeTam.GRID_H)), picture))
+        EdgeSnap.line(EdgeSnap.pack(logits, 0), checkNotNull(ObjectMask.of(logits, EdgeTam.GRID_W, EdgeTam.GRID_H)), picture,
+            OutlineNet.Workers(3) { jobs -> jobs.asReversed().forEach { it() } }))
 
     @Test
     fun aWobblyLineSettlesOnThePicturesEdge() {

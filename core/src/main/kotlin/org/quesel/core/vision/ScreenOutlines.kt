@@ -33,50 +33,76 @@ class ObjectOutline(val loop: FloatArray, val score: Float) {
  * ground or wall with sky, ground or wall around it, does it match a clue as a whole, do several
  * answers agree, is it a useful size.
  *
- * [open] and [step] do the work a little at a time, so it can stop for a selection and go on
- * later; [marks] and [at] read what has been found so far. Safe to use from several threads: a
- * call waits for at most one network run of another.
+ * [prepare] does what is needed once per screen, [step] asks one question, so the search can stop
+ * for a selection and go on later; [marks] and [at] read what has been found so far. Safe to use
+ * from several threads, and nobody waits for another's question: only [prepare] is waited for.
  */
 class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
     private class Candidate(val mask: ObjectMask, val loop: FloatArray, val logits: ByteArray, val quality: Float, val base: Float,
                             val background: Float, val fill: Float, val busy: Float) {
         /** The outline as shown, in frame pixels: only made for the few that are. */
-        var line: FloatArray? = null
+        @Volatile var line: FloatArray? = null
         val share = mask.area.toFloat() / (mask.width * mask.height)
     }
 
+    /** What every question needs, made once. */
+    private class Screen(val photo: PhotoMap, val features: OutlineNet.Features, val clues: OutlineNet.Clues, val shapes: List<ObjectMask>, val workers: OutlineNet.Workers)
+
+    /** Held while the once-per-screen networks run; [photo] and [features] keep what a stopped [prepare] had done. */
+    private val preparing = Any()
     private var photo: PhotoMap? = null
-    private var clues: OutlineNet.Clues? = null
-    private var shapes: List<ObjectMask> = emptyList()
     private var features: OutlineNet.Features? = null
+    @Volatile private var screen: Screen? = null
+
+    /** Guards the lists below, for moments only: no network runs inside it. */
+    private val lock = Any()
     private val boxes = ArrayList<Box>()
     private val points = ArrayList<Int>()
     private val found = ArrayList<Candidate>()
 
-    /** Finds the pictures of [img] (the whole frame). False when the screen has none: there is nothing to [step]. */
-    @Synchronized
-    fun open(img: ArgbImage): Boolean {
+    /** Whether [img] (the whole frame) shows any picture: without one there is nothing to [step]. */
+    fun open(img: ArgbImage): Boolean = synchronized(preparing) {
         val map = photo ?: PhotoMap.of(img).also { photo = it }
-        return if (clues == null) (0 until COLUMNS * ROWS).any { map.pictureAt(cellX(it), cellY(it)) } else anyLeft()
+        (0 until COLUMNS * ROWS).any { map.pictureAt(cellX(it), cellY(it)) }
+    }
+
+    /**
+     * Runs what is needed once per screen: the encoder, then the look for clues. True when both
+     * are done. [stopped] is checked between the two; the next call goes on from there.
+     */
+    fun prepare(net: OutlineNet, img: ArgbImage, stopped: () -> Boolean = { false }): Boolean {
+        if (screen != null) return true
+        synchronized(preparing) {
+            if (screen != null) return true
+            if (stopped()) return false
+            val map = photo ?: PhotoMap.of(img).also { photo = it }
+            val f = features ?: net.encode(img).also { features = it }
+            if (stopped()) return false
+            val clues = net.look(img)
+            val shapes = clues.scene.shapes(map::inPicture)
+            synchronized(lock) { collect(map, clues, shapes) }
+            screen = Screen(map, f, clues, shapes, net.workers)
+        }
+        return true
     }
 
     /** Whether every clue has been asked about, which finds most objects; the rest is a search for more. */
-    val cluesAsked: Boolean @Synchronized get() = clues != null && boxes.isEmpty()
+    val cluesAsked: Boolean get() = screen != null && synchronized(lock) { boxes.isEmpty() }
 
     /** Questions asked so far, for the log. */
-    var asked = 0
+    @Volatile var asked = 0
         private set
 
-    /** Looks for clues, then asks a few questions at a time; false when there is none left. */
-    @Synchronized
+    /** Asks the next questions, [AT_ONCE] side by side, about clues while there are any; false when there is none left. */
     fun step(net: OutlineNet, img: ArgbImage): Boolean {
-        if (!open(img)) return false
-        when {
-            clues == null -> look(net, img)
-            boxes.isNotEmpty() -> found += ask(net, img, boxes.take(net.workers.count).also(boxes::removeAll).map(::prompt))
-            else -> found += ask(net, img, openPoints().take(net.workers.count).toList().also(points::removeAll).map(::prompt))
+        if (screen == null && !open(img)) return false
+        prepare(net, img)
+        val s = screen ?: return false
+        val questions = synchronized(lock) {
+            (0 until AT_ONCE).mapNotNull { boxes.removeFirstOrNull()?.let(::prompt) ?: openPoints().firstOrNull()?.also { points -= it }?.let(::prompt) }
         }
-        return anyLeft()
+        val answers = askAll(net, s, questions)
+        return synchronized(lock) { answers.forEach { found += it }; boxes.isNotEmpty() || openPoints().any() }
     }
 
     /** The points still to ask about: none that lies in an object already found, which would only be found again. */
@@ -85,14 +111,8 @@ class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
         return points.asSequence().filter { p -> sure.none { it.mask[cellX(p), cellY(p)] } }
     }
 
-    private fun anyLeft() = boxes.isNotEmpty() || openPoints().any()
-
-    private fun look(net: OutlineNet, img: ArgbImage) {
-        val map = photo ?: return
-        val c = net.look(img)
-        clues = c
-        shapes = c.scene.shapes(map::inPicture)
-        boxes += c.boxes.map { it.box }
+    private fun collect(map: PhotoMap, clues: OutlineNet.Clues, shapes: List<ObjectMask>) {
+        boxes += clues.boxes.map { it.box }
         val sx = frameW.toFloat() / EdgeTam.GRID_W; val sy = frameH.toFloat() / EdgeTam.GRID_H
         val minSide = minOf(frameW, frameH) * MIN_CLUE
         for (s in shapes) {
@@ -101,13 +121,13 @@ class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
         }
         // Every other point, like a chessboard: asking the rest too found nothing more.
         points += (0 until COLUMNS * ROWS).filter {
-            (it % COLUMNS + it / COLUMNS) % 2 == 0 && map.pictureAt(cellX(it), cellY(it)) && c.scene.background(cellX(it), cellY(it)) < BACKDROP
+            (it % COLUMNS + it / COLUMNS) % 2 == 0 && map.pictureAt(cellX(it), cellY(it)) && clues.scene.background(cellX(it), cellY(it)) < BACKDROP
         }
     }
 
     /** The objects to mark, the best first, no two of them the same; [minSide] is in frame pixels. */
-    @Synchronized
     fun marks(minSide: Float, max: Int = MAX_MARKS): List<ObjectOutline> {
+        val found = synchronized(lock) { ArrayList(found) }
         val kept = ArrayList<ObjectMask>()
         val marks = ArrayList<ObjectOutline>()
         for ((c, s) in found.filter { worthMarking(it, minSide) }.map { it to score(it, found) }.sortedByDescending { it.second }) {
@@ -125,36 +145,41 @@ class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
 
     /**
      * The object under a tap at frame pixel ([x], [y]), or null when nothing there looks like one.
-     * The point itself is asked, the clues around it and the grid points near it that have not
-     * been, a few at a time: their agreement tells the object from its parts. [more] is checked
-     * before each few, to end by a deadline.
+     * The point itself is asked, then the clues around it and the grid points near it that have
+     * not been: their agreement tells the object from its parts. [more] is checked before each of
+     * those, to end by a deadline; only where nothing is known yet, one is asked in any case.
      */
-    @Synchronized
     fun at(net: OutlineNet, img: ArgbImage, x: Float, y: Float, more: () -> Boolean): ObjectOutline? {
-        open(img)
-        val map = photo ?: return null
-        if (clues == null) look(net, img)
+        prepare(net, img)
+        val s = screen ?: return null
         val gx = (x * EdgeTam.GRID_W / frameW).toInt().coerceIn(0, EdgeTam.GRID_W - 1)
         val gy = (y * EdgeTam.GRID_H / frameH).toInt().coerceIn(0, EdgeTam.GRID_H - 1)
-        val around = boxes.filter { it.contains(x, y) }.map { b -> prompt(b) to { boxes -= b } } + points.sortedBy {
-            val dx = cellX(it) - gx; val dy = cellY(it) - gy
-            dx * dx + dy * dy
-        }.take(AROUND_TAP).map { i -> prompt(i) to { points -= i } }
-        // The finger's own point goes first, and is not kept: the marks must not depend on where the user tapped.
-        val first = around.take(net.workers.count - 1)
-        first.forEach { (_, taken) -> taken() }
-        val answers = answer(net, img, listOf(EdgeTam.pointPrompt(x, y, frameW, frameH)) + first.map { it.first })
-        val own = answers.first()
-        found += answers.drop(1).flatten()
-        for (some in around.drop(first.size).chunked(net.workers.count)) {
-            if (!more()) break
-            some.forEach { (_, taken) -> taken() }
-            found += ask(net, img, some.map { it.first })
+        val extra = synchronized(lock) { if (found.any { it.mask[gx, gy] }) null else takeNear(x, y, gx, gy) }
+        val first = askAll(net, s, listOfNotNull(EdgeTam.pointPrompt(x, y, frameW, frameH), extra))
+        // Not kept: the marks must not depend on where the user tapped.
+        val own = first[0]
+        synchronized(lock) { first.drop(1).forEach { found += it } }
+        for (i in 1 until AROUND_TAP) {
+            val question = synchronized(lock) {
+                // With every clue here asked about, more questions change nothing.
+                val settled = boxes.none { it.contains(x, y) } && found.any { it.mask[gx, gy] }
+                if (settled || !more()) null else takeNear(x, y, gx, gy)
+            } ?: break
+            val answers = ask(net, s, question)
+            synchronized(lock) { found += answers }
         }
-        val here = (own + found).filter { it.mask[gx, gy] }
-        val plain = !map.pictureAt(gx, gy)
+        val here = (own + synchronized(lock) { ArrayList(found) }).filter { it.mask[gx, gy] }
+        val plain = !s.photo.pictureAt(gx, gy)
         return here.filter { it.share <= MAX_SHARE && it.mask.edges < 3 && (if (plain) worthTakingOnPlain(it) else it.background <= MAX_BACKGROUND) }
-            .map { it to score(it, here, BACKED_TAP) }.maxByOrNull { it.second }?.let { (c, s) -> outline(c, s) }
+            .map { it to score(it, here, BACKED_TAP) }.maxByOrNull { it.second }?.let { (c, score) -> outline(c, score) }
+    }
+
+    /** The next question about ([x], [y]), cell ([gx], [gy]), taken off the lists. */
+    private fun takeNear(x: Float, y: Float, gx: Int, gy: Int): Pair<FloatArray, FloatArray>? {
+        boxes.firstOrNull { it.contains(x, y) }?.let { boxes -= it; return prompt(it) }
+        val near = points.minByOrNull { val dx = cellX(it) - gx; val dy = cellY(it) - gy; dx * dx + dy * dy } ?: return null
+        points -= near
+        return prompt(near)
     }
 
     private fun prompt(i: Int) =
@@ -162,21 +187,21 @@ class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
 
     private fun prompt(box: Box) = EdgeTam.boxPrompt(box, frameW, frameH)
 
-    private fun ask(net: OutlineNet, img: ArgbImage, prompts: List<Pair<FloatArray, FloatArray>>) = answer(net, img, prompts).flatten()
-
-    /** The candidates each of [prompts] gives, side by side: judging them takes time too. */
-    private fun answer(net: OutlineNet, img: ArgbImage, prompts: List<Pair<FloatArray, FloatArray>>): List<List<Candidate>> {
-        val map = photo; val scene = clues?.scene
-        if (map == null || scene == null) return prompts.map { emptyList() }
-        val f = features ?: net.encode(img).also { features = it }
-        asked += prompts.size
-        return net.workers.map(prompts) { (coords, labels) ->
-            val masks = net.decode(f, coords, labels)
-            (0 until masks.count).mapNotNull { candidate(map, scene, masks, it) }
-        }
+    private fun askAll(net: OutlineNet, s: Screen, questions: List<Pair<FloatArray, FloatArray>>): List<List<Candidate>> {
+        if (questions.size < 2) return questions.map { ask(net, s, it) }
+        val answers = arrayOfNulls<List<Candidate>>(questions.size)
+        s.workers.all(questions.indices.map { i -> { answers[i] = ask(net, s, questions[i]) } })
+        return answers.map { it.orEmpty() }
     }
 
-    private fun candidate(map: PhotoMap, scene: SceneMap, masks: OutlineNet.Masks, k: Int): Candidate? {
+    private fun ask(net: OutlineNet, s: Screen, question: Pair<FloatArray, FloatArray>): List<Candidate> {
+        asked++ // for the log only: a lost count does no harm
+        val masks = net.decode(s.features, question.first, question.second)
+        return (0 until masks.count).mapNotNull { candidate(s, masks, it) }
+    }
+
+    private fun candidate(s: Screen, masks: OutlineNet.Masks, k: Int): Candidate? {
+        val map = s.photo; val scene = s.clues.scene
         val w = EdgeTam.GRID_W; val h = EdgeTam.GRID_H
         val offset = k * w * h
         val mask = ObjectMask.of(masks.logits, w, h, offset) ?: return null
@@ -193,7 +218,7 @@ class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
         val solid = area / hullArea
         val base = STABLE * sure / likely + SIZE * sqrt(min(1f, mask.area.toFloat() / (w * h) / FULL_SIZE)) + SOLID * solid -
             EDGE * mask.edges - RIM * map.rimShare(mask) - BACKGROUND * background + SURROUNDED * around(map, scene, mask) -
-            (if (map.isBackdrop(mask, solid)) CORNERED else 0f) + SHAPE * (shapes.maxOfOrNull { it.iou(mask) } ?: 0f) + BOX * boxMatch(mask)
+            (if (map.isBackdrop(mask, solid)) CORNERED else 0f) + SHAPE * (s.shapes.maxOfOrNull { it.iou(mask) } ?: 0f) + BOX * boxMatch(s, mask)
         return Candidate(mask, loop, EdgeSnap.pack(masks.logits, offset), masks.quality[k].coerceIn(0f, 1f), base, background,
             fill = area / ((mask.right - mask.left) * (mask.bottom - mask.top)), busy = map.busyShare(mask))
     }
@@ -206,10 +231,10 @@ class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
         return if (n == 0) 0f else back / n
     }
 
-    private fun boxMatch(mask: ObjectMask): Float {
+    private fun boxMatch(s: Screen, mask: ObjectMask): Float {
         val sx = frameW.toFloat() / mask.width; val sy = frameH.toFloat() / mask.height
         val own = Box(mask.left * sx, mask.top * sy, mask.right * sx, mask.bottom * sy)
-        return clues?.boxes?.maxOfOrNull { it.box.iou(own) } ?: 0f
+        return s.clues.boxes.maxOfOrNull { it.box.iou(own) } ?: 0f
     }
 
     /** [c]'s own marks and how strongly the answers in [among], itself included, back it. */
@@ -234,7 +259,7 @@ class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
 
     private fun outline(c: Candidate, score: Float): ObjectOutline {
         val line = c.line ?: run {
-            val snapped = features?.let { EdgeSnap.line(c.logits, c.mask, it.picture) }
+            val snapped = screen?.let { EdgeSnap.line(c.logits, c.mask, it.features.picture, it.workers) }
             if (snapped != null) MaskOutline.toFrame(snapped, EdgeTam.WIDTH, EdgeTam.HEIGHT, frameW, frameH)
             else MaskOutline.toFrame(c.loop, EdgeTam.GRID_W, EdgeTam.GRID_H, frameW, frameH)
         }.also { c.line = it }
@@ -249,6 +274,11 @@ class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
         const val ROWS = 18
         const val MAX_MARKS = 12
         private const val AROUND_TAP = 16
+        /**
+         * The decoder gains little from more than half of the threads, so two questions share them.
+         * A tap that needs two answers then has both after hardly more than the time of one.
+         */
+        const val AT_ONCE = 2
 
         // What speaks for and against an answer, and how much of it earns a mark. Chosen on 80
         // desktop screens and checked on 80 others (docs/research/objects.md).

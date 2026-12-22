@@ -1,0 +1,10 @@
+# Compiled ahead of time by Android (after the first launch, while the phone charges) instead of
+# being interpreted: the loops over pixels, masks and tensors between a tap and its answer.
+HSPLorg/quesel/core/vision/**->**(**)**
+HSPLorg/quesel/core/geom/**->**(**)**
+HSPLorg/quesel/core/ocr/**->**(**)**
+HSPLorg/quesel/ml/**->**(**)**
+HSPLorg/quesel/ui/lens/**->**(**)**
+Lorg/quesel/core/vision/**;
+Lorg/quesel/ml/**;
+Lorg/quesel/ui/lens/**;

@@ -13,7 +13,7 @@ class SceneMapTest {
 
     /** [kind] for every place of the screen (0..1 each way); [asked] squares are answered from the top down. */
     private fun answers(kind: (Float, Float) -> Int): (FloatArray) -> List<Pair<FloatArray, IntArray>> {
-        val starts = ObjectBoxes.starts(h, w, w * 3 / 5).iterator()
+        val starts = ObjectBoxes.starts(h, w, w * 5 / 8).iterator()
         val n = SceneMap.OUTPUT
         return {
             val top = starts.next()
