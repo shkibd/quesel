@@ -3728,13 +3728,13 @@
     },
     {
      "name": "detector.param",
-     "url": "edgetam/picodet_s_320_coco_lcnet-opt.param",
+     "url": "https://raw.githubusercontent.com/Qengineering/PP-PicoDet-ncnn-Raspberry-Pi-4/e778b08a49dac7bbc8db24330f1c0ebafa452e83/picodet_s_320_coco_lcnet-opt.param",
      "sha256": "bd1c2a5ea3b6e6cbf6eecacb5dd074965367798e804b87a79b0a0d2c92f6535a",
      "size": 27314
     },
     {
      "name": "detector.bin",
-     "url": "edgetam/picodet_s_320_coco_lcnet-opt.bin",
+     "url": "https://raw.githubusercontent.com/Qengineering/PP-PicoDet-ncnn-Raspberry-Pi-4/e778b08a49dac7bbc8db24330f1c0ebafa452e83/picodet_s_320_coco_lcnet-opt.bin",
      "sha256": "a8dc8836acbacb1258c9a391675326186cface6dde95ba6f916f8014af645963",
      "size": 4707224
     },

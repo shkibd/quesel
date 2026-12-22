@@ -72,6 +72,5 @@ internal fun describeModel(ctx: Context, id: String, installed: Boolean): String
     }
     val downloadBytes = if (id == Models.RUNTIME) Models.runtimeDownloadSize else requested
     if (installed) return ctx.getString(R.string.set_model_installed, Formatter.formatShortFileSize(ctx, requested))
-    if (downloadBytes == 0L && id == Ocr6tOcr.MODEL_DIR) return ctx.getString(R.string.set_model_download_unknown)
     return ctx.getString(R.string.set_model_download, Formatter.formatShortFileSize(ctx, downloadBytes))
 }

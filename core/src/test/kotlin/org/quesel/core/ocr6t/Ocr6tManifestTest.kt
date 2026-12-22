@@ -155,10 +155,10 @@ class Ocr6tManifestTest {
 
     @Test
     fun downloadUrlAndOrderAndStalePathsFollowTheManifest() {
-        val base = "http://192.0.2.1:8765/"
-        assertEquals("http://192.0.2.1:8765/models/v6/det.bin",
+        val base = "https://models.example/resolve/abc/"
+        assertEquals("https://models.example/resolve/abc/models/v6/det.bin",
             Ocr6tManifest.downloadUrl(base, "models/v6/det.bin"))
-        assertEquals("http://192.0.2.1:8765/profiles/best.txt",
+        assertEquals("https://models.example/resolve/abc/profiles/best.txt",
             Ocr6tManifest.downloadUrl(base.trimEnd('/'), "profiles/best.txt"))
         for (bad in listOf("", "/etc/passwd", "../outside", "models/../outside", "models//a", "models\\a")) {
             assertThrows(IllegalArgumentException::class.java) { Ocr6tManifest.downloadUrl(base, bad) }

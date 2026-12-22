@@ -316,11 +316,11 @@
     <string name="set_engine_classic">Classic</string>
     <string name="set_engine_ocr6t">ocr6t (preview)</string>
     <string name="set_engine_classic_summary">The current pipeline: PP-OCR v5/v6 models and the scripts on this page.</string>
-    <string name="set_engine_ocr6t_summary">Needs its own model folder models/ocr6t (sideloaded for now).</string>
-    <string name="set_engine_ocr6t_summary_ready">Needs its own model folder models/ocr6t (sideloaded for now); all required files are installed.</string>
-    <string name="set_engine_ocr6t_summary_missing">Needs its own model folder models/ocr6t (sideloaded for now). Missing: %1$s.</string>
-    <string name="set_engine_ocr6t_summary_optional">Needs its own model folder models/ocr6t (sideloaded for now). Optional readers not installed: %1$s.</string>
-    <string name="set_engine_ocr6t_summary_missing_optional">Needs its own model folder models/ocr6t (sideloaded for now). Missing: %1$s. Optional readers not installed: %2$s.</string>
+    <string name="set_engine_ocr6t_summary">Needs the ocr6t model set, which you can download below.</string>
+    <string name="set_engine_ocr6t_summary_ready">Uses the ocr6t model set. Everything it needs is installed.</string>
+    <string name="set_engine_ocr6t_summary_missing">Needs the ocr6t model set, which you can download below. Missing: %1$s.</string>
+    <string name="set_engine_ocr6t_summary_optional">Uses the ocr6t model set. Optional readers not installed: %1$s.</string>
+    <string name="set_engine_ocr6t_summary_missing_optional">Needs the ocr6t model set, which you can download below. Missing: %1$s. Optional readers not installed: %2$s.</string>
     <string name="set_scripts_ocr6t_ignored">Ignored by ocr6t: it detects the script of each line itself.</string>
     <string name="set_speed_ocr6t_fast_summary">ocr6t fast profile: one reading per line, for weak phones and live capture.</string>
     <string name="set_speed_ocr6t_balanced_summary">ocr6t best profile: fast readers, the larger detector on photos and re-reads of uncertain lines (default).</string>
@@ -334,7 +334,6 @@
     <string name="set_ocr6t_folder_failed">Could not create the ocr6t model folder.</string>
     <string name="set_ocr6t_bad_manifest">The ocr6t model manifest could not be read.</string>
     <string name="set_ocr6t_bad_path">Unsafe path in the ocr6t model manifest: %1$s</string>
-    <string name="set_model_download_unknown">download · tap to get</string>
     <string name="set_ocr_speed">Text recognition speed</string>
     <string name="set_fast">Fast</string>
     <string name="set_balanced">Balanced</string>

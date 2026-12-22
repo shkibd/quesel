@@ -7,9 +7,12 @@ plugins {
 // toolchain checks and per-ABI builds live in native.gradle.kts.
 apply(from = "native.gradle.kts")
 val ncnnJniPath = layout.buildDirectory.dir("ncnn/jniLibs").get().asFile
-// ocr6t model download source: replace with the GitHub release URL and its MANIFEST.tsv SHA-256 once hosted.
-val ocr6tBaseUrl = "http://192.0.2.1:8765/"
+// Quesel's own model host: one fixed revision, so a later upload cannot change what a build downloads.
+// To publish new models, upload them, then set the new commit, the SHA-256 of its
+// MANIFEST.tsv and the sum of the sizes listed in it.
+val ocr6tBaseUrl = "https://huggingface.co/shkibd/quesel-models/resolve/bcda72926bf68c9f7392f2e3e7235816a58f949f/"
 val ocr6tManifestSha256 = "624494c4f0b706a2c9254c2ee9f81790e9cbfde05958d945827d8e18fdf243fe"
+val ocr6tSetBytes = 240_551_339L
 
 android {
     namespace = "org.quesel"
@@ -23,6 +26,9 @@ android {
         versionName = "0.1.3"
         // 64-bit only: also filters native libraries that dependencies ship for other ABIs.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        buildConfigField("String", "OCR6T_BASE_URL", "\"$ocr6tBaseUrl\"")
+        buildConfigField("String", "OCR6T_MANIFEST_SHA256", "\"$ocr6tManifestSha256\"")
+        buildConfigField("long", "OCR6T_SET_BYTES", "${ocr6tSetBytes}L")
     }
 
     // No Google Play dependency-metadata blob (encrypted, unauditable) in the APK.
@@ -52,14 +58,10 @@ android {
             signingConfig = signingConfigs.findByName("release")
             // Debug-only extras such as the ORT x86_64 lib for the emulator are not in release.
             buildConfigField("boolean", "TEST_HOOKS", "false")
-            buildConfigField("String", "OCR6T_BASE_URL", "\"\"")
-            buildConfigField("String", "OCR6T_MANIFEST_SHA256", "\"\"")
         }
         debug {
             applicationIdSuffix = ".debug"
             buildConfigField("boolean", "TEST_HOOKS", "true")
-            buildConfigField("String", "OCR6T_BASE_URL", "\"$ocr6tBaseUrl\"")
-            buildConfigField("String", "OCR6T_MANIFEST_SHA256", "\"$ocr6tManifestSha256\"")
         }
         // Timing tests: compiled like release (R8, not debuggable, so ART runs Kotlin at release
         // speed) but with the debug key, package and adb test hooks. Never distributed.
@@ -69,8 +71,6 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
             buildConfigField("boolean", "TEST_HOOKS", "true")
-            buildConfigField("String", "OCR6T_BASE_URL", "\"$ocr6tBaseUrl\"")
-            buildConfigField("String", "OCR6T_MANIFEST_SHA256", "\"$ocr6tManifestSha256\"")
         }
     }
 

@@ -191,8 +191,7 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
                 o.id in installed -> getString(R.string.set_installed)
                 o.id in failed -> getString(R.string.set_failed, failed[o.id])
                 o.id in tracking -> getString(R.string.set_starting_download)
-                o.size > 0 -> size(o.size)
-                else -> getString(R.string.set_model_download_unknown)
+                else -> size(o.size)
             }
             box.isChecked = checked(o)
             // An installed pack is managed on the models pages; here it only shows as done.

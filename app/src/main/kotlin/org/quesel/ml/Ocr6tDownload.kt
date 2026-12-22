@@ -21,7 +21,7 @@ import org.quesel.runSafely
  * Downloads the ocr6t model set as one job: the pinned MANIFEST.tsv first, then every listed
  * file whose installed copy is not current. The manifest is published only after every file
  * verified, so a cancelled or failed download never points the engine at partial files. The
- * base URL and manifest SHA-256 are build constants; moving to GitHub changes only those two.
+ * base URL (one fixed revision of the model host) and the manifest SHA-256 are build constants.
  */
 internal object Ocr6tDownload {
     // A manifest is a few KB of text; this bounds a hostile or broken server that answers with endless HTML.
@@ -30,13 +30,13 @@ internal object Ocr6tDownload {
     /** A download is offered only when this build configures a base URL. */
     val enabled: Boolean get() = BuildConfig.OCR6T_BASE_URL.isNotEmpty()
 
-    @Volatile private var cachedSize = 0L
+    @Volatile private var cachedSize = BuildConfig.OCR6T_SET_BYTES
 
-    /** Total bytes of the last manifest seen, or 0 while no manifest has been read this process. */
+    /** Total bytes of the installed set, or of the one this build downloads while none has been read. */
     fun cachedSize(): Long = cachedSize
 
-    /** The model root is gone or about to be replaced: drop the cached manifest total. */
-    fun forgetSize() { cachedSize = 0L }
+    /** The model root is gone or about to be replaced: the size shown is the download's again. */
+    fun forgetSize() { cachedSize = BuildConfig.OCR6T_SET_BYTES }
 
     /** The parsed manifest of [root], or null when absent or malformed; updates [cachedSize]. */
     fun manifestEntries(root: File = Ocr6tOcr.modelRoot): List<Ocr6tManifestEntry>? {
