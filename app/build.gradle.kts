@@ -9,7 +9,7 @@ apply(from = "native.gradle.kts")
 val ncnnJniPath = layout.buildDirectory.dir("ncnn/jniLibs").get().asFile
 // ocr6t model download source: replace with the GitHub release URL and its MANIFEST.tsv SHA-256 once hosted.
 val ocr6tBaseUrl = "http://192.0.2.1:8765/"
-val ocr6tManifestSha256 = "c5b80afe6e53fa8754495c44e896c2eb5c343729733ecc7bfe13cd3b72a24ce5"
+val ocr6tManifestSha256 = "624494c4f0b706a2c9254c2ee9f81790e9cbfde05958d945827d8e18fdf243fe"
 
 android {
     namespace = "org.quesel"

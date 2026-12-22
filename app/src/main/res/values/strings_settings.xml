@@ -323,8 +323,8 @@
     <string name="set_engine_ocr6t_summary_missing_optional">Needs its own model folder models/ocr6t (sideloaded for now). Missing: %1$s. Optional readers not installed: %2$s.</string>
     <string name="set_scripts_ocr6t_ignored">Ignored by ocr6t: it detects the script of each line itself.</string>
     <string name="set_speed_ocr6t_fast_summary">ocr6t fast profile: one reading per line, for weak phones and live capture.</string>
-    <string name="set_speed_ocr6t_balanced_summary">ocr6t best profile: fast readers plus re-reads of uncertain lines (default).</string>
-    <string name="set_speed_ocr6t_accurate_summary">ocr6t accurate profile: best plus the larger detector on photos and rescue re-reads.</string>
+    <string name="set_speed_ocr6t_balanced_summary">ocr6t best profile: fast readers, the larger detector on photos and re-reads of uncertain lines (default).</string>
+    <string name="set_speed_ocr6t_accurate_summary">ocr6t accurate profile: best plus a second reading of every line and rescue re-reads.</string>
     <string name="set_ocr6t_header_ready">Speed: %1$s (ocr6t profile %2$s). All required files are installed.</string>
     <string name="set_ocr6t_header_missing">Speed: %1$s (ocr6t profile %2$s). Missing: %3$s.</string>
     <string name="set_ocr6t_models">ocr6t models</string>
