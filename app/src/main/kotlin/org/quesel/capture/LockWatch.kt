@@ -27,9 +27,10 @@ internal class LockWatch(private val svc: EdgeService) {
     }
 
     fun register() {
-        // Screen-off and user-present come from the system, which reaches unexported receivers.
-        ContextCompat.registerReceiver(svc, receiver,
-            IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(svc, receiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+        // SystemUI sends the unlock under its own uid, which an unexported receiver never hears.
+        // Exporting is safe: Android lets no ordinary app send this protected broadcast.
+        ContextCompat.registerReceiver(svc, receiver, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED)
         set(svc.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true)
     }
 
