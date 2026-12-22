@@ -141,8 +141,7 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         val scripts = (suggestedScripts + Prefs.ocrScriptSet).distinct()
         val ocr = if (Prefs.ocrEngine == OcrEngine.OCR6T) {
             // Script.LATIN only keeps the row in the OCR group; LocalOcr.packs returns the ocr6t set for it.
-            if (Ocr6tDownload.enabled) listOf(Offer(Ocr6tOcr.MODEL_DIR, getString(R.string.set_ocr6t_model_title), Ocr6tDownload.cachedSize(), Script.LATIN, true))
-            else emptyList()
+            listOf(Offer(Ocr6tOcr.MODEL_DIR, getString(R.string.set_ocr6t_model_title), Ocr6tDownload.cachedSize(), Script.LATIN, true))
         } else scripts.mapNotNull { s ->
             Models.recognizers.firstOrNull { it.script == s }
                 ?.let { Offer(it.id, it.title, it.size, s, s in suggestedScripts) }

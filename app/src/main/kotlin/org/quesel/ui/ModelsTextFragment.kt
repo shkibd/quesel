@@ -12,7 +12,6 @@ import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.OcrSpeed
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Models
-import org.quesel.ml.Ocr6tDownload
 import org.quesel.ml.Ocr6tOcr
 import org.quesel.ml.Pack
 import org.quesel.ml.Runtime
@@ -85,10 +84,8 @@ class ModelsTextFragment : ModelPackFragment() {
             addPreference(item("ocr-det", getString(R.string.set_ppocrv5_det_title), getString(R.string.set_used_balanced)))
         }
 
-        if (Ocr6tDownload.enabled) {
-            category(screen, getString(R.string.set_ocr6t_models)) {
-                addPreference(item(Ocr6tOcr.MODEL_DIR, getString(R.string.set_ocr6t_model_title), getString(R.string.set_ocr6t_model_extra)))
-            }
+        category(screen, getString(R.string.set_ocr6t_models)) {
+            addPreference(item(Ocr6tOcr.MODEL_DIR, getString(R.string.set_ocr6t_model_title), getString(R.string.set_ocr6t_model_extra)))
         }
     }
 

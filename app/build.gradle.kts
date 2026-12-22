@@ -7,12 +7,10 @@ plugins {
 // toolchain checks and per-ABI builds live in native.gradle.kts.
 apply(from = "native.gradle.kts")
 val ncnnJniPath = layout.buildDirectory.dir("ncnn/jniLibs").get().asFile
-// Quesel's own model host: one fixed revision, so a later upload cannot change what a build downloads.
-// To publish new models, upload them, then set the new commit, the SHA-256 of its
-// MANIFEST.tsv and the sum of the sizes listed in it.
-val ocr6tBaseUrl = "https://huggingface.co/shkibd/quesel-models/resolve/bcda72926bf68c9f7392f2e3e7235816a58f949f/"
-val ocr6tManifestSha256 = "44c16b6c38e2424cccd781ca8e84e94643ed31e82a3b9a7ada3c5f11d46086b4"
-val ocr6tSetBytes = 246_809_758L
+// Quesel's own model host, for relative addresses in assets/models.json: one fixed revision, so a
+// later upload cannot change what a build downloads. The ocr6t models come from a quesel-ocr
+// release (assets/ocr6t-models.tsv, written by tools/gen_ocr6t_models.py).
+val modelBaseUrl = "https://huggingface.co/shkibd/quesel-models/resolve/bcda72926bf68c9f7392f2e3e7235816a58f949f/"
 
 android {
     namespace = "org.quesel"
@@ -26,9 +24,7 @@ android {
         versionName = "0.1.3"
         // 64-bit only: also filters native libraries that dependencies ship for other ABIs.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-        buildConfigField("String", "OCR6T_BASE_URL", "\"$ocr6tBaseUrl\"")
-        buildConfigField("String", "OCR6T_MANIFEST_SHA256", "\"$ocr6tManifestSha256\"")
-        buildConfigField("long", "OCR6T_SET_BYTES", "${ocr6tSetBytes}L")
+        buildConfigField("String", "MODEL_BASE_URL", "\"$modelBaseUrl\"")
     }
 
     // No Google Play dependency-metadata blob (encrypted, unauditable) in the APK.

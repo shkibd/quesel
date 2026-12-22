@@ -73,25 +73,6 @@ object Ocr6tManifest {
     }
 
     /**
-     * Manifest entries in download order: profiles first, then the files of [requiredDirs],
-     * then everything else, preserving manifest order within each group so the engine is
-     * usable early if the download is cancelled.
-     */
-    fun downloadOrder(entries: List<Ocr6tManifestEntry>, requiredDirs: List<String>): List<Ocr6tManifestEntry> {
-        val profiles = ArrayList<Ocr6tManifestEntry>()
-        val required = ArrayList<Ocr6tManifestEntry>()
-        val rest = ArrayList<Ocr6tManifestEntry>()
-        for (entry in entries) {
-            when {
-                entry.path.startsWith("profiles/") -> profiles.add(entry)
-                requiredDirs.any { entry.path.startsWith("models/$it/") } -> required.add(entry)
-                else -> rest.add(entry)
-            }
-        }
-        return profiles + required + rest
-    }
-
-    /**
      * Relative paths from [existing] under the model root that a manifest does not account
      * for: old-drop files, their stamps and their parts. The manifest, the listed files and
      * their `.sha256` stamps and `.part` resumes are kept.

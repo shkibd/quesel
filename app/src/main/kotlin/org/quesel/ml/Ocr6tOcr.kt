@@ -60,11 +60,9 @@ object Ocr6tOcr {
     val loadedCount: Int get() = if (loaded) 1 else 0
 
     /**
-     * ocr6t has no catalogue packs: the whole model folder is one downloadable item ([MODEL_DIR])
-     * when a download source is configured, and nothing is offered otherwise.
+     * ocr6t has no catalogue packs: the whole model folder is one downloadable item ([MODEL_DIR]).
      */
-    fun packs(enabled: Set<Script>, speed: OcrSpeed): List<String> =
-        if (Ocr6tDownload.enabled) listOf(MODEL_DIR) else emptyList()
+    fun packs(enabled: Set<Script>, speed: OcrSpeed): List<String> = listOf(MODEL_DIR)
 
     /** Required model directories and the profile file that are absent or not installed. */
     fun missing(speed: OcrSpeed): List<String> {

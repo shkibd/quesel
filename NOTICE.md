@@ -28,7 +28,8 @@ is in `tools/bergamot/api/`.
 
 ## Downloaded only when you ask
 
-These are fetched from the pinned URLs in `app/src/main/assets/models.json` and checked
+These are fetched from the pinned URLs in `app/src/main/assets/models.json` and
+`app/src/main/assets/ocr6t-models.tsv` (a release of github.com/shkibd/quesel-ocr) and checked
 against their SHA-256 before use.
 
 | What | License | From |
@@ -41,7 +42,7 @@ against their SHA-256 before use.
 | ocr6t models: Tesseract readers (tessdata_fast, tessdata_best) | Apache-2.0 | github.com/tesseract-ocr |
 | ocr6t models: Kurdish and Arabic-script readers (`ckb28_rec`, `arx113_rec`) | Apache-2.0 | Trained by us from the PaddleOCR Arabic reader on Wikipedia text (CC BY-SA 4.0) drawn with OFL-1.1 fonts |
 | ocr6t models: script and page language classifiers (`script_cls_*`, `lang_route_v3`) | Quesel's own | Trained on Tatoeba text (CC BY 2.0 FR) drawn with OFL-1.1 fonts, and Wikipedia word counts |
-| ocr6t models: Arabic and Kurdish word tables (`lex_*`) | Quesel's own | Word counts from HPLT 2.0 (CC0 1.0) |
+| ocr6t models: word tables (`lex_*`, `word_table_v1`) | Quesel's own | Word counts from HPLT 2.0 (CC0 1.0) |
 | Firefox Translations models (Mozilla) | MPL-2.0 | Firefox's own model CDN |
 | Opus-MT multilingual → English (Helsinki-NLP) | CC-BY 4.0 | ONNX export by Xenova on Hugging Face |
 | ONNX Runtime native library (Microsoft) | MIT | The official Maven Central AAR; only needed for the Opus-MT fallback |

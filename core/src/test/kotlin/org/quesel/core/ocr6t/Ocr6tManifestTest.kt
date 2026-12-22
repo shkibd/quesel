@@ -154,7 +154,7 @@ class Ocr6tManifestTest {
     }
 
     @Test
-    fun downloadUrlAndOrderAndStalePathsFollowTheManifest() {
+    fun downloadUrlAndStalePathsFollowTheManifest() {
         val base = "https://models.example/resolve/abc/"
         assertEquals("https://models.example/resolve/abc/models/v6/det.bin",
             Ocr6tManifest.downloadUrl(base, "models/v6/det.bin"))
@@ -166,22 +166,6 @@ class Ocr6tManifestTest {
         assertThrows(IllegalArgumentException::class.java) {
             Ocr6tManifest.downloadUrl("", "profiles/best.txt")
         }
-
-        val entries = listOf(
-            entry("models/optional/reader.bin"),
-            entry("models/v6_tiny_rec_fg/rec.bin"),
-            entry("profiles/best.txt"),
-            entry("models/script_cls_v2/cls.bin"),
-            entry("profiles/fast.txt"),
-            entry("models/v6_small_rec_fg/small.bin"),
-        )
-        val ordered = Ocr6tManifest.downloadOrder(
-            entries, listOf("v6_tiny_det_fg", "v6_tiny_rec_fg", "script_cls_v2"))
-        assertEquals(listOf(
-            "profiles/best.txt", "profiles/fast.txt",
-            "models/v6_tiny_rec_fg/rec.bin", "models/script_cls_v2/cls.bin",
-            "models/optional/reader.bin", "models/v6_small_rec_fg/small.bin",
-        ), ordered.map { it.path })
 
         val listed = listOf(entry("models/a/det.bin"), entry("profiles/best.txt"))
         val existing = listOf(

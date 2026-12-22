@@ -1,49 +1,49 @@
 package org.quesel.ml
 
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 import org.quesel.App
-import org.quesel.BuildConfig
 import org.quesel.R
 import org.quesel.Sha256
-import org.quesel.core.net.Feature
-import org.quesel.core.ocr6t.Ocr6tBridge
+import org.quesel.core.ocr6t.Ocr6tArchive
 import org.quesel.core.ocr6t.Ocr6tManifest
 import org.quesel.core.ocr6t.Ocr6tManifestEntry
-import org.quesel.net.Net
+import org.quesel.core.ocr6t.Ocr6tRelease
 import org.quesel.runSafely
 
 /**
- * Downloads the ocr6t model set as one job: the pinned MANIFEST.tsv first, then every listed
- * file whose installed copy is not current. The manifest is published only after every file
- * verified, so a cancelled or failed download never points the engine at partial files. The
- * base URL (one fixed revision of the model host) and the manifest SHA-256 are build constants.
+ * Downloads the ocr6t model set as one job. The app carries the list of the release's archives
+ * and their files ([release]), so nothing the server sends decides what is stored: each archive
+ * with a file that is not current is fetched, checked, and unpacked file by file against the
+ * list. The installed manifest is written only after every file verified, so a cancelled or
+ * failed download never points the engine at partial files.
  */
 internal object Ocr6tDownload {
-    // A manifest is a few KB of text; this bounds a hostile or broken server that answers with endless HTML.
-    private const val MANIFEST_LIMIT = 4L shl 20
+    /** Holds the archive being fetched, inside the model root so that a delete takes it along. */
+    private const val INCOMING = ".incoming"
 
-    /** A download is offered only when this build configures a base URL. */
-    val enabled: Boolean get() = BuildConfig.OCR6T_BASE_URL.isNotEmpty()
+    val release: Ocr6tRelease by lazy {
+        Ocr6tRelease.parse(App.instance.assets.open("ocr6t-models.tsv").bufferedReader().use { it.readText() })
+    }
 
-    @Volatile private var cachedSize = BuildConfig.OCR6T_SET_BYTES
+    @Volatile private var installedSize: Long? = null
 
-    /** Total bytes of the installed set, or of the one this build downloads while none has been read. */
-    fun cachedSize(): Long = cachedSize
+    /** Total bytes of the installed set, or of the download while none has been read. */
+    fun cachedSize(): Long = installedSize ?: release.downloadSize
 
     /** The model root is gone or about to be replaced: the size shown is the download's again. */
-    fun forgetSize() { cachedSize = BuildConfig.OCR6T_SET_BYTES }
+    fun forgetSize() { installedSize = null }
 
     /** The parsed manifest of [root], or null when absent or malformed; updates [cachedSize]. */
     fun manifestEntries(root: File = Ocr6tOcr.modelRoot): List<Ocr6tManifestEntry>? {
         val file = File(root, Ocr6tManifest.MANIFEST)
         if (!file.isFile) return null
         val entries = runSafely { Ocr6tManifest.parse(file.readText()) }.getOrNull() ?: return null
-        cachedSize = entries.sumOf { it.size }
+        installedSize = entries.sumOf { it.size }
         return entries
     }
 
@@ -60,118 +60,81 @@ internal object Ocr6tDownload {
 
     /** Downloads the model set for [job]'s registered ocr6t job; the caller has registered it. */
     fun download(job: ModelInstaller.Job) {
-        if (!enabled) throw IOException(App.instance.getString(R.string.set_ocr6t_no_download))
-        val pinnedManifestSha = BuildConfig.OCR6T_MANIFEST_SHA256
-        if (pinnedManifestSha.isEmpty()) {
-            throw SecurityException(App.instance.getString(R.string.ml_checksum_mismatch, Ocr6tManifest.MANIFEST))
-        }
         val root = Ocr6tOcr.modelRoot
-        if (!root.mkdirs() && !root.isDirectory) {
+        val incoming = File(root, INCOMING)
+        if (!incoming.mkdirs() && !incoming.isDirectory) {
             throw IOException(App.instance.getString(R.string.set_ocr6t_folder_failed))
         }
-        val manifestPart = File(root, Ocr6tManifest.MANIFEST + ".part")
-        val entries = try {
-            val got = fetchManifest(job, manifestPart)
-            if (!got.equals(pinnedManifestSha, ignoreCase = true)) {
-                throw SecurityException(App.instance.getString(R.string.ml_checksum_mismatch, Ocr6tManifest.MANIFEST))
-            }
-            val parsed = try {
-                Ocr6tManifest.parse(manifestPart.readText())
-            } catch (e: IllegalArgumentException) {
-                throw IOException(App.instance.getString(R.string.set_ocr6t_bad_manifest), e)
-            }
-            if (parsed.isEmpty()) throw IOException(App.instance.getString(R.string.set_ocr6t_bad_manifest))
-            parsed
-        } catch (e: Exception) {
-            manifestPart.delete()
-            throw e
-        }
-        val total = entries.sumOf { it.size }
-        cachedSize = total
-        if (total > 0) Models.notifyChanged(job.id, 0L, total)
-        removeStale(root, entries)
+        val total = release.downloadSize
+        forgetSize()
+        Models.notifyChanged(job.id, 0L, total)
+        removeStale(root, release.files)
         var base = 0L
-        for (entry in Ocr6tManifest.downloadOrder(entries, Ocr6tBridge.REQUIRED_MODEL_DIRS)) {
-            val dest = Ocr6tManifest.resolve(root, entry.path)
-                ?: throw IOException(App.instance.getString(R.string.set_ocr6t_bad_path, entry.path))
-            if (!ModelStamps.current(dest, entry.sha256)) {
-                if (dest.exists()) {
-                    // A file from an older manifest: replaced, not resumed.
-                    ModelStamps.forget(dest)
-                    Runtime.unloadAll()
-                    dest.setWritable(true)
-                    dest.delete()
-                    File(dest.path + ".part").delete()
-                }
-                val file = ModelFile(
-                    entry.path,
-                    Ocr6tManifest.downloadUrl(BuildConfig.OCR6T_BASE_URL, entry.path),
-                    entry.sha256,
-                    entry.size,
-                )
-                ModelInstaller.fetchFile(job, file, dest) { n -> Models.notifyChanged(job.id, base + n, total) }
+        for (archive in release.archives) {
+            if (archive.files.any { !ModelStamps.current(target(root, it), it.sha256) }) {
+                val zip = File(incoming, archive.name)
+                val file = ModelFile(archive.name, release.url(archive), archive.sha256, archive.size)
+                ModelInstaller.fetchFile(job, file, zip) { n -> Models.notifyChanged(job.id, base + n, total) }
+                unpack(archive, zip, root)
+                ModelStamps.forget(zip)
+                zip.delete()
             }
-            base += entry.size
+            base += archive.size
         }
+        incoming.deleteRecursively()
         // Publish the manifest last: it names every file the ready check looks for.
-        replaceModelFile(manifestPart, File(root, Ocr6tManifest.MANIFEST))
+        val manifest = File(root, Ocr6tManifest.MANIFEST + ".part")
+        manifest.writeText(release.manifest())
+        replaceModelFile(manifest, File(root, Ocr6tManifest.MANIFEST))
         Ocr6tOcr.onModelsChanged()
         LocalOcr.invalidate()
     }
 
-    /** Fetches MANIFEST.tsv into [part], following HTTPS redirects, and returns its SHA-256. */
-    private fun fetchManifest(job: ModelInstaller.Job, part: File): String {
-        val parent = part.parentFile ?: throw IOException(App.instance.getString(R.string.ml_no_parent_dir, part.path))
-        parent.mkdirs()
-        if (part.exists()) {
-            part.setWritable(true)
-            part.delete()
-        }
-        val md = MessageDigest.getInstance("SHA-256")
-        var url = Ocr6tManifest.downloadUrl(BuildConfig.OCR6T_BASE_URL, Ocr6tManifest.MANIFEST)
-        var stored = false
-        for (hop in 0..5) {
-            val c = Net.open(Feature.MODELS, url)
-            c.readTimeout = 60_000
-            if (!ModelInstaller.register(job, c)) throw ModelInstaller.cancelledNow()
-            try {
-                val code = c.responseCode
-                if (code in 300..399) {
-                    url = ModelInstaller.redirectTarget(url, c.getHeaderField("Location"))
-                    continue
+    /** Stores the files of [archive] that are not current from its verified [zip], each checked against the list. */
+    internal fun unpack(archive: Ocr6tArchive, zip: File, root: File) {
+        ZipFile(zip).use { z ->
+            for (file in archive.files) {
+                val dest = target(root, file)
+                if (ModelStamps.current(dest, file.sha256)) continue
+                if (dest.exists()) {
+                    // A file from an older release.
+                    ModelStamps.forget(dest)
+                    Runtime.unloadAll()
+                    dest.setWritable(true)
+                    dest.delete()
                 }
-                if (code != 200) {
-                    throw IOException(App.instance.getString(R.string.ml_http_for_file, code, Ocr6tManifest.MANIFEST))
-                }
-                c.inputStream.use { input ->
-                    FileOutputStream(part, false).use { out ->
-                        try {
-                            ModelInstaller.pump(
-                                input, out, md, 0, MANIFEST_LIMIT, job.id, Ocr6tManifest.MANIFEST,
-                                64 shl 10, countReceived = true, progress = {},
-                            )
-                        } catch (e: ModelInstaller.PinnedSizeException) {
-                            part.delete()
-                            throw e
+                dest.parentFile?.mkdirs()
+                val part = File(dest.path + ".part")
+                val md = MessageDigest.getInstance("SHA-256")
+                val entry = z.getEntry(archive.entryName(file))
+                    ?: throw IOException(App.instance.getString(R.string.set_ocr6t_bad_archive, archive.name))
+                z.getInputStream(entry).use { input ->
+                    part.outputStream().use { out ->
+                        val buf = ByteArray(1 shl 16)
+                        var left = file.size
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            left -= n
+                            if (left < 0) break // longer than listed: the checksum below refuses it
+                            out.write(buf, 0, n); md.update(buf, 0, n)
                         }
                     }
                 }
-                stored = true
-                break
-            } finally {
-                ModelInstaller.unregister(job, c)
-                c.disconnect()
+                ModelInstaller.store(part, dest, file.sha256, Sha256.hex(md.digest()))
             }
         }
-        if (!stored) throw IOException(App.instance.getString(R.string.ml_no_usable_response, Ocr6tManifest.MANIFEST))
-        return Sha256.hex(md.digest())
     }
+
+    private fun target(root: File, file: Ocr6tManifestEntry): File = Ocr6tManifest.resolve(root, file.path)
+        ?: throw IOException(App.instance.getString(R.string.set_ocr6t_bad_path, file.path))
 
     /** Removes files and empty directories an older model drop left that the new manifest does not list. */
     private fun removeStale(root: File, entries: List<Ocr6tManifestEntry>) {
         val existing = root.walkTopDown()
             .filter { it.isFile }
             .map { it.relativeTo(root).path.replace(File.separatorChar, '/') }
+            .filter { !it.startsWith("$INCOMING/") } // an archive to go on with
             .toList()
         val stale = Ocr6tManifest.stalePaths(existing, entries)
         if (stale.isEmpty()) return

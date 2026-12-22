@@ -43,12 +43,8 @@ object ModelCatalog {
         Catalog(packs, root.getJSONObject("runtime"))
     }
 
-    /** A relative address is a file on the project's own model host, the one the ocr6t models come from; empty when the build has none. */
-    private fun address(url: String): String = when {
-        "://" in url -> url
-        BuildConfig.OCR6T_BASE_URL.isEmpty() -> ""
-        else -> Ocr6tManifest.downloadUrl(BuildConfig.OCR6T_BASE_URL, url)
-    }
+    /** A relative address is a file on the project's own model host. */
+    private fun address(url: String): String = if ("://" in url) url else Ocr6tManifest.downloadUrl(BuildConfig.MODEL_BASE_URL, url)
 
     val packs get() = catalog.packs
     val recognizers by lazy { packs.filter { it.kindType == PackKind.OCR_REC } }
