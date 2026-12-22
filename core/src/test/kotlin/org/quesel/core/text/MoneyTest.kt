@@ -39,6 +39,17 @@ class MoneyTest {
     }
 
     @Test
+    fun aCodeNextToAnAmbiguousSymbolDecides() {
+        val dollars = one("Now $40 CAD", "US")
+        assertEquals("CAD", dollars.currency)
+        assertEquals(BigDecimal("40"), dollars.amount)
+        assertEquals("CNY", one("¥199 CNY", "US").currency)
+        assertEquals("$40", one("$40 USD", "US").text)
+        // Two prices side by side stay two prices.
+        assertEquals(listOf("USD", "EUR"), Money.find("$5 EUR 10", "US").map { it.currency })
+    }
+
+    @Test
     fun fiveDollars() {
         val m = one("Only $5 today")
         assertEquals("USD", m.currency)

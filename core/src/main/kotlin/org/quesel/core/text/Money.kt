@@ -46,20 +46,29 @@ object Money {
      */
     fun find(text: String, country: String = Locale.getDefault().country): List<FoundMoney> {
         val out = ArrayList<FoundMoney>()
-        fun add(start: Int, end: Int, raw: String, currency: String) {
+        val guessed = HashSet<FoundMoney>()
+        fun add(start: Int, end: Int, raw: String, currency: String, guess: Boolean = false, named: Boolean = false) {
             val amount = parseAmount(raw) ?: return
             // The same amount can match both a longer symbol ("US$") and its tail ("$").
             if (out.any { it.currency == currency && it.start < end && start < it.end }) return
-            out += FoundMoney(text.substring(start, end), amount, currency, start, end)
+            // "$40 CAD" names its currency: the guess from the bare symbol goes.
+            if (named) out.removeAll { it in guessed && it.start < end && start < it.end }
+            val found = FoundMoney(text.substring(start, end), amount, currency, start, end)
+            if (guess) guessed += found
+            out += found
         }
-        for (m in symbolPrefix.findAll(text)) add(m.range.first, m.range.last + 1, m.groupValues[2], currency(m.groupValues[1], country))
-        for (m in symbolSuffix.findAll(text)) add(m.range.first, m.range.last + 1, m.groupValues[1], currency(m.groupValues[2], country))
-        for (m in codePrefix.findAll(text)) add(m.range.first, m.range.last + 1, m.groupValues[2], m.groupValues[1])
-        for (m in codeSuffix.findAll(text)) add(m.range.first, m.range.last + 1, m.groupValues[1], m.groupValues[2])
+        fun bySymbol(m: MatchResult, raw: String, symbol: String) =
+            add(m.range.first, m.range.last + 1, raw, currency(symbol, country), guess = symbol in AMBIGUOUS)
+        for (m in symbolPrefix.findAll(text)) bySymbol(m, m.groupValues[2], m.groupValues[1])
+        for (m in symbolSuffix.findAll(text)) bySymbol(m, m.groupValues[1], m.groupValues[2])
+        for (m in codePrefix.findAll(text)) add(m.range.first, m.range.last + 1, m.groupValues[2], m.groupValues[1], named = true)
+        for (m in codeSuffix.findAll(text)) add(m.range.first, m.range.last + 1, m.groupValues[1], m.groupValues[2], named = true)
         return out.sortedBy { it.start }
     }
 
-    /** `kr`, `$` and `¥` are used by several currencies; the device's country picks one. */
+    private val AMBIGUOUS = setOf("kr", "$", "¥")
+
+    /** The [AMBIGUOUS] symbols are used by several currencies; the device's country picks one. */
     private fun currency(symbol: String, country: String): String = when (symbol) {
         "kr" -> when (country) { "NO" -> "NOK"; "DK" -> "DKK"; "IS" -> "ISK"; else -> "SEK" }
         "$" -> when (country) { "CA" -> "CAD"; "AU" -> "AUD"; "NZ" -> "NZD"; "HK" -> "HKD"; "SG" -> "SGD"; else -> "USD" }
