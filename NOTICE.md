@@ -9,6 +9,10 @@ below keeps its own license.
 | Component | License | Source |
 |---|---|---|
 | ncnn 20261020 (Tencent) | BSD-3-Clause | Official source release, built by `app/native.gradle.kts` with the patches in `third_party/ncnn/patches/` |
+| ocr6t text recognition engine | Quesel's own, see `third_party/ocr6t/SOURCE.md` | `third_party/ocr6t` |
+| — opencv-mobile 4.14.0 (OpenCV core and imgproc) | Apache-2.0 | github.com/nihui/opencv-mobile, release v38 |
+| — Tesseract 5.5.1 | Apache-2.0 | github.com/tesseract-ocr/tesseract |
+| — Leptonica 1.87.0 | BSD-2-Clause | github.com/DanBloomberg/leptonica |
 | CLD3 (Compact Language Detector v3, Google) | Apache-2.0 | github.com/google/cld3 at `b48dc465`, converted with `tools/cld3/convert.py` |
 | bergamot-translator (Mozilla / browsermt) | MPL-2.0 | github.com/browsermt/bergamot-translator at the commit pinned in `tools/bergamot/build-android.sh`, with the build fixes in `tools/bergamot/scripts/` |
 | — Marian (in bergamot-translator) | MIT | |
@@ -31,6 +35,11 @@ against their SHA-256 before use.
 |---|---|---|
 | PP-OCRv5 / PP-OCRv6 text detection and recognition models (PaddlePaddle) | Apache-2.0 | ncnn conversions by huggingface.co/qefro/pp-OCRv5-6-ncnn, checked against PaddlePaddle's official models |
 | EdgeTAM object outlines (Meta Platforms, Inc.) | Apache-2.0 | Our ncnn conversion of the official checkpoint (github.com/facebookresearch/EdgeTAM) for a fixed 1024 × 448 input |
+| ocr6t models: PP-OCRv5 / PP-OCRv6 detection, recognition and text line orientation (PaddlePaddle) | Apache-2.0 | Our ncnn conversions |
+| ocr6t models: Tesseract readers (tessdata_fast, tessdata_best) | Apache-2.0 | github.com/tesseract-ocr |
+| ocr6t models: Kurdish and Arabic-script readers (`ckb28_rec`, `arx113_rec`) | Apache-2.0 | Trained by us from the PaddleOCR Arabic reader on Wikipedia text (CC BY-SA 4.0) drawn with OFL-1.1 fonts |
+| ocr6t models: script and page language classifiers (`script_cls_*`, `lang_route_v3`) | Quesel's own | Trained on Tatoeba text (CC BY 2.0 FR) drawn with OFL-1.1 fonts, and Wikipedia word counts |
+| ocr6t models: Arabic and Kurdish word tables (`lex_*`) | Quesel's own | Word counts from HPLT 2.0 (CC0 1.0) |
 | Firefox Translations models (Mozilla) | MPL-2.0 | Firefox's own model CDN |
 | Opus-MT multilingual → English (Helsinki-NLP) | CC-BY 4.0 | ONNX export by Xenova on Hugging Face |
 | ONNX Runtime native library (Microsoft) | MIT | The official Maven Central AAR; only needed for the Opus-MT fallback |
