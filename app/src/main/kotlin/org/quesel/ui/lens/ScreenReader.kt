@@ -193,10 +193,12 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         val long = !OcrUploadPolicy.cloudEligible(frames.kind)
         val cloudReady = activity.online && CloudOcr.ready
         val cloud = cloudAllowed(long)
-        if (activity.online && !cloudReady) {
+        fun setupHint() {
+            if (!activity.online || cloudReady) return
             activity.results.removeAllViews()
             activity.onlineSetupHint(activity.getString(R.string.ov_online_ocr_hint_using_device))
         }
+        setupHint()
         val pre = screenRead?.takeIf { !cloud && !it.isCompletedExceptionally && !it.isCancelled }
         fun got(read: Read, how: String) {
             lines = read.lines
@@ -247,6 +249,9 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
             } }, App.work)
         }) { r ->
             r.onSuccess { read ->
+                // "Reading text" is over, and it replaced the hint shown before it.
+                activity.results.removeAllViews()
+                setupHint()
                 got(read, activity.getString(R.string.ov_ms_sent, SystemClock.elapsedRealtime() - t0,
                     Formatter.formatShortFileSize(activity, sentBytes.get())))
             }.onFailure { activity.fail(it) { withScreenText(partial, next) } }

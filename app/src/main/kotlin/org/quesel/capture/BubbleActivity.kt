@@ -27,7 +27,7 @@ class BubbleActivity : Activity() {
             val svc = EdgeService.instance
             if (svc == null) {
                 SystemBubble.hide(app)
-                startActivity(Intent(app, SettingsActivity::class.java)
+                app.startActivity(Intent(app, SettingsActivity::class.java)
                     .putExtra("open", "activation")
                     .putExtra("activation_message", TileActions.BUBBLE_A11Y_OFF)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

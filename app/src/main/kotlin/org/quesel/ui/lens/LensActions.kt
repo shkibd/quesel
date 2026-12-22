@@ -286,7 +286,8 @@ class LensActions(private val activity: LensActivity) {
                     onSource = { activity.menu.showLanguagePicker(initialTarget = false) { translateText(t, activity.translationRoute.picked) } },
                     onTarget = { activity.menu.showLanguagePicker(initialTarget = true) { translateText(t, activity.translationRoute.picked) } },
                 )
-                renderer.status(activity.getString(R.string.ov_sent_notice,
+                if (out.engine == "none") renderer.note(activity.getString(R.string.ov_already_in_language, Locale(Prefs.targetLang).displayLanguage))
+                else renderer.status(activity.getString(R.string.ov_sent_notice,
                     Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, Formatter.formatShortFileSize(activity, sentBytes.get())))
                 renderer.textCard(out.texts[0])
                 translatorChips(out.engine, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }

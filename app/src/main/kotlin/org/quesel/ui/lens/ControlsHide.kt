@@ -23,7 +23,7 @@ import kotlin.math.hypot
  */
 class ControlsHide(private val activity: LensActivity) {
     private val root = activity.findViewById<ViewGroup>(R.id.root)
-    private val controls = ArrayList<View>(3)
+    private val controls = ArrayList<View>(4)
     private var hidden = false
     private var guard: View? = null
     private var down: MotionEvent? = null
@@ -38,10 +38,14 @@ class ControlsHide(private val activity: LensActivity) {
         hidden = true
         controls.clear()
         add(activity.findViewById(R.id.top))
-        // With the bottom arrow set to hide the controls, the arrow itself stays reachable (and
-        // points up) so a tap on it, or anywhere else, can bring the rest back.
-        val arrowOnly = Prefs.floatingBar && Prefs.pullAction == PullAction.HIDE_CONTROLS
-        add(activity.findViewById(if (arrowOnly) R.id.float_row else R.id.float_bar))
+        // The bar's parts fade, never the bar itself: its own show and hide animation belongs to
+        // [PanelController], and cancelling that would leave a bar that never finishes hiding.
+        if (activity.findViewById<View>(R.id.float_bar).visibility == View.VISIBLE) {
+            add(activity.findViewById(R.id.float_row))
+            // With the bottom arrow set to hide the controls, the arrow itself stays reachable (and
+            // points up) so a tap on it, or anywhere else, can bring the rest back.
+            if (Prefs.pullAction != PullAction.HIDE_CONTROLS) add(activity.findViewById(R.id.float_pull))
+        }
         // The expanded panel is the user's main surface; only its collapsed strip covers text.
         if (activity.sheet.state == BottomSheetBehavior.STATE_COLLAPSED) add(activity.findViewById(R.id.sheet))
         for (v in controls) {

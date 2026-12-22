@@ -19,4 +19,4 @@ internal fun systemBarInsets(svc: AccessibilityService): Pair<Int, Int> = logged
 
 /** The whole display bounds in screen pixels: the fallback when no window's bounds are readable. */
 internal fun displayBounds(svc: AccessibilityService): Rect =
-    svc.resources.displayMetrics.let { Rect(0, 0, it.widthPixels, it.heightPixels) }
+    svc.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds

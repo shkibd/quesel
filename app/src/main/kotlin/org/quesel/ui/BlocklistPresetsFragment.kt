@@ -35,6 +35,7 @@ class BlocklistPresetsFragment : M3PreferenceFragment() {
     private fun add(preset: BlocklistPresets.Preset, p: Preference) {
         val existed = preset.url in Prefs.blocklistUrls
         Prefs.put("web_block_urls", BlocklistPresets.add(Prefs.blocklistUrls, preset.url).joinToString("\n"))
+        Blocklist.drop() // this page does not hear the setting change: the list counts from the next page load
         val prefix = "${preset.description}\n${preset.url}\n"
         if (!Net.allowed(Feature.MODELS)) {
             p.summary = prefix + getString(R.string.set_preset_added_blocked)
