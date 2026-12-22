@@ -5,6 +5,7 @@ import org.quesel.core.ocr.NcnnNet
 import org.quesel.core.ocr.PaddleRecognizer
 import org.quesel.core.ocr.Quad
 import org.quesel.core.ocr.TextLine
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -13,8 +14,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * interleaved shares in release builds, with identical text.
  */
 object ReadPool {
-    private val pool by lazy { org.quesel.idlePool("ocr-rec", 4) } // gone after 30 s without a read
-
     /** Reads [quads] with [r]'s networks on [workers] threads; lines come back in [quads] order. */
     fun read(r: PaddleRecognizer, img: ArgbImage, quads: List<Quad>, workers: Int, powersave: Int,
              cancelled: () -> Boolean = { false }): List<TextLine> =
@@ -22,7 +21,7 @@ object ReadPool {
 
     private fun readTimed(r: PaddleRecognizer, img: ArgbImage, quads: List<Quad>, workers: Int, powersave: Int,
                           cancelled: () -> Boolean): List<TextLine> {
-        val n = minOf(workers, 4, quads.size)
+        val n = minOf(workers, WorkerPool.MAX, quads.size)
         if (n <= 1) { // one reader: cancellation is checked between lines, like the pooled path
             if (powersave != 0) NcnnNet.powersave(powersave)
             val lines = ArrayList<TextLine>(quads.size)
@@ -31,9 +30,9 @@ object ReadPool {
         }
         // Reader time grows with the crop width, so the widest lines go first.
         val order = PaddleRecognizer.readOrder(quads)
-        val next = AtomicInteger(); val stop = java.util.concurrent.atomic.AtomicBoolean()
+        val next = AtomicInteger(); val stop = AtomicBoolean()
         val found = arrayOfNulls<TextLine>(quads.size)
-        val futures = (0 until n).map { pool.submit {
+        val futures = (0 until n).map { WorkerPool.pool.submit {
             val tb = ReadTiming.start()
             // Only a real mode needs the affinity change: ncnn's set_cpu_powersave also starts an
             // OpenMP team per call, so 0 in each worker left four idle teams behind after every read.
@@ -49,20 +48,7 @@ object ReadPool {
             }
             ReadTiming.busy(tb)
         } }
-        // If one reader throws, ask the others to stop but let every get() finish: they share the
-        // caller's networks, so returning early would let Runtime.use end while they still read.
-        var failure: Throwable? = null
-        for (f in futures) {
-            try { f.get() } catch (e: java.util.concurrent.ExecutionException) {
-                if (failure == null) { failure = e.cause ?: e; stop.set(true) }
-            } catch (e: java.util.concurrent.CancellationException) {
-                if (failure == null) failure = e
-            } catch (e: InterruptedException) {
-                stop.set(true); drainReaders(futures) // a native read cannot be aborted; the networks close after this
-                throw e
-            }
-        }
-        failure?.let { throw it }
+        WorkerPool.finish(futures, stop)
         return found.filterNotNull()
     }
 }

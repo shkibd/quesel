@@ -67,17 +67,21 @@ internal class ObjectPass(private val activity: LensActivity) {
     private fun look(outlines: ScreenOutlines, work: Work, minSide: Float): Boolean = frames.withPixels { img ->
         val t0 = SystemClock.elapsedRealtime()
         var more = outlines.open(img)
-        val points = outlines.left
         if (more) Runtime.use {
             val net = Outlines.net()
+            var early = outlines.cluesAsked
             while (more && !work.isCancelled) {
                 more = outlines.step(net, img)
-                // A screen full of pictures takes seconds: show what the first half found.
-                if (points > EARLY_POINTS && outlines.left == points / 2) show(outlines, work, minSide)
+                // Most objects are known by now; looking for the rest takes longer than getting here did.
+                if (more && !early && outlines.cluesAsked) {
+                    early = true
+                    show(outlines, work, minSide)
+                    if (BuildConfig.DEBUG) android.util.Log.d("Quesel", "objects: first after ${SystemClock.elapsedRealtime() - t0} ms")
+                }
             }
         }
         if (BuildConfig.DEBUG) android.util.Log.d("Quesel",
-            "objects: ${points - outlines.left} of $points points, ${SystemClock.elapsedRealtime() - t0} ms")
+            "objects: ${if (more) "stopped" else "done"} after ${outlines.asked} questions, ${SystemClock.elapsedRealtime() - t0} ms")
         if (!more) show(outlines, work, minSide)
         !more
     }
@@ -103,8 +107,4 @@ internal class ObjectPass(private val activity: LensActivity) {
     }
 
     private fun isWhole(r: Region) = r.width == width && r.height == height
-
-    private companion object {
-        const val EARLY_POINTS = 60
-    }
 }

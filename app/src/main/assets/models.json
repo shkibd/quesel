@@ -3700,7 +3700,7 @@
   {
    "id": "edgetam",
    "kind": "vision",
-   "title": "Object outlines (EdgeTAM, Apache-2.0)",
+   "title": "Object outlines (EdgeTAM, PP-PicoDet and TopFormer, Apache-2.0)",
    "files": [
     {
      "name": "encoder.param",
@@ -3725,6 +3725,30 @@
      "url": "edgetam/edgetam_dec_n5_1024x448.ncnn.bin",
      "sha256": "fb2e1292fdf941b9de4e07bbf9cab92fcbc29977bf60069196ce345281fc6c7d",
      "size": 11815352
+    },
+    {
+     "name": "detector.param",
+     "url": "edgetam/picodet_s_320_coco_lcnet-opt.param",
+     "sha256": "bd1c2a5ea3b6e6cbf6eecacb5dd074965367798e804b87a79b0a0d2c92f6535a",
+     "size": 27314
+    },
+    {
+     "name": "detector.bin",
+     "url": "edgetam/picodet_s_320_coco_lcnet-opt.bin",
+     "sha256": "a8dc8836acbacb1258c9a391675326186cface6dde95ba6f916f8014af645963",
+     "size": 4707224
+    },
+    {
+     "name": "scene.param",
+     "url": "edgetam/topformer_s_512x512.ncnn.param",
+     "sha256": "1b81039b73a1523c362708519235d649b52a76c117b06c405937f1a7c686d2a7",
+     "size": 16141
+    },
+    {
+     "name": "scene.bin",
+     "url": "edgetam/topformer_s_512x512.ncnn.bin",
+     "sha256": "ba0078951d6bd353a7b378c348ca1a184ca886ca7a712bfc40d6f7218df3c151",
+     "size": 6074636
     }
    ]
   }

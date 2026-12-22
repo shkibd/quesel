@@ -126,6 +126,35 @@ object MaskOutline {
         return FloatArray(n * 2) { i -> loop[2 * h[i / 2] + i % 2] }
     }
 
+    /** [loop] with fewer points: none of those left out is further than [slack] from the new line (Ramer, Douglas, Peucker). */
+    fun simplify(loop: FloatArray, slack: Float): FloatArray {
+        val n = loop.size / 2
+        if (n < 4) return loop
+        fun x(i: Int) = loop[2 * (i % n)]
+        fun y(i: Int) = loop[2 * (i % n) + 1]
+        val keep = BooleanArray(n)
+        // A closed line has no ends to start from: the first point and the one furthest from it are kept.
+        val far = (1 until n).maxBy { hypot(x(it) - x(0), y(it) - y(0)) }
+        keep[0] = true; keep[far] = true
+        val open = arrayListOf(0 to far, far to n)
+        while (open.isNotEmpty()) {
+            val (a, b) = open.removeAt(open.size - 1)
+            val dx = x(b) - x(a); val dy = y(b) - y(a)
+            val length = maxOf(hypot(dx, dy), 1e-6f)
+            var worst = -1
+            var most = slack
+            for (i in a + 1 until b) {
+                val off = abs(dx * (y(i) - y(a)) - dy * (x(i) - x(a))) / length
+                if (off > most) { most = off; worst = i }
+            }
+            if (worst < 0) continue
+            keep[worst] = true
+            open += a to worst; open += worst to b
+        }
+        val kept = (0 until n).filter { keep[it] }
+        return if (kept.size < 3) loop else FloatArray(kept.size * 2) { loop[2 * kept[it / 2] + it % 2] }
+    }
+
     /** Whether ([x], [y]) lies inside [loop] (even-odd rule). */
     fun contains(loop: FloatArray, x: Float, y: Float): Boolean {
         var inside = false

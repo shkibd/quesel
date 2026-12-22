@@ -1,5 +1,6 @@
 package org.quesel.core.vision
 
+import org.quesel.core.geom.Box
 import org.quesel.core.geom.Region
 import org.quesel.core.ocr.ArgbImage
 
@@ -69,12 +70,14 @@ object EdgeTam {
     }
 
     /** The object at ([x], [y]) in frame pixels as a decoder prompt: coordinates and labels, the unused slots labelled -1. */
-    fun pointPrompt(x: Float, y: Float, frameW: Int, frameH: Int): Pair<FloatArray, FloatArray> {
-        val coords = FloatArray(POINTS * 2)
-        coords[0] = x * WIDTH / frameW
-        coords[1] = y * HEIGHT / frameH
-        val labels = FloatArray(POINTS) { -1f }
-        labels[0] = 1f
-        return coords to labels
-    }
+    fun pointPrompt(x: Float, y: Float, frameW: Int, frameH: Int): Pair<FloatArray, FloatArray> =
+        prompt(floatArrayOf(x * WIDTH / frameW, y * HEIGHT / frameH), 1f)
+
+    /** The object in [box] (frame pixels) as a decoder prompt: its two corners. */
+    fun boxPrompt(box: Box, frameW: Int, frameH: Int): Pair<FloatArray, FloatArray> = prompt(
+        floatArrayOf(box.left * WIDTH / frameW, box.top * HEIGHT / frameH, box.right * WIDTH / frameW, box.bottom * HEIGHT / frameH), 2f, 3f,
+    )
+
+    private fun prompt(points: FloatArray, vararg kinds: Float): Pair<FloatArray, FloatArray> =
+        points.copyOf(POINTS * 2) to FloatArray(POINTS) { kinds.getOrElse(it) { -1f } }
 }

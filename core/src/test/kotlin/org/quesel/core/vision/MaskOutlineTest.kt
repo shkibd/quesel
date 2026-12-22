@@ -84,4 +84,14 @@ class MaskOutlineTest {
         val out = MaskOutline.toFrame(floatArrayOf(0f, 0f, 9f, 19f, -0.7f, 20f), 10, 20, 100, 400)
         assertEquals(listOf(5f, 10f, 95f, 390f, 0f, 400f), out.toList())
     }
+
+    @Test
+    fun aSimplerLineStaysCloseToTheOldOne() {
+        val circle = FloatArray(800) { i -> if (i % 2 == 0) 100 * kotlin.math.cos(i * Math.PI / 400).toFloat() else 100 * kotlin.math.sin((i - 1) * Math.PI / 400).toFloat() }
+        val few = MaskOutline.simplify(circle, 0.5f)
+        assertTrue("${few.size / 2} points", few.size / 2 in 12..60)
+        assertEquals(abs(MaskOutline.signedArea(circle)), abs(MaskOutline.signedArea(few)), 350f)
+        val square = floatArrayOf(0f, 0f, 5f, 0f, 10f, 0f, 10f, 10f, 0f, 10f, 0f, 5f)
+        assertEquals(listOf(0f, 0f, 10f, 0f, 10f, 10f, 0f, 10f), MaskOutline.simplify(square, 0.1f).toList())
+    }
 }

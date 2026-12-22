@@ -21,10 +21,16 @@ class ScreenOutlinesTest {
     private class Scripted(val w: Int, val h: Int, val photo: Box, val discs: List<FloatArray>) : OutlineNet {
         var encodes = 0
         var asked = 0
-        override fun encode(img: ArgbImage): OutlineNet.Features { encodes++; return OutlineNet.Features(emptyList()) }
+        /** The detector's boxes; the scene is sky in the photo outside the discs. */
+        var boxes: List<ObjectBox> = emptyList()
+        override var workers = OutlineNet.Workers(1) { jobs -> jobs.forEach { it() } }
+        override fun look(img: ArgbImage) = OutlineNet.Clues(boxes, scene(img, photo, discs))
+        override fun encode(img: ArgbImage): OutlineNet.Features { encodes++; return OutlineNet.Features(emptyList(), EdgeTam.tensor(img)) }
         override fun decode(features: OutlineNet.Features, coords: FloatArray, labels: FloatArray): OutlineNet.Masks {
             asked++
-            val px = coords[0] * w / EdgeTam.WIDTH; val py = coords[1] * h / EdgeTam.HEIGHT
+            // A box is two corners: its middle asks for the same thing.
+            val last = if (labels[1] == 3f) 1 else 0
+            val px = (coords[0] + coords[2 * last]) / 2 * w / EdgeTam.WIDTH; val py = (coords[1] + coords[2 * last + 1]) / 2 * h / EdgeTam.HEIGHT
             val hit = discs.firstOrNull { hypot(px - it[0], py - it[1]) < it[2] }
             val logits = FloatArray(EdgeTam.GRID_W * EdgeTam.GRID_H) { i ->
                 val x = (i % EdgeTam.GRID_W + 0.5f) * w / EdgeTam.GRID_W; val y = (i / EdgeTam.GRID_W + 0.5f) * h / EdgeTam.GRID_H
@@ -33,6 +39,25 @@ class ScreenOutlinesTest {
                 if (inside) 3f else -3f
             }
             return OutlineNet.Masks(logits, floatArrayOf(0.9f))
+        }
+    }
+
+    private companion object {
+        fun scene(img: ArgbImage, photo: Box, discs: List<FloatArray>): SceneMap {
+            val starts = ObjectBoxes.starts(img.height, img.width, img.width * 3 / 5).iterator()
+            val n = SceneMap.OUTPUT
+            val survey = SceneMap.Survey(img)
+            survey.jobs {
+                val top = starts.next()
+                val map = FloatArray(SceneMap.CLASSES * n * n)
+                for (row in 0 until n) for (col in 0 until n) {
+                    val x = (col + 0.5f) / n * img.width; val y = top + (row + 0.5f) / n * img.width
+                    val kind = if (photo.contains(x, y) && discs.none { hypot(x - it[0], y - it[1]) < it[2] }) 2 else 12
+                    map[(kind * n + row) * n + col] = 12f
+                }
+                listOf(map to intArrayOf(SceneMap.CLASSES, n, n))
+            }.forEach { it() }
+            return survey.map()
         }
     }
 
@@ -117,29 +142,43 @@ class ScreenOutlinesTest {
     }
 
     @Test
-    fun aTapAsksOnlyWhatTheOpeningPassHasNot() {
+    fun aTapAsksOnlyWhatHasNotBeenAsked() {
         val net = Scripted(w, h, photo, listOf(floatArrayOf(140f, 400f, 90f)))
         val img = screen(photo)
         val s = ScreenOutlines(w, h).also { finish(it, net, img) }
-        val before = net.asked
-        val marks = s.marks(48f)
-        val scores = marks.map { it.score }
+        val marked = s.marks(48f).single().box
         assertNotNull(s.at(net, img, 150f, 390f) { true })
-        assertEquals(before + 1, net.asked)
-        assertEquals("a tap leaves the marks alone", scores, s.marks(48f).map { it.score })
+        assertFalse("the points in a known object were left out, and a tap on it does not start the search again", s.step(net, img))
+        val before = net.asked
+        assertNotNull(s.at(net, img, 150f, 390f) { true })
+        assertEquals("a second tap asks about its own point only", before + 1, net.asked)
+        assertEquals("a tap leaves the mark alone", marked, s.marks(48f).single().box)
     }
 
     @Test
-    fun theFirstHalfOfThePointsCoversTheWholePicture() {
+    fun severalQuestionsAtOnceFindTheSame() {
+        val discs = listOf(floatArrayOf(140f, 300f, 90f), floatArrayOf(330f, 600f, 80f))
+        val img = screen(photo)
+        val one = ScreenOutlines(w, h).also { finish(it, Scripted(w, h, photo, discs), img) }.marks(48f)
+        // Backwards: nothing may depend on which question is answered first.
+        val net = Scripted(w, h, photo, discs).apply { workers = OutlineNet.Workers(4) { jobs -> jobs.asReversed().forEach { it() } } }
+        val four = ScreenOutlines(w, h).also { finish(it, net, img) }.marks(48f)
+        assertEquals(one.map { it.box }, four.map { it.box })
+    }
+
+    @Test
+    fun theCluesFindTheObjectsBeforeTheSearchBegins() {
         val net = Scripted(w, h, photo, listOf(floatArrayOf(140f, 300f, 90f), floatArrayOf(330f, 600f, 80f)))
+        net.boxes = listOf(ObjectBox(Box(50f, 210f, 230f, 390f), 0.8f))
         val img = screen(photo)
         val s = ScreenOutlines(w, h)
-        assertTrue(s.open(img))
-        val half = s.left / 2
-        while (s.left > half) s.step(net, img)
-        assertEquals("both objects are known half way", 2, s.marks(48f).size)
+        assertTrue(s.open(img)); assertFalse(s.cluesAsked)
+        while (!s.cluesAsked) assertTrue(s.step(net, img))
+        assertEquals("one question for the box, one for the shape without one", 2, net.asked)
+        assertEquals("both objects are known", 2, s.marks(48f).size)
         finish(s, net, img)
-        assertEquals(0, s.left)
+        assertEquals(2, s.marks(48f).size)
+        assertTrue("the sky is not searched: ${net.asked}", net.asked < 40)
     }
 
     @Test

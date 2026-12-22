@@ -30,6 +30,9 @@ class PhotoMap private constructor(val width: Int, val height: Int, private val 
     /** Whether the area around cell ([x], [y]) looks like part of a picture. */
     fun pictureAt(x: Int, y: Int): Boolean = sums.mean(x - WINDOW, y - WINDOW, x + WINDOW, y + WINDOW) >= BUSY
 
+    /** Whether cell ([x], [y]) belongs to a picture, its plain parts included. */
+    fun inPicture(x: Int, y: Int): Boolean = picture.isSet(y * width + x)
+
     /** Share of [mask]'s pixels that differ from their neighbour. */
     fun busyShare(mask: ObjectMask): Float {
         var s = 0f
