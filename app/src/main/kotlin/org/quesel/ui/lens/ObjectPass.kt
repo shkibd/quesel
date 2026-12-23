@@ -42,6 +42,7 @@ internal class ObjectPass(private val activity: LensActivity) {
     private var started = false
     private var done = false
     private var pass: Work? = null
+    /** Whether the lens has the outlines; set with them, because a tap can still stop them on their way there. */
     @Volatile private var shown = false
     /**
      * Done once the opening read may start: finding the objects goes first, because side by side
@@ -102,8 +103,7 @@ internal class ObjectPass(private val activity: LensActivity) {
             outlines.prepare(net, img)
             if (pictures && Prefs.markObjects && !shown && !work.isCancelled) {
                 val found = outlines.marks(img, minSide, net.workers)
-                shown = true
-                work.post { if (!activity.isDestroyed) activity.lens.objectMarks.set(found) }
+                work.post { if (!activity.isDestroyed) { activity.lens.objectMarks.set(found); shown = true } }
                 if (BuildConfig.DEBUG) android.util.Log.d("Quesel", "objects: ${found.size} after ${SystemClock.elapsedRealtime() - t0} ms")
             }
             // Inside withPixels: the read finds the copy of the screen still there.
@@ -112,7 +112,7 @@ internal class ObjectPass(private val activity: LensActivity) {
             Outlines.load(taps = true)
             outlines.warm(net, img)
             if (BuildConfig.DEBUG) android.util.Log.d("Quesel", "objects: ready for any tap after ${SystemClock.elapsedRealtime() - t0} ms")
-            shown || !pictures || !Prefs.markObjects
+            !work.isCancelled
         }
     }
 
