@@ -38,6 +38,27 @@ class OcrTextWordsTest {
     }
 
     @Test
+    fun wordsOfASlantedLineKeepItsSlant() {
+        // 30 degrees: 100 along the text is (86.6, 50) on the page.
+        val c = 0.8660254f; val s = 0.5f
+        val quad = Quad(floatArrayOf(10f, 10f + 200 * c, 10f + 200 * c - 20 * s, 10f - 20 * s),
+            floatArrayOf(20f, 20f + 200 * s, 20f + 200 * s + 20 * c, 20f + 20 * c))
+        val words = OcrTextWords.words(listOf(TextLine("ab cd", quad, 0.9f, floatArrayOf(0.1f, 0.3f, 0.5f, 0.8f, 1f))), dx = 5f)
+        val boxes = words.mapNotNull { it.turned }
+        assertEquals(2, boxes.size)
+        for (b in boxes) { assertEquals(100f, b.width, 0.01f); assertEquals(20f, b.height, 0.01f); assertEquals(Math.PI / 6, b.angle.toDouble(), 1e-4) }
+        val second = boxes[1].corners()
+        assertEquals("the second word starts halfway", 15f + 100 * c, second[0], 0.01f); assertEquals(20f + 100 * s, second[1], 0.01f)
+        assertEquals("its bounds are the word's, not the line's", second[1], words[1].top, 0.01f)
+        assertEquals(second[2], words[1].right, 0.01f)
+    }
+
+    @Test
+    fun uprightWordsHaveNoTurnedBox() {
+        assertEquals(listOf(null, null), OcrTextWords.words(listOf(line("ab cd", 0f, 0f, 60f, 20f))).map { it.turned })
+    }
+
+    @Test
     fun lineIndexFollowsReadingOrder() {
         val lower = line("lower", 0f, 100f, 50f, 120f)
         val upper = line("upper", 0f, 0f, 50f, 20f)

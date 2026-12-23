@@ -1,9 +1,16 @@
 package org.quesel.core.ocr
 
+import org.quesel.core.geom.TurnedBox
 import org.quesel.core.ui.BlockOrder
 
-/** A word with its box in image pixels and the index of the line it came from (reading order). */
-class OcrWord(val left: Float, val top: Float, val right: Float, val bottom: Float, val text: String, val line: Int)
+/**
+ * A word with its upright box in image pixels and the index of the line it came from (reading
+ * order). [turned] is the box the word really fills when its line is slanted.
+ */
+class OcrWord(
+    val left: Float, val top: Float, val right: Float, val bottom: Float, val text: String, val line: Int,
+    val turned: TurnedBox? = null,
+)
 
 /** Splits OCR lines into words with image-space boxes using the CTC character positions. */
 object OcrTextWords {
@@ -18,6 +25,7 @@ object OcrTextWords {
         val out = ArrayList<OcrWord>()
         overlayOrder(lines).forEachIndexed { li, line ->
             val b = line.quad.bounds(); val l = b[0] + dx; val t = b[1] + dy; val w = b[2] - b[0]; val h = b[3] - b[1]
+            val slant = line.quad.turned()?.let { TurnedBox(it.cx + dx, it.cy + dy, it.width, it.height, it.angle) }
             val txt = line.text; var i = 0
             while (i < txt.length) {
                 if (txt[i] == ' ') { i++; continue }
@@ -27,7 +35,12 @@ object OcrTextWords {
                 // Word edges sit at the CTC positions of the surrounding spaces (or line ends).
                 val left = if (i == 0) 0f else if (exact) pos[i - 1] else i / n.toFloat()
                 val right = if (j >= n) 1f else if (exact) pos[j] else j / n.toFloat()
-                out += OcrWord(l + w * left, t, l + w * right, t + h, txt.substring(i, j), li)
+                val turned = slant?.part(left, right)
+                // A word that is the whole line keeps the line's own bounds.
+                val box = turned?.takeIf { left > 0f || right < 1f }?.bounds()
+                val word = txt.substring(i, j)
+                out += if (box != null) OcrWord(box.left, box.top, box.right, box.bottom, word, li, turned)
+                    else OcrWord(l + w * left, t, l + w * right, t + h, word, li, turned)
                 i = j
             }
         }

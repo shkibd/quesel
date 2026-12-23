@@ -1,5 +1,6 @@
 package org.quesel.core.queselocr
 
+import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -99,11 +100,26 @@ object QueselOcrBridge {
     fun convert(result: QueselOcrResult, scale: Scaled, skip: ((Quad) -> Boolean)? = null): List<TextLine> {
         val out = ArrayList<TextLine>(result.lines.size)
         for (line in result.lines) {
-            val quad = scaleQuad(line.quad, scale.toSourceX, scale.toSourceY)
+            val along = readingQuad(line)
+            val quad = scaleQuad(along, scale.toSourceX, scale.toSourceY)
             if (skip != null && skip(quad)) continue
-            out.add(TextLine(line.text, quad, line.confidence, charPositions(line, line.quad)))
+            out.add(TextLine(line.text, quad, line.confidence, charPositions(line, along)))
         }
         return out
+    }
+
+    /**
+     * The line's box with its corners starting where the text starts. The engine's line boxes start
+     * at the top left of the page whichever way the text runs; its word boxes follow the text, so
+     * they tell a line that runs down, up or upside down.
+     */
+    fun readingQuad(line: QueselOcrLine): Quad {
+        var dx = 0f; var dy = 0f
+        for (w in line.words) with(w.quad) { dx += xs[1] - xs[0] + xs[2] - xs[3]; dy += ys[1] - ys[0] + ys[2] - ys[3] }
+        if (dx == 0f && dy == 0f) return line.quad
+        val quarters = Math.floorMod(((atan2(dy, dx) - line.quad.angle()) / (Math.PI / 2)).roundToInt(), 4)
+        if (quarters == 0) return line.quad
+        return Quad(FloatArray(4) { line.quad.xs[(it + quarters) % 4] }, FloatArray(4) { line.quad.ys[(it + quarters) % 4] })
     }
 
     /**
@@ -117,7 +133,9 @@ object QueselOcrBridge {
         if (text.isEmpty()) return FloatArray(0)
         val pos = FloatArray(text.length) { (it + 0.5f) / text.length }
         if (line.words.isEmpty()) return pos
-        val b = quad.bounds()
+        // Measured along the text: across the page, the words of a slanted line overlap.
+        val slant = quad.turned()?.angle ?: 0f
+        val b = quad.boundsIn(slant)
         val left = b[0]
         val width = b[2] - b[0]
         if (width <= 0f) return pos
@@ -128,16 +146,15 @@ object QueselOcrBridge {
             if (at < 0) continue
             val len = word.text.length
             search = at + len
-            word.quad.withBounds { wordLeft, _, wordRight, _ ->
-                val a = ((wordLeft - left) / width).coerceIn(0f, 1f)
-                val c = ((wordRight - left) / width).coerceIn(0f, 1f)
-                val lo = min(a, c)
-                val hi = max(a, c)
-                for (k in 0 until len) pos[at + k] = lo + (k + 0.5f) / len * (hi - lo)
-                // Put a shared space halfway between the adjacent word boxes.
-                if (at > 0 && text[at - 1] == ' ') pos[at - 1] = (pos[at - 1] + lo) / 2f
-                if (search < text.length && text[search] == ' ') pos[search] = hi
-            }
+            val w = word.quad.boundsIn(slant)
+            val a = ((w[0] - left) / width).coerceIn(0f, 1f)
+            val c = ((w[2] - left) / width).coerceIn(0f, 1f)
+            val lo = min(a, c)
+            val hi = max(a, c)
+            for (k in 0 until len) pos[at + k] = lo + (k + 0.5f) / len * (hi - lo)
+            // Put a shared space halfway between the adjacent word boxes.
+            if (at > 0 && text[at - 1] == ' ') pos[at - 1] = (pos[at - 1] + lo) / 2f
+            if (search < text.length && text[search] == ' ') pos[search] = hi
         }
         return pos
     }

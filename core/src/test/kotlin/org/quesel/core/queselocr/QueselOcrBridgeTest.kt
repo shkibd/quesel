@@ -107,6 +107,51 @@ class QueselOcrBridgeTest {
     }
 
     @Test
+    fun characterPositionsFollowASlantedLine() {
+        // A 200 x 40 line at 45 degrees with words over its first and last 40 %: on the page their
+        // x ranges come close, along the text they are 40 px apart.
+        val c = 0.70710677f
+        fun piece(from: Float, to: Float) = Quad(
+            floatArrayOf(from * c, to * c, to * c - 40 * c, from * c - 40 * c), floatArrayOf(from * c, to * c, to * c + 40 * c, from * c + 40 * c))
+        val line = QueselOcrLine("ab cd", piece(0f, 200f), 0.9f,
+            listOf(QueselOcrWord("ab", piece(0f, 80f), 0.9f), QueselOcrWord("cd", piece(120f, 200f), 0.9f)))
+        val pos = QueselOcrBridge.charPositions(line, line.quad)
+        val want = floatArrayOf(0.1f, 0.3f, 0.5f, 0.7f, 0.9f)
+        for (i in want.indices) assertEquals("character $i", want[i], pos[i], 0.001f)
+    }
+
+    /** A 200 x 40 line with two words, read at [deg] degrees, in a box whose corners start at the page's top left. */
+    private fun turnedLine(deg: Double): QueselOcrLine {
+        val c = Math.round(Math.cos(Math.toRadians(deg))).toFloat(); val s = Math.round(Math.sin(Math.toRadians(deg))).toFloat()
+        fun piece(from: Float, to: Float): Quad {
+            val px = floatArrayOf(from, to, to, from); val py = floatArrayOf(-20f, -20f, 20f, 20f)
+            return Quad(FloatArray(4) { 500 + px[it] * c - py[it] * s }, FloatArray(4) { 500 + px[it] * s + py[it] * c })
+        }
+        val b = piece(0f, 200f).bounds()
+        return QueselOcrLine("ab cd", quad(b[0], b[1], b[2], b[3]), 0.9f,
+            listOf(QueselOcrWord("ab", piece(0f, 80f), 0.9f), QueselOcrWord("cd", piece(120f, 200f), 0.9f)))
+    }
+
+    @Test
+    fun linesThatRunDownUpOrUpsideDownKeepTheirDirection() {
+        for (deg in listOf(0.0, 90.0, 180.0, 270.0)) {
+            val line = turnedLine(deg)
+            val out = QueselOcrBridge.convert(QueselOcrResult(1000, 1000, listOf(line), emptyList(), stages()), QueselOcrBridge.scaled(1000, 1000, 1000)).single()
+            assertTrue("the same box at $deg", line.quad.bounds().contentEquals(out.quad.bounds()))
+            assertEquals("$deg", Math.cos(Math.toRadians(deg)), Math.cos(out.quad.angle().toDouble()), 1e-5)
+            assertEquals("$deg", Math.sin(Math.toRadians(deg)), Math.sin(out.quad.angle().toDouble()), 1e-5)
+            assertEquals(40f, out.quad.height(), 0.01f)
+            val want = floatArrayOf(0.1f, 0.3f, 0.5f, 0.7f, 0.9f)
+            for (i in want.indices) assertEquals("character $i at $deg", want[i], out.charPos[i], 0.001f)
+            val (first, second) = OcrTextWords.words(listOf(out))
+            assertEquals("ab", first.text)
+            val a = Math.toRadians(deg)
+            val ahead = ((second.left + second.right) - (first.left + first.right)) / 2 * Math.cos(a) + ((second.top + second.bottom) - (first.top + first.bottom)) / 2 * Math.sin(a)
+            assertEquals("the second word comes after the first at $deg", 100.0, ahead, 0.01)
+        }
+    }
+
+    @Test
     fun convertWithNoScalingDoesNotMarkSkippedLines() {
         val result = QueselOcrResult(
             100, 50, listOf(QueselOcrLine("one", quad(1f, 2f, 50f, 20f), 0.9f, emptyList())),
