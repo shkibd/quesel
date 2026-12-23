@@ -10,7 +10,7 @@ val ncnnJniPath = layout.buildDirectory.dir("ncnn/jniLibs").get().asFile
 // Quesel's own model host, for relative addresses in assets/models.json: one fixed revision, so a
 // later upload cannot change what a build downloads. The Quesel OCR models come from a quesel-ocr
 // release (assets/quesel-ocr-models.tsv, written by tools/gen_quesel_ocr_models.py).
-val modelBaseUrl = "https://huggingface.co/shkibd/quesel-models/resolve/bcda72926bf68c9f7392f2e3e7235816a58f949f/"
+val modelBaseUrl = "https://huggingface.co/shkibd/quesel-models/resolve/733a84cc6f8086ca30ad1f8a95406d5d2b89dea7/"
 
 android {
     namespace = "org.quesel"

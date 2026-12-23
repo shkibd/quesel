@@ -130,8 +130,7 @@ object Prefs {
         // "Pure black" was briefly a background choice; it is its own switch again.
         if (s("theme_background", "default") == "black") { put("theme_black", true); put("theme_background", "default") }
         if (sp.contains("auto_image_search") || sp.contains("auto_ocr_selection")) sp.edit().remove("auto_image_search").remove("auto_ocr_selection").apply()
-        // The old "Use a full host list" switch is now the StevenBlack preset list. Migrate once:
-        // add its URL when the switch was on, drop the old key and the old cache file.
+        // The old "Use a full host list" switch is now the StevenBlack preset list; its cache file goes too.
         if (sp.contains("web_block_full")) {
             val urls = org.quesel.core.net.BlocklistPresets.migrated(blocklistUrls, sp.getBoolean("web_block_full", false))
             sp.edit().putString("web_block_urls", urls.joinToString("\n")).remove("web_block_full").apply()
@@ -142,7 +141,6 @@ object Prefs {
         if (sp.contains("ocr_gpu") || sp.contains("gpu_trial") || sp.contains("gpu_crashed")) {
             sp.edit().remove("ocr_gpu").remove("gpu_trial").remove("gpu_crashed").apply()
         }
-        // Quesel OCR was called ocr6t in earlier test builds.
         if (s("ocr_engine", "") == org.quesel.core.settings.OcrEngine.OLD_QUESEL_OCR) put("ocr_engine", org.quesel.core.settings.OcrEngine.QUESEL_OCR.wire)
         // The single image fallback is now "try the next provider in the order", off by default.
         if (sp.contains("image_fallback")) {

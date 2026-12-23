@@ -187,7 +187,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Benchmark** | action | — |
 
 - **Threads** sets the inference thread count and unloads models when changed; **Free model memory after idle (s)** is how long models stay loaded after the last use; **Benchmark** measures latency and memory and shows the result in its summary.
-- The object outline model (EdgeTAM, Apache-2.0) is used by **Smart selection on tap** and the object glow; the **On-device models** overview shows installed packs, space used, models in memory and a summary per page; models are app-private and excluded from Android backups, and a pack is removed from its row.
+- The object outline models (YOLOE, AGPL-3.0, and EdgeTAM, Apache-2.0) are used by **Smart selection on tap** and the object glow; the **On-device models** overview shows installed packs, space used, models in memory and a summary per page; models are app-private and excluded from Android backups, and a pack is removed from its row.
 
 ## Web search
 - Web search opens the chosen provider with the query, in a locked-down in-app WebView or as a Custom Tab in the default browser; the result page's provider row switches provider while keeping the query.

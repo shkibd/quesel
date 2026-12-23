@@ -44,15 +44,15 @@ class QueselOcrToleranceTest {
                     differingImages += record.image
                     notes += "$name/${record.image} line count: $expectedCount -> $actualCount"
                 }
-                val paired = min(expectedCount, actualCount)
-                for (i in 0 until paired) {
-                    val expectedLine = record.lines[i]
-                    val actualLine = actual.lines[i]
-                    referenceChars += expectedLine.text.length
-                    val distance = editDistance(expectedLine.text, actualLine.text)
+                referenceChars += record.lines.sumOf { it.text.length }
+                val pairs = alignLines(record.lines.map { it.text }, actual.lines.map { it.text })
+                for ((i, j) in pairs) {
+                    val expectedLine = i?.let { record.lines[it] }
+                    val actualLine = j?.let { actual.lines[it] }
+                    val distance = editDistance(expectedLine?.text.orEmpty(), actualLine?.text.orEmpty())
                     edits += distance
                     if (distance > 0) differingImages += record.image
-                    if (expectedLine.text == actualLine.text) {
+                    if (expectedLine != null && actualLine != null && distance == 0) {
                         val box = boxDelta(expectedLine.quad, actualLine.quad)
                         val where = "$name/${record.image} line $i"
                         if (box > (KNOWN_MOVES[where] ?: 4f) + 0.0001f) {
@@ -60,15 +60,6 @@ class QueselOcrToleranceTest {
                             notes += "$where box moved ${"%.2f".format(box)} px"
                         }
                     }
-                }
-                for (i in paired until expectedCount) {
-                    referenceChars += record.lines[i].text.length
-                    edits += record.lines[i].text.length
-                    differingImages += record.image
-                }
-                for (i in paired until actualCount) {
-                    edits += actual.lines[i].text.length
-                    differingImages += record.image
                 }
             }
         }
@@ -128,6 +119,38 @@ class QueselOcrToleranceTest {
             result = max(result, abs(expected.ys[i] - actual.ys[i]))
         }
         return result
+    }
+
+    /**
+     * Pairs the lines in order at the lowest total edit distance; an unpaired line has null on the
+     * other side and costs its length. Pairing by index would count every line after one extra
+     * line (a score right at the drop limit) as wrong.
+     */
+    private fun alignLines(expected: List<String>, actual: List<String>): List<Pair<Int?, Int?>> {
+        val pairCost = expected.map { e -> IntArray(actual.size) { editDistance(e, actual[it]) } }
+        val cost = Array(expected.size + 1) { IntArray(actual.size + 1) }
+        for (i in 1..expected.size) cost[i][0] = cost[i - 1][0] + expected[i - 1].length
+        for (j in 1..actual.size) cost[0][j] = cost[0][j - 1] + actual[j - 1].length
+        for (i in 1..expected.size) for (j in 1..actual.size) {
+            cost[i][j] = minOf(
+                cost[i - 1][j - 1] + pairCost[i - 1][j - 1],
+                cost[i - 1][j] + expected[i - 1].length,
+                cost[i][j - 1] + actual[j - 1].length,
+            )
+        }
+        val pairs = ArrayList<Pair<Int?, Int?>>()
+        var i = expected.size
+        var j = actual.size
+        while (i > 0 || j > 0) {
+            if (i > 0 && j > 0 && cost[i][j] == cost[i - 1][j - 1] + pairCost[i - 1][j - 1]) {
+                pairs += --i to --j
+            } else if (i > 0 && cost[i][j] == cost[i - 1][j] + expected[i - 1].length) {
+                pairs += --i to null
+            } else {
+                pairs += null to --j
+            }
+        }
+        return pairs.asReversed()
     }
 
     private fun editDistance(a: String, b: String): Int {

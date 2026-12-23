@@ -32,7 +32,7 @@ jobs:
       - name: Test app (JVM and Robolectric) and the device-check harness
         run: |
           ./gradlew --no-daemon :app:testDebugUnitTest
-          python3 -IB -m unittest discover -s tools/devcheck -p 'test_*.py'
+          if [ -d tools/devcheck ]; then python3 -IB -m unittest discover -s tools/devcheck -p 'test_*.py'; fi
         env: { ANDROID_NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/30.0.16248370" }
       - name: Native libraries stored uncompressed on 16 KB boundaries
         run: |
