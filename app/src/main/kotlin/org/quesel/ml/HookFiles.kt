@@ -7,7 +7,7 @@ import org.quesel.BuildConfig
 import org.quesel.runSafely
 
 /**
- * Files for the debug/bench test hooks (OCR_DIR, the ocr6t probe and import, the A/B probe):
+ * Files for the debug/bench test hooks (OCR_DIR, the Quesel OCR probe and import, the A/B probe):
  * each hook reads and writes only inside the app's external files directory.
  */
 internal object HookFiles {

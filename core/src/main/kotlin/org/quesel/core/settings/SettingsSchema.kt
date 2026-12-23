@@ -64,7 +64,8 @@ object SettingsSchema {
     val CODE_VALUES: Map<String, Set<String>> = mapOf(
         "accel" to Accel.entries.mapTo(HashSet()) { it.wire },
         "bubble_side" to setOf("left", "right"),
-        "ocr_engine" to OcrEngine.entries.mapTo(HashSet()) { it.wire },
+        // The old name in a settings file is accepted; Prefs.migrate() renames it after the import.
+        "ocr_engine" to OcrEngine.entries.mapTo(hashSetOf(OcrEngine.OLD_QUESEL_OCR)) { it.wire },
         "ocr_speed" to OcrSpeed.entries.mapTo(HashSet()) { it.wire },
         "threads" to setOf("0", "1", "2", "4"),
     )

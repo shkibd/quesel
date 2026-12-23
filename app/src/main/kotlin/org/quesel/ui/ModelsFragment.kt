@@ -10,8 +10,8 @@ import org.quesel.App
 import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.ml.Models
-import org.quesel.ml.Ocr6tDownload
-import org.quesel.ml.Ocr6tOcr
+import org.quesel.ml.QueselOcrDownload
+import org.quesel.ml.QueselOcr
 import org.quesel.net.Net
 
 /**
@@ -119,7 +119,7 @@ abstract class ModelPackFragment : M3PreferenceFragment() {
             else -> {
                 val size = when (id) {
                     Models.RUNTIME -> Models.runtimeDownloadSize
-                    Ocr6tOcr.MODEL_DIR -> Ocr6tDownload.cachedSize()
+                    QueselOcr.MODEL_DIR -> QueselOcrDownload.cachedSize()
                     else -> Models.pack(id)?.size ?: 0
                 }
                 val blocked = !Net.allowed(Feature.MODELS)

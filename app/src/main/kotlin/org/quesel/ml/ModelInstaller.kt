@@ -115,7 +115,7 @@ object ModelInstaller {
                     }
                     when (id) {
                         Models.RUNTIME -> RuntimeDownload.download(job)
-                        Ocr6tOcr.MODEL_DIR -> Ocr6tDownload.download(job)
+                        QueselOcr.MODEL_DIR -> QueselOcrDownload.download(job)
                         else -> downloadPack(job, Models.pack(id) ?: error(App.instance.getString(R.string.ml_unknown_pack, id)))
                     }
                 } catch (e: Throwable) {
@@ -158,7 +158,7 @@ object ModelInstaller {
         }
     }
 
-    /** Fetches [f] into [dest] with resume, size limit, SHA check and stamp; also used by ocr6t downloads. */
+    /** Fetches [f] into [dest] with resume, size limit, SHA check and stamp; also used by Quesel OCR downloads. */
     internal fun fetchFile(job: Job, f: ModelFile, dest: File, progress: (Long) -> Unit) {
         val id = job.id
         val parent = dest.parentFile ?: throw IOException(App.instance.getString(R.string.ml_no_parent_dir, dest.path))

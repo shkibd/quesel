@@ -5,5 +5,5 @@
 -keep class org.quesel.ui.*Fragment { <init>(); }
 # Our JNI shims look native methods up by class and method name; R8 must not rename or remove them.
 -keep class org.quesel.core.ocr.NcnnJni { *; }
--keep class org.quesel.core.ocr6t.Ocr6tJni { *; }
+-keep class org.quesel.core.queselocr.QueselOcrJni { *; }
 -keep class org.quesel.ml.BergamotJni { *; }

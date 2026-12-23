@@ -19,7 +19,7 @@ import org.quesel.core.ocr.TextLine
 import org.quesel.core.ocr.OcrUploadPolicy
 import org.quesel.core.vision.CloudCrop
 import org.quesel.ml.LocalOcr
-import org.quesel.ml.Ocr6tOcr
+import org.quesel.ml.QueselOcr
 import org.quesel.ml.argb
 import org.quesel.ml.TallOcr
 import org.quesel.net.CloudOcr
@@ -282,8 +282,8 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         // closing overlay's state; cancel it with the rest.
         appRead?.cancel(true)
         appRead = null
-        // The overlay session's reads are over: free ocr6t's pooled buffers (models stay loaded).
-        Ocr6tOcr.trimAsync()
+        // The overlay session's reads are over: free Quesel OCR's pooled buffers (models stay loaded).
+        QueselOcr.trimAsync()
     }
 
 }

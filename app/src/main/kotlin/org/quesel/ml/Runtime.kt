@@ -120,11 +120,11 @@ object Runtime {
         closingNets.forEach { runSafely { it.close() } }
         closingExtras.forEach { if (it is java.io.Closeable) runSafely { it.close() } }
         LangId.clearCache()
-        Ocr6tOcr.unload()
+        QueselOcr.unload()
         // Hand the freed native pages back to the system now, not at the next allocation.
         if (closingNets.isNotEmpty()) Ncnn.purge()
     }
 
     /** Models now in memory; includes the translation engines kept in [extras], not their dictionaries. */
-    val loadedCount get() = sessions.count() + nets.count() + extras.values().count { it is java.io.Closeable } + Ocr6tOcr.loadedCount
+    val loadedCount get() = sessions.count() + nets.count() + extras.values().count { it is java.io.Closeable } + QueselOcr.loadedCount
 }

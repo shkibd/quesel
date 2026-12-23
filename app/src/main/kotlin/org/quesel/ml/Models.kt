@@ -32,7 +32,7 @@ object Models {
     fun file(id: String, name: String) = File(dir(id), name)
     fun installed(id: String): Boolean {
         if (id == RUNTIME) return runtimeInstalled
-        if (id == Ocr6tOcr.MODEL_DIR) return Ocr6tDownload.installed()
+        if (id == QueselOcr.MODEL_DIR) return QueselOcrDownload.installed()
         val pack = pack(id) ?: return false
         val folder = dir(id)
         return pack.files.all { current(File(folder, it.name), it.sha256) }
@@ -67,7 +67,7 @@ object Models {
         val ids = HashSet<String>()
         for (p in packs) if (installed(p.id)) ids += p.id
         if (runtimeInstalled) ids += RUNTIME
-        if (Ocr6tDownload.installed()) ids += Ocr6tOcr.MODEL_DIR
+        if (QueselOcrDownload.installed()) ids += QueselOcr.MODEL_DIR
         return Snapshot(ids, usedBytes())
     }
 
@@ -103,7 +103,7 @@ object Models {
 
     /** Removes models of packs no longer in the catalogue (e.g. Opus-MT pairs Firefox Translations replaced). */
     fun prune() {
-        val known = packs.map { it.id }.toSet() + RUNTIME + Ocr6tOcr.MODEL_DIR
+        val known = packs.map { it.id }.toSet() + RUNTIME + QueselOcr.MODEL_DIR
         root.listFiles()?.filter { it.isDirectory && it.name !in known }?.forEach {
             Runtime.unloadAll()
             clearReadOnly(it)
@@ -128,7 +128,7 @@ object Models {
                 App.bg.execute {
                     Runtime.unloadAll()
                     // Runtime.unloadAll skips the engine while a run is busy; deleting its files waits.
-                    if (id == Ocr6tOcr.MODEL_DIR) Ocr6tOcr.unload()
+                    if (id == QueselOcr.MODEL_DIR) QueselOcr.unload()
                     App.io.execute {
                         var err: String? = null
                         try {
@@ -144,9 +144,9 @@ object Models {
                             clearReadOnly(target)
                             if (!target.deleteRecursively()) err = App.instance.getString(R.string.ml_delete_failed)
                         } finally {
-                            if (id == Ocr6tOcr.MODEL_DIR) {
-                                Ocr6tDownload.forgetSize()
-                                Ocr6tOcr.onModelsChanged()
+                            if (id == QueselOcr.MODEL_DIR) {
+                                QueselOcrDownload.forgetSize()
+                                QueselOcr.onModelsChanged()
                             }
                             ModelInstaller.finishDelete(id)
                             notifyChanged(id, err = err)

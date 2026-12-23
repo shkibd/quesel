@@ -14,23 +14,23 @@ import org.quesel.core.geom.Quad
 import org.quesel.core.ocr.OcrTextWords
 import org.quesel.core.ocr.Script
 import org.quesel.core.ocr.TextLine
-import org.quesel.core.ocr6t.Ocr6tBridge
-import org.quesel.core.ocr6t.Ocr6tProbeLine
-import org.quesel.core.ocr6t.Ocr6tProbeRecord
-import org.quesel.core.ocr6t.Ocr6tProbeWord
-import org.quesel.core.ocr6t.Ocr6tReport
-import org.quesel.core.ocr6t.Ocr6tStageTimes
+import org.quesel.core.queselocr.QueselOcrBridge
+import org.quesel.core.queselocr.QueselOcrProbeLine
+import org.quesel.core.queselocr.QueselOcrProbeRecord
+import org.quesel.core.queselocr.QueselOcrProbeWord
+import org.quesel.core.queselocr.QueselOcrReport
+import org.quesel.core.queselocr.QueselOcrStageTimes
 import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.OcrSpeed
 
 /**
  * Debug/bench-only A/B probe: `ocr_ab_dir=<dir inside external files>` runs every PNG/JPG in
- * that folder with the chosen engine (`ocr_ab_engine=classic|ocr6t`) and speed
+ * that folder with the chosen engine (`ocr_ab_engine=classic|quesel-ocr`) and speed
  * (`ocr_ab_speed=fast|balanced|accurate`), through the same [LocalOcr.run] the overlay uses,
  * decoding each image outside the timed region. `repeat=N` reruns each image N times (first
  * run stored as `cold_ms`); `scripts=latin,cjk,...` sets the Classic script setting for the
  * run and restores it afterwards, as are the engine and speed settings. Writes
- * `<dir>/ocr_ab_<engine>_<speed>.jsonl` in the ocr6t CLI format plus a final summary record.
+ * `<dir>/ocr_ab_<engine>_<speed>.jsonl` in the Quesel OCR CLI format plus a final summary record.
  * Logs only counts and timings, never screen text.
  */
 object OcrAbProbe {
@@ -62,7 +62,7 @@ object OcrAbProbe {
         }
         val reps = times.coerceAtLeast(1)
         val side = maxSide.coerceIn(320, 4096)
-        val profile = if (engine == OcrEngine.OCR6T) Ocr6tBridge.profileFor(speed) else speed.wire
+        val profile = if (engine == OcrEngine.QUESEL_OCR) QueselOcrBridge.profileFor(speed) else speed.wire
         val out = File(dir, "ocr_ab_${engine.wire}_${speed.wire}.jsonl")
         val sp = Prefs.sp
         val oldEngine = if (sp.contains("ocr_engine")) runSafely { sp.getString("ocr_engine", null) }.getOrNull() else null
@@ -90,22 +90,22 @@ object OcrAbProbe {
                         for (file in files) {
                             val bitmap = runSafely { BitmapFactory.decodeFile(file.path) }.getOrNull()
                             if (bitmap == null) {
-                                val record = Ocr6tProbeRecord(file.name, engine.wire, 0, 0, emptyList(), null, null, emptyList(), error = "could not decode")
-                                writer.println(Ocr6tReport.recordJson(record)); writer.flush()
+                                val record = QueselOcrProbeRecord(file.name, engine.wire, 0, 0, emptyList(), null, null, emptyList(), error = "could not decode")
+                                writer.println(QueselOcrReport.recordJson(record)); writer.flush()
                                 images++
                                 continue
                             }
                             val img = runSafely { bitmap.argb() }.getOrNull()
                             bitmap.recycle()
                             if (img == null) {
-                                val record = Ocr6tProbeRecord(file.name, engine.wire, 0, 0, emptyList(), null, null, emptyList(), error = "could not read pixels")
-                                writer.println(Ocr6tReport.recordJson(record)); writer.flush()
+                                val record = QueselOcrProbeRecord(file.name, engine.wire, 0, 0, emptyList(), null, null, emptyList(), error = "could not read pixels")
+                                writer.println(QueselOcrReport.recordJson(record)); writer.flush()
                                 images++
                                 continue
                             }
                             val latencies = ArrayList<Double>(reps)
-                            var lines: List<Ocr6tProbeLine> = emptyList()
-                            var stages: Ocr6tStageTimes? = null
+                            var lines: List<QueselOcrProbeLine> = emptyList()
+                            var stages: QueselOcrStageTimes? = null
                             var missing: List<String> = emptyList()
                             var error: String? = null
                             repeat(reps) {
@@ -116,13 +116,13 @@ object OcrAbProbe {
                                 result.onSuccess { read ->
                                     error = null
                                     lines = probeLines(read)
-                                    if (engine == OcrEngine.OCR6T) {
-                                        stages = Ocr6tOcr.lastStages
-                                        missing = Ocr6tOcr.lastMissing
+                                    if (engine == OcrEngine.QUESEL_OCR) {
+                                        stages = QueselOcr.lastStages
+                                        missing = QueselOcr.lastMissing
                                     } else {
                                         val st = LocalOcr.lastRun
                                         if (st != null) {
-                                            stages = Ocr6tStageTimes(
+                                            stages = QueselOcrStageTimes(
                                                 0.0, 0.0, st.detMs.toDouble(), 0.0, 0.0, 0.0, 0.0,
                                                 st.readMs.toDouble(), st.totalMs.toDouble(),
                                             )
@@ -132,16 +132,16 @@ object OcrAbProbe {
                                     error = it.message ?: it.javaClass.simpleName
                                 }
                             }
-                            val record = Ocr6tProbeRecord(
+                            val record = QueselOcrProbeRecord(
                                 file.name, engine.wire, img.width, img.height, latencies,
                                 latencies.firstOrNull(), stages, lines, missing, error,
                             )
-                            writer.println(Ocr6tReport.recordJson(record)); writer.flush()
-                            if (latencies.isNotEmpty()) medians.add(Ocr6tReport.median(latencies))
+                            writer.println(QueselOcrReport.recordJson(record)); writer.flush()
+                            if (latencies.isNotEmpty()) medians.add(QueselOcrReport.median(latencies))
                             images++
                         }
                         val peakMb = HookFiles.vmHwmKb().let { if (it >= 0) it / 1024.0 else 0.0 }
-                        writer.println(Ocr6tReport.summaryJson(engine.wire, profile, images, medians, peakMb))
+                        writer.println(QueselOcrReport.summaryJson(engine.wire, profile, images, medians, peakMb))
                         writer.flush()
                     }
                     if (BuildConfig.DEBUG) Log.i("Quesel", "OCR_AB done $images images, ${engine.wire}/$profile, ${medians.size} medians")
@@ -158,9 +158,9 @@ object OcrAbProbe {
         }
     }
 
-    private fun probeLines(lines: List<TextLine>): List<Ocr6tProbeLine> = lines.map { line ->
+    private fun probeLines(lines: List<TextLine>): List<QueselOcrProbeLine> = lines.map { line ->
         val words = OcrTextWords.words(listOf(line)).map { w ->
-            Ocr6tProbeWord(
+            QueselOcrProbeWord(
                 w.text,
                 Quad(
                     floatArrayOf(w.left, w.right, w.right, w.left),
@@ -169,6 +169,6 @@ object OcrAbProbe {
                 line.confidence,
             )
         }
-        Ocr6tProbeLine(line.text, line.quad, line.confidence, words)
+        QueselOcrProbeLine(line.text, line.quad, line.confidence, words)
     }
 }

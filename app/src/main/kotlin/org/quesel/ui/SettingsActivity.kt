@@ -45,8 +45,8 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         if (org.quesel.BuildConfig.DEBUG && intent.getBooleanExtra("sweep", false))
             org.quesel.App.bg.execute { android.util.Log.i("Quesel", "SWEEP\n" + org.quesel.ml.Bench.sweep()) }
         if (org.quesel.BuildConfig.TEST_HOOKS) intent.getStringExtra("ocr_dir")?.let { org.quesel.ml.OcrDir.run(this, it, intent.getIntExtra("repeat", 1), intent.getIntExtra("max_side", 1600)) }
-        if (org.quesel.BuildConfig.TEST_HOOKS) intent.getStringExtra("ocr6t_dir")?.let { org.quesel.ml.Ocr6tProbe.run(this, it, intent.getStringExtra("ocr6t_profile") ?: "best", intent.getIntExtra("repeat", 1)) }
-        if (org.quesel.BuildConfig.TEST_HOOKS) intent.getStringExtra("ocr6t_import")?.let { org.quesel.ml.Ocr6tImport.run(this, it) }
+        if (org.quesel.BuildConfig.TEST_HOOKS) intent.getStringExtra("quesel_ocr_dir")?.let { org.quesel.ml.QueselOcrProbe.run(this, it, intent.getStringExtra("quesel_ocr_profile") ?: "best", intent.getIntExtra("repeat", 1)) }
+        if (org.quesel.BuildConfig.TEST_HOOKS) intent.getStringExtra("quesel_ocr_import")?.let { org.quesel.ml.QueselOcrImport.run(this, it) }
         if (org.quesel.BuildConfig.TEST_HOOKS) intent.getStringExtra("ocr_ab_dir")?.let {
             org.quesel.ml.OcrAbProbe.run(this, it, intent.getStringExtra("ocr_ab_engine") ?: "classic",
                 intent.getStringExtra("ocr_ab_speed") ?: "balanced", intent.getStringExtra("scripts"),

@@ -31,8 +31,8 @@ import org.quesel.core.settings.QuickSetup
 import org.quesel.ml.BergamotModel
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Models
-import org.quesel.ml.Ocr6tDownload
-import org.quesel.ml.Ocr6tOcr
+import org.quesel.ml.QueselOcrDownload
+import org.quesel.ml.QueselOcr
 import org.quesel.ml.Outlines
 import org.quesel.net.Net
 
@@ -139,9 +139,9 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         val suggestedScripts = QuickSetup.scripts(languages)
         // Scripts already switched on elsewhere are shown too, so the page writes the whole choice.
         val scripts = (suggestedScripts + Prefs.ocrScriptSet).distinct()
-        val ocr = if (Prefs.ocrEngine == OcrEngine.OCR6T) {
-            // Script.LATIN only keeps the row in the OCR group; LocalOcr.packs returns the ocr6t set for it.
-            listOf(Offer(Ocr6tOcr.MODEL_DIR, getString(R.string.set_ocr6t_model_title), Ocr6tDownload.cachedSize(), Script.LATIN, true))
+        val ocr = if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) {
+            // Script.LATIN only keeps the row in the OCR group; LocalOcr.packs returns the Quesel OCR set for it.
+            listOf(Offer(QueselOcr.MODEL_DIR, getString(R.string.set_quesel_ocr_model_title), QueselOcrDownload.cachedSize(), Script.LATIN, true))
         } else scripts.mapNotNull { s ->
             Models.recognizers.firstOrNull { it.script == s }
                 ?.let { Offer(it.id, it.title, it.size, s, s in suggestedScripts) }
@@ -221,7 +221,7 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
     }
 
     private fun packSize(id: String) = when (id) {
-        Ocr6tOcr.MODEL_DIR -> Ocr6tDownload.cachedSize()
+        QueselOcr.MODEL_DIR -> QueselOcrDownload.cachedSize()
         Models.RUNTIME -> Models.runtimeDownloadSize
         else -> Models.pack(id)?.size ?: 0L
     }
@@ -256,7 +256,7 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         button.text = if (bytes > 0) getString(R.string.set_setup_download, size(bytes)) else getString(R.string.set_download)
         val lastFailure = failed.entries.lastOrNull { it.key in missing }
         state.text = when {
-            lastFailure != null -> getString(R.string.set_setup_failed, if (lastFailure.key == Ocr6tOcr.MODEL_DIR) getString(R.string.set_ocr6t_model_title) else Models.pack(lastFailure.key)?.title ?: lastFailure.key, lastFailure.value)
+            lastFailure != null -> getString(R.string.set_setup_failed, if (lastFailure.key == QueselOcr.MODEL_DIR) getString(R.string.set_quesel_ocr_model_title) else Models.pack(lastFailure.key)?.title ?: lastFailure.key, lastFailure.value)
             missing.isNotEmpty() -> if (Net.allowed(Feature.MODELS)) "" else getString(R.string.set_download_prompt_blocked).trim()
             wanted().isEmpty() -> getString(R.string.set_setup_nothing)
             else -> getString(R.string.set_setup_all_installed)

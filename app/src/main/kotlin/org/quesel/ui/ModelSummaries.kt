@@ -5,14 +5,14 @@ import android.text.format.Formatter
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.ml.PackKind
-import org.quesel.core.ocr6t.Ocr6tBridge
+import org.quesel.core.queselocr.QueselOcrBridge
 import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.OcrSpeed
 import org.quesel.ml.BergamotModel
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Models
-import org.quesel.ml.Ocr6tDownload
-import org.quesel.ml.Ocr6tOcr
+import org.quesel.ml.QueselOcrDownload
+import org.quesel.ml.QueselOcr
 import org.quesel.ml.Pack
 import org.quesel.ml.Runtime
 
@@ -30,10 +30,10 @@ internal fun modelPageSummaries(ctx: Context, s: Models.Snapshot): List<Pair<Str
     }
     val mt = Models.packs.filter { it.kindType == PackKind.MT && it.bergamot }
     val mtIn = mt.filter { it.id in s.installed }
-    val textSummary = if (Prefs.ocrEngine == OcrEngine.OCR6T) {
+    val textSummary = if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) {
         ctx.getString(
-            if (LocalOcr.ready) R.string.set_models_text_summary_ocr6t else R.string.set_models_text_summary_ocr6t_need,
-            Ocr6tBridge.profileFor(Prefs.ocrSpeed))
+            if (LocalOcr.ready) R.string.set_models_text_summary_quesel_ocr else R.string.set_models_text_summary_quesel_ocr_need,
+            QueselOcrBridge.profileFor(Prefs.ocrSpeed))
     } else {
         ctx.getString(
             if (LocalOcr.ready) R.string.set_models_text_summary else R.string.set_models_text_summary_need,
@@ -67,7 +67,7 @@ internal fun translationHeader(ctx: Context, packs: List<Pack>, installed: List<
 internal fun describeModel(ctx: Context, id: String, installed: Boolean): String {
     val requested = when (id) {
         Models.RUNTIME -> Models.runtimeSize
-        Ocr6tOcr.MODEL_DIR -> Ocr6tDownload.cachedSize()
+        QueselOcr.MODEL_DIR -> QueselOcrDownload.cachedSize()
         else -> Models.pack(id)?.size ?: 0
     }
     val downloadBytes = if (id == Models.RUNTIME) Models.runtimeDownloadSize else requested

@@ -62,18 +62,18 @@ object LocalOcr {
      * OCR gate is [required], so a selected-but-missing script never blocks the installed ones.
      */
     fun missing(): List<String> =
-        if (Prefs.ocrEngine == OcrEngine.OCR6T) {
-            if (Ocr6tOcr.missing(Prefs.ocrSpeed).isEmpty()) emptyList()
-            else Ocr6tOcr.packs(Prefs.ocrScriptSet, Prefs.ocrSpeed)
+        if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) {
+            if (QueselOcr.missing(Prefs.ocrSpeed).isEmpty()) emptyList()
+            else QueselOcr.packs(Prefs.ocrScriptSet, Prefs.ocrSpeed)
         } else packs(Prefs.ocrScriptSet).filter { !Models.installed(it) }
 
     /**
      * Every pack OCR uses with [enabled] at the current speed, installed or not: the detector,
-     * the speed mode's recognizer and the script packs. Reads only the catalogue. ocr6t has its
+     * the speed mode's recognizer and the script packs. Reads only the catalogue. Quesel OCR has its
      * own model folder and offers one download when the build provides a source.
      */
     fun packs(enabled: Set<Script>, speed: OcrSpeed = Prefs.ocrSpeed): List<String> {
-        if (Prefs.ocrEngine == OcrEngine.OCR6T) return Ocr6tOcr.packs(enabled, speed)
+        if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) return QueselOcr.packs(enabled, speed)
         return buildList {
             add(detPack(speed))
             val v6 = v6RecPack(speed)
@@ -117,14 +117,14 @@ object LocalOcr {
     val ready get(): Boolean {
         val engine = Prefs.ocrEngine
         val speed = Prefs.ocrSpeed
-        val enabled = if (engine == OcrEngine.OCR6T) emptySet() else Prefs.ocrScriptSet
+        val enabled = if (engine == OcrEngine.QUESEL_OCR) emptySet() else Prefs.ocrScriptSet
         // An Int key: the engine, the speed ordinal and (for Classic) a bitmask of the enabled
         // scripts. Script has 8 values, so the mask is 8 bits.
         val key = ((engine.ordinal * OcrSpeed.entries.size + speed.ordinal) shl 8) or
             scriptMask(enabled)
         readyCache?.takeIf { it.key == key }?.let { return it.value }
         val generation = synchronized(readyLock) { readyGeneration }
-        val value = if (engine == OcrEngine.OCR6T) Ocr6tOcr.missing(speed).isEmpty()
+        val value = if (engine == OcrEngine.QUESEL_OCR) QueselOcr.missing(speed).isEmpty()
             else required(speed, enabled).isEmpty()
         return synchronized(readyLock) {
             readyCache?.takeIf { it.key == key }?.let { return it.value }
@@ -208,7 +208,7 @@ object LocalOcr {
      */
     fun warm() {
         Outlines.warm()
-        if (Prefs.ocrEngine == OcrEngine.OCR6T) { Ocr6tOcr.warm(); return }
+        if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) { QueselOcr.warm(); return }
         if (!ready) return
         // A file can be removed between the check and the load; that is the same "download
         // needed" case the next run reports, so a failed warm-up is not user-visible.
@@ -235,7 +235,7 @@ object LocalOcr {
      */
     fun run(img: ArgbImage, maxSide: Int = 1280, skip: ((Quad) -> Boolean)? = null,
             cancelled: () -> Boolean = { false }, counts: Counts? = null, purge: Boolean = true): List<TextLine> {
-        if (Prefs.ocrEngine == OcrEngine.OCR6T) return Ocr6tOcr.run(img, maxSide, skip, cancelled, counts, purge)
+        if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) return QueselOcr.run(img, maxSide, skip, cancelled, counts, purge)
         if (cancelled()) return emptyList()
         val speed = Prefs.ocrSpeed
         val enabled = Prefs.ocrScriptSet

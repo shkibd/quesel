@@ -6,7 +6,7 @@ import org.quesel.App
 import org.quesel.BuildConfig
 import org.quesel.core.ml.PackKind
 import org.quesel.core.ocr.Script
-import org.quesel.core.ocr6t.Ocr6tManifest
+import org.quesel.core.queselocr.QueselOcrManifest
 
 class ModelFile(val name: String, val url: String, val sha256: String, val size: Long)
 class Pack(val id: String, kind: String, val title: String, val files: List<ModelFile>,
@@ -44,7 +44,7 @@ object ModelCatalog {
     }
 
     /** A relative address is a file on the project's own model host. */
-    private fun address(url: String): String = if ("://" in url) url else Ocr6tManifest.downloadUrl(BuildConfig.MODEL_BASE_URL, url)
+    private fun address(url: String): String = if ("://" in url) url else QueselOcrManifest.downloadUrl(BuildConfig.MODEL_BASE_URL, url)
 
     val packs get() = catalog.packs
     val recognizers by lazy { packs.filter { it.kindType == PackKind.OCR_REC } }

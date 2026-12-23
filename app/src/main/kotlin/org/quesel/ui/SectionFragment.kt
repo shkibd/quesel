@@ -230,7 +230,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         App.io.execute {
             Net.persistCounters()
             if (models == null && lists == null && traffic == null) return@execute
-            // The same snapshot as the models page header, so both count the ocr6t set and the runtime.
+            // The same snapshot as the models page header, so both count the Quesel OCR set and the runtime.
             val snap = if (models != null) Models.snapshotBlocking() else null
             val packs = snap?.installed?.size ?: 0
             val used = snap?.usedBytes ?: 0L

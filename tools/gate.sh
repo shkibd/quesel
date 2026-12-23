@@ -32,8 +32,8 @@ perms() { manifests | each grep -ohE 'uses-permission[^>]*android:name="[^"]+"' 
 exported() { manifests | each perl -0777 -ne 'while (/<(activity|activity-alias|service|receiver|provider)\b([^>]*)>/g) { my ($t, $a) = ($1, $2);
   next unless $a =~ /android:exported="true"/; my ($n) = $a =~ /android:name="([^"]+)"/; my ($p) = $a =~ /android:permission="([^"]+)"/;
   print "$t $n ", ($p // "-"), "\n" }' | sort -u; }
-# The vendored OCR engine (third_party/ocr6t) is upstream code, copied unmodified: no budget.
-sizes() { pick '\.(kt|kts|py|sh|cpp)$' | grep -v '^third_party/ocr6t/' | each wc -l | grep -v ' total$' | sed -E 's/^ *([0-9]+) +/\1 /' | sort -k2; }
+# The vendored OCR engine (third_party/quesel-ocr) is upstream code, copied unmodified: no budget.
+sizes() { pick '\.(kt|kts|py|sh|cpp)$' | grep -v '^third_party/quesel-ocr/' | each wc -l | grep -v ' total$' | sed -E 's/^ *([0-9]+) +/\1 /' | sort -k2; }
 # Per app Kotlin file or layout: "name count file" for each pattern of patterns.re that matches.
 patterns() { pick '^app/.*\.kt$|^app/src/main/res/layout/.*\.xml$' | each gawk '
   BEGIN { while ((getline l < "tools/gate/patterns.re") > 0) { i = index(l, "|"); n[++k] = substr(l, 1, i - 1); r[k] = substr(l, i + 1) } }

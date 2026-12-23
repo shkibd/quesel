@@ -8,14 +8,14 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.ml.Models
-import org.quesel.ml.Ocr6tDownload
-import org.quesel.ml.Ocr6tOcr
+import org.quesel.ml.QueselOcrDownload
+import org.quesel.ml.QueselOcr
 import org.quesel.net.Net
 /** Explains what is missing and downloads it only when the user taps. */
 internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, then: () -> Unit) {
     if (ids.isEmpty()) { renderer.card(why, null, null); return }
-    val total = ids.sumOf { if (it == Models.RUNTIME) Models.runtimeDownloadSize else if (it == Ocr6tOcr.MODEL_DIR) Ocr6tDownload.cachedSize() else Models.pack(it)?.size ?: 0L }
-    val names = ids.joinToString(", ") { if (it == Models.RUNTIME) getString(R.string.set_ai_engine, Models.runtimeVersion) else if (it == Ocr6tOcr.MODEL_DIR) getString(R.string.set_ocr6t_model_title) else Models.pack(it)?.title ?: it }
+    val total = ids.sumOf { if (it == Models.RUNTIME) Models.runtimeDownloadSize else if (it == QueselOcr.MODEL_DIR) QueselOcrDownload.cachedSize() else Models.pack(it)?.size ?: 0L }
+    val names = ids.joinToString(", ") { if (it == Models.RUNTIME) getString(R.string.set_ai_engine, Models.runtimeVersion) else if (it == QueselOcr.MODEL_DIR) getString(R.string.set_quesel_ocr_model_title) else Models.pack(it)?.title ?: it }
     val prompt = layoutInflater.inflate(R.layout.card_download_prompt, results, false)
     prompt.layoutParams = android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = (this@downloadPrompt as android.content.Context).dp(8) }
     val title = prompt.findViewById<TextView>(R.id.prompt_title)

@@ -9,7 +9,7 @@ below keeps its own license.
 | Component | License | Source |
 |---|---|---|
 | ncnn 20261020 (Tencent) | BSD-3-Clause | Official source release, built by `app/native.gradle.kts` with the patches in `third_party/ncnn/patches/` |
-| ocr6t text recognition engine | Quesel's own, see `third_party/ocr6t/SOURCE.md` | `third_party/ocr6t` |
+| Quesel OCR text recognition engine | Quesel's own, see `third_party/quesel-ocr/SOURCE.md` | `third_party/quesel-ocr` |
 | — opencv-mobile 4.14.0 (OpenCV core and imgproc) | Apache-2.0 | github.com/nihui/opencv-mobile, release v38 |
 | — Tesseract 5.5.1 | Apache-2.0 | github.com/tesseract-ocr/tesseract |
 | — Leptonica 1.87.0 | BSD-2-Clause | github.com/DanBloomberg/leptonica |
@@ -29,7 +29,7 @@ is in `tools/bergamot/api/`.
 ## Downloaded only when you ask
 
 These are fetched from the pinned URLs in `app/src/main/assets/models.json` and
-`app/src/main/assets/ocr6t-models.tsv` (a release of github.com/shkibd/quesel-ocr) and checked
+`app/src/main/assets/quesel-ocr-models.tsv` (a release of github.com/shkibd/quesel-ocr) and checked
 against their SHA-256 before use.
 
 | What | License | From |
@@ -37,11 +37,12 @@ against their SHA-256 before use.
 | PP-OCRv5 / PP-OCRv6 text detection and recognition models (PaddlePaddle) | Apache-2.0 | ncnn conversions by huggingface.co/qefro/pp-OCRv5-6-ncnn, checked against PaddlePaddle's official models |
 | YOLOE-26s prompt-free object finder (Ultralytics) | AGPL-3.0 | Our ncnn conversion of the official checkpoint `yoloe-26s-seg-pf.pt` (github.com/ultralytics/ultralytics) for a fixed 640 × 288 input, made by `tools/vision_eval/outline/export_yoloe.py` |
 | EdgeTAM object outlines at a tap (Meta Platforms, Inc.) | Apache-2.0 | Our ncnn conversion of the official checkpoint (github.com/facebookresearch/EdgeTAM) for a fixed 1024 × 448 input |
-| ocr6t models: PP-OCRv5 / PP-OCRv6 detection, recognition and text line orientation (PaddlePaddle) | Apache-2.0 | Our ncnn conversions |
-| ocr6t models: Tesseract readers (tessdata_fast, tessdata_best) | Apache-2.0 | github.com/tesseract-ocr |
-| ocr6t models: Kurdish and Arabic-script readers (`ckb28_rec`, `arx113_rec`) | Apache-2.0 | Trained by us from the PaddleOCR Arabic reader on Wikipedia text (CC BY-SA 4.0) drawn with OFL-1.1 fonts |
-| ocr6t models: script and page language classifiers (`script_cls_*`, `lang_route_v3`) | Quesel's own | Trained on Tatoeba text (CC BY 2.0 FR) drawn with OFL-1.1 fonts, and Wikipedia word counts |
-| ocr6t models: word tables (`lex_*`, `word_table_v1`) | Quesel's own | Word counts from HPLT 2.0 (CC0 1.0) |
+| Quesel OCR models: PP-OCRv5 / PP-OCRv6 detection, recognition and text line orientation (PaddlePaddle) | Apache-2.0 | Our ncnn conversions |
+| Quesel OCR models: Tesseract readers (tessdata_fast, tessdata_best) | Apache-2.0 | github.com/tesseract-ocr |
+| Quesel OCR models: Kurdish and Arabic-script readers (`ckb28_rec`, `arx113_rec`) | Apache-2.0 | Trained by us from the PaddleOCR Arabic reader on Wikipedia text (CC BY-SA 4.0) drawn with OFL-1.1 fonts |
+| Quesel OCR models: Cyrillic and Latin readers (`cyrd_rec`, `latd_rec`) | Apache-2.0 | Trained by us from the PaddleOCR Cyrillic and Latin readers on words from HPLT 2.0 (CC0 1.0), drawn with OFL-1.1 and Apache-2.0 fonts over Open Images photos (CC BY 2.0) |
+| Quesel OCR models: script and page language classifiers (`script_cls_*`, `lang_route_v3`) | Apache-2.0 | Trained by us on Tatoeba (CC BY 2.0 FR) and HPLT 2.0 (CC0 1.0) text drawn with OFL-1.1 and Apache-2.0 fonts over Open Images photos (CC BY 2.0), and Wikipedia word counts |
+| Quesel OCR models: word tables (`lex_*`, `word_table_v1`) | CC0-1.0 | Word counts from HPLT 2.0 (CC0 1.0) |
 | Firefox Translations models (Mozilla) | MPL-2.0 | Firefox's own model CDN |
 | Opus-MT multilingual → English (Helsinki-NLP) | CC-BY 4.0 | ONNX export by Xenova on Hugging Face |
 | ONNX Runtime native library (Microsoft) | MIT | The official Maven Central AAR; only needed for the Opus-MT fallback |

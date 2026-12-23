@@ -18,15 +18,18 @@ enum class Accel(val wire: String) {
 
 /**
  * On-device text recognition engine; [wire] is the `ocr_engine` setting. Classic runs the
- * PP-OCR detector/recognizer pipeline, ocr6t the C++ engine (its own model folder). A stored
+ * PP-OCR detector/recognizer pipeline, Quesel OCR the C++ engine (its own model folder). A stored
  * value this build does not know falls back to [Classic].
  */
 enum class OcrEngine(val wire: String) {
     CLASSIC("classic"),
-    OCR6T("ocr6t"),
+    QUESEL_OCR("quesel-ocr"),
     ;
 
     companion object {
+        /** What test builds before 2026-12-23 stored for [QUESEL_OCR]. */
+        const val OLD_QUESEL_OCR = "ocr6t"
+
         /** The engine [wire] names, or null for an unknown value. */
         fun of(wire: String?): OcrEngine? = entries.firstOrNull { it.wire == wire }
     }

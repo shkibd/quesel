@@ -16,7 +16,7 @@ core/fixtures/vision/*.so
 core/fixtures/eval
 __pycache__/
 app/bergamot/
-# ocr6t engine fixture: exported models, parity images and reference output (see docs/WORKER-NOTES.md)
-core/fixtures/ocr6t/
+# Quesel OCR engine fixture: exported models, parity images and reference output (see docs/WORKER-NOTES.md)
+core/fixtures/quesel-ocr/
 # JVM crash dumps from native test runs
 hs_err_pid*.log

@@ -12,5 +12,5 @@ core/src/(main|test)/kotlin/org/quesel/core/net/BoundKey(Test)?\.kt
 tools/gate/.*
 tools/gate(-selftest)?\.sh
 AGENTS\.md
-# The vendored engine changes only by a new copy from upstream (third_party/ocr6t/SOURCE.md).
-third_party/ocr6t/.*
+# The vendored engine changes only by a new copy from upstream (third_party/quesel-ocr/SOURCE.md).
+third_party/quesel-ocr/.*

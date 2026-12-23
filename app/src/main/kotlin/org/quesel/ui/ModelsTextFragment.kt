@@ -7,12 +7,12 @@ import androidx.preference.Preference
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
-import org.quesel.core.ocr6t.Ocr6tBridge
+import org.quesel.core.queselocr.QueselOcrBridge
 import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.OcrSpeed
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Models
-import org.quesel.ml.Ocr6tOcr
+import org.quesel.ml.QueselOcr
 import org.quesel.ml.Pack
 import org.quesel.ml.Runtime
 
@@ -21,10 +21,10 @@ class ModelsTextFragment : ModelPackFragment() {
     private var modelGen = 0
 
     private fun speedSummary(engine: OcrEngine, speed: OcrSpeed): String =
-        if (engine == OcrEngine.OCR6T) when (speed) {
-            OcrSpeed.FAST -> getString(R.string.set_speed_ocr6t_fast_summary)
-            OcrSpeed.ACCURATE -> getString(R.string.set_speed_ocr6t_accurate_summary)
-            else -> getString(R.string.set_speed_ocr6t_balanced_summary)
+        if (engine == OcrEngine.QUESEL_OCR) when (speed) {
+            OcrSpeed.FAST -> getString(R.string.set_speed_quesel_ocr_fast_summary)
+            OcrSpeed.ACCURATE -> getString(R.string.set_speed_quesel_ocr_accurate_summary)
+            else -> getString(R.string.set_speed_quesel_ocr_balanced_summary)
         } else when (speed) {
             OcrSpeed.FAST -> getString(R.string.set_speed_fast_summary)
             OcrSpeed.ACCURATE -> getString(R.string.set_speed_accurate_summary)
@@ -32,7 +32,7 @@ class ModelsTextFragment : ModelPackFragment() {
         }
 
     private fun scriptsSummaryProvider(recs: List<Pack>) = Preference.SummaryProvider<MultiSelectListPreference> { p ->
-        if (Prefs.ocrEngine == OcrEngine.OCR6T) getString(R.string.set_scripts_ocr6t_ignored)
+        if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) getString(R.string.set_scripts_quesel_ocr_ignored)
         else getString(R.string.set_scripts_summary, recs.filter { it.script?.id in p.values }.joinToString { it.script?.id.orEmpty() })
     }
 
@@ -45,9 +45,9 @@ class ModelsTextFragment : ModelPackFragment() {
         category(screen, getString(R.string.set_options)) {
             addPreference(ListPreference(ctx).apply {
                 key = "ocr_engine"; title = getString(R.string.set_ocr_engine); isIconSpaceReserved = false; setDefaultValue(OcrEngine.CLASSIC.wire)
-                entries = arrayOf(ctx.getString(R.string.set_engine_classic), ctx.getString(R.string.set_engine_ocr6t))
+                entries = arrayOf(ctx.getString(R.string.set_engine_classic), ctx.getString(R.string.set_engine_quesel_ocr))
                 entryValues = OcrEngine.entries.map { it.wire }.toTypedArray()
-                summary = getString(if (Prefs.ocrEngine == OcrEngine.OCR6T) R.string.set_engine_ocr6t_summary else R.string.set_engine_classic_summary)
+                summary = getString(if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) R.string.set_engine_quesel_ocr_summary else R.string.set_engine_classic_summary)
                 // The value is persisted after this listener returns: refresh once it has.
                 setOnPreferenceChangeListener { _, _ -> Runtime.unloadAsync(); App.main.post { onModelChanged() }; true }
             })
@@ -84,8 +84,8 @@ class ModelsTextFragment : ModelPackFragment() {
             addPreference(item("ocr-det", getString(R.string.set_ppocrv5_det_title), getString(R.string.set_used_balanced)))
         }
 
-        category(screen, getString(R.string.set_ocr6t_models)) {
-            addPreference(item(Ocr6tOcr.MODEL_DIR, getString(R.string.set_ocr6t_model_title), getString(R.string.set_ocr6t_model_extra)))
+        category(screen, getString(R.string.set_quesel_ocr_models)) {
+            addPreference(item(QueselOcr.MODEL_DIR, getString(R.string.set_quesel_ocr_model_title), getString(R.string.set_quesel_ocr_model_extra)))
         }
     }
 
@@ -101,20 +101,20 @@ class ModelsTextFragment : ModelPackFragment() {
         val app = requireContext().applicationContext
         val my = ++modelGen
         App.io.execute {
-            val missing = if (engine == OcrEngine.OCR6T) Ocr6tOcr.missing(speedEnum) else LocalOcr.missing()
+            val missing = if (engine == OcrEngine.QUESEL_OCR) QueselOcr.missing(speedEnum) else LocalOcr.missing()
             val ready = LocalOcr.ready
-            val optional = if (engine == OcrEngine.OCR6T) Ocr6tOcr.lastMissing else emptyList()
+            val optional = if (engine == OcrEngine.QUESEL_OCR) QueselOcr.lastMissing else emptyList()
             val names = missing.joinToString { Models.pack(it)?.title ?: it }
             val optionalNames = optional.joinToString { Models.pack(it)?.title ?: it }
-            val profile = Ocr6tBridge.profileFor(speedEnum)
+            val profile = QueselOcrBridge.profileFor(speedEnum)
             val speed = when (speedEnum) {
                 OcrSpeed.FAST -> app.getString(R.string.set_fast)
                 OcrSpeed.ACCURATE -> app.getString(R.string.set_accurate)
                 OcrSpeed.BALANCED -> app.getString(R.string.set_balanced)
             }
-            val header = if (engine == OcrEngine.OCR6T) {
-                if (missing.isEmpty()) app.getString(R.string.set_ocr6t_header_ready, speed, profile)
-                else app.getString(R.string.set_ocr6t_header_missing, speed, profile, names)
+            val header = if (engine == OcrEngine.QUESEL_OCR) {
+                if (missing.isEmpty()) app.getString(R.string.set_quesel_ocr_header_ready, speed, profile)
+                else app.getString(R.string.set_quesel_ocr_header_missing, speed, profile, names)
             } else {
                 val status = when {
                     missing.isEmpty() -> app.getString(R.string.set_speed_all_installed)
@@ -125,11 +125,11 @@ class ModelsTextFragment : ModelPackFragment() {
             }
             val engineSummary = when (engine) {
                 OcrEngine.CLASSIC -> app.getString(R.string.set_engine_classic_summary)
-                OcrEngine.OCR6T -> when {
-                    missing.isEmpty() && optional.isEmpty() -> app.getString(R.string.set_engine_ocr6t_summary_ready)
-                    missing.isEmpty() -> app.getString(R.string.set_engine_ocr6t_summary_optional, optionalNames)
-                    optional.isEmpty() -> app.getString(R.string.set_engine_ocr6t_summary_missing, names)
-                    else -> app.getString(R.string.set_engine_ocr6t_summary_missing_optional, names, optionalNames)
+                OcrEngine.QUESEL_OCR -> when {
+                    missing.isEmpty() && optional.isEmpty() -> app.getString(R.string.set_engine_quesel_ocr_summary_ready)
+                    missing.isEmpty() -> app.getString(R.string.set_engine_quesel_ocr_summary_optional, optionalNames)
+                    optional.isEmpty() -> app.getString(R.string.set_engine_quesel_ocr_summary_missing, names)
+                    else -> app.getString(R.string.set_engine_quesel_ocr_summary_missing_optional, names, optionalNames)
                 }
             }
             App.ui {

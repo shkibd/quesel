@@ -5,6 +5,7 @@ package org.quesel
  * their hash are verified once, and the on-device OCR install check is warmed.
  */
 internal fun verifyInstalledModelsOnStart() {
+    org.quesel.ml.QueselOcrDownload.adoptOldFolder(java.io.File(App.instance.noBackupFilesDir, "models"))
     // A failed verification only leaves files unstamped; their next use hashes and checks them,
     // so this is not user-visible: log it in debug builds and carry on.
     runSafely { org.quesel.ml.Models.verifyInstalled() }.onFailure {

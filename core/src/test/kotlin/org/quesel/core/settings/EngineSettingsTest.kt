@@ -12,7 +12,7 @@ class EngineSettingsTest {
         for (e in OcrEngine.entries) assertEquals(e, OcrEngine.of(e.wire))
         assertEquals(listOf("cpu", "xnnpack", "nnapi"), Accel.entries.map { it.wire })
         assertEquals(listOf("fast", "balanced", "accurate"), OcrSpeed.entries.map { it.wire })
-        assertEquals(listOf("classic", "ocr6t"), OcrEngine.entries.map { it.wire })
+        assertEquals(listOf("classic", "quesel-ocr"), OcrEngine.entries.map { it.wire })
     }
 
     @Test
@@ -27,7 +27,7 @@ class EngineSettingsTest {
         assertNull(OcrSpeed.of("fastest"))
         assertNull(OcrEngine.of(null))
         assertNull(OcrEngine.of(""))
-        assertNull(OcrEngine.of("OCR6T"))
-        assertNull(OcrEngine.of("ocr6t-preview"))
+        assertNull(OcrEngine.of("Quesel OCR"))
+        assertNull(OcrEngine.of("quesel-ocr-preview"))
     }
 }

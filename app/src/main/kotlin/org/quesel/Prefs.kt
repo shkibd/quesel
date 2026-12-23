@@ -142,6 +142,8 @@ object Prefs {
         if (sp.contains("ocr_gpu") || sp.contains("gpu_trial") || sp.contains("gpu_crashed")) {
             sp.edit().remove("ocr_gpu").remove("gpu_trial").remove("gpu_crashed").apply()
         }
+        // Quesel OCR was called ocr6t in earlier test builds.
+        if (s("ocr_engine", "") == org.quesel.core.settings.OcrEngine.OLD_QUESEL_OCR) put("ocr_engine", org.quesel.core.settings.OcrEngine.QUESEL_OCR.wire)
         // The single image fallback is now "try the next provider in the order", off by default.
         if (sp.contains("image_fallback")) {
             val old = s("image_fallback", "none")
