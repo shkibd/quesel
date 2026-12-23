@@ -3698,10 +3698,34 @@
    ]
   },
   {
-   "id": "edgetam",
+   "id": "outlines",
    "kind": "vision",
-   "title": "Object outlines (EdgeTAM, PP-PicoDet and TopFormer, Apache-2.0)",
+   "title": "Object outlines (YOLOE, AGPL-3.0, and EdgeTAM, Apache-2.0)",
    "files": [
+    {
+     "name": "outline.param",
+     "url": "yoloe/yoloe26s_640x288.ncnn.param",
+     "sha256": "d076beb1d791ff1676755a6de37388d2ca5a1b3e172a2919547755eab9d00964",
+     "size": 28233
+    },
+    {
+     "name": "outline.bin",
+     "url": "yoloe/yoloe26s_640x288.ncnn.bin",
+     "sha256": "453124ba163a0365bcc4d24d736b7c5bb38ad59508a97dac6ae5ada181d6626c",
+     "size": 20767636
+    },
+    {
+     "name": "names.param",
+     "url": "yoloe/yoloe26s_names.ncnn.param",
+     "sha256": "1ca5afd9a5c8a4b1bb06bff94f947b846e91b7ba083a0e7f624f6292af0a3d1d",
+     "size": 998
+    },
+    {
+     "name": "names.bin",
+     "url": "yoloe/yoloe26s_names.ncnn.bin",
+     "sha256": "a5a2da446c080bb4dbfba320c243106db1c69e748c1d600d9ad783d6393e95d5",
+     "size": 3576312
+    },
     {
      "name": "encoder.param",
      "url": "edgetam/edgetam_enc_1024x448.ncnn.param",
@@ -3725,30 +3749,6 @@
      "url": "edgetam/edgetam_dec_n5_1024x448.ncnn.bin",
      "sha256": "fb2e1292fdf941b9de4e07bbf9cab92fcbc29977bf60069196ce345281fc6c7d",
      "size": 11815352
-    },
-    {
-     "name": "detector.param",
-     "url": "https://raw.githubusercontent.com/Qengineering/PP-PicoDet-ncnn-Raspberry-Pi-4/e778b08a49dac7bbc8db24330f1c0ebafa452e83/picodet_s_320_coco_lcnet-opt.param",
-     "sha256": "bd1c2a5ea3b6e6cbf6eecacb5dd074965367798e804b87a79b0a0d2c92f6535a",
-     "size": 27314
-    },
-    {
-     "name": "detector.bin",
-     "url": "https://raw.githubusercontent.com/Qengineering/PP-PicoDet-ncnn-Raspberry-Pi-4/e778b08a49dac7bbc8db24330f1c0ebafa452e83/picodet_s_320_coco_lcnet-opt.bin",
-     "sha256": "a8dc8836acbacb1258c9a391675326186cface6dde95ba6f916f8014af645963",
-     "size": 4707224
-    },
-    {
-     "name": "scene.param",
-     "url": "edgetam/topformer_s_512x512.ncnn.param",
-     "sha256": "1b81039b73a1523c362708519235d649b52a76c117b06c405937f1a7c686d2a7",
-     "size": 16141
-    },
-    {
-     "name": "scene.bin",
-     "url": "edgetam/topformer_s_512x512.ncnn.bin",
-     "sha256": "ba0078951d6bd353a7b378c348ca1a184ca886ca7a712bfc40d6f7218df3c151",
-     "size": 6074636
     }
    ]
   }

@@ -28,12 +28,5 @@ class ObjectMaskTest {
     }
 
     @Test
-    fun edgeCellsAreThoseWithAnOutsideNeighbour() {
-        var n = 0
-        checkNotNull(mask(10, 10) { x, y -> x in 2..6 && y in 2..6 }).forEachEdge { _, _ -> n++ }
-        assertEquals(16, n)
-    }
-
-    @Test
     fun emptyIsNull() = assertNull(mask(10, 10) { _, _ -> false })
 }

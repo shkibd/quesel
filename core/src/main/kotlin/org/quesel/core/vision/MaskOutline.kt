@@ -6,7 +6,7 @@ import kotlin.math.hypot
 /**
  * The outline of a segmentation mask given as a logit grid (positive = inside), traced with
  * marching squares so the edge falls between grid cells where the logits cross zero: a
- * 112 x 256 grid over a phone screen still gives smooth outlines instead of 10 px steps.
+ * 72 x 160 grid over a phone screen still gives smooth outlines instead of 10 px steps.
  */
 object MaskOutline {
     /**
@@ -99,33 +99,6 @@ object MaskOutline {
         return s / 2f
     }
 
-    fun perimeter(loop: FloatArray): Float {
-        var s = 0f
-        val n = loop.size / 2
-        for (i in 0 until n) {
-            val j = (i + 1) % n
-            s += hypot(loop[2 * j] - loop[2 * i], loop[2 * j + 1] - loop[2 * i + 1])
-        }
-        return s
-    }
-
-    /** The convex hull of [loop], in the same form (Andrew's monotone chain). */
-    fun hull(loop: FloatArray): FloatArray {
-        val order = (0 until loop.size / 2).sortedWith(compareBy({ loop[2 * it] }, { loop[2 * it + 1] }))
-        if (order.size < 3) return loop
-        val h = IntArray(order.size * 2)
-        var n = 0
-        fun add(i: Int, floor: Int) {
-            while (n >= floor + 2 && cross(loop, h[n - 2], h[n - 1], i) <= 0f) n--
-            h[n++] = i
-        }
-        for (i in order) add(i, 0)
-        val lower = n - 1
-        for (k in order.size - 2 downTo 0) add(order[k], lower)
-        n-- // the start point was added again at the end
-        return FloatArray(n * 2) { i -> loop[2 * h[i / 2] + i % 2] }
-    }
-
     /** [loop] with fewer points: none of those left out is further than [slack] from the new line (Ramer, Douglas, Peucker). */
     fun simplify(loop: FloatArray, slack: Float): FloatArray {
         val n = loop.size / 2
@@ -168,9 +141,6 @@ object MaskOutline {
         }
         return inside
     }
-
-    private fun cross(p: FloatArray, o: Int, a: Int, b: Int): Float =
-        (p[2 * a] - p[2 * o]) * (p[2 * b + 1] - p[2 * o + 1]) - (p[2 * a + 1] - p[2 * o + 1]) * (p[2 * b] - p[2 * o])
 
     private const val OUTSIDE = -1f
     private const val NONE = -1

@@ -2,7 +2,6 @@ package org.quesel.ui.lens
 
 import android.graphics.Rect
 import android.graphics.RectF
-import android.os.SystemClock
 import org.quesel.App
 import org.quesel.BuildConfig
 import org.quesel.Prefs
@@ -81,11 +80,10 @@ internal class TapSelection(private val activity: LensActivity, private val sele
         val timeout = if (!ready) null else my.postDelayed(if (uploads) UPLOAD_WAIT_MS else LOCAL_WAIT_MS) {
             if (!activity.isDestroyed && lens.selection == square) { started = true; deliver(Target(square)) }
         }
-        val deadline = SystemClock.elapsedRealtime() + SEARCH_MS
         frames.onWork {
             // Of ten rapid taps only the last one runs: the others stop here.
             if (my.isCancelled) return@onWork
-            val result = runSafely { find(tapX, tapY, picture, width, height, deadline) { my.isCancelled } }
+            val result = runSafely { find(tapX, tapY, picture, width, height) { my.isCancelled } }
             if (BuildConfig.DEBUG && result.isFailure) android.util.Log.w("Quesel", "tap selection failed", result.exceptionOrNull())
             App.ui {
                 if (my.isCancelled || activity.isDestroyed) return@ui
@@ -98,8 +96,8 @@ internal class TapSelection(private val activity: LensActivity, private val sele
         }
     }
 
-    private fun find(x: Float, y: Float, picture: RectF?, width: Int, height: Int, deadline: Long, stopped: () -> Boolean): Target? {
-        val found = activity.objects.at(x, y, deadline, stopped)
+    private fun find(x: Float, y: Float, picture: RectF?, width: Int, height: Int, stopped: () -> Boolean): Target? {
+        val found = activity.objects.at(x, y, stopped)
         return when {
             found != null && (picture == null || TapTarget.isInside(Box(picture.left, picture.top, picture.right, picture.bottom), found.box)) ->
                 around(found, width, height)
@@ -130,8 +128,6 @@ internal class TapSelection(private val activity: LensActivity, private val sele
     private companion object {
         const val LOCAL_WAIT_MS = 250L
         const val UPLOAD_WAIT_MS = 1500L
-        /** From the tap on: until when the outline networks may start another question to improve an answer they already have. */
-        const val SEARCH_MS = 60L
         /** Pictures below this share of the screen are taken as they are. */
         const val SMALL_PICTURE = 0.06f
         const val EDGE_SEARCH_SIDE = 800

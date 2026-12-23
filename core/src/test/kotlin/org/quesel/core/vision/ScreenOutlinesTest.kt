@@ -15,214 +15,176 @@ import kotlin.concurrent.thread
 import kotlin.math.hypot
 import kotlin.random.Random
 
-/** The marks and tap rules with a scripted network: discs in a photo, on an otherwise plain screen. */
+/** The marks and tap rules with scripted networks, on a screen with a photo from y 200 to 900. */
 class ScreenOutlinesTest {
     private val w = 448
     private val h = 1024
-    private val photo = Box(0f, 200f, 448f, 700f)
 
-    /** One disc per object: frame centre and radius. Asked elsewhere, it answers with the photo's background, as the real one does. */
-    private class Scripted(val w: Int, val h: Int, val photo: Box, val discs: List<FloatArray>) : OutlineNet {
+    /** What the first network sees, and discs (centre and radius) the second one knows. */
+    private inner class Scripted(val finds: List<OutlineNet.Find> = emptyList(), val discs: List<FloatArray> = emptyList()) : OutlineNet {
+        var looks = 0
         var encodes = 0
         var asked = 0
-        /** The detector's boxes; the scene is sky in the photo outside the discs. */
-        var boxes: List<ObjectBox> = emptyList()
-        override var workers = OutlineNet.Workers(1) { jobs -> jobs.forEach { it() } }
-        override fun look(img: ArgbImage) = OutlineNet.Clues(boxes, scene(img, photo, discs))
-        override fun encode(img: ArgbImage): OutlineNet.Features { encodes++; return OutlineNet.Features(emptyList(), EdgeTam.tensor(img)) }
+        override val workers = OutlineNet.Workers(1) { jobs -> jobs.forEach { it() } }
+        override fun look(img: ArgbImage): List<OutlineNet.Find> { looks++; return finds }
+        override fun encode(img: ArgbImage): OutlineNet.Features { encodes++; return OutlineNet.Features(emptyList()) }
         override fun decode(features: OutlineNet.Features, coords: FloatArray, labels: FloatArray): OutlineNet.Masks {
             asked++
-            // A box is two corners: its middle asks for the same thing.
-            val last = if (labels[1] == 3f) 1 else 0
-            val px = (coords[0] + coords[2 * last]) / 2 * w / EdgeTam.WIDTH; val py = (coords[1] + coords[2 * last + 1]) / 2 * h / EdgeTam.HEIGHT
-            val hit = discs.firstOrNull { hypot(px - it[0], py - it[1]) < it[2] }
-            val logits = FloatArray(EdgeTam.GRID_W * EdgeTam.GRID_H) { i ->
-                val x = (i % EdgeTam.GRID_W + 0.5f) * w / EdgeTam.GRID_W; val y = (i / EdgeTam.GRID_W + 0.5f) * h / EdgeTam.GRID_H
-                val inside = if (hit != null) hypot(x - hit[0], y - hit[1]) < hit[2]
-                    else photo.contains(x, y) && discs.none { hypot(x - it[0], y - it[1]) < it[2] }
-                if (inside) 3f else -3f
-            }
-            return OutlineNet.Masks(logits, floatArrayOf(0.9f))
+            val x = coords[0] * w / EdgeTam.WIDTH; val y = coords[1] * h / EdgeTam.HEIGHT
+            val hit = discs.firstOrNull { hypot(x - it[0], y - it[1]) < it[2] }
+            // Three answers, as the real one gives: a small part of the thing it rates best, the thing, and everything.
+            return OutlineNet.Masks(grid(EdgeTam.GRID_W, EdgeTam.GRID_H) { px, py -> hit != null && hypot(px - x, py - y) < 12 } +
+                grid(EdgeTam.GRID_W, EdgeTam.GRID_H) { px, py -> if (hit != null) hypot(px - hit[0], py - hit[1]) < hit[2] else false } +
+                grid(EdgeTam.GRID_W, EdgeTam.GRID_H) { _, _ -> true }, floatArrayOf(0.95f, 0.85f, 0.99f))
         }
     }
 
-    private companion object {
-        fun scene(img: ArgbImage, photo: Box, discs: List<FloatArray>): SceneMap {
-            val starts = ObjectBoxes.starts(img.height, img.width, img.width * 5 / 8).iterator()
-            val n = SceneMap.OUTPUT
-            val survey = SceneMap.Survey(img)
-            survey.jobs {
-                val top = starts.next()
-                val map = FloatArray(SceneMap.CLASSES * n * n)
-                for (row in 0 until n) for (col in 0 until n) {
-                    val x = (col + 0.5f) / n * img.width; val y = top + (row + 0.5f) / n * img.width
-                    val kind = if (photo.contains(x, y) && discs.none { hypot(x - it[0], y - it[1]) < it[2] }) 2 else 12
-                    map[(kind * n + row) * n + col] = 12f
-                }
-                listOf(map to intArrayOf(SceneMap.CLASSES, n, n))
-            }.forEach { it() }
-            return survey.map()
-        }
+    private fun grid(cols: Int, rows: Int, inside: (Float, Float) -> Boolean) = FloatArray(cols * rows) { i ->
+        if (inside((i % cols + 0.5f) * w / cols, (i / cols + 0.5f) * h / rows)) 3f else -3f
     }
 
-    private fun screen(photo: Box?): ArgbImage {
+    private fun find(thing: Float = 0f, sure: Float = 0f, loose: Float = -9f, scenery: Float = -9f, inside: (Float, Float) -> Boolean) =
+        OutlineNet.Find(grid(Yoloe.GRID_W, Yoloe.GRID_H, inside), sure, thing, loose, scenery)
+
+    private fun disc(x: Float, y: Float, r: Float) = { px: Float, py: Float -> hypot(px - x, py - y) < r }
+    private fun box(l: Float, t: Float, r: Float, b: Float) = { x: Float, y: Float -> x in l..r && y in t..b }
+
+    /** Noise where the photo is, white elsewhere. */
+    private fun screen(photo: Boolean = true): ArgbImage {
         val r = Random(7)
-        return ArgbImage(w, h, IntArray(w * h) { i ->
-            if (photo != null && photo.contains((i % w).toFloat(), (i / w).toFloat())) (0xFF shl 24) or r.nextInt(0xFFFFFF) else -1
-        })
+        return ArgbImage(w, h, IntArray(w * h) { if (photo && it / w in 200 until 900) (0xFF shl 24) or r.nextInt(0xFFFFFF) else -1 })
     }
 
-    private fun finish(s: ScreenOutlines, net: OutlineNet, img: ArgbImage) { while (s.step(net, img)) Unit }
+    private fun marks(vararg finds: OutlineNet.Find, minSide: Float = 48f, img: ArgbImage = screen()): List<ObjectOutline> {
+        val net = Scripted(finds.toList())
+        return ScreenOutlines(w, h).also { it.prepare(net, img) }.marks(img, minSide, net.workers)
+    }
 
     @Test
-    fun marksTheObjectsAndNotTheirBackground() {
-        val net = Scripted(w, h, photo, listOf(floatArrayOf(140f, 400f, 90f), floatArrayOf(330f, 520f, 80f)))
-        val img = screen(photo)
-        val s = ScreenOutlines(w, h)
-        assertTrue(s.open(img))
-        finish(s, net, img)
-        val marks = s.marks(minSide = 48f)
+    fun marksWhatHasTheNameOfAThingTheSurestFirst() {
+        val marks = marks(find(thing = 0f, inside = disc(140f, 400f, 70f)), find(thing = 2f, inside = disc(330f, 620f, 80f)),
+            find(thing = -3f, sure = -1f, scenery = 3f, inside = box(0f, 200f, 448f, 330f)))
         assertEquals(2, marks.size)
-        assertTrue(marks.any { it.contains(140f, 400f) }); assertTrue(marks.any { it.contains(330f, 520f) })
-        assertEquals("one encoder run for all points", 1, net.encodes)
-        assertEquals(230f, marks.first { it.contains(140f, 400f) }.box.right, 5f)
+        assertTrue(marks[0].contains(330f, 620f)); assertTrue(marks[1].contains(140f, 400f))
+        assertEquals("the right side of the first disc", 210f, marks[1].box.right, 5f)
     }
 
     @Test
-    fun whatIsLeftOfAPhotoAroundAnObjectIsNotAnObject() {
-        // A photo inside a page: its background touches no screen edge, and only its hole gives it away.
-        val inset = Box(60f, 200f, 390f, 700f)
-        val net = Scripted(w, h, inset, listOf(floatArrayOf(225f, 450f, 130f)))
-        val img = screen(inset)
-        val s = ScreenOutlines(w, h).also { finish(it, net, img) }
-        assertEquals(225f, s.marks(48f).single().box.centerX, 5f)
-        assertNull("a tap on the background", s.at(net, img, 80f, 230f) { true })
+    fun aNameThatIsNoThingsCountsOnlyWhereAnObjectIsCertain() {
+        val shape = disc(200f, 500f, 80f)
+        assertEquals(1, marks(find(thing = -9f, loose = 3f, sure = 1f, inside = shape)).size)
+        assertEquals(0, marks(find(thing = -9f, loose = 3f, sure = -1f, inside = shape)).size)
     }
 
     @Test
-    fun aBackdropThatIsOpenToOneSideIsNotMarkedAndNeitherIsAPieceOfIt() {
-        // The object reaches the photo's right edge, so what is left of the photo has a bay instead of a hole.
-        val inset = Box(60f, 200f, 390f, 700f)
-        val whole = Scripted(w, h, inset, listOf(floatArrayOf(330f, 450f, 100f)))
-        // Asked at its left, the backdrop answers with a round patch of itself.
-        val patch = Scripted(w, h, inset, listOf(floatArrayOf(145f, 450f, 75f)))
-        val net = object : OutlineNet by whole {
-            override fun decode(features: OutlineNet.Features, coords: FloatArray, labels: FloatArray): OutlineNet.Masks {
-                val inPatch = patch.discs[0].let { hypot(coords[0] * w / EdgeTam.WIDTH - it[0], coords[1] * h / EdgeTam.HEIGHT - it[1]) < it[2] }
-                return (if (inPatch) patch else whole).decode(features, coords, labels)
-            }
-        }
-        val img = screen(inset)
-        val s = ScreenOutlines(w, h).also { finish(it, net, img) }
-        assertEquals("only the object", 330f, s.marks(48f).single().box.centerX, 25f)
+    fun oneThingFoundTwiceIsMarkedOnce() {
+        val mark = marks(find(thing = 1f, inside = disc(200f, 500f, 80f)), find(thing = 2f, inside = disc(203f, 500f, 82f))).single()
+        assertEquals(285f, mark.box.right, 5f)
     }
 
     @Test
-    fun aPlainScreenIsNeverAskedAbout() {
-        val net = Scripted(w, h, photo, emptyList())
+    fun aPartGoesWithItsWholeUnlessItIsMuchSurer() {
+        val whole = disc(200f, 550f, 150f)
+        val part = disc(200f, 480f, 50f)
+        assertEquals("a dog and its head", 350f, marks(find(thing = 1f, inside = whole), find(thing = 1.5f, inside = part)).single().box.right, 6f)
+        assertEquals("a wall and the clock on it", 250f, marks(find(thing = 0.5f, inside = whole), find(thing = 4f, inside = part)).single().box.right, 6f)
+    }
+
+    @Test
+    fun severalThingsAreMarkedInsteadOfWhatHoldsThem() {
+        val table = find(thing = 1f, inside = disc(220f, 550f, 180f))
+        val plates = listOf(130f, 310f).map { find(thing = 1f, inside = disc(it, 550f, 50f)) }
+        assertEquals(2, marks(table, *plates.toTypedArray()).size)
+        assertEquals("unless that is much surer", 1, marks(find(thing = 5f, sure = 3f, inside = disc(220f, 550f, 180f)), *plates.toTypedArray()).size)
+    }
+
+    @Test
+    fun cardsSmallThingsAndNearlyTheWholeScreenAreNotMarked() {
+        assertEquals("a card", 0, marks(find(thing = 2f, sure = -1f, inside = box(40f, 300f, 400f, 700f))).size)
+        assertEquals("a box the network is certain of", 1, marks(find(thing = 2f, sure = 0f, inside = box(40f, 300f, 400f, 700f))).size)
+        assertEquals("small", 0, marks(find(thing = 3f, inside = disc(200f, 500f, 20f))).size)
+        assertEquals("the photo", 0, marks(find(thing = 3f, inside = box(0f, 200f, 448f, 900f))).size)
+    }
+
+    @Test
+    fun aShapeOutsideThePicturesIsNotMarked() {
+        assertEquals(0, marks(find(thing = 3f, inside = disc(200f, 110f, 60f))).size)
+        assertFalse(ScreenOutlines(w, h).open(screen(photo = false))); assertTrue(ScreenOutlines(w, h).open(screen()))
+    }
+
+    @Test
+    fun noMoreMarksThanAnyoneCanTellApart() {
+        val many = (0 until 20).map { i -> find(thing = 1f + 0.1f * i, inside = disc(60f + 80 * (i % 5), 260f + 90 * (i / 5), 34f)) }
+        val marks = marks(*many.toTypedArray())
+        assertEquals(ScreenOutlines.MAX_MARKS, marks.size)
+        assertTrue("the surest ones", marks[0].contains(380f, 530f))
+    }
+
+    @Test
+    fun aTapTakesTheBestFindThereWithoutAskingAgain() {
+        val net = Scripted(listOf(find(thing = 0f, inside = disc(200f, 500f, 120f)), find(thing = 2f, inside = disc(200f, 500f, 60f))))
+        val img = screen()
         val s = ScreenOutlines(w, h)
-        val img = screen(null)
-        assertFalse(s.open(img)); assertFalse(s.step(net, img))
-        assertEquals(0, net.encodes); assertEquals(0, net.asked)
-        assertTrue(s.marks(48f).isEmpty())
+        assertEquals("the inner one", 260f, checkNotNull(s.at(net, img, 210f, 490f) { true }).box.right, 5f)
+        assertEquals("beside it", 320f, checkNotNull(s.at(net, img, 290f, 500f) { true }).box.right, 5f)
+        assertEquals("one look for all", 1, net.looks)
+        assertEquals(0, net.encodes)
     }
 
     @Test
-    fun smallObjectsAreNotMarked() {
-        val net = Scripted(w, h, photo, listOf(floatArrayOf(140f, 400f, 90f)))
-        val img = screen(photo)
-        val s = ScreenOutlines(w, h).also { finish(it, net, img) }
-        assertTrue(s.marks(minSide = 200f).isEmpty())
+    fun aTapWhereOnlySceneryWasSeenAsksTheSecondNetwork() {
+        // A mountain: the first network calls it scenery, the second one knows its shape.
+        val net = Scripted(listOf(find(thing = -3f, sure = -2f, scenery = 3f, inside = box(0f, 300f, 448f, 700f))), listOf(floatArrayOf(200f, 500f, 120f)))
+        val img = screen()
+        val s = ScreenOutlines(w, h).also { it.prepare(net, img) }
+        assertTrue("not marked", s.marks(img, 48f, net.workers).isEmpty())
+        s.warm(net, img)
+        assertEquals("the thing, neither its part nor everything", 320f, checkNotNull(s.at(net, img, 210f, 490f) { true }).box.right, 5f)
+        assertNotNull(s.at(net, img, 150f, 480f) { true })
+        assertEquals("prepared once", 1, net.encodes); assertEquals(2, net.asked)
+        assertNull("the tap is over", s.at(net, img, 210f, 490f) { false })
+        assertEquals(2, net.asked)
     }
 
     @Test
-    fun aTapWhereNothingIsKnownAsksOneMoreAfterItsDeadline() {
-        val net = Scripted(w, h, photo, listOf(floatArrayOf(140f, 400f, 90f)))
-        val img = screen(photo)
-        val s = ScreenOutlines(w, h)
-        val hit = checkNotNull(s.at(net, img, 150f, 390f) { false })
-        assertEquals("the tap itself and the clue it lies in: the deadline had passed", 2, net.asked)
-        assertTrue(hit.contains(140f, 400f)); assertFalse(hit.contains(300f, 400f))
+    fun aTapOnAPlainAreaTakesASeparateShapeOnly() {
+        val img = screen(photo = false)
+        val icon = Scripted(discs = listOf(floatArrayOf(200f, 850f, 40f)))
+        assertNotNull(ScreenOutlines(w, h).at(icon, img, 200f, 850f) { true })
+        assertNull("nothing there", ScreenOutlines(w, h).at(icon, img, 60f, 300f) { true })
     }
 
     @Test
-    fun aTapAsksOnlyWhatHasNotBeenAsked() {
-        val net = Scripted(w, h, photo, listOf(floatArrayOf(140f, 400f, 90f)))
-        val img = screen(photo)
-        val s = ScreenOutlines(w, h).also { finish(it, net, img) }
-        val marked = s.marks(48f).single().box
-        assertNotNull(s.at(net, img, 150f, 390f) { true })
-        assertFalse("the points in a known object were left out, and a tap on it does not start the search again", s.step(net, img))
-        val before = net.asked
-        assertNotNull(s.at(net, img, 150f, 390f) { true })
-        assertEquals("a second tap asks about its own point only", before + 1, net.asked)
-        assertEquals("a tap leaves the mark alone", marked, s.marks(48f).single().box)
-    }
-
-    @Test
-    fun aTapDoesNotWaitForAQuestionOfTheSearch() {
+    fun aTapOnSomethingFoundDoesNotWaitForTheSecondNetwork() {
         val inside = CountDownLatch(1); val release = CountDownLatch(1)
-        val scripted = Scripted(w, h, photo, listOf(floatArrayOf(140f, 400f, 90f)))
+        val scripted = Scripted(listOf(find(thing = 1f, inside = disc(200f, 500f, 80f))))
         val slow = object : OutlineNet by scripted {
-            override fun decode(features: OutlineNet.Features, coords: FloatArray, labels: FloatArray): OutlineNet.Masks {
-                inside.countDown(); release.await()
-                return scripted.decode(features, coords, labels)
-            }
+            override fun encode(img: ArgbImage): OutlineNet.Features { inside.countDown(); release.await(); return scripted.encode(img) }
         }
-        val img = screen(photo)
-        val s = ScreenOutlines(w, h).also { assertTrue(it.prepare(scripted, img)) }
-        val search = thread { s.step(slow, img) }
+        val img = screen()
+        val s = ScreenOutlines(w, h).also { it.prepare(scripted, img) }
+        val warming = thread { s.warm(slow, img) }
         try {
             inside.await()
-            val tap = CompletableFuture.supplyAsync { s.at(scripted, img, 150f, 390f) { false } }
-            assertNotNull("answered while the search still waits for its own", tap.get(20, TimeUnit.SECONDS))
-        } finally { release.countDown(); search.join() }
-        finish(s, scripted, img)
-        assertEquals("the search's answer is kept", 1, s.marks(48f).size)
+            assertNotNull(CompletableFuture.supplyAsync { s.at(scripted, img, 200f, 500f) { true } }.get(20, TimeUnit.SECONDS))
+        } finally { release.countDown(); warming.join() }
     }
 
     @Test
-    fun aTapWhereNothingIsKnownAsksItsTwoQuestionsSideBySide() {
-        val scripted = Scripted(w, h, photo, listOf(floatArrayOf(140f, 400f, 90f)))
-        val both = CountDownLatch(2)
-        val net = object : OutlineNet by scripted {
-            override val workers = OutlineNet.Workers(2) { jobs -> jobs.map { thread(block = it) }.forEach { it.join() } }
-            override fun decode(features: OutlineNet.Features, coords: FloatArray, labels: FloatArray): OutlineNet.Masks {
-                both.countDown()
-                assertTrue("the second question starts before the first has ended", both.await(20, TimeUnit.SECONDS))
-                return synchronized(scripted) { scripted.decode(features, coords, labels) }
-            }
+    fun twoAtOnceLookOnlyOnce() {
+        val scripted = Scripted(listOf(find(thing = 1f, inside = disc(200f, 500f, 80f))))
+        val inside = CountDownLatch(1); val release = CountDownLatch(1)
+        val slow = object : OutlineNet by scripted {
+            override fun look(img: ArgbImage): List<OutlineNet.Find> { inside.countDown(); release.await(); return scripted.look(img) }
         }
-        assertNotNull(ScreenOutlines(w, h).at(net, screen(photo), 150f, 390f) { false })
-        assertEquals(2, scripted.asked)
-    }
-
-    @Test
-    fun aStoppedPreparationGoesOnWhereItWas() {
-        val net = Scripted(w, h, photo, listOf(floatArrayOf(140f, 400f, 90f)))
-        val img = screen(photo)
+        val img = screen()
         val s = ScreenOutlines(w, h)
-        var checks = 0
-        assertFalse("stopped after the encoder", s.prepare(net, img) { ++checks > 1 })
-        assertFalse(s.cluesAsked); assertTrue(s.marks(48f).isEmpty())
-        assertTrue(s.prepare(net, img)); assertTrue("nothing left to do", s.prepare(net, img) { true })
-        assertEquals(1, net.encodes)
-        assertEquals("no question yet", 0, net.asked)
-    }
-
-    @Test
-    fun theCluesFindTheObjectsBeforeTheSearchBegins() {
-        val net = Scripted(w, h, photo, listOf(floatArrayOf(140f, 300f, 90f), floatArrayOf(330f, 600f, 80f)))
-        net.boxes = listOf(ObjectBox(Box(50f, 210f, 230f, 390f), 0.8f))
-        val img = screen(photo)
-        val s = ScreenOutlines(w, h)
-        assertTrue(s.open(img)); assertFalse(s.cluesAsked)
-        while (!s.cluesAsked) assertTrue(s.step(net, img))
-        assertEquals("one question for the box, one for the shape without one", 2, net.asked)
-        assertEquals("both objects are known", 2, s.marks(48f).size)
-        finish(s, net, img)
-        assertEquals(2, s.marks(48f).size)
-        assertTrue("the sky is not searched: ${net.asked}", net.asked < 40)
+        val pass = thread { s.prepare(slow, img) }
+        inside.await()
+        val tap = CompletableFuture.supplyAsync { s.at(slow, img, 200f, 500f) { true } }
+        release.countDown(); pass.join()
+        assertNotNull(tap.get(20, TimeUnit.SECONDS))
+        assertEquals(1, scripted.looks)
     }
 
     @Test
@@ -234,10 +196,26 @@ class ScreenOutlinesTest {
     }
 
     @Test
-    fun aTapOnAPlainAreaTakesASeparateShapeOnly() {
-        val icon = Scripted(w, h, Box(0f, 0f, 448f, 1024f), listOf(floatArrayOf(200f, 850f, 40f)))
-        val img = screen(null)
-        assertNotNull(ScreenOutlines(w, h).at(icon, img, 200f, 850f) { true })
-        assertNull("the background is not an object", ScreenOutlines(w, h).at(icon, img, 60f, 300f) { true })
+    fun aTapLooksAtAllOfAnUprightScreen() {
+        for ((w, h) in listOf(1080 to 2400, 1440 to 3200, 1080 to 1920, 1200 to 1600)) {
+            val r = ScreenOutlines.window(w, h, 5f, 5f)
+            assertEquals("$w x $h", listOf(0, 0, w, h), listOf(r.left, r.top, r.width, r.height))
+        }
+    }
+
+    @Test
+    fun aTapInALongScreenshotLooksAroundTheFinger() {
+        val r = ScreenOutlines.window(1000, 10000, 500f, 6000f)
+        assertEquals(listOf(0, 1000, 2600), listOf(r.left, r.width, r.height))
+        assertEquals(6000f, r.top + r.height / 2f, 1f)
+        assertEquals("at the end it stays inside", 10000 - 2600, ScreenOutlines.window(1000, 10000, 500f, 9990f).top)
+    }
+
+    @Test
+    fun aTapInALandscapeScreenLooksAtAnUprightPart() {
+        val r = ScreenOutlines.window(2400, 1080, 2300f, 500f)
+        assertEquals(1080, r.height)
+        assertEquals(830, r.width)
+        assertEquals(2400 - 830, r.left)
     }
 }

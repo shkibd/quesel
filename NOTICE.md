@@ -35,9 +35,8 @@ against their SHA-256 before use.
 | What | License | From |
 |---|---|---|
 | PP-OCRv5 / PP-OCRv6 text detection and recognition models (PaddlePaddle) | Apache-2.0 | ncnn conversions by huggingface.co/qefro/pp-OCRv5-6-ncnn, checked against PaddlePaddle's official models |
-| EdgeTAM object outlines (Meta Platforms, Inc.) | Apache-2.0 | Our ncnn conversion of the official checkpoint (github.com/facebookresearch/EdgeTAM) for a fixed 1024 × 448 input |
-| PP-PicoDet-S 320 object detector (PaddlePaddle) | Apache-2.0 | ncnn conversion by github.com/Qengineering/PP-PicoDet-ncnn-Raspberry-Pi-4 (BSD-3-Clause) |
-| TopFormer-S scene labels, trained on ADE20K (Hust Visual Learning Team) | Apache-2.0 | Our ncnn conversion of the official checkpoint (github.com/hustvl/TopFormer), from the ONNX export by github.com/ibaiGorordo/ONNX-TopFormer-Semantic-Segmentation (MIT) |
+| YOLOE-26s prompt-free object finder (Ultralytics) | AGPL-3.0 | Our ncnn conversion of the official checkpoint `yoloe-26s-seg-pf.pt` (github.com/ultralytics/ultralytics) for a fixed 640 × 288 input, made by `tools/vision_eval/outline/export_yoloe.py` |
+| EdgeTAM object outlines at a tap (Meta Platforms, Inc.) | Apache-2.0 | Our ncnn conversion of the official checkpoint (github.com/facebookresearch/EdgeTAM) for a fixed 1024 × 448 input |
 | ocr6t models: PP-OCRv5 / PP-OCRv6 detection, recognition and text line orientation (PaddlePaddle) | Apache-2.0 | Our ncnn conversions |
 | ocr6t models: Tesseract readers (tessdata_fast, tessdata_best) | Apache-2.0 | github.com/tesseract-ocr |
 | ocr6t models: Kurdish and Arabic-script readers (`ckb28_rec`, `arx113_rec`) | Apache-2.0 | Trained by us from the PaddleOCR Arabic reader on Wikipedia text (CC BY-SA 4.0) drawn with OFL-1.1 fonts |

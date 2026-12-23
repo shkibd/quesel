@@ -64,15 +64,6 @@ class MaskOutlineTest {
     }
 
     @Test
-    fun hullOfAConcaveShapeIsItsConvexCover() {
-        val corner = trace(20, 20) { x, y -> x in 2..15 && y in 2..15 && !(x > 8 && y > 8) }
-        val hull = MaskOutline.hull(corner)
-        val area = abs(MaskOutline.signedArea(corner))
-        assertTrue(abs(MaskOutline.signedArea(hull)) > area + 15f)
-        assertTrue(MaskOutline.perimeter(hull) < MaskOutline.perimeter(corner))
-    }
-
-    @Test
     fun containsFollowsTheEdgeNotTheBox() {
         val corner = trace(20, 20) { x, y -> x in 2..15 && y in 2..15 && !(x > 8 && y > 8) }
         assertTrue(MaskOutline.contains(corner, 5f, 12f))

@@ -8,7 +8,6 @@ import org.quesel.Prefs
 import org.quesel.Work
 import org.quesel.core.capture.CaptureKind
 import org.quesel.core.geom.Region
-import org.quesel.core.vision.EdgeTam
 import org.quesel.core.vision.ObjectOutline
 import org.quesel.core.vision.ScreenOutlines
 import org.quesel.ml.Outlines
@@ -19,14 +18,14 @@ import org.quesel.ui.dp
 import java.util.concurrent.CompletableFuture
 
 /**
- * The objects on this overlay's frozen screen. The networks' once-per-screen work runs as soon as
- * the overlay opens, so that a tap finds it done. Then, while nothing is selected, a pass looks for
- * the objects and gives the lens the outlines to glow; a selection, a mode or closing the overlay
- * stops it, and it goes on where it was once the overlay is idle again. A tap asks [at] and
- * reuses what the pass has found. Nothing is downloaded or uploaded here.
+ * The objects on this overlay's frozen screen. The network that finds them runs once, as soon as the
+ * overlay opens, and its outlines glow. Once the text is read too, the second network prepares for
+ * taps that the first has no answer to. A selection, a mode or closing the overlay stops this, and
+ * it goes on where it was once the overlay is idle again. A tap asks [at], which reuses what has
+ * been found. Nothing is downloaded or uploaded here.
  *
- * All of it runs on the fast cores ([Outlines.onFastCores]): a tap waits for the once-per-screen
- * work, and the opening read keeps the other cores busy.
+ * All of it runs on the fast cores ([Outlines.onFastCores]): a tap may wait for it, and the opening
+ * read keeps the other cores busy.
  *
  * The state belongs to the main thread; [ScreenOutlines] is shared with the workers.
  */
@@ -36,16 +35,17 @@ internal class ObjectPass(private val activity: LensActivity) {
     private val height = activity.frames.frame?.height ?: 0
     /** The whole screen's outlines; null for a shape the network cannot see whole (landscape, a long screenshot). */
     private val screen: ScreenOutlines? =
-        if (frames.kind == CaptureKind.SCREEN && width > 0 && isWhole(EdgeTam.window(width, height, 0f, 0f))) ScreenOutlines(width, height) else null
-    /** Set once the opening read has ended. The clues are asked about beside it, which finds most objects; the search for more waits, so as not to delay the text further. */
+        if (frames.kind == CaptureKind.SCREEN && width > 0 && isWhole(ScreenOutlines.window(width, height, 0f, 0f))) ScreenOutlines(width, height) else null
+    /** Set once the opening read has ended: what only some taps need waits for it, so as not to delay the text. */
     @Volatile private var textRead = false
     @Volatile private var tapped = false
     private var started = false
     private var done = false
     private var pass: Work? = null
+    @Volatile private var shown = false
     /**
-     * Done once the opening read may start: a picture's once-per-screen work goes first, because
-     * side by side both take as long as one after the other and a tap would wait for both.
+     * Done once the opening read may start: finding the objects goes first, because side by side
+     * both take as long as one after the other and a tap would wait for both.
      */
     val first = CompletableFuture<Unit>()
 
@@ -96,24 +96,23 @@ internal class ObjectPass(private val activity: LensActivity) {
         // Without pictures a tap still asks (an app icon), but the text of such a screen goes first.
         if (!pictures && !textRead) return@withPixels false
         Runtime.use {
+            if (work.isCancelled && !tapped) return@use false
             Outlines.load()
             val net = Outlines.net()
-            if (!outlines.prepare(net, img) { work.isCancelled && !tapped }) return@use false
-            if (BuildConfig.DEBUG) android.util.Log.d("Quesel", "objects: ready for a tap after ${SystemClock.elapsedRealtime() - t0} ms")
-            if (!pictures || !Prefs.markObjects) return@use true
+            outlines.prepare(net, img)
+            if (pictures && Prefs.markObjects && !shown && !work.isCancelled) {
+                val found = outlines.marks(img, minSide, net.workers)
+                shown = true
+                work.post { if (!activity.isDestroyed) activity.lens.objectMarks.set(found) }
+                if (BuildConfig.DEBUG) android.util.Log.d("Quesel", "objects: ${found.size} after ${SystemClock.elapsedRealtime() - t0} ms")
+            }
             // Inside withPixels: the read finds the copy of the screen still there.
             startRead()
-            var more = true
-            var shown = outlines.asked
-            // Until the text is read, only the clues: on a page full of text that takes seconds.
-            while (more && !work.isCancelled && (textRead || !outlines.cluesAsked)) {
-                more = outlines.step(net, img)
-                val pause = !more || (!textRead && outlines.cluesAsked)
-                if (pause || outlines.asked - shown >= SHOW_EVERY) { shown = outlines.asked; show(outlines, work, minSide) }
-            }
-            if (BuildConfig.DEBUG) android.util.Log.d("Quesel",
-                "objects: ${if (more) "stopped" else "done"} after ${outlines.asked} questions, ${SystemClock.elapsedRealtime() - t0} ms")
-            !more
+            if (!textRead || work.isCancelled) return@use false
+            Outlines.load(taps = true)
+            outlines.warm(net, img)
+            if (BuildConfig.DEBUG) android.util.Log.d("Quesel", "objects: ready for any tap after ${SystemClock.elapsedRealtime() - t0} ms")
+            shown || !pictures || !Prefs.markObjects
         }
     }
 
@@ -123,34 +122,26 @@ internal class ObjectPass(private val activity: LensActivity) {
         if (tapped) App.main.postDelayed({ first.complete(Unit) }, TAP_FIRST_MS) else first.complete(Unit)
     }
 
-    private fun show(outlines: ScreenOutlines, work: Work, minSide: Float) {
-        val found = outlines.marks(minSide)
-        work.post { if (!activity.isDestroyed) activity.lens.objectMarks.set(found) }
-    }
-
     /**
      * The object at frame pixel ([x], [y]), or null when nothing there looks like one or the
-     * networks are not installed. Worker threads only. The answer improves until [deadline]
-     * (elapsed real time) or until [stopped]; on a slow phone it may come a question later.
+     * networks are not installed. Worker threads only.
      */
-    fun at(x: Float, y: Float, deadline: Long, stopped: () -> Boolean): ObjectOutline? {
+    fun at(x: Float, y: Float, stopped: () -> Boolean): ObjectOutline? {
         if (width == 0 || !Outlines.ready || stopped()) return null
-        return Outlines.onFastCores { ask(x, y) { SystemClock.elapsedRealtime() < deadline && !stopped() } }
+        return Outlines.onFastCores { ask(x, y) { !stopped() } }
     }
 
-    private fun ask(x: Float, y: Float, more: () -> Boolean): ObjectOutline? {
-        screen?.let { s -> return frames.withPixels { img -> Runtime.use { s.at(Outlines.net(), img, x, y, more) } } }
-        val part = EdgeTam.window(width, height, x, y)
+    private fun ask(x: Float, y: Float, wanted: () -> Boolean): ObjectOutline? {
+        screen?.let { s -> return frames.withPixels { img -> Runtime.use { s.at(Outlines.net(), img, x, y, wanted) } } }
+        val part = ScreenOutlines.window(width, height, x, y)
         val img = frames.pixelsFast(Rect(part.left, part.top, part.left + part.width, part.top + part.height))
-        return Runtime.use { ScreenOutlines(img.width, img.height).at(Outlines.net(), img, x - part.left, y - part.top, more) }
+        return Runtime.use { ScreenOutlines(img.width, img.height).at(Outlines.net(), img, x - part.left, y - part.top, wanted) }
             ?.movedBy(part.left, part.top)
     }
 
     private fun isWhole(r: Region) = r.width == width && r.height == height
 
     private companion object {
-        /** Questions between two looks at what there is to mark: new objects light up as they are found. */
-        const val SHOW_EVERY = 3
         const val TAP_FIRST_MS = 150L
     }
 }

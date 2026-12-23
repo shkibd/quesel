@@ -4,9 +4,8 @@ import android.os.Process
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.core.ocr.NcnnNet
-import org.quesel.core.vision.EdgeTamNet
+import org.quesel.core.vision.NcnnOutlineNet
 import org.quesel.core.vision.OutlineNet
-import org.quesel.core.vision.ScreenOutlines
 import org.quesel.idlePool
 import org.quesel.runSafely
 import java.io.File
@@ -15,12 +14,12 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 
 /**
- * The downloaded outline networks (EdgeTAM, and PP-PicoDet and TopFormer for its clues). They are run by
- * [org.quesel.core.vision.ScreenOutlines]; this object only knows whether they are there and
- * supplies them.
+ * The downloaded outline networks (YOLOE for the objects of a screen, EdgeTAM for taps it has no
+ * answer to). They are run by [org.quesel.core.vision.ScreenOutlines]; this object only knows
+ * whether they are there and supplies them.
  */
 object Outlines {
-    const val PACK = "edgetam"
+    const val PACK = "outlines"
     /** ncnn's number for the big cores. */
     private const val FAST_CORES = 2
 
@@ -41,17 +40,10 @@ object Outlines {
      */
     private val fp16 by lazy { runSafely { File("/proc/cpuinfo").readText().contains("asimdhp") }.getOrDefault(false) }
 
-    private enum class Part(val file: String) { ENCODER("encoder"), DECODER("decoder"), DETECTOR("detector"), SCENE("scene") }
-
-    /** The encoder runs once, alone, on all threads; the others run several at a time and share them. */
-    private fun threads(p: Part) = when (p) {
-        Part.ENCODER -> Runtime.threads()
-        Part.DECODER -> (Runtime.threads() / ScreenOutlines.AT_ONCE).coerceAtLeast(1)
-        Part.DETECTOR, Part.SCENE -> 1
-    }
+    private enum class Part(val file: String) { FINDER("outline"), NAMES("names"), ENCODER("encoder"), DECODER("decoder") }
 
     private fun part(p: Part): NcnnNet = Runtime.ncnn(Models.file(PACK, "${p.file}.param"), Models.file(PACK, "${p.file}.bin"),
-        threads(p), recognizer = false, fp16 = fp16)
+        Runtime.threads(), recognizer = false, fp16 = fp16)
 
     /**
      * Runs [block] on the phone's fast cores and waits for it. The opening read keeps every core
@@ -68,8 +60,14 @@ object Outlines {
         throw e.cause ?: e
     }
 
-    /** Loads the networks side by side, or does nothing when they are loaded. Only inside [Runtime.use] and [onFastCores]. */
-    fun load() = WorkerPool.all(Part.entries.map { { part(it); Unit } }, WorkerPool.MAX, pool)
+    /**
+     * Loads the networks a screen needs, or does nothing when they are loaded; with [taps] also those
+     * that only some taps need. Only inside [Runtime.use] and [onFastCores].
+     */
+    fun load(taps: Boolean = false) {
+        val parts = if (taps) Part.entries else listOf(Part.FINDER, Part.NAMES)
+        WorkerPool.all(parts.map { { part(it); Unit } }, WorkerPool.MAX, pool)
+    }
 
     /** Loads the networks ahead of use, while the finger is still holding the edge. */
     fun warm() {
@@ -79,7 +77,7 @@ object Outlines {
     /** Only inside [Runtime.use] and [onFastCores]. */
     fun net(): OutlineNet {
         val threads = Runtime.threads().coerceAtMost(WorkerPool.MAX)
-        return EdgeTamNet(encoder = part(Part.ENCODER), decoder = part(Part.DECODER), detector = part(Part.DETECTOR), scene = part(Part.SCENE),
+        return NcnnOutlineNet(finder = part(Part.FINDER), names = part(Part.NAMES), encoder = { part(Part.ENCODER) }, decoder = { part(Part.DECODER) },
             workers = OutlineNet.Workers(threads) { jobs -> WorkerPool.all(jobs, threads, pool) })
     }
 }
