@@ -68,7 +68,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 - Frozen screenshot; circle, scribble or tap selects with corner handles; **Select more** appends an area (up to four, each with its own tab, text, codes and results); back closes an open result page, then the selection or mode, then the overlay.
 - Modes:
   - **Select (circle to search)**: circle, scribble or tap a region.
-  - **Select text**: every word selectable; the text bar has Copy, Search, Translate, Share, Select all and an action for a detected link, address, date, price or other item; the panel's checked **Text** chip leaves the mode.
+  - **Select text**: every word selectable, slanted text along its own slant; the text bar has Copy, Search, Translate, Share, Select all and an action for a detected link, address, date, price or other item; the panel's checked **Text** chip leaves the mode.
   - **Translate screen**: translation drawn over the original text; tap to compare; a drag circles a region over the translation, and the **Circle to select** button in the bar turns that off or on.
   - **Select text** and **Translate screen** combine: the translation's words and the text left untranslated are selectable, and a tap on no word shows the original, whose words are then selectable.
 - The floating bar has an arrow under it that hides the controls or opens the full panel (**Bottom arrow**); with a word selection the frozen screen slides up so the selection stays above the panel, and the panel rises just enough to keep the search field above the keyboard.
@@ -103,6 +103,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 |---|---|---|
 | **Use the apps' own text** | on, off | on |
 | **Read the screen in advance** | on, off | on |
+| **Words ready to tap** | on, off | on |
 | **Smart selection on tap** | on, off | on |
 | **Glow objects when the overlay opens** | on, off | on |
 | **Search objects without their background** | on, off | off |
@@ -110,6 +111,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Use Android's text classifier** | on, off | on |
 
 - **Use the apps' own text**: exact accessibility text at capture, on device; text in pictures is still read with OCR. **Read the screen in advance**: whole-screen OCR on open, using extra battery.
+- **Words ready to tap**: once read, words can be selected on the frozen screen without opening **Text**: tap one, or hold it and drag for more. Nothing is highlighted; **Text** still highlights every word, at once because the reading is done. A drag still circles, and a tap beside the words still selects the object there. Needs **Read the screen in advance**.
 - **Smart selection on tap**: object under the finger instead of a square, with fallback; the object model is a one-time download. **Glow objects when the overlay opens** needs the same model and works after the screen has been read; on a screen without pictures it does nothing. **Search objects without their background** is the starting choice for **Object only**. **Find QR codes and barcodes**: scans and outlines codes on open.
 - **Use Android's text classifier**: selected text goes to the platform classifier (Android System Intelligence on phones with Google services, otherwise the maker's service) for extra date and address chips; off keeps text inside Quesel, with only its own patterns. Language identification never uses it.
 ### Codes and detected details

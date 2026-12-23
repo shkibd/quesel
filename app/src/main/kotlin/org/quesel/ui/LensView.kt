@@ -29,11 +29,12 @@ import org.quesel.ui.lens.LensOverlays
 import org.quesel.ui.lens.ObjectMarks
 import org.quesel.ui.lens.OverlayModes
 import org.quesel.ui.lens.TextSelection
+import org.quesel.ui.lens.WordTaps
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import org.quesel.core.ui.BlockOrder
-import org.quesel.core.ui.BoxIndex
+import org.quesel.core.ui.EdgePull
+import org.quesel.core.geom.TurnedBox
 
 /**
  * Full-screen frozen frame with circle/scribble/tap selection, resizable selection corners,
@@ -42,7 +43,11 @@ import org.quesel.core.ui.BoxIndex
  * The animated overlays and the text selection live in [LensEffects] and [TextSelection].
  */
 class LensView(c: Context) : View(c) {
-    class Word(val rect: RectF, val text: String, val line: Int)
+    /** A selectable word: [rect] is its upright box in image pixels, [turned] the one it fills on a slanted line. */
+    class Word(val rect: RectF, val text: String, val line: Int, val turned: TurnedBox? = null) {
+        val box = turned ?: TurnedBox(rect.centerX(), rect.centerY(), rect.width(), rect.height(), 0f)
+        fun onLine(n: Int) = Word(rect, text, n, turned)
+    }
     /**
      * A translated block: [lineH] is the original line height in frame pixels, [pitch] its row
      * spacing (0: one row); [rect] is upright in image pixels and is drawn turned by [angle]
@@ -65,10 +70,16 @@ class LensView(c: Context) : View(c) {
     /** Text and Translate are independent toggles; Text can circle instead of selecting words. */
     var modes = OverlayModes()
         set(v) {
+            val textOn = v.text && !field.text
             field = v
             syncWords()
+            // Words that were there already, tappable, now light up.
+            if (textOn && textSelection.words.isNotEmpty()) fade { wordsT = it }
             invalidate()
         }
+    /** Select offers the screen's words too: they can be tapped but are not highlighted ([WordTaps]). */
+    var readyWords = false
+        set(v) { field = v; syncWords() }
     /** The single mode older code reads; see [OverlayModes.mode]. */
     val mode: LensMode get() = modes.mode
     var selection: RectF? = null; private set
@@ -132,6 +143,8 @@ class LensView(c: Context) : View(c) {
     var onTextCleared: () -> Unit = {}
     /** A handle or the finger is moving the text selection (the action bar hides meanwhile). */
     var onTextMoving: () -> Unit = {}
+    /** Words were taken in Select: they replace the selected area. */
+    var onWordsTaken: () -> Unit = {}
     var onCode: (Code) -> Unit = {}
     /** Translate mode: a tap with a selection clears it (the overlays stay). */
     var onClearSelection: () -> Unit = {}
@@ -166,6 +179,10 @@ class LensView(c: Context) : View(c) {
         onCodeAt = { x, y -> codeAt(x, y)?.let { Haptics.tick(this, HapticFeedbackConstants.CONTEXT_CLICK); onCode(it) } != null },
     )
 
+    private val wordTaps = WordTaps(this, textSelection)
+    /** Height of the strip at the top where a swipe down belongs to the system (status bar, notifications). */
+    var topEdge = 0
+
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = 5 * d; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = Color.WHITE
     }
@@ -178,6 +195,8 @@ class LensView(c: Context) : View(c) {
 
     private val path = Path(); private val cornerPath = Path()
     private var drawing = false
+    private var fromEdge = false
+    private var pulling = false // so far the stroke is the system's swipe from its own edge
     private var pathBounds = RectF()
     private val corner = CornerDrag()
     private var shapesFrom: List<AreaShape?> = emptyList() // what a cancelled corner drag goes back to
@@ -214,7 +233,7 @@ class LensView(c: Context) : View(c) {
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        textSelection.cancel()
+        textSelection.cancel(); wordTaps.cancel()
         objectMarks.release()
         effects.release()
     }
@@ -279,7 +298,7 @@ class LensView(c: Context) : View(c) {
     /** Chooses the word list the current toggles select, without rebuilding either list. */
     private fun syncWords() {
         val active = when {
-            !modes.text -> emptyList()
+            !modes.text -> if (readyWords && !modes.translate) originalWords else emptyList()
             // The words the user sees: the translation's once it is drawn, with the screen's
             // words that were not translated (English, numbers, labels); the screen's otherwise.
             modes.translate && showOverlays && translatedWords.isNotEmpty() -> mixedWords()
@@ -288,29 +307,11 @@ class LensView(c: Context) : View(c) {
         if (textSelection.words !== active) textSelection.words = active
     }
 
-    /**
-     * Translated blocks and the screen's lines outside them, as one list in reading order (a
-     * selection range follows it), each line numbered anew.
-     */
     private fun mixedWords(): List<Word> {
         mixedOf?.let { if (it.first === translatedWords && it.second === originalWords) return mixed }
-        // Index the translated boxes by screen row once, so a word is tested only against boxes
-        // that can contain it instead of every box. The filter keeps the words' order; its result
-        // and the merged list are the same as the full scan's ([BoxIndex] answers identically).
-        val index = BoxIndex(translatedWords.map { (r, _) -> floatArrayOf(r.left, r.top, r.right, r.bottom) }, 64f * d)
-        val units = ArrayList(translatedWords)
-        originalWords.filter { w -> !index.contains(w.rect.centerX(), w.rect.centerY()) }
-            .groupBy { it.line }.values.forEach { ws -> units += RectF(ws[0].rect).apply { ws.forEach { union(it.rect) } } to ws }
-        val out = ArrayList<Word>()
-        var line = 0
-        for (i in BlockOrder.order(units.map { (r, _) -> floatArrayOf(r.left, r.top, r.right, r.bottom) })) {
-            var last = units[i].second.firstOrNull()?.line
-            for (w in units[i].second) { if (w.line != last) { line++; last = w.line }; out += Word(w.rect, w.text, line) }
-            line++
-        }
-        mixed = out
+        mixed = mixWords(translatedWords, originalWords, 64f * d)
         mixedOf = translatedWords to originalWords
-        return out
+        return mixed
     }
 
     /**
@@ -379,7 +380,10 @@ class LensView(c: Context) : View(c) {
         } else if (sel != null) {
             areaMarks.draw(c, m, areas, shapes, active, toView(sel, selView), selT)
             drawSelectionMarks(c, sel)
-        } else if (busy) effects.drawBusyScan(c)
+        } else {
+            textSelection.drawSelected(c, m, 1f) // words tapped without Text
+            if (busy) effects.drawBusyScan(c)
+        }
 
         for (code in codes) {
             if (!code.bounds(codeBounds)) continue
@@ -400,7 +404,7 @@ class LensView(c: Context) : View(c) {
 
     /** The circling stroke while the finger is down (Select, Text's circle and Translate). */
     private fun drawLasso(c: Canvas) {
-        if (!drawing) return
+        if (!drawing || pulling) return
         glowMatrix.setScale(pathBounds.width() + 1f, pathBounds.height() + 1f)
         glowMatrix.postTranslate(pathBounds.left, pathBounds.top)
         glowShader.setLocalMatrix(glowMatrix)
@@ -455,9 +459,13 @@ class LensView(c: Context) : View(c) {
 
     private fun touchSelect(e: MotionEvent, compareTap: Boolean = false): Boolean {
         val x = e.x; val y = e.y
+        if (wordTaps.touch(e)) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = x; downY = y
+                downX = x; downY = y; pulling = false
+                // The hidden status bar still takes the touches on it; once the finger leaves it, the
+                // touch arrives here as a new one, wherever it is by then, but keeps its older start.
+                fromEdge = y < topEdge || e.eventTime > e.downTime
                 val p = toImage(x, y)
                 // Checked in frame coordinates: 36 dp on screen around the nearest corner.
                 if (!addMode && selection?.let { corner.grab(it, p[0], p[1], 36 * d / frameScale) } == true) {
@@ -466,9 +474,11 @@ class LensView(c: Context) : View(c) {
                 } else {
                     codeAt(x, y)?.let { code ->
                         Haptics.tick(this, HapticFeedbackConstants.CONTEXT_CLICK)
-                        onCode(code); return true
+                        wordTaps.leave(); onCode(code); return true
                     }
                     path.reset(); path.moveTo(x, y); pathBounds.set(x, y, x, y); drawing = true; lassoTicked = false
+                    // Another area, or a choice among several, is not given up for a word.
+                    if (!addMode && areas.size < 2) wordTaps.arm(x, y, frameScale)
                 }
             }
             MotionEvent.ACTION_MOVE -> {
@@ -487,8 +497,9 @@ class LensView(c: Context) : View(c) {
                         Haptics.tick(this, HapticFeedbackConstants.CLOCK_TICK)
                     }
                 } else if (drawing) {
+                    pulling = isPull(x, y)
                     // The lasso starts once the finger travels; a tap gets only its snap tick.
-                    if (!lassoTicked && hypot(x - downX, y - downY) > touchSlop) {
+                    if (!lassoTicked && !pulling && hypot(x - downX, y - downY) > touchSlop) {
                         lassoTicked = true; Haptics.tick(this, HapticFeedbackConstants.GESTURE_START)
                     }
                     for (i in 0 until e.historySize) { path.lineTo(e.getHistoricalX(i), e.getHistoricalY(i)); pathBounds.union(e.getHistoricalX(i), e.getHistoricalY(i)) }
@@ -501,8 +512,11 @@ class LensView(c: Context) : View(c) {
                 else if (drawing) {
                     drawing = false
                     val tap = pathBounds.width() < 24 * d && pathBounds.height() < 24 * d
+                    // A pull opens the status bar; taken for a circle, it searched the top of the screen.
+                    if (hypot(x - downX, y - downY) > touchSlop && isPull(x, y)) Unit
+                    else if (tap && !addMode && areas.size < 2 && wordTaps.tap()) Unit
                     // Translate alone: a tap compares, or clears a selection the user already made.
-                    if (compareTap && tap) {
+                    else if (compareTap && tap) {
                         Haptics.tick(this, HapticFeedbackConstants.CONTEXT_CLICK)
                         if (selection != null) onClearSelection() else showOverlays = !showOverlays
                     } else {
@@ -515,6 +529,7 @@ class LensView(c: Context) : View(c) {
                         } else RectF(pathBounds).apply { inset(-10 * d, -10 * d) }
                         val img = RectF(); inv.mapRect(img, r); clampToFrame(img)
                         if (img.width() > 8 && img.height() > 8) {
+                            wordTaps.leave()
                             selection = img; fade(context.motionDuration(com.google.android.material.R.attr.motionDurationMedium4, 400), android.view.animation.OvershootInterpolator(1.2f)) { selT = it }
                             val p = toImage(x, y)
                             if (tap) onTapSelect(img, p[0], p[1]) else onSelect(img)
@@ -533,6 +548,11 @@ class LensView(c: Context) : View(c) {
         return true
     }
 
+    private fun isPull(x: Float, y: Float) = fromEdge && EdgePull.isPull(x - downX, y - downY, pathBounds.width(), pathBounds.height())
+
+    /** [WordTaps] took the gesture or a tap: nothing is circled. */
+    internal fun wordsTaken() { drawing = false; invalidate(); onWordsTaken() }
+
     private fun clampToFrame(r: RectF) {
         val f = frame ?: return
         r.left = r.left.coerceIn(0f, f.width - 1f); r.right = r.right.coerceIn(r.left + 1, f.width.toFloat())
@@ -549,11 +569,16 @@ class LensView(c: Context) : View(c) {
         }
     }
 
+    val hasSelectedText: Boolean get() = textSelection.textSel != null
+
     /** Clears the text selection (e.g. after an action from the selection bar). */
     fun clearTextSelection() = textSelection.clear()
 
     /** Union of the selected words, in frame coordinates (like [selection]). */
     fun textSelectionBounds(): RectF? = textSelection.bounds()
+
+    /** See [TextSelection.area]. */
+    fun textSelectionArea(): RectF? = textSelection.area(m)
 
     fun textHandleHeight(): Int = textSelection.handleHeight
 

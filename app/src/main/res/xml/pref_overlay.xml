@@ -45,6 +45,9 @@
         <SwitchPreferenceCompat app:key="pre_read" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="@string/set_pre_read"
             app:summary="@string/set_pre_read_summary" />
+        <SwitchPreferenceCompat app:key="text_ready" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="@string/set_text_ready"
+            app:summary="@string/set_text_ready_summary" />
         <SwitchPreferenceCompat app:key="smart_select" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="@string/set_smart_select"
             app:summary="@string/set_smart_select_summary" />

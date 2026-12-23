@@ -213,6 +213,8 @@ class ChromeController(private val activity: LensActivity) {
             val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
             // Status bar is hidden over the frozen frame; keep the layout where it would be with it shown.
             activity.statusBarH = maxOf(activity.statusBarH, insets.getInsetsIgnoringVisibility(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top)
+            // Without the bars on screen the system still opens them from this strip.
+            activity.lens.topEdge = maxOf(activity.statusBarH, insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemGestures()).top)
             top.updatePadding(top = maxOf(bars.top, activity.statusBarH) + activity.dp(4))
             activity.bottomInset = maxOf(bars.bottom, ime.bottom)
             if (activity.sheetReady) activity.sheetContent.updatePadding(bottom = activity.bottomInset)
@@ -336,7 +338,8 @@ class ChromeController(private val activity: LensActivity) {
         // Selected words stay above the panel: the screen moves up with it, as for a circled area.
         activity.lens.onText = { t -> activity.panel.consent.clear(); activity.menu.showTextBar(t); activity.lens.textSelectionBounds()?.let { activity.selection.reveal(android.graphics.RectF(it), activity.lens.textHandleHeight()) } }
         activity.lens.onTextMoving = { activity.menu.hideTextBar() }
-        activity.lens.onTextCleared = { activity.panel.consent.clear(); activity.menu.dismissTextBar(); if (activity.lens.modes.text) activity.selection.unreveal() }
+        activity.lens.onTextCleared = { activity.panel.consent.clear(); activity.menu.dismissTextBar(); activity.selection.textCleared() }
+        activity.lens.onWordsTaken = { activity.panel.consent.clear(); activity.selection.wordsTaken() }
         activity.lens.onClearSelection = { activity.panel.consent.clear(); activity.selection.showIdle() }
         activity.lens.onCode = { activity.panel.consent.clear(); activity.panel.endResults(clearPage = true); activity.renderer.showCodes(listOf(it), true) }
 
@@ -345,7 +348,7 @@ class ChromeController(private val activity: LensActivity) {
                 // Back closes the results (not page history: result pages redirect, so going back
                 // inside them can land on the same page again).
                 if (activity.panel.webKind != null) { activity.panel.closeWeb(); return }
-                if (activity.lens.modes.text || activity.lens.modes.translate || activity.lens.selection != null) {
+                if (activity.lens.modes.text || activity.lens.modes.translate || activity.lens.selection != null || activity.lens.hasSelectedText) {
                     activity.selection.enterSelect()
                 } else dismiss()
             }
@@ -366,6 +369,7 @@ class ChromeController(private val activity: LensActivity) {
             })
         }
         activity.reader.preRead()
+        activity.selection.offerWords()
         activity.selection.showIdle()
         intro()
         activity.menu.syncLanguage()

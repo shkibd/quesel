@@ -107,7 +107,7 @@ class MenuController(private val activity: LensActivity, private val lens: LensV
             }
             override fun onDestroyActionMode(m: ActionMode) { if (textBar === m) textBar = null; lens.clearTextSelection() }
             override fun onGetContentRect(m: ActionMode, v: View, out: Rect) {
-                lens.textSelectionBounds()?.let { lens.mapToView(it).roundOut(out) }
+                lens.textSelectionArea()?.roundOut(out)
             }
         }, ActionMode.TYPE_FLOATING)
         textBar = bar

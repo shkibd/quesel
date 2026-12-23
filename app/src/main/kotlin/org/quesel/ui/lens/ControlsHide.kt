@@ -128,6 +128,7 @@ class ControlsHide(private val activity: LensActivity) {
                 root.post { show(true) }
             }
             MotionEvent.ACTION_CANCEL -> {
+                if (dragging) replay(e) // the frozen screen saw it start
                 down?.recycle(); down = null; dragging = false
                 show(false)
             }

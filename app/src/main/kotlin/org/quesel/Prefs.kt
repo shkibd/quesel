@@ -100,8 +100,8 @@ object Prefs {
     val captureGrain get() = i("capture_grain", 35)
     // Local analysis
     val autoQr get() = b("auto_qr", true)
-    /** Recognise the whole screen on device as soon as the overlay opens (selections then answer from it). */
-    val preRead get() = b("pre_read", true)
+    val preRead get() = b("pre_read", true) // read the whole screen on device as the overlay opens; selections then answer from it
+    val textReady get() = preRead && b("text_ready", true) // the words read in advance can be tapped without opening Text
     /** Whether selected text may go to the platform TextClassifier for dates and addresses (another app: ASI or the maker's); language identification does not use it. */
     val textClassifier get() = b("text_classifier", true)
     val appText get() = b("app_text", true) // take the text apps expose to accessibility services (exact and instant)

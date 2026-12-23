@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
 import com.google.android.material.bottomsheet.BottomSheetBehavior
+import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.TranslationPlan
@@ -73,6 +74,31 @@ class SelectionController(internal val activity: LensActivity) {
 
     /** Reads the screen's words for text selection, leaving the panel as it is. */
     fun loadWords() = reader.withScreenText(partial = true) { lines -> lens.words = textWordsOf(lines) }
+
+    /** Setting "Words ready to tap": what was read in advance can be selected in Select, without highlights. */
+    fun offerWords() {
+        if (!Prefs.textReady) return
+        lens.readyWords = true
+        reader.inAdvance { lines ->
+            val words = textWordsOf(lines)
+            // Text mode's own read, once there is one, is the better or newer answer.
+            App.ui { if (!activity.isDestroyed && reader.lines == null) lens.words = words }
+        }
+    }
+
+    /** Words were taken in Select: they replace the selected area and what the panel shows for it. */
+    fun wordsTaken() {
+        if (lens.selection == null && panel.webKind == null) return
+        panel.endResults(clearPage = true)
+        showIdle()
+    }
+
+    /** No word is selected any more; in Select nothing at all is. */
+    fun textCleared() {
+        unreveal()
+        if (lens.modes.text || lens.modes.translate || areas.current != null) return
+        activity.selText = null; activity.syncSearchHint()
+    }
 
     fun enterText() {
         panel.endResults(clearPage = true)

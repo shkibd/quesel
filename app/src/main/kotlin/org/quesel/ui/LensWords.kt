@@ -3,6 +3,9 @@ package org.quesel.ui
 import android.graphics.Matrix
 import android.graphics.RectF
 import android.text.Layout
+import org.quesel.core.geom.TurnedBox
+import org.quesel.core.ui.BlockOrder
+import org.quesel.core.ui.BoxIndex
 import kotlin.math.max
 import kotlin.math.min
 
@@ -48,10 +51,10 @@ internal fun buildTranslatedWords(
                     val bottom = layout.getLineBottom(line).toFloat()
                     val r = RectF(viewRect.left - 3 * d + left, viewRect.top - 2 * d + topOffset + top,
                         viewRect.left - 3 * d + right, viewRect.top - 2 * d + topOffset + bottom)
-                    if (o.angle != 0f) rotate(r, viewRect.centerX(), viewRect.centerY(), o.angle)
+                    val turned = if (o.angle != 0f) turned(r, viewRect.centerX(), viewRect.centerY(), o.angle, inv) else null
                     val img = RectF()
-                    inv.mapRect(img, r) // the corner bounds of a turned box
-                    block += LensView.Word(img, text.substring(i, j), lineNo)
+                    if (turned == null) inv.mapRect(img, r) else turned.bounds().let { img.set(it.left, it.top, it.right, it.bottom) }
+                    block += LensView.Word(img, text.substring(i, j), lineNo, turned)
                 }
                 i = j
             }
@@ -62,23 +65,34 @@ internal fun buildTranslatedWords(
     return out
 }
 
-/** [r] turned by [deg] degrees about ([cx], [cy]), then replaced by its bounds. */
-private fun rotate(r: RectF, cx: Float, cy: Float, deg: Float) {
-    val a = Math.toRadians(deg.toDouble())
-    val cos = kotlin.math.cos(a).toFloat()
-    val sin = kotlin.math.sin(a).toFloat()
-    val l = r.left - cx
-    val t = r.top - cy
-    val rr = r.right - cx
-    val b = r.bottom - cy
-    val x0 = l * cos - t * sin
-    val y0 = l * sin + t * cos
-    val x1 = rr * cos - t * sin
-    val y1 = rr * sin + t * cos
-    val x2 = rr * cos - b * sin
-    val y2 = rr * sin + b * cos
-    val x3 = l * cos - b * sin
-    val y3 = l * sin + b * cos
-    r.set(min(min(x0, x1), min(x2, x3)) + cx, min(min(y0, y1), min(y2, y3)) + cy,
-        max(max(x0, x1), max(x2, x3)) + cx, max(max(y0, y1), max(y2, y3)) + cy)
+/**
+ * Translated blocks and the screen's lines outside them, as one list in reading order (a
+ * selection range follows it), each line numbered anew.
+ */
+internal fun mixWords(
+    translated: List<Pair<RectF, List<LensView.Word>>>, original: List<LensView.Word>, cell: Float,
+): List<LensView.Word> {
+    // Index the translated boxes by screen row once, so a word is tested only against boxes
+    // that can contain it instead of every box. The filter keeps the words' order; its result
+    // and the merged list are the same as the full scan's ([BoxIndex] answers identically).
+    val index = BoxIndex(translated.map { (r, _) -> floatArrayOf(r.left, r.top, r.right, r.bottom) }, cell)
+    val units = ArrayList(translated)
+    original.filter { w -> !index.contains(w.rect.centerX(), w.rect.centerY()) }
+        .groupBy { it.line }.values.forEach { ws -> units += RectF(ws[0].rect).apply { ws.forEach { union(it.rect) } } to ws }
+    val out = ArrayList<LensView.Word>()
+    var line = 0
+    for (i in BlockOrder.order(units.map { (r, _) -> floatArrayOf(r.left, r.top, r.right, r.bottom) })) {
+        var last = units[i].second.firstOrNull()?.line
+        for (w in units[i].second) { if (w.line != last) { line++; last = w.line }; out += w.onLine(line) }
+        line++
+    }
+    return out
+}
+
+/** The view box [r] turned by [deg] degrees about ([cx], [cy]), in frame pixels. */
+private fun turned(r: RectF, cx: Float, cy: Float, deg: Float, inv: Matrix): TurnedBox {
+    val centre = floatArrayOf(r.centerX(), r.centerY())
+    Matrix().apply { setRotate(deg, cx, cy); postConcat(inv) }.mapPoints(centre)
+    val scale = inv.mapRadius(1f)
+    return TurnedBox(centre[0], centre[1], r.width() * scale, r.height() * scale, Math.toRadians(deg.toDouble()).toFloat())
 }

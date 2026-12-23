@@ -85,9 +85,9 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         appRead = ScreenText.take()?.thenApplyAsync({ r -> shownText(r) }, App.io)
         // A long capture, or a screen the network rules keep local, will be read locally even
         // when Online is on and a key is set, so it is worth the pre-read; a screen that may go
-        // to Cloud Vision is not.
+        // to Cloud Vision is not, unless its words are to be ready for a tap.
         val long = !OcrUploadPolicy.cloudEligible(frames.kind)
-        if (frames.frame == null || !Prefs.preRead || !LocalOcr.ready || cloudAllowed(long)) return
+        if (frames.frame == null || !Prefs.preRead || !LocalOcr.ready || (cloudAllowed(long) && !Prefs.textReady)) return
         val work = activity.workRoot.child()
         preReadWork = work
         val future = CompletableFuture<Read>()
@@ -138,6 +138,18 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
 
     /** Runs [block] when the pre-read has ended, however it ended, or at once without one; on any thread. */
     fun afterPreRead(block: () -> Unit) { screenRead?.whenComplete { _, _ -> block() } ?: block() }
+
+    /**
+     * Passes on what is read in advance, off the main thread and in this order: the apps' own text,
+     * then the whole screen's. Starts nothing and shows nothing; without a read in advance only the
+     * apps' text comes, or nothing.
+     */
+    fun inAdvance(next: (List<TextLine>) -> Unit) {
+        val screen = screenRead
+        val app = (appRead ?: CompletableFuture.completedFuture(null))
+            .handleAsync({ r, _ -> if (r != null && r.lines.isNotEmpty() && screen?.isDone != true) next(r.lines) }, App.work)
+        screen?.thenAcceptBothAsync(app, { read, _ -> next(read.lines) }, App.work)
+    }
 
     /** The picture the accessibility tree reported at [x], [y], when it has arrived. */
     fun imageAt(x: Float, y: Float): android.graphics.RectF? = appRead?.getNow(null)?.imageAt(x, y)

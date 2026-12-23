@@ -147,6 +147,8 @@
     <string name="set_use_app_text_summary">Takes the text the app on screen already provides to accessibility services, at the moment you open the overlay: exact and instant. Text in pictures is still recognised. Stays on the device</string>
     <string name="set_pre_read">Read the screen in advance</string>
     <string name="set_pre_read_summary">Recognises the text on device as soon as the overlay opens, so text, translation and selections answer at once. Uses a little battery each time</string>
+    <string name="set_text_ready">Words ready to tap</string>
+    <string name="set_text_ready_summary">Tap a word on the frozen screen to select it, or hold it and drag for more, without opening Text first. Nothing is highlighted until you do. The Text button still highlights every word.</string>
     <string name="set_smart_select">Smart selection on tap</string>
     <string name="set_smart_select_summary">Taps select the object under your finger (a product, plant, face or picture) instead of a fixed square. Falls back to the square when nothing is found; the object model is a one-time download</string>
     <string name="set_mark_objects">Glow objects when the overlay opens</string>
