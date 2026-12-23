@@ -1,4 +1,4 @@
-// Shared declarations of the ncnn JNI shim (quesel_ncnn_jni.cpp + quesel_ncnn_api.cpp).
+// Shared declarations of the ncnn JNI shim (quesel_ncnn_*.cpp).
 //
 // The shim is Quesel's own code, built as libquesel_ncnn.so next to the pinned libncnn.so, so
 // the upstream library stays exactly what third_party/ncnn/build.sh verifies. ncnn's C API is
@@ -139,6 +139,8 @@ struct Scratch {
 /** Opens libncnn.so ([path] null: by name, then next to this shim) and binds [a]. Throws a Java
  *  UnsatisfiedLinkError through [env] and returns false when a required symbol is missing. */
 bool loadApi(JNIEnv* env, const char* path);
+// Starts the thread that keeps the OpenMP of the opened libncnn.so alive.
+void startOmpAnchor(void* ncnn);
 
 Scratch& threadScratch();
 

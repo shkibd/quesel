@@ -2,6 +2,7 @@ package org.quesel.core.queselocr
 
 import java.io.File
 import java.nio.ByteBuffer
+import org.quesel.core.ocr.NativeLoad
 
 /** The six JNI operations [QueselOcrEngine] needs; the production binding is [QueselOcrJni]. */
 internal interface QueselOcrBackend {
@@ -25,9 +26,8 @@ internal object QueselOcrJni : QueselOcrBackend {
     private var failure: UnsatisfiedLinkError? = null
 
     /** Loads the Android shim together with the packaged libncnn.so. */
-    @Synchronized
-    fun ensureLoaded() {
-        if (loaded) return
+    fun ensureLoaded() = synchronized(NativeLoad) {
+        if (loaded) return@synchronized
         failure?.let { throw it }
         try {
             System.loadLibrary("quesel_ocr")
@@ -39,9 +39,8 @@ internal object QueselOcrJni : QueselOcrBackend {
     }
 
     /** Loads the host shim; its $ORIGIN rpath finds libncnn.so beside it. */
-    @Synchronized
-    fun ensureLoaded(shim: File, ncnn: File) {
-        if (loaded) return
+    fun ensureLoaded(shim: File, ncnn: File) = synchronized(NativeLoad) {
+        if (loaded) return@synchronized
         failure?.let { throw it }
         try {
             try {

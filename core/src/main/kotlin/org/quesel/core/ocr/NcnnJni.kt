@@ -14,9 +14,8 @@ object NcnnJni {
     private var failure: UnsatisfiedLinkError? = null
 
     /** Loads the Android shim together with the packaged libncnn.so. */
-    @Synchronized
-    fun ensureLoaded() {
-        if (loaded) return
+    fun ensureLoaded() = synchronized(NativeLoad) {
+        if (loaded) return@synchronized
         failure?.let { throw it }
         try {
             System.loadLibrary("quesel_ncnn")
@@ -29,9 +28,8 @@ object NcnnJni {
     }
 
     /** Loads the host-built shim and points it at the desktop fixture libncnn.so. */
-    @Synchronized
-    fun ensureLoaded(shim: File, ncnn: File) {
-        if (loaded) return
+    fun ensureLoaded(shim: File, ncnn: File) = synchronized(NativeLoad) {
+        if (loaded) return@synchronized
         failure?.let { throw it }
         try {
             System.load(shim.absolutePath)
