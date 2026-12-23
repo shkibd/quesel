@@ -109,12 +109,16 @@ object Translation {
                 routes[main] = LocalMt.route(guess, target)
             }
         }
-        if (routes[main] == null && routes.values.all { it == null }) throw NeedsModelException(
-            LocalMt.suggest(main, target).let { s -> if (LocalMt.needsRuntime(s) && !Models.runtimeInstalled) listOf(Models.RUNTIME) + s else s },
-            main?.let {
-                App.instance.getString(R.string.net_no_offline_model,
-                    java.util.Locale(it).displayLanguage, java.util.Locale(target).displayLanguage)
-            } ?: App.instance.getString(R.string.net_no_offline_model_unknown, java.util.Locale(target).displayLanguage))
+        if (routes[main] == null && routes.values.all { it == null }) {
+            // Not [main]: on a page already in [target], only a foreign block is without a model.
+            val missing = order.first()
+            throw NeedsModelException(
+                LocalMt.suggest(missing, target).let { s -> if (LocalMt.needsRuntime(s) && !Models.runtimeInstalled) listOf(Models.RUNTIME) + s else s },
+                missing?.let {
+                    App.instance.getString(R.string.net_no_offline_model,
+                        java.util.Locale(it).displayLanguage, java.util.Locale(target).displayLanguage)
+                } ?: App.instance.getString(R.string.net_no_offline_model_unknown, java.util.Locale(target).displayLanguage))
+        }
         for (lang in order) {
             if (cancelled()) throw CancellationException("translation cancelled")
             // Short or similar-language text is often identified wrongly (Polish as Slovak or
