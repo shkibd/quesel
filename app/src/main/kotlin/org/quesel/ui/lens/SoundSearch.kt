@@ -1,17 +1,12 @@
 package org.quesel.ui.lens
 
-import android.content.Intent
-import android.os.SystemClock
 import com.google.android.material.bottomsheet.BottomSheetBehavior
-import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
-import org.quesel.Work
 import org.quesel.audio.AudioCapture
-import org.quesel.audio.AudioCaptureHolder
-import org.quesel.audio.AudioCaptureService
-import org.quesel.audio.AudioConsentActivity
-import org.quesel.audio.messageRes
+import org.quesel.audio.SongFinder
+import org.quesel.audio.SoundOutcome
+import org.quesel.capture.LiveSound
 import org.quesel.core.audio.Level
 import org.quesel.core.audio.Song
 import org.quesel.core.audio.Wav
@@ -19,10 +14,7 @@ import org.quesel.core.history.HistoryKind
 import org.quesel.core.net.Feature
 import org.quesel.core.settings.AudioSourceKind
 import org.quesel.net.BlockedException
-import org.quesel.net.Cancellation
 import org.quesel.net.Net
-import org.quesel.net.SongLookup
-import org.quesel.runSafely
 import org.quesel.ui.ChatHandoff
 import org.quesel.ui.ChatSites
 import org.quesel.ui.LensActivity
@@ -30,11 +22,14 @@ import org.quesel.ui.Opt
 import org.quesel.ui.SoundPage
 
 /**
- * "What song is this?": records what is playing or the microphone, looks the fingerprint up after
- * [LOOKUPS]' first time and once more with a longer recording when nothing matched, and shows the
- * song. The recording stops as soon as there is an answer, and with everything that replaces this
+ * "What song is this?" in the panel: listens to the microphone and shows the song. What the phone
+ * itself plays is recorded over the live app instead ([LiveSound]), since most players stop
+ * behind the overlay; its answer comes back here ([resume]). Without the accessibility service
+ * that bar has no window, and playback is recorded from here too.
+ *
+ * The recording stops as soon as there is an answer, and with everything that replaces this
  * search (a selection, another mode, closing the overlay). It is kept in memory only, for the
- * "Try AHA Music" button.
+ * "Send recording to AHA Music" button.
  */
 internal class SoundSearch(private val activity: LensActivity) {
     private val panel get() = activity.panel
@@ -42,85 +37,41 @@ internal class SoundSearch(private val activity: LensActivity) {
     /** The last finished recording, until the next search or the end of the overlay. */
     private var heard: ShortArray? = null
 
-    /** One search: [id] names it to the consent screen and the capture service. */
-    private class Run(val id: Long, val source: AudioSourceKind, val work: Work) {
-        var recording = false
-        var lookups = 0
-    }
-
     fun start(source: AudioSourceKind = Prefs.audioSource) {
         if (!Net.allowed(Feature.SOUND)) { activity.fail(BlockedException(activity.getString(R.string.ov_sound_disabled))) {}; return }
+        if (source == AudioSourceKind.PLAYBACK && LiveSound.open()) { activity.dismiss(); return }
         activity.selection.enterSelect(stay = true)
         heard = null
-        val run = Run(SystemClock.elapsedRealtimeNanos(), source, activity.gen.next())
-        run.work.scope.onCancel { App.ui { end(run) } }
-        AudioCaptureHolder.beginSearch(run.id)
+        val work = activity.gen.next()
         activity.busy(true, activity.getString(R.string.ov_sound_allow))
         options(source, Opt.Action(activity.getString(R.string.ov_stop), R.drawable.ic_close) { stopped() })
         panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
-        activity.startActivity(Intent(activity, AudioConsentActivity::class.java)
-            .putExtra(AudioCaptureService.EXTRA_SOURCE, source.wire).putExtra(AudioCaptureService.EXTRA_SEARCH, run.id))
-        watch(run)
+        SongFinder(activity, source, work, SongFinder.PATIENCE_MS, onListening = { if (!it) listening(source) },
+            onEnd = { finish(it, source) }).start()
     }
 
-    /** Follows the capture until it is time for a lookup, or it failed or was stopped elsewhere. */
-    private fun watch(run: Run) {
-        run.work.postDelayed(POLL_MS) {
-            val capture = AudioCaptureHolder.captureFor(run.id)
-            val failure = AudioCaptureHolder.deniedRes.takeIf { it != 0 } ?: AudioCaptureHolder.failure?.messageRes()
-            when {
-                failure != null -> finish(run) { problem(activity.getString(failure), run.source) }
-                capture == null && run.recording -> stopped() // from its notification
-                capture == null -> watch(run)
-                else -> {
-                    if (!run.recording) { run.recording = true; listening(run.source) }
-                    if (capture.seconds >= LOOKUPS[run.lookups]) lookup(run, capture) else watch(run)
-                }
-            }
-        }
+    /** Continues what the bar over the live app left: its answer, or the microphone. */
+    fun resume(from: LiveSound.Handoff) {
+        val outcome = from.outcome
+        if (outcome == null) { start(AudioSourceKind.MICROPHONE); return }
+        activity.selection.enterSelect(stay = true)
+        panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
+        finish(outcome, AudioSourceKind.PLAYBACK, recorded = true)
     }
 
-    private fun lookup(run: Run, capture: AudioCapture) {
-        val pcm = capture.ring.latest(MAX_SECONDS)
-        run.lookups++
-        val last = run.lookups == LOOKUPS.size
-        // Silence is never sent: more of it may follow before the song starts, then the user is told.
-        if (Level.isSilent(pcm, if (run.source == AudioSourceKind.PLAYBACK) PLAYBACK_SILENCE else MIC_SILENCE)) {
-            if (last) finish(run) { silent(run.source) } else watch(run)
-            return
-        }
-        App.io.execute {
-            val answer = runSafely { SongLookup.find(pcm, Cancellation { run.work.isCancelled }) }
-            App.ui {
-                if (run.work.isCancelled || activity.isDestroyed) return@ui
-                answer.onSuccess { song ->
-                    if (song == null && !last) { watch(run); return@ui }
-                    finish(run) { heard = pcm; if (song != null) found(song, run.source) else unknown(run.source) }
-                }.onFailure { e ->
-                    finish(run) {
-                        heard = pcm
-                        if (e is BlockedException) activity.fail(e) {} else problem(e.message ?: e.javaClass.simpleName, run.source)
-                    }
-                }
-            }
-        }
-    }
-
-    /** Stops recording before [show] puts the outcome in the panel. */
-    private fun finish(run: Run, show: () -> Unit) {
-        end(run)
+    /** Puts the outcome in the panel; [recorded]: the history has it already. */
+    private fun finish(outcome: SoundOutcome, source: AudioSourceKind, recorded: Boolean = false) {
+        if (outcome == SoundOutcome.Stopped) { stopped(); return }
         activity.busy(false, null)
         activity.results.removeAllViews()
-        show()
+        when (outcome) {
+            is SoundOutcome.Found -> { heard = outcome.heard; found(outcome.song, source, recorded) }
+            is SoundOutcome.Unknown -> { heard = outcome.heard; unknown(source) }
+            SoundOutcome.Silent, SoundOutcome.Stopped -> silent(source)
+            is SoundOutcome.Problem -> { heard = outcome.heard; problem(outcome.message, source) }
+            is SoundOutcome.Blocked -> { heard = outcome.heard; activity.fail(outcome.error) {} }
+        }
         panel.raise()
-    }
-
-    /** Ends [run]'s recording; a newer search's is left alone. */
-    private fun end(run: Run) {
-        if (!AudioCaptureHolder.endSearch(run.id)) return
-        // Without a capture the service either is not running or has yet to start: stopping it before
-        // it reached the foreground would crash the app, and it ends by itself for a finished search.
-        if (AudioCaptureHolder.capture != null) activity.stopService(Intent(activity, AudioCaptureService::class.java))
     }
 
     private fun stopped() = activity.selection.showIdle(keepPanel = true)
@@ -132,7 +83,7 @@ internal class SoundSearch(private val activity: LensActivity) {
             if (source == AudioSourceKind.PLAYBACK) R.string.ov_sound_listening_playback else R.string.ov_sound_listening_mic))
     }
 
-    private fun found(song: Song, source: AudioSourceKind) {
+    private fun found(song: Song, source: AudioSourceKind, recorded: Boolean) {
         renderer.songCard(song)
         renderer.status(activity.getString(R.string.ov_sound_sent))
         val open = ArrayList<Opt>()
@@ -140,7 +91,7 @@ internal class SoundSearch(private val activity: LensActivity) {
         open += Opt.Action(activity.getString(R.string.ov_youtube), R.drawable.ic_open) { activity.open(YOUTUBE + android.net.Uri.encode(song.query)) }
         open += Opt.Action(activity.getString(R.string.ov_web_search), R.drawable.ic_search) { activity.textSearch(song.query) }
         renderer.setOptions(*open.toTypedArray(), again(source), *page())
-        activity.recordHistory(HistoryKind.SOUND, "shazam", listOf(song.artist, song.title).filter { it.isNotEmpty() }.joinToString(" – "), url = song.url)
+        if (!recorded) activity.recordHistory(HistoryKind.SOUND, "shazam", song.label, url = song.url)
     }
 
     private fun unknown(source: AudioSourceKind) {
@@ -193,14 +144,6 @@ internal class SoundSearch(private val activity: LensActivity) {
     }
 
     private companion object {
-        const val POLL_MS = 250L
-        /** Seconds recorded before each lookup: most songs are named by the first. */
-        val LOOKUPS = doubleArrayOf(5.0, 11.0)
-        /** A longer fingerprint does not match better. */
-        const val MAX_SECONDS = 12.0
-        /** Peaks in dBFS. Playback is exact, so even very quiet music counts; a microphone always hears its own noise. */
-        const val PLAYBACK_SILENCE = -80.0
-        const val MIC_SILENCE = -60.0
         const val YOUTUBE = "https://www.youtube.com/results?search_query="
     }
 }

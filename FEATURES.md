@@ -310,11 +310,13 @@ In **Overlay**:
 
 ## Sound
 The note in the search bar, or **Find this song** in the panel, names the song that is playing.
-- **This phone** records what the phone plays (Android asks each time; some apps do not allow it) and **Microphone** records the room. It listens for 5 seconds, and up to 11 when the first try finds nothing.
+- The overlay closes and a small bar stays over the app, which works as usual: most players stop while the overlay covers them. **Record** records what the phone plays (Android asks each time; some apps do not allow it), **Microphone** opens the overlay again and records the room. The bar can be dragged up and down.
+- After **Record**, listening starts with the first sound, so there is a minute to press play. It takes 5 seconds, and up to 11 when the first try finds nothing. The song shows in the bar; **More** opens it in the overlay.
+- The bar closes with its ×, when the screen locks, when an excluded app comes up, when another capture starts, or after ten minutes without use. Without the accessibility service, playback is recorded from the overlay.
 - The phone makes a fingerprint of the recording and sends only that to Shazam, without a location. The lookup is not an official Shazam service and can stop working.
 - The result offers Shazam's page, a YouTube search, a web search and a copy, and is kept in the history.
 - **Send recording to AHA Music** gives the recording itself to the AHA Music website, shown in the panel. Nothing goes there without this tap.
-- **Listen to** in **Sound** picks what a search starts with: **Playback (what is playing)** (default) or **Microphone**. **Sound search** in **Network and privacy** limits it to Wi-Fi or turns it off, which also hides the note.
+- **Listen to** in **Sound** picks what the note opens: **Playback (what is playing)** (default), the bar, or **Microphone**, which starts in the overlay at once. **Sound search** in **Network and privacy** limits it to Wi-Fi or turns it off, which also hides the note.
 - **Test capture** records 5 seconds through the chosen source; the audio stays in memory.
 
 ## Network and privacy

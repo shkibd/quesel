@@ -16,6 +16,7 @@ class ShazamLookupTest {
     @Test fun readsTheSong() {
         assertEquals(Song("A Song", "A Band", "An Album", "https://www.shazam.com/track/1/a-song"), ShazamLookup.parse(found))
         assertEquals("A Song A Band", ShazamLookup.parse(found)?.query)
+        assertEquals("A Band – A Song", ShazamLookup.parse(found)?.label)
     }
 
     @Test fun missingDetailsStayEmpty() {

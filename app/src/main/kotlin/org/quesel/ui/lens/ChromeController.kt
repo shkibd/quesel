@@ -392,6 +392,7 @@ class ChromeController(private val activity: LensActivity) {
             CaptureMode.TRANSLATE -> modesCtl.setTranslate(true)
             else -> Unit
         }
+        org.quesel.capture.LiveSound.takeHandoff()?.let { left -> activity.workRoot.post { activity.sound.resume(left) } } // once laid out
         activity.objects.start() // after the mode: Text and Translate need no objects
     }
 

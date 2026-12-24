@@ -6,6 +6,9 @@ import org.quesel.core.json.MiniJson
 data class Song(val title: String, val artist: String, val album: String = "", val url: String = "") {
     /** The words a web or video search looks for. */
     val query: String get() = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" ")
+
+    /** The song in one line, as the history keeps it. */
+    val label: String get() = listOf(artist, title).filter { it.isNotBlank() }.joinToString(" – ")
 }
 
 /**

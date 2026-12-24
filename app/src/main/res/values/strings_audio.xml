@@ -5,7 +5,7 @@
     <string name="set_sound_summary">Find out what song is playing</string>
     <string name="set_sound_capture">Sound search</string>
     <string name="set_sound_about">How songs are found</string>
-    <string name="set_sound_about_summary">Tap the note in the search bar while a song plays. Your phone makes a fingerprint of up to 12 seconds, and only that goes to Shazam, without your location. This is not an official Shazam service, so it can stop working. If it finds nothing, you can give the recording itself to the AHA Music website.</string>
+    <string name="set_sound_about_summary">Tap the note in the search bar, then Record, and play the song. Your phone makes a fingerprint of up to 12 seconds, and only that goes to Shazam, without your location. This is not an official Shazam service, so it can stop working. If it finds nothing, you can give the recording itself to the AHA Music website.</string>
     <string name="set_song">Song</string>
     <string name="set_audio_source">Listen to</string>
     <string name="set_audio_test">Test capture</string>
@@ -58,6 +58,12 @@
     <string name="ov_sound_no_match">No song found. A clearer part of the song can help.</string>
     <string name="ov_sound_silent_playback">No sound was heard. Nothing is playing, or the app does not let others record it: try the microphone.</string>
     <string name="ov_sound_silent_mic">No sound was heard. Hold the phone nearer to the music.</string>
+    <!-- The bar over the live app -->
+    <string name="ov_sound_record">Record</string>
+    <string name="ov_sound_play">Play the song now</string>
+    <string name="ov_sound_play_detail">Listening starts with the first sound</string>
+    <string name="ov_sound_close">Close sound search</string>
+    <string name="ov_sound_more">More</string>
     <string name="ov_shazam">Shazam</string>
     <string name="ov_youtube">YouTube</string>
     <string name="ov_web_search">Web search</string>

@@ -51,8 +51,8 @@ class AudioCaptureService : Service() {
 
         private const val CHANNEL = "audio_capture"
         private const val NOTIFICATION_ID = 0x51E2
-        /** A sound search is over long before; a recording nobody ended must not go on. */
-        private const val SEARCH_LIMIT_MS = 30_000L
+        /** A sound search is over before, its wait for the song included; one nobody ended must not go on. */
+        private const val SEARCH_LIMIT_MS = 90_000L
     }
 
     private var capture: AudioCapture? = null

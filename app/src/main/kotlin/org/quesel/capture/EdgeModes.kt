@@ -3,8 +3,8 @@ package org.quesel.capture
 import org.quesel.runSafely
 
 /**
- * The two screen modes that run on the accessibility service: scrolling capture and live
- * translation. Kept out of [EdgeService] so the service stays the small trigger and screenshot
+ * The screen modes that run on the accessibility service: scrolling capture, live translation
+ * and the sound search bar ([LiveSound]). Kept out of [EdgeService] so the service stays the small trigger and screenshot
  * host; at most one of the modes runs at a time.
  */
 object EdgeModes {
@@ -13,12 +13,12 @@ object EdgeModes {
 
     val liveActive: Boolean get() = live != null
     val longActive: Boolean get() = longShot != null
-    val modeActive: Boolean get() = live != null || longShot != null
+    val modeActive: Boolean get() = live != null || longShot != null || LiveSound.active
 
     /** Starts a long capture; false when one is already running. */
     fun startLongShot(svc: EdgeService): Boolean {
         if (longShot != null) return false
-        live?.stop(reason = null)
+        live?.stop(reason = null); LiveSound.close()
         LongCapture(svc).also { longShot = it; svc.refreshEventFilter(); it.start() }
         return true
     }
@@ -27,6 +27,7 @@ object EdgeModes {
     fun startLiveTranslate(svc: EdgeService, from: LiveControl.Origin? = null): Boolean {
         if (longShot != null) { from?.picture?.recycle(); return false }
         if (live != null) { from?.picture?.recycle(); from?.shown?.invoke(); return true }
+        LiveSound.close()
         val mode = LiveTranslate(svc, from)
         if (!mode.start()) return false
         live = mode
@@ -42,7 +43,7 @@ object EdgeModes {
         live?.stop(reason = null)
         live = null
         longShot?.cancel()
-        longShot = null
+        longShot = null; LiveSound.close()
         svc.refreshEventFilter()
     }
 
@@ -57,17 +58,17 @@ object EdgeModes {
         runSafely { svc.refreshEventFilter() } // the old service may already be gone
     }
 
-    fun onForeground() { live?.checkExcluded() }
+    fun onForeground() { live?.checkExcluded(); LiveSound.onForeground() }
 
     fun onScroll() { live?.onScroll() }
 
-    /** A lock or screen-off: a long capture, running or being composed, opens nothing. */
-    fun onLocked() { longShot?.screenLocked() }
+    /** A lock or screen-off: a long capture, running or being composed, opens nothing, and sound search ends. */
+    fun onLocked() { longShot?.screenLocked(); LiveSound.onLocked() }
 
     /** A long capture cannot stitch frames of two orientations; live translation's boxes are stale. */
     fun onRotated() {
         longShot?.rotated()
-        live?.onScroll()
+        live?.onScroll(); LiveSound.onRotated()
     }
 
     /** The app's content changed (live translation on Android 13 and older takes shots only then). */
@@ -76,16 +77,16 @@ object EdgeModes {
     /** The modes hide their overlay windows and Stop pills for a screenshot. */
     fun hideForShot() {
         live?.hideForShot()
-        longShot?.hideForShot()
+        longShot?.hideForShot(); LiveSound.hideForShot(true)
     }
 
     fun showAfterShot() {
         live?.showAfterShot()
-        longShot?.showAfterShot()
+        longShot?.showAfterShot(); LiveSound.hideForShot(false)
     }
 
     fun stopAll(svc: EdgeService) {
         live?.stop(reason = null); live = null
-        longShot?.cancel(); longShot = null
+        longShot?.cancel(); longShot = null; LiveSound.close()
     }
 }
