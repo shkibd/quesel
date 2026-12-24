@@ -6,6 +6,7 @@ import org.quesel.R
 import org.quesel.audio.AudioCapture
 import org.quesel.audio.SongFinder
 import org.quesel.audio.SoundOutcome
+import org.quesel.audio.SoundPhase
 import org.quesel.capture.LiveSound
 import org.quesel.core.audio.Level
 import org.quesel.core.audio.Song
@@ -22,10 +23,9 @@ import org.quesel.ui.Opt
 import org.quesel.ui.SoundPage
 
 /**
- * "What song is this?" in the panel: listens to the microphone and shows the song. What the phone
- * itself plays is recorded over the live app instead ([LiveSound]), since most players stop
- * behind the overlay; its answer comes back here ([resume]). Without the accessibility service
- * that bar has no window, and playback is recorded from here too.
+ * "What song is this?" in the panel. The recording runs over the live app ([LiveSound]), since
+ * most players stop behind the overlay; its full answer comes back here ([resume]). Without the
+ * accessibility service that bar has no window, and the recording runs from here.
  *
  * The recording stops as soon as there is an answer, and with everything that replaces this
  * search (a selection, another mode, closing the overlay). It is kept in memory only, for the
@@ -39,24 +39,23 @@ internal class SoundSearch(private val activity: LensActivity) {
 
     fun start(source: AudioSourceKind = Prefs.audioSource) {
         if (!Net.allowed(Feature.SOUND)) { activity.fail(BlockedException(activity.getString(R.string.ov_sound_disabled))) {}; return }
-        if (source == AudioSourceKind.PLAYBACK && LiveSound.open()) { activity.dismiss(); return }
+        if (LiveSound.open(source)) { activity.dismiss(); return }
         activity.selection.enterSelect(stay = true)
         heard = null
         val work = activity.gen.next()
         activity.busy(true, activity.getString(R.string.ov_sound_allow))
-        options(source, Opt.Action(activity.getString(R.string.ov_stop), R.drawable.ic_close) { stopped() })
+        val finder = SongFinder(activity, source, work, SongFinder.PATIENCE_MS, onPhase = { phase(it, source) },
+            onEnd = { finish(it, source) })
+        options(source, Opt.Action(activity.getString(R.string.ov_stop), R.drawable.ic_stop) { if (!finder.finish()) stopped() })
         panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
-        SongFinder(activity, source, work, SongFinder.PATIENCE_MS, onListening = { if (!it) listening(source) },
-            onEnd = { finish(it, source) }).start()
+        finder.start()
     }
 
-    /** Continues what the bar over the live app left: its answer, or the microphone. */
+    /** Shows the answer of the bar over the live app. */
     fun resume(from: LiveSound.Handoff) {
-        val outcome = from.outcome
-        if (outcome == null) { start(AudioSourceKind.MICROPHONE); return }
         activity.selection.enterSelect(stay = true)
         panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
-        finish(outcome, AudioSourceKind.PLAYBACK, recorded = true)
+        finish(from.outcome, from.source, recorded = true)
     }
 
     /** Puts the outcome in the panel; [recorded]: the history has it already. */
@@ -76,8 +75,10 @@ internal class SoundSearch(private val activity: LensActivity) {
 
     private fun stopped() = activity.selection.showIdle(keepPanel = true)
 
-    private fun listening(source: AudioSourceKind) {
+    private fun phase(phase: SoundPhase, source: AudioSourceKind) {
+        if (phase == SoundPhase.LISTENING) return // the panel says so from the start
         activity.results.removeAllViews()
+        if (phase == SoundPhase.SEARCHING) { renderer.section(activity.getString(R.string.ov_sound_searching)); return }
         renderer.section(activity.getString(R.string.ov_sound_listening))
         renderer.note(activity.getString(
             if (source == AudioSourceKind.PLAYBACK) R.string.ov_sound_listening_playback else R.string.ov_sound_listening_mic))

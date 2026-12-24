@@ -15,6 +15,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.settings.AudioSourceKind
 import org.quesel.runSafely
 import org.quesel.ui.Motion
 import org.quesel.ui.dp
@@ -24,8 +25,8 @@ import kotlin.math.abs
  * The bar of [LiveSound]: an accessibility overlay window near the bottom of the screen, over an
  * app that stays usable. It can be dragged up and down, off the player's own buttons.
  */
-internal class LiveSoundBar(svc: Context, private val onRecord: () -> Unit, private val onStop: () -> Unit,
-                            private val onMic: () -> Unit, private val onMore: () -> Unit, private val onClose: () -> Unit) {
+internal class LiveSoundBar(svc: Context, private val onRecord: (AudioSourceKind) -> Unit, private val onStop: () -> Unit,
+                            private val onAgain: () -> Unit, private val onMore: () -> Unit, private val onClose: () -> Unit) {
     private val wm = svc.getSystemService(WindowManager::class.java)
     /** The app's Material theme; services get no activity theme of their own. */
     private val context: Context = org.quesel.ui.serviceTheme(svc)
@@ -45,15 +46,12 @@ internal class LiveSoundBar(svc: Context, private val onRecord: () -> Unit, priv
     ).apply { y = restingY() }
     private var added = false
 
-    /** What the second button of an answer does. */
-    enum class Next { MORE, MIC }
-
     init {
         frame.position = { lp.y }
         frame.onDrag = ::drag
         card.findViewById<View>(R.id.live_sound_close).apply { tooltipText = contentDescription; setOnClickListener { onClose() } }
-        card.findViewById<View>(R.id.live_sound_again).setOnClickListener { onRecord() }
-        mic.setOnClickListener { onMic() }
+        card.findViewById<View>(R.id.live_sound_again).setOnClickListener { onAgain() }
+        mic.setOnClickListener { onRecord(AudioSourceKind.MICROPHONE) }
         // Large text on a narrow screen: the microphone keeps its icon, and the row fits.
         val config = context.resources.configuration
         if (config.screenWidthDp / config.fontScale < 340) mic.apply { contentDescription = text; tooltipText = text; text = null }
@@ -79,7 +77,7 @@ internal class LiveSoundBar(svc: Context, private val onRecord: () -> Unit, priv
     /** Record, the microphone and close. */
     fun ready() {
         progress.isVisible = false; text.isVisible = false; actions.isVisible = false; mic.isVisible = true
-        button(R.string.ov_sound_record, R.drawable.ic_record, onRecord)
+        button(R.string.ov_sound_record, R.drawable.ic_record) { onRecord(AudioSourceKind.PLAYBACK) }
         fit()
     }
 
@@ -90,12 +88,24 @@ internal class LiveSoundBar(svc: Context, private val onRecord: () -> Unit, priv
         fit()
     }
 
-    fun answer(main: String, sub: String?, next: Next) {
+    /** The recording is over, and its answer is on the way: only closing is left. */
+    fun searching() {
+        progress.isVisible = true; actions.isVisible = false; mic.isVisible = false; record.isVisible = false
+        say(context.getString(R.string.ov_sound_searching), null)
+        fit()
+    }
+
+    /** An answer, with the full card behind its second button, or the source to [instead] try. */
+    fun answer(main: String, sub: String?, instead: AudioSourceKind? = null) {
         progress.isVisible = false; record.isVisible = false; mic.isVisible = false; actions.isVisible = true
         say(main, sub)
-        more.setText(if (next == Next.MIC) R.string.ov_sound_mic else R.string.ov_sound_more)
-        more.setIconResource(if (next == Next.MIC) R.drawable.ic_mic else R.drawable.ic_open)
-        more.setOnClickListener { if (next == Next.MIC) onMic() else onMore() }
+        val (label, icon) = when (instead) {
+            null -> R.string.ov_sound_more to R.drawable.ic_open
+            AudioSourceKind.MICROPHONE -> R.string.ov_sound_mic to R.drawable.ic_mic
+            AudioSourceKind.PLAYBACK -> R.string.ov_sound_record to R.drawable.ic_record
+        }
+        more.setText(label); more.setIconResource(icon)
+        more.setOnClickListener { if (instead == null) onMore() else onRecord(instead) }
         fit()
     }
 

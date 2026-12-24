@@ -1,77 +1,102 @@
 package org.quesel.capture
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import org.quesel.Generation
 import org.quesel.R
 import org.quesel.Work
 import org.quesel.audio.SongFinder
 import org.quesel.audio.SoundOutcome
+import org.quesel.audio.SoundPhase
 import org.quesel.core.capture.CaptureMode
 import org.quesel.core.history.HistoryKind
 import org.quesel.core.settings.AudioSourceKind
 import org.quesel.history.HistoryStore
 
 /**
- * Sound search over a live app. Most players stop when the overlay covers them, so what the phone
- * plays is recorded from a small bar ([LiveSoundBar]) while the app underneath stays usable:
- * Record, the microphone, close. The microphone and the full result need the overlay, which opens
- * again over the current screen and takes what the bar left for it ([Handoff]).
+ * Sound search over a live app. Most players stop when the overlay covers them, so the phone's
+ * own sound and the microphone are recorded from a small bar ([LiveSoundBar]) while the app
+ * underneath stays usable. Stop looks up what was heard so far. The full result needs the
+ * overlay, which opens again over the current screen and takes the answer over ([Handoff]).
  *
  * It ends when the user closes it, a capture or another mode starts, the phone locks, an excluded
  * app comes up, or nobody used it for [IDLE_MS]. Main thread only.
  */
 internal class LiveSound private constructor(private val svc: EdgeService) {
-    /** What the overlay continues with: an outcome to show, or null to listen to the microphone. */
-    class Handoff(val outcome: SoundOutcome?)
+    /** What the overlay shows: the [outcome] of recording [source]. */
+    class Handoff(val outcome: SoundOutcome, val source: AudioSourceKind)
 
     private val root = Work()
     private val gen = Generation(root)
-    private val bar = LiveSoundBar(svc, onRecord = ::record, onStop = ::ready, onMic = { toOverlay(null) },
-        onMore = { toOverlay(outcome) }, onClose = ::stop)
+    private val bar = LiveSoundBar(svc, onRecord = ::record, onStop = ::finish, onAgain = { record(source) },
+        onMore = ::toOverlay, onClose = ::stop)
+    private var source = AudioSourceKind.PLAYBACK
+    private var finder: SongFinder? = null
     private var outcome: SoundOutcome? = null
     /** The system's prompts must not be covered. */
     private var hiddenForPrompt = false
     private var hiddenForShot = false
     private var idle: Runnable? = null
 
-    private fun record() {
-        outcome = null
+    private fun record(from: AudioSourceKind) {
+        outcome = null; source = from
         val work = gen.next()
-        prompt(true)
+        val asks = from == AudioSourceKind.PLAYBACK || !micAllowed()
+        prompt(asks)
         // An unanswered prompt must not leave a bar nobody can see.
         work.postDelayed(PROMPT_MS) { prompt(false) }
-        bar.recording(svc.getString(R.string.ov_sound_allow), null)
-        SongFinder(svc, AudioSourceKind.PLAYBACK, work, SongFinder.PATIENCE_LIVE_MS, onListening = { heard ->
-            prompt(false)
-            if (heard) bar.recording(svc.getString(R.string.ov_sound_listening), null)
-            else bar.recording(svc.getString(R.string.ov_sound_play), svc.getString(R.string.ov_sound_play_detail))
-        }, onEnd = ::show).start(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or
+        bar.recording(svc.getString(if (asks) R.string.ov_sound_allow else R.string.ov_sound_listening), null)
+        finder = SongFinder(svc, from, work, SongFinder.PATIENCE_LIVE_MS, ::phase, ::show)
+        finder?.start(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or
             Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
         touched()
     }
 
-    private fun ready() { gen.next(); outcome = null; prompt(false); bar.ready(); touched() }
+    private fun micAllowed() = svc.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun phase(p: SoundPhase) {
+        prompt(false)
+        val mic = source == AudioSourceKind.MICROPHONE
+        when (p) {
+            SoundPhase.WAITING ->
+                if (mic) bar.recording(svc.getString(R.string.ov_sound_listening), svc.getString(R.string.ov_sound_mic_detail))
+                else bar.recording(svc.getString(R.string.ov_sound_play), svc.getString(R.string.ov_sound_play_detail))
+            SoundPhase.LISTENING -> bar.recording(svc.getString(R.string.ov_sound_listening), svc.getString(R.string.ov_sound_stop_detail))
+            SoundPhase.SEARCHING -> bar.searching()
+        }
+    }
+
+    /** Stop: looks up what was heard, or goes back to the start when that was nothing. */
+    private fun finish() {
+        if (finder?.finish() != true) ready()
+        touched()
+    }
+
+    private fun ready() { gen.next(); outcome = null; prompt(false); bar.ready() }
 
     private fun show(o: SoundOutcome) {
         prompt(false)
         outcome = o
+        val other = if (source == AudioSourceKind.PLAYBACK) AudioSourceKind.MICROPHONE else AudioSourceKind.PLAYBACK
         when (o) {
             is SoundOutcome.Found -> {
-                bar.answer(o.song.title, o.song.artist, LiveSoundBar.Next.MORE)
+                bar.answer(o.song.title, o.song.artist)
                 HistoryStore.record(svc.appOnScreen(), HistoryKind.SOUND, "shazam", o.song.label, url = o.song.url)
             }
-            is SoundOutcome.Unknown -> bar.answer(svc.getString(R.string.ov_sound_no_match), null, LiveSoundBar.Next.MORE)
-            SoundOutcome.Silent -> bar.answer(svc.getString(R.string.ov_sound_silent_playback), null, LiveSoundBar.Next.MIC)
-            is SoundOutcome.Problem -> bar.answer(o.message, null, if (o.heard != null) LiveSoundBar.Next.MORE else LiveSoundBar.Next.MIC)
-            is SoundOutcome.Blocked -> bar.answer(o.error.message ?: svc.getString(R.string.ov_sound_disabled), null, LiveSoundBar.Next.MORE)
+            is SoundOutcome.Unknown -> bar.answer(svc.getString(R.string.ov_sound_no_match), null)
+            SoundOutcome.Silent -> bar.answer(svc.getString(
+                if (source == AudioSourceKind.PLAYBACK) R.string.ov_sound_silent_playback else R.string.ov_sound_silent_mic), null, other)
+            is SoundOutcome.Problem -> bar.answer(o.message, null, other.takeIf { o.heard == null })
+            is SoundOutcome.Blocked -> bar.answer(o.error.message ?: svc.getString(R.string.ov_sound_disabled), null)
             SoundOutcome.Stopped -> bar.ready()
         }
         touched()
     }
 
-    private fun toOverlay(o: SoundOutcome?) {
-        handoff = Handoff(o); handoffAt = SystemClock.elapsedRealtime()
+    private fun toOverlay() {
+        handoff = Handoff(outcome ?: return, source); handoffAt = SystemClock.elapsedRealtime()
         svc.capture(CaptureMode.SELECT) // ends this bar first, like any other mode
     }
 
@@ -101,14 +126,18 @@ internal class LiveSound private constructor(private val svc: EdgeService) {
 
         val active: Boolean get() = current != null
 
-        /** Shows the bar; false without the accessibility service or when its window was refused. */
-        fun open(): Boolean {
+        /**
+         * Shows the bar; false without the accessibility service or when its window was refused.
+         * The microphone listens at once. Playback waits for Record: the app has to come back first.
+         */
+        fun open(source: AudioSourceKind): Boolean {
             val svc = EdgeService.instance ?: return false
             close()
             val mode = LiveSound(svc)
             if (!mode.bar.show()) { mode.stop(); return false }
             current = mode
             mode.touched()
+            if (source == AudioSourceKind.MICROPHONE) mode.record(source)
             return true
         }
 

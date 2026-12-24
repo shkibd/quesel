@@ -110,12 +110,9 @@ class AudioConsentActivity : ComponentActivity() {
             finish()
             return
         }
-        val call = Intent(this, AudioCaptureService::class.java)
-            .setAction(AudioCaptureService.ACTION_START)
-            .putExtra(AudioCaptureService.EXTRA_SOURCE, kind.wire)
+        val call = AudioCaptureService.startIntent(this, kind, search)
             .putExtra(AudioCaptureService.EXTRA_RESULT_CODE, resultCode)
             .putExtra(AudioCaptureService.EXTRA_TEST_SECONDS, seconds)
-            .putExtra(AudioCaptureService.EXTRA_SEARCH, search)
         if (data != null) call.putExtra(AudioCaptureService.EXTRA_RESULT_DATA, data)
         // Android 12+ may refuse a foreground service started from the background; here the user
         // just answered a consent prompt, so a refusal is a device policy and is reported.

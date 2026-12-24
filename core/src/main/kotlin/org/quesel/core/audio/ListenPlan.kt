@@ -34,6 +34,9 @@ class ListenPlan(private val startedAt: Long, private val patienceMs: Long) {
         return Step.Lookup(minOf(seconds, MAX_SECONDS), lookups == LOOKUPS.size)
     }
 
+    /** The user ends the recording at [now]: the seconds worth looking up, null when nothing was heard. */
+    fun stop(now: Long): Double? = if (heard) minOf((now - heardAt) / 1_000.0, MAX_SECONDS) else null
+
     private companion object {
         /** Seconds of sound before each lookup: most songs are named by the first. */
         val LOOKUPS = listOf(5.0, 11.0)

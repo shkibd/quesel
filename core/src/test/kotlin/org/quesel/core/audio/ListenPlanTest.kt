@@ -2,6 +2,7 @@ package org.quesel.core.audio
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.quesel.core.audio.ListenPlan.Step
@@ -39,6 +40,15 @@ class ListenPlanTest {
         assertEquals(Step.Wait, plan.next(11_000, true))
         assertTrue(plan.heard)
         assertEquals(Step.Lookup(5.0, false), plan.next(16_000, false))
+    }
+
+    @Test
+    fun stoppingLooksUpEverythingSinceTheFirstSound() {
+        val plan = ListenPlan(0, 60_000)
+        assertNull(plan.stop(2_000))
+        plan.next(3_000, true)
+        assertEquals(4.0, plan.stop(7_000) ?: 0.0, 0.0)
+        assertEquals(12.0, plan.stop(40_000) ?: 0.0, 0.0)
     }
 
     /** A slow lookup delays the next poll: it still gets no more than the longest useful recording. */

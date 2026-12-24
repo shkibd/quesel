@@ -62,6 +62,9 @@
     <string name="ov_sound_record">Record</string>
     <string name="ov_sound_play">Play the song now</string>
     <string name="ov_sound_play_detail">Listening starts with the first sound</string>
+    <string name="ov_sound_mic_detail">Hold the phone near the music</string>
+    <string name="ov_sound_stop_detail">Stop searches what was heard so far</string>
+    <string name="ov_sound_searching">Looking up the song…</string>
     <string name="ov_sound_close">Close sound search</string>
     <string name="ov_sound_more">More</string>
     <string name="ov_shazam">Shazam</string>

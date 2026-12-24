@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -48,6 +49,11 @@ class AudioCaptureService : Service() {
         const val EXTRA_TEST_SECONDS = "org.quesel.audio.extra.TEST_SECONDS"
         /** The [AudioCaptureHolder.search] this capture belongs to. */
         const val EXTRA_SEARCH = "org.quesel.audio.extra.SEARCH"
+
+        /** Starts recording [kind] for the search [search]; playback also needs its projection result. */
+        fun startIntent(context: Context, kind: AudioSourceKind, search: Long): Intent =
+            Intent(context, AudioCaptureService::class.java).setAction(ACTION_START)
+                .putExtra(EXTRA_SOURCE, kind.wire).putExtra(EXTRA_SEARCH, search)
 
         private const val CHANNEL = "audio_capture"
         private const val NOTIFICATION_ID = 0x51E2
