@@ -255,4 +255,13 @@
     <string name="ov_page_gone">The result page stopped, probably for lack of memory. Pick the provider again to reload it.</string>
     <!-- Online text recognition: the API answered without any texts. -->
     <string name="ov_cloud_vision_empty">Cloud Vision returned an empty response.</string>
+    <!-- Google's picture results in the app's own layout -->
+    <string name="ov_google_page">Show Google\'s page</string>
+    <string name="ov_google_list">Show results in Quesel</string>
+    <string name="ov_google_overview">AI Overview</string>
+    <string name="ov_google_more">Show more</string>
+    <string name="ov_google_less">Show less</string>
+    <string name="ov_google_pictures">Visual matches</string>
+    <string name="ov_google_links">Web results</string>
+    <string name="ov_google_nothing">No exact matches found</string>
 </resources>

@@ -53,6 +53,7 @@ class PanelController(
     private var providerRow: ((String) -> Unit)? = null
     /** The one consent-page retry, bound to its provider and selection. */
     internal val consent = ConsentGate()
+    private val google = GoogleResults(activity, this)
     /** The hand-over to an AI chat page shown in the panel, until it has sent or given up. */
     var chatFill: org.quesel.ui.ChatSites.Fill? = null
         private set
@@ -242,7 +243,8 @@ class PanelController(
     fun fitWeb() {
         if (!activity.sheetReady) return
         val host = activity.findViewById<View>(R.id.web_host)
-        val off = if (!showingResults) 0 else maxOf(0, sheetView.bottom - (sheetView.parent as View).height)
+        // The app's own list scrolls with the panel, which opens fully before the list moves.
+        val off = if (!showingResults || google.showing) 0 else maxOf(0, sheetView.bottom - (sheetView.parent as View).height)
         val lp = host.layoutParams as LinearLayout.LayoutParams
         if (lp.bottomMargin != off) { lp.bottomMargin = off; host.layoutParams = lp }
     }
@@ -254,7 +256,7 @@ class PanelController(
     fun updateDraggable(e: android.view.MotionEvent) {
         if (e.actionMasked != android.view.MotionEvent.ACTION_DOWN) return
         val host: View? = hostRef?.takeIf { it.isAttachedToWindow } ?: activity.findViewById<View>(R.id.web_host).also { hostRef = it }
-        sheet.isDraggable = host == null || !showingResults || !activity.sheetReady || run {
+        sheet.isDraggable = host == null || !showingResults || google.showing || !activity.sheetReady || run {
             host.getLocationOnScreen(hostLoc)
             e.rawY < hostLoc[1] || e.rawY >= hostLoc[1] + host.height
         }
@@ -285,7 +287,7 @@ class PanelController(
         }).also {
             host.addView(it, ViewGroup.LayoutParams(-1, -1))
         }
-        web?.stopLoading()
+        web?.stopLoading(); google.hide()
         // The user's result-height setting decides the opening height: pull the header for more.
         show(if (Prefs.resultsFull) BottomSheetBehavior.STATE_EXPANDED else BottomSheetBehavior.STATE_HALF_EXPANDED)
         fitWeb()
@@ -304,10 +306,9 @@ class PanelController(
 
     fun loadWeb(url: String) {
         if (webKind == null) return
-        // Search URLs can come from settings (SearXNG, custom templates): never javascript: or
-        // plain HTTP to the Internet.
+        // Search URLs can come from settings (SearXNG, custom templates): no javascript:, no plain HTTP to the Internet.
         if (!Net.isAllowedPageUrl(url)) { webError(java.io.IOException(activity.getString(R.string.ov_https_only, url))) {}; return }
-        web?.let { org.quesel.ui.Web.load(it, url) { e -> webError(e) { loadWeb(url) } } }
+        web?.let { google.begin(url); org.quesel.ui.Web.load(it, url) { e -> webError(e) { loadWeb(url) } } }
     }
 
     fun webError(e: Throwable, retry: () -> Unit) {
@@ -319,7 +320,7 @@ class PanelController(
         val fg = MaterialColors.getColor(activity.findViewById(R.id.root), com.google.android.material.R.attr.colorOnSurfaceVariant)
         val bgCss = String.format(Locale.US, "#%06X", bg and 0xFFFFFF)
         val fgCss = String.format(Locale.US, "#%06X", fg and 0xFFFFFF)
-        web?.setBackgroundColor(bg)
+        google.hide(); web?.setBackgroundColor(bg)
         web?.loadDataWithBaseURL(null, "<html><body style='font:1em sans-serif;padding:16px;background:$bgCss;color:$fgCss'>" +
             android.text.Html.escapeHtml(e.message ?: e.javaClass.simpleName) + "<br><br>" +
             activity.getString(R.string.ov_pick_another_provider) + "</body></html>",
@@ -338,7 +339,7 @@ class PanelController(
     fun closeWeb(settled: Int? = null, quiet: Boolean = false) {
         if (webKind == null) return
         if (!quiet) activity.areas.current?.panel?.page = null
-        consent.clear(); activity.cancelWork()
+        consent.clear(); activity.cancelWork(); google.hide()
         state = if (sheet.state == BottomSheetBehavior.STATE_HIDDEN) PanelState.Hidden else PanelState.Sheet(sheet.state)
         chatFill?.cancel(); chatFill = null
         blankWeb()
@@ -367,7 +368,7 @@ class PanelController(
 
     /** Puts the AI chat provider row above the result card; there is no page under it. */
     fun chatPanel(current: String, providers: List<Pair<String, String>>, pick: (String) -> Unit) {
-        ensureSheet()
+        ensureSheet(); google.hide()
         state = PanelState.Results(ResultKind.CHAT)
         setPage(ResultKind.CHAT, providers, current, "") { pick(it) }
         showProviders(providers, current, pick)
@@ -392,7 +393,7 @@ class PanelController(
     /** Releases the WebView with the overlay; the page model and provider callbacks are dropped. */
     fun release() {
         morphAnim?.cancel(); morphAnim = null
-        releaseWeb(web); web = null
+        google.release(); releaseWeb(web); web = null
         hostRef = null; chatFill?.cancel(); chatFill = null; providerRow = null; consent.clear()
     }
 

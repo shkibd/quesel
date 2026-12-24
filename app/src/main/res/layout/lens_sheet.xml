@@ -100,6 +100,16 @@
                     app:singleLine="true" />
             </HorizontalScrollView>
 
+            <!-- Switches between Google's page and the app's own layout of it (GoogleResults). -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/web_native"
+                style="?attr/materialIconButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/ov_google_page"
+                android:visibility="gone"
+                app:icon="@drawable/ic_web" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/web_browser"
                 style="?attr/materialIconButtonStyle"

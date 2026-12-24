@@ -98,6 +98,8 @@
     <string name="set_background_colour">Background colour</string>
     <string name="set_pure_black">Pure black (AMOLED)</string>
     <string name="set_pure_black_summary">Black instead of dark grey backgrounds in the dark theme</string>
+    <string name="set_google_native">Google results in Quesel\'s own layout (experimental)</string>
+    <string name="set_google_native_summary">Reads Google\'s image search page and shows its results in the panel, like Circle to Search does. If Google changes the page, the page itself is shown</string>
     <string name="set_page_theme">Match search pages to the theme (experimental)</string>
     <string name="set_page_theme_summary">Repaints the background of search and AI chat pages in the panel with the app\'s colour. Only the look changes; some sites may look odd</string>
     <string name="set_option_style">Option style</string>

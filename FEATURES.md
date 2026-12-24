@@ -231,11 +231,13 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Image search** | Google Lens, Bing Visual Search, Yandex Images, TinEye, Custom | Google Lens |
 | **Provider order** | drag to reorder the five providers | Google Lens, Bing Visual Search, Yandex Images, TinEye, Custom |
 | **If the upload fails, try the next provider in the order** | on, off | off |
+| **Google results in Quesel's own layout (experimental)** | on, off | off |
 | **Custom image search endpoint** | multipart POST URL that answers with a redirect | empty |
 | **Custom endpoint file field** | field name for the image file | image |
 | **Uploaded image size (longest side)** | 256–2048 px, steps of 64 px | 1024 px |
 | **Uploaded JPEG quality** | 40–95%, steps of 1% | 80% |
 
+- **Google results in Quesel's own layout** shows Google's results as a list in the panel, like Circle to Search does: the AI Overview with its sources, picture matches in columns, web results and Google's tabs. Quesel reads them from Google's page, which loads behind the list; a button next to **Open in browser** switches between the two. A picture opens its site directly. When the page cannot be read, the page itself is shown; **AI Mode** always is.
 - The fallback tries only the next provider and only when no provider chip was picked; **Custom image search endpoint** must answer the multipart POST with a redirect, and **Custom endpoint file field** names the form field; a Google consent page is shown and the upload retried with the same provider after it is answered.
 - Privacy: the selection leaves the device only for this action, to the chosen provider; the result page loads in the WebView or browser per **Show result pages**; image searches appear in History.
 
