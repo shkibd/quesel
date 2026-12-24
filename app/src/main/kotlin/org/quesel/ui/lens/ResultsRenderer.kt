@@ -12,6 +12,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textview.MaterialTextView
 import org.quesel.R
+import org.quesel.core.audio.Song
 import org.quesel.ml.Code
 import org.quesel.net.WebResult
 import org.quesel.ui.EntityFinder
@@ -99,6 +100,20 @@ class ResultsRenderer(
             inner.addView(row)
         }
         if (open) raise()
+    }
+
+    /** A song a sound search named: its title large, then artist and album. */
+    fun songCard(song: Song) {
+        val inner = card()
+        inner.addView(textView(song.title, com.google.android.material.R.attr.textAppearanceTitleLarge).apply {
+            setTextIsSelectable(true); keepText()
+        })
+        if (song.artist.isNotEmpty()) inner.addView(textView(song.artist, com.google.android.material.R.attr.textAppearanceBodyLarge))
+        if (song.album.isNotEmpty() && song.album != song.title) inner.addView(textView(song.album,
+            com.google.android.material.R.attr.textAppearanceBodyMedium, com.google.android.material.R.attr.colorOnSurfaceVariant))
+        inner.addView(buttonRow(inner).apply {
+            addView(button(context.getString(R.string.ov_copy), R.drawable.ic_copy) { copy(song.query) })
+        })
     }
 
     fun webResult(w: WebResult) {

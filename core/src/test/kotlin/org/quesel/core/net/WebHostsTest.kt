@@ -15,4 +15,13 @@ class WebHostsTest {
                 assertEquals("google.$end strict=$strict", false, stays("https://www.google.$end/search?q=x", strict))
         }
     }
+
+    @Test
+    fun theSoundSearchPageStaysInThePanel() {
+        for (strict in listOf(false, true)) {
+            assertEquals(true, stays("https://aha-music.com/upload", strict))
+            assertEquals(false, stays("https://notaha-music.com/upload", strict))
+            assertEquals(false, stays("https://aha-music.com.example/upload", strict))
+        }
+    }
 }

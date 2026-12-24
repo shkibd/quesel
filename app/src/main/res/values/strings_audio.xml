@@ -2,9 +2,12 @@
 <resources>
     <!-- Settings: Sound -->
     <string name="set_sound">Sound</string>
-    <string name="set_sound_summary">Capture what is playing or the microphone</string>
-    <string name="set_sound_capture">Capture</string>
-    <string name="set_audio_source">Capture source</string>
+    <string name="set_sound_summary">Find out what song is playing</string>
+    <string name="set_sound_capture">Sound search</string>
+    <string name="set_sound_about">How songs are found</string>
+    <string name="set_sound_about_summary">Tap the note in the search bar while a song plays. Your phone makes a fingerprint of up to 12 seconds, and only that goes to Shazam, without your location. This is not an official Shazam service, so it can stop working. If it finds nothing, you can give the recording itself to the AHA Music website.</string>
+    <string name="set_song">Song</string>
+    <string name="set_audio_source">Listen to</string>
     <string name="set_audio_test">Test capture</string>
     <string name="set_audio_test_summary">Records 5 seconds through the chosen source</string>
 
@@ -40,4 +43,26 @@
     <string name="audio_test_silent">Recorded %1$.1f s, silent</string>
     <string name="audio_test_failed">Capture failed: %1$s</string>
     <string name="audio_test_not_started">The capture did not start</string>
+
+    <!-- Sound search in the overlay -->
+    <string name="ov_sound_action">Find this song</string>
+    <string name="ov_sound_disabled">Sound search is disabled in settings</string>
+    <string name="ov_sound_allow">Waiting for your permission to record…</string>
+    <string name="ov_sound_listening">Listening…</string>
+    <string name="ov_sound_listening_playback">Keep the song playing on this phone. Only a fingerprint of the sound is sent to Shazam.</string>
+    <string name="ov_sound_listening_mic">Hold the phone near the music. Only a fingerprint of the sound is sent to Shazam.</string>
+    <string name="ov_sound_playback">This phone</string>
+    <string name="ov_sound_mic">Microphone</string>
+    <string name="ov_sound_again">Listen again</string>
+    <string name="ov_sound_sent">Found with a fingerprint sent to Shazam</string>
+    <string name="ov_sound_no_match">No song found. A clearer part of the song can help.</string>
+    <string name="ov_sound_silent_playback">No sound was heard. Nothing is playing, or the app does not let others record it: try the microphone.</string>
+    <string name="ov_sound_silent_mic">No sound was heard. Hold the phone nearer to the music.</string>
+    <string name="ov_shazam">Shazam</string>
+    <string name="ov_youtube">YouTube</string>
+    <string name="ov_web_search">Web search</string>
+    <string name="ov_aha_music">AHA Music</string>
+    <string name="ov_try_aha">Send recording to AHA Music</string>
+    <string name="ov_aha_changed">AHA Music did not take the recording. The page may have changed.</string>
+    <string name="ov_aha_start">AHA Music has the recording: tap its search button</string>
 </resources>

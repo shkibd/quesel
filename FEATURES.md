@@ -309,8 +309,12 @@ In **Overlay**:
 - **Scrolling pace**: **Normal** waits 0.9 s after each scroll; **Slow, for pages that load as they scroll** waits 2 s.
 
 ## Sound
-Capturing sound is in place, searching with it is not yet: the page only tests a capture.
-- **Capture source**: **Playback (what is playing)** (default) or **Microphone**.
+The note in the search bar, or **Find this song** in the panel, names the song that is playing.
+- **This phone** records what the phone plays (Android asks each time; some apps do not allow it) and **Microphone** records the room. It listens for 5 seconds, and up to 11 when the first try finds nothing.
+- The phone makes a fingerprint of the recording and sends only that to Shazam, without a location. The lookup is not an official Shazam service and can stop working.
+- The result offers Shazam's page, a YouTube search, a web search and a copy, and is kept in the history.
+- **Send recording to AHA Music** gives the recording itself to the AHA Music website, shown in the panel. Nothing goes there without this tap.
+- **Listen to** in **Sound** picks what a search starts with: **Playback (what is playing)** (default) or **Microphone**. **Sound search** in **Network and privacy** limits it to Wi-Fi or turns it off, which also hides the note.
 - **Test capture** records 5 seconds through the chosen source; the audio stays in memory.
 
 ## Network and privacy
@@ -321,6 +325,7 @@ Capturing sound is in place, searching with it is not yet: the page only tests a
 | **Web search** | Allowed, Unmetered networks only, Blocked | Allowed |
 | **Image search uploads** | Allowed, Unmetered networks only, Blocked | Allowed |
 | **Online text recognition** | Allowed, Unmetered networks only, Blocked | Allowed |
+| **Sound search** | Allowed, Unmetered networks only, Blocked | Allowed |
 | **Online translation** | Allowed, Unmetered networks only, Blocked | Allowed |
 | **AI assistant and chats** | Allowed, Unmetered networks only, Blocked | Allowed |
 | **Model downloads** | Allowed, Unmetered networks only, Blocked | Unmetered networks only |
@@ -339,6 +344,7 @@ Capturing sound is in place, searching with it is not yet: the page only tests a
 - **Web search**: the query goes to the chosen provider; an in-app result page then loads from that provider.
 - **Image search**: the cropped, downscaled, re-encoded JPEG goes to the chosen reverse image search provider.
 - **Online text recognition**: the screenshot or selection JPEG goes to Google Cloud Vision, only when the On device / Online switch is on and a Google Cloud key is set.
+- **Sound search**: a fingerprint of the recording goes to Shazam; the recording itself goes to AHA Music only with **Send recording to AHA Music**.
 - **Online translation**: the text goes to DeepL, Google Cloud Translation, Microsoft Translator, LibreTranslate or the AI endpoint; the fallback can also send it; Google Translate (web) puts the text in the page URL.
 - **AI assistant**: the selected image or images and the question go to Duck.ai, Ask Brave or the custom endpoint; AI chat pages are third-party pages in the app's WebView.
 - **Blocklists**: the configured list URLs are fetched only with **Update lists** or when a preset is added.

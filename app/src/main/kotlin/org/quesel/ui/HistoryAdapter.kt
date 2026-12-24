@@ -198,6 +198,7 @@ class HistoryAdapter(
         HistoryKind.AI -> R.drawable.ic_ai
         HistoryKind.TRANSLATE, HistoryKind.TRANSLATE_SCREEN -> R.drawable.ic_translate
         HistoryKind.CODE -> R.drawable.ic_qr
+        HistoryKind.SOUND -> R.drawable.ic_music
     }
 
     private fun titleFor(ctx: android.content.Context, kind: HistoryKind) = when (kind) {
@@ -208,6 +209,7 @@ class HistoryAdapter(
         HistoryKind.TRANSLATE -> ctx.getString(R.string.set_translation)
         HistoryKind.TRANSLATE_SCREEN -> ctx.getString(R.string.set_screen_translation)
         HistoryKind.CODE -> ctx.getString(R.string.set_code)
+        HistoryKind.SOUND -> ctx.getString(R.string.set_song)
     }
 
     private fun providerLabel(ctx: android.content.Context, entry: HistoryEntry): String = when (entry.kind) {
@@ -215,6 +217,7 @@ class HistoryAdapter(
         HistoryKind.IMAGE, HistoryKind.IMAGE_TEXT -> Engines.IMAGE_NAMES[entry.provider] ?: entry.provider
         HistoryKind.TRANSLATE, HistoryKind.TRANSLATE_SCREEN -> Engines.TRANSLATOR_NAMES[entry.provider]
             ?: if (entry.provider == "gt") ctx.getString(R.string.set_google_translate) else entry.provider.replaceFirstChar { it.uppercase() }
+        HistoryKind.SOUND -> ctx.getString(R.string.ov_shazam)
         HistoryKind.AI -> entry.provider.ifBlank { ctx.getString(R.string.set_ai) }
         HistoryKind.CODE -> ctx.getString(R.string.set_code) + if (entry.provider.isNotBlank()) " · " + entry.provider.replace('_', ' ') else ""
     }

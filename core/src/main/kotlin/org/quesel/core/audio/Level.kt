@@ -11,6 +11,9 @@ import kotlin.math.sqrt
 object Level {
     /** 16-bit full scale. [Short.MIN_VALUE] is one step larger in magnitude; the peak clamps it. */
     private const val FULL_SCALE = 32_768.0
+    private const val HALF_SCALE = 16_384
+    /** 60 dB: beyond it only the converter's own noise is left to raise. */
+    private const val MAX_GAIN = 1_000f
 
     fun rmsDbfs(samples: ShortArray, off: Int = 0, len: Int = samples.size - off): Double {
         require(off >= 0 && len >= 0 && off + len <= samples.size) { "range outside the array" }
@@ -30,6 +33,19 @@ object Level {
         for (i in off until off + len) peak = maxOf(peak, abs(samples[i].toInt()))
         if (peak == 0) return Double.NEGATIVE_INFINITY
         return 20.0 * log10(peak / FULL_SCALE)
+    }
+
+    /**
+     * [samples] with a quiet recording raised to half of full scale. A fingerprint keeps only what
+     * stands out from a fixed floor, so a quiet recording of the same sound would lose most of it.
+     */
+    fun raised(samples: ShortArray): ShortArray {
+        var peak = 0
+        for (s in samples) peak = maxOf(peak, abs(s.toInt()))
+        if (peak == 0 || peak >= HALF_SCALE) return samples
+        val gain = minOf(HALF_SCALE.toFloat() / peak, MAX_GAIN)
+        // The peak lands on half scale at most: no sample can overflow.
+        return ShortArray(samples.size) { (samples[it] * gain).toInt().toShort() }
     }
 
     /** Whether the chunk's peak is below [thresholdDbfs] (a silent room, not speech or music). */

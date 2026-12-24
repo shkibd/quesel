@@ -27,7 +27,8 @@ data class OverlayModes(
 /** What a result page shows; [feature] is the network setting its page loads under. */
 enum class ResultKind(val id: String, val feature: org.quesel.core.net.Feature) {
     IMAGE("image", org.quesel.core.net.Feature.IMAGE), TEXT("text", org.quesel.core.net.Feature.SEARCH),
-    TRANSLATE("translate", org.quesel.core.net.Feature.TRANSLATE), CHAT("chat", org.quesel.core.net.Feature.AI);
+    TRANSLATE("translate", org.quesel.core.net.Feature.TRANSLATE), CHAT("chat", org.quesel.core.net.Feature.AI),
+    SOUND("sound", org.quesel.core.net.Feature.SOUND);
 
     companion object {
         /** The enum for a stored/extra string; [TEXT] when an old value is unknown. */

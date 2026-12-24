@@ -13,6 +13,7 @@ below keeps its own license.
 | — opencv-mobile 4.14.0 (OpenCV core and imgproc) | Apache-2.0 | github.com/nihui/opencv-mobile, release v38 |
 | — Tesseract 5.5.1 | Apache-2.0 | github.com/tesseract-ocr/tesseract |
 | — Leptonica 1.87.0 | BSD-2-Clause | github.com/DanBloomberg/leptonica |
+| SongRec's audio fingerprint (marin-m and contributors), rewritten in Kotlin | GPL-3.0-or-later | github.com/marin-m/SongRec; `core/src/main/kotlin/org/quesel/core/audio/ShazamSignature.kt` |
 | CLD3 (Compact Language Detector v3, Google) | Apache-2.0 | github.com/google/cld3 at `b48dc465`, converted with `tools/cld3/convert.py` |
 | bergamot-translator (Mozilla / browsermt) | MPL-2.0 | github.com/browsermt/bergamot-translator at the commit pinned in `tools/bergamot/build-android.sh`, with the build fixes in `tools/bergamot/scripts/` |
 | — Marian (in bergamot-translator) | MIT | |

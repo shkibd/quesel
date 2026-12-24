@@ -88,7 +88,7 @@ class ChatActions(private val activity: LensActivity) {
         }, watch = watch, dropped = { ChatHandoff.release(it.token) }) { r ->
             r.onSuccess { prepared ->
                 val w = panel.web ?: run { ChatHandoff.release(prepared.token); return@onSuccess }
-                panel.setChatFill(ChatSites.Fill(w, site, prepared) { state ->
+                panel.setChatFill(ChatSites.Fill(w, site.host, prepared) { state ->
                     if (state != "sent") { activity.notify(ChatSites.problem(state, site)); return@Fill }
                     // Keep the conversation's address (when the page moved) for a return to the area.
                     panel.setPage(ResultKind.CHAT, ChatProviders.pairs(), site.id, w.url ?: site.url, pick = pagePick)

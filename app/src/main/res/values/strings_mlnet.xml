@@ -17,6 +17,9 @@
     <string name="net_yandex_rejected">Yandex did not accept the image (HTTP %1$d)</string>
     <string name="net_tineye_rejected">TinEye did not accept the image (HTTP %1$d)</string>
     <string name="net_lens_rejected">Google Lens did not accept the image (HTTP %1$d)</string>
+    <string name="net_shazam_busy">Shazam refused: too many searches. Try again in a while.</string>
+    <string name="net_shazam_refused">Shazam did not answer the search (HTTP %1$d)</string>
+    <string name="net_shazam_changed">Shazam sent an answer Quesel does not understand</string>
     <string name="net_no_custom_endpoint">No custom endpoint configured</string>
     <string name="net_custom_no_redirect">Custom endpoint returned no redirect (HTTP %1$d)</string>
     <string name="net_custom_bad_redirect">Custom endpoint redirected to an address that cannot be shown</string>

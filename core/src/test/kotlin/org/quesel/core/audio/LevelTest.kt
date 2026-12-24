@@ -1,6 +1,7 @@
 package org.quesel.core.audio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,5 +42,16 @@ class LevelTest {
     fun rangesAreChecked() {
         val s = ShortArray(4) { 1 }
         assertEquals(Level.rmsDbfs(s, 1, 3), Level.rmsDbfs(s.copyOfRange(1, 4)), 0.0)
+    }
+
+    @Test
+    fun aQuietRecordingIsRaisedToHalfScale() {
+        val raised = Level.raised(shortArrayOf(100, -200, 50))
+        assertEquals(listOf(8_192, -16_384, 4_096), raised.map { it.toInt() })
+        // The gain has a limit, and a loud or empty recording is left alone.
+        assertEquals(listOf(1_000, -1_000), Level.raised(shortArrayOf(1, -1)).map { it.toInt() })
+        val loud = shortArrayOf(Short.MIN_VALUE, 3)
+        assertSame(loud, Level.raised(loud))
+        assertEquals(0, Level.raised(ShortArray(0)).size)
     }
 }

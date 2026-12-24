@@ -105,6 +105,7 @@ class ChromeController(private val activity: LensActivity) {
             Triple(activity.getString(R.string.ov_text), R.drawable.ic_text) { activity.modes.check(R.id.mode_text) },
             Triple(activity.getString(R.string.ov_translate), R.drawable.ic_translate) { activity.modes.check(R.id.mode_translate) },
             Triple(activity.getString(R.string.ov_search_screen_action), R.drawable.ic_image_search) { activity.actions.searchImage(ImageSearchRequest.WholeScreen) },
+            Triple(activity.getString(R.string.ov_sound_action), R.drawable.ic_music) { activity.sound.start() },
         )
         activity.renderer.note(activity.getString(R.string.ov_select_hint))
     }
@@ -299,8 +300,13 @@ class ChromeController(private val activity: LensActivity) {
         search.setNavigationOnClickListener { openSearch() }
         search.menu.findItem(R.id.float_search_image)?.setIcon(org.quesel.ui.ScreenButton.icon())
             ?.setTitle(org.quesel.ui.ScreenButton.label())
+        search.menu.findItem(R.id.float_search_sound)?.isVisible = Prefs.policy(org.quesel.core.net.Feature.SOUND) != org.quesel.core.net.Policy.OFF
         search.setOnMenuItemClickListener { item ->
-            if (item.itemId == R.id.float_search_image) { screenAction(); true } else false
+            when (item.itemId) {
+                R.id.float_search_image -> { screenAction(); true }
+                R.id.float_search_sound -> { activity.sound.start(); true }
+                else -> false
+            }
         }
         // The flat arrow centred under the bar hides the controls (the default) or pulls the full
         // box up; an upward swipe on it always opens the panel.

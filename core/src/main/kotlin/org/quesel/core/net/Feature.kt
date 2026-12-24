@@ -11,6 +11,7 @@ enum class Feature(val key: String) {
     AI("ai"),
     MODELS("models"),
     OCR("ocr"),
+    SOUND("sound"),
     ;
 
     companion object {

@@ -9,7 +9,7 @@ class FeatureTest {
     fun everyStoredKeyRoundTrips() {
         for (f in Feature.entries) assertEquals(f, Feature.of(f.key))
         for (p in Policy.entries) assertEquals(p, Policy.of(p.wire))
-        assertEquals(listOf("search", "image", "translate", "ai", "models", "ocr"), Feature.entries.map { it.key })
+        assertEquals(listOf("search", "image", "translate", "ai", "models", "ocr", "sound"), Feature.entries.map { it.key })
         assertEquals(listOf("off", "wifi", "any"), Policy.entries.map { it.wire })
     }
 

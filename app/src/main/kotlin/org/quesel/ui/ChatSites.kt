@@ -148,10 +148,10 @@ object ChatSites {
     """.trimIndent()
 
     /**
-     * Runs [script] on every page of [site] that [web] finishes loading, until the script reports
+     * Runs [prepared]'s script on every page of [host] that [web] finishes loading, until the script reports
      * that it sent or gave up; [done] gets "sent" or the reason. Pages of other hosts get nothing.
      */
-    class Fill(private val web: WebView, val site: Site, private val prepared: Prepared, private val done: (String) -> Unit) {
+    class Fill(private val web: WebView, private val host: String, private val prepared: Prepared, private val done: (String) -> Unit) {
         private var over = false
         private var polling = false
         private val start = SystemClock.elapsedRealtime()
@@ -161,7 +161,7 @@ object ChatSites {
             if (over || url == null) return
             // A redirect can change the host's case; only an HTTPS page of this site gets the script.
             val page = Uri.parse(url)
-            if (page.scheme?.lowercase() != "https" || !page.host.equals(site.host, ignoreCase = true)) return
+            if (page.scheme?.lowercase() != "https" || !page.host.equals(host, ignoreCase = true)) return
             web.evaluateJavascript(prepared.script, null)
             if (!polling) { polling = true; poll() }
         }

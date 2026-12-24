@@ -43,6 +43,7 @@ import org.quesel.ui.lens.ResultsRenderer
 import org.quesel.ui.lens.SelectionAnswer
 import org.quesel.ui.lens.SelectionController
 import org.quesel.ui.lens.ShareActions
+import org.quesel.ui.lens.SoundSearch
 import org.quesel.ui.lens.TapSelection
 import org.quesel.ui.lens.WorkController
 
@@ -121,6 +122,7 @@ class LensActivity : AppCompatActivity() {
     internal lateinit var actions: LensActions
     internal lateinit var chatActions: ChatActions
     internal lateinit var share: ShareActions
+    internal val sound by lazy { SoundSearch(this) }
     internal lateinit var chrome: ChromeController
     internal lateinit var workCtl: WorkController
     /** The pending live-translation hand-over runnable; a second start replaces it. */

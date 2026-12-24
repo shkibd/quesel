@@ -16,6 +16,8 @@
             app:iconSpaceReserved="false" app:title="@string/set_image_search_uploads" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="net_ocr" app:defaultValue="any" app:entries="@array/policy_names" app:entryValues="@array/policy_values"
             app:iconSpaceReserved="false" app:title="@string/set_online_ocr" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="net_sound" app:defaultValue="any" app:entries="@array/policy_names" app:entryValues="@array/policy_values"
+            app:iconSpaceReserved="false" app:title="@string/set_sound_search" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="net_translate" app:defaultValue="any" app:entries="@array/policy_names" app:entryValues="@array/policy_values"
             app:iconSpaceReserved="false" app:title="@string/set_online_translation" app:useSimpleSummaryProvider="true" />
         <ListPreference app:key="net_ai" app:defaultValue="any" app:entries="@array/policy_names" app:entryValues="@array/policy_values"

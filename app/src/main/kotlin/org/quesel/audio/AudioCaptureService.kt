@@ -34,8 +34,9 @@ import org.quesel.runSafely
  * state. If the permission is gone, the service starts with the one declared type that does not
  * need it (media projection), reports the failure and stops at once.
  *
- * It stops when the user taps Stop, when the projection is revoked, or when a [AudioTest] run's
- * seconds are up. [AudioCaptureHolder] exposes the running capture to in-process callers.
+ * It stops when the user taps Stop, when the projection is revoked, when a [AudioTest] run's
+ * seconds are up, or when the sound search it records for ended.
+ * [AudioCaptureHolder] exposes the running capture to in-process callers.
  */
 class AudioCaptureService : Service() {
     companion object {
@@ -45,9 +46,13 @@ class AudioCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "org.quesel.audio.extra.RESULT_CODE"
         const val EXTRA_RESULT_DATA = "org.quesel.audio.extra.RESULT_DATA"
         const val EXTRA_TEST_SECONDS = "org.quesel.audio.extra.TEST_SECONDS"
+        /** The [AudioCaptureHolder.search] this capture belongs to. */
+        const val EXTRA_SEARCH = "org.quesel.audio.extra.SEARCH"
 
         private const val CHANNEL = "audio_capture"
         private const val NOTIFICATION_ID = 0x51E2
+        /** A sound search is over long before; a recording nobody ended must not go on. */
+        private const val SEARCH_LIMIT_MS = 30_000L
     }
 
     private var capture: AudioCapture? = null
@@ -56,6 +61,8 @@ class AudioCaptureService : Service() {
     @Volatile private var stopping = false
     private var testSeconds = 0
     private var testTimerArmed = false
+    private var search = 0L
+    private val searchLimit = Runnable { finish() }
 
     /** A callback that belongs to [mp] only, so an older revoked projection cannot end a newer run. */
     private fun callbackFor(mp: MediaProjection) = object : MediaProjection.Callback() {
@@ -91,6 +98,7 @@ class AudioCaptureService : Service() {
         stopCapture()
         stopping = false
         testSeconds = intent.getIntExtra(EXTRA_TEST_SECONDS, 0).coerceAtLeast(0)
+        search = intent.getLongExtra(EXTRA_SEARCH, 0)
         AudioCaptureHolder.failure = null
         AudioCaptureHolder.lastTest = null
         val kind = AudioSourceKind.of(intent.getStringExtra(EXTRA_SOURCE)) ?: AudioSourceKind.PLAYBACK
@@ -107,6 +115,11 @@ class AudioCaptureService : Service() {
             AudioCaptureHolder.failure = reason
             toast(getString(reason.messageRes()))
             stopSelf()
+            return START_NOT_STICKY
+        }
+        // The search ended while the service started; it had to reach the foreground first.
+        if (search != 0L && AudioCaptureHolder.search != search) {
+            finish()
             return START_NOT_STICKY
         }
         if (!permitted) {
@@ -136,8 +149,9 @@ class AudioCaptureService : Service() {
         }
         val cap = AudioCapture(applicationContext, source) { state -> onCaptureState(state) }
         capture = cap
-        AudioCaptureHolder.capture = cap
+        AudioCaptureHolder.publish(cap, search)
         cap.start()
+        if (search != 0L) App.main.postDelayed(searchLimit, SEARCH_LIMIT_MS)
         return START_NOT_STICKY
     }
 
@@ -166,7 +180,8 @@ class AudioCaptureService : Service() {
 
     private fun fail(reason: AudioFailure) {
         AudioCaptureHolder.failure = reason
-        toast(getString(reason.messageRes()))
+        // A sound search shows the reason in its panel.
+        if (search == 0L) toast(getString(reason.messageRes()))
         finish()
     }
 
@@ -181,6 +196,7 @@ class AudioCaptureService : Service() {
     /** Stops the capture and the projection, and removes it from the process-wide holder. */
     private fun stopCapture() {
         App.main.removeCallbacks(testDone)
+        App.main.removeCallbacks(searchLimit)
         testTimerArmed = false
         val cap = capture
         capture = null

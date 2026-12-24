@@ -32,7 +32,7 @@ tasks.test {
     systemProperty("quesel.ocrEval", ocrEval.getOrElse("false"))
     for (key in listOf(
         "quesel.ocrEval.configs", "quesel.ocrEval.limit", "quesel.ocrEval.screens",
-        "quesel.ocrEvalOut", "quesel.ocrEval.verbose", "quesel.ocrEval.profile",
+        "quesel.ocrEvalOut", "quesel.ocrEval.verbose", "quesel.ocrEval.profile", "quesel.audioSample",
     )) {
         providers.systemProperty(key).orNull?.let { systemProperty(key, it) }
     }

@@ -112,7 +112,7 @@ class StoredEnumCompatVerifyTest {
     @Test
     fun networkAndProviderIdsKeepTheBaseStrings() {
         // Base Net constants: SEARCH IMAGE TRANSLATE AI MODELS OCR.
-        assertEquals(listOf("search", "image", "translate", "ai", "models", "ocr"), Feature.entries.map { it.key })
+        assertEquals(listOf("search", "image", "translate", "ai", "models", "ocr"), Feature.entries.map { it.key }.filter { it != "sound" }) // added later
         assertEquals(listOf("off", "wifi", "any"), Policy.entries.map { it.wire })
         // Base Engines.TRANSLATORS / IMAGE_ENGINES / text_engine_values / image_engine_values.
         assertEquals(listOf("local", "deepl", "google", "microsoft", "libretranslate", "ai"),

@@ -11,7 +11,8 @@ enum class HistoryKind(val wire: String) {
     AI("ai"), // AI question
     TRANSLATE("translate"), // translation of a selection
     TRANSLATE_SCREEN("translate_screen"), // translation of the whole screen
-    CODE("code"); // a QR/barcode result was opened
+    CODE("code"), // a QR/barcode result was opened
+    SOUND("sound"); // a song named by a sound search
 
     companion object {
         fun of(wire: String?): HistoryKind? = entries.firstOrNull { it.wire == wire }

@@ -262,8 +262,9 @@ class HistoryActivity : AppCompatActivity() {
         // Uri keeps the scheme as written: an imported "HTTPS://" entry is a web address too.
         val scheme = uri.scheme?.lowercase()
         val isWeb = scheme == "https" || (scheme == "http" && Net.isLocalHost(uri.host.orEmpty()))
+        // A scanned web link or a song's page: other sites belong in the browser.
+        if ((entry.kind == HistoryKind.CODE || entry.kind == HistoryKind.SOUND) && url.isNotEmpty() && isWeb) { openBrowser(url); return }
         if (entry.kind == HistoryKind.CODE) {
-            if (url.isNotEmpty() && isWeb) { openBrowser(url); return } // a scanned web link, as before
             // The same action the overlay's QR card offers (dial, mail, maps, messaging); a code
             // with any other scheme has none, so it is copied and the user is told.
             val action = EntityFinder.forCode(entry.text.ifBlank { url }).firstOrNull()
@@ -308,6 +309,7 @@ class HistoryActivity : AppCompatActivity() {
         HistoryKind.TRANSLATE, HistoryKind.TRANSLATE_SCREEN -> Feature.TRANSLATE
         HistoryKind.AI -> Feature.AI
         HistoryKind.TEXT -> Feature.SEARCH
+        HistoryKind.SOUND -> Feature.SOUND
         HistoryKind.CODE -> Feature.SEARCH // opening a code can load a search page
     }
 
