@@ -126,6 +126,11 @@ internal class LiveSoundBar(svc: Context, private val onSource: (AudioSourceKind
         b.contentDescription = words; b.tooltipText = words
     }
 
+    private fun least(b: MaterialButton, width: Int) {
+        val w = maxOf(width, context.dp(48))
+        b.minWidth = w; b.minimumWidth = w
+    }
+
     private fun say(main: String, sub: String?) {
         text.isVisible = true
         title.maxLines = if (sub == null) 4 else 2
@@ -143,7 +148,14 @@ internal class LiveSoundBar(svc: Context, private val onSource: (AudioSourceKind
         if (sources.isVisible) {
             // The source that is not picked loses its word first, then Start, whose dot says enough.
             val picked = sources.checkedButtonId
+            val widest = listOf(phone to R.string.ov_sound_playback, mic to R.string.ov_sound_mic).maxOf { (b, name) ->
+                label(b, true, name); least(b, 0)
+                b.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED); b.measuredWidth
+            }
             for (words in Words.entries) {
+                // With one source named, the bar must stay as wide whichever that is.
+                val alone = words == Words.PICKED || words == Words.PICKED_ONLY
+                least(phone, if (alone && picked == phone.id) widest else 0); least(mic, if (alone && picked == mic.id) widest else 0)
                 label(record, words <= Words.PICKED, R.string.ov_sound_start)
                 label(phone, words == Words.ALL || (words != Words.NONE && picked == phone.id), R.string.ov_sound_playback)
                 label(mic, words == Words.ALL || (words != Words.NONE && picked == mic.id), R.string.ov_sound_mic)

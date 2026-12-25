@@ -71,7 +71,7 @@
                         android:textColor="?attr/colorOnSurfaceVariant" />
                 </LinearLayout>
 
-                <com.google.android.material.button.MaterialButtonToggleGroup
+                <org.quesel.ui.SlidingSwitch
                     android:id="@+id/live_sound_sources"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -83,36 +83,16 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/live_sound_phone"
-                        style="?attr/borderlessButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:backgroundTint="@color/tile_bg"
-                        android:insetTop="4dp"
-                        android:insetBottom="4dp"
-                        android:maxLines="1"
-                        android:minWidth="48dp"
-                        android:paddingHorizontal="12dp"
+                        style="@style/Widget.Quesel.SwitchButton"
                         android:text="@string/ov_sound_playback"
-                        android:textColor="@color/mode_fg"
-                        app:icon="@drawable/ic_device"
-                        app:iconTint="@color/mode_fg" />
+                        app:icon="@drawable/ic_device" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/live_sound_mic"
-                        style="?attr/borderlessButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:backgroundTint="@color/tile_bg"
-                        android:insetTop="4dp"
-                        android:insetBottom="4dp"
-                        android:maxLines="1"
-                        android:minWidth="48dp"
-                        android:paddingHorizontal="12dp"
+                        style="@style/Widget.Quesel.SwitchButton"
                         android:text="@string/ov_sound_mic"
-                        android:textColor="@color/mode_fg"
-                        app:icon="@drawable/ic_mic"
-                        app:iconTint="@color/mode_fg" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                        app:icon="@drawable/ic_mic" />
+                </org.quesel.ui.SlidingSwitch>
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/live_sound_record"

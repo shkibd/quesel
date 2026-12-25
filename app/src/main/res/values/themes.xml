@@ -111,6 +111,25 @@
     <style name="TextAppearance.Quesel.CompactOption.Selected">
         <item name="android:textStyle">bold</item>
     </style>
+    <!-- A choice of a SlidingSwitch, which draws the filled shape behind the picked one. -->
+    <style name="Widget.Quesel.SwitchButton" parent="Widget.Material3.Button.TextButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:insetTop">4dp</item>
+        <item name="android:insetBottom">4dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:textColor">@color/mode_fg</item>
+        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconTint">@color/mode_fg</item>
+    </style>
+    <!-- Over the screenshot it shares a line with the round buttons, also on a narrow screen. -->
+    <style name="Widget.Quesel.SwitchButton.Small">
+        <item name="android:textAppearance">?attr/textAppearanceLabelMedium</item>
+    </style>
     <!-- Quick setup cards: a padded column, an icon title and a supporting line. -->
     <style name="Widget.Quesel.SetupCardBody" parent="">
         <item name="android:layout_width">match_parent</item>

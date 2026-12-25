@@ -6,4 +6,8 @@
         <attr name="sliderStep" format="integer" />
         <attr name="unit" format="string" />
     </declare-styleable>
+    <declare-styleable name="SlidingSwitch">
+        <!-- Names only the picked button where there is no room for all the words. -->
+        <attr name="shortens" format="boolean" />
+    </declare-styleable>
 </resources>

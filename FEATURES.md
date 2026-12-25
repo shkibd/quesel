@@ -94,7 +94,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Haptic feedback** | on, off | on |
 | **Search results open at** | Half height (pull up for more), Full height | Half height (pull up for more) |
 
-- **When activated** is the start mode for captures that do not name one; **Text / Translate switch** shows the mode switch; **On device / Online switch** chooses online or on-device recognition and translation per use.
+- **When activated** is the start mode for captures that do not name one; **Text / Translate switch** shows the mode switch; **On device / Online switch** chooses online or on-device recognition and translation per use. Where both do not fit beside the round buttons, they show icons, and only the picked source its name.
 - **After selecting a region** runs automatically; **Nothing** shows only the actions; QR and barcode scanning still runs alongside text reading, while the whole-screen scan is separate.
 - **Panel style** is a bottom panel or a floating bar that grows into the panel; **Show the panel when opened** off leaves the bottom clear; **Close button** off leaves the back gesture; **Settings button in the overlay** adds a gear that opens settings and closes the overlay; **Search results open at** sets in-app height (browser Custom Tab half height when chosen and supported).
 - **Haptic feedback** covers opening, lasso start and finish, selection snapping and word crossing, following system touch feedback.
