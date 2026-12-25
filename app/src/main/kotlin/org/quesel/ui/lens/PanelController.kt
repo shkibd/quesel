@@ -25,7 +25,6 @@ import org.quesel.ui.dp
 import org.quesel.ui.emphasizedEasing
 import org.quesel.ui.motionDuration
 import org.quesel.ui.motionEasing
-import org.quesel.ui.options
 import org.quesel.ui.releaseWeb
 import java.util.Locale
 /**
@@ -296,7 +295,8 @@ class PanelController(
     /** Shows a provider row; the caller decides whether a page or a result card sits under it. */
     fun showProviders(providers: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
         consent.provider(current)
-        providerRow = { cur -> activity.findViewById<ViewGroup>(R.id.providers).options(activity, providers.map { (id, name) -> Opt.Toggle(name, null, id == cur) { if (id != cur) onPick(id) } }) }
+        val kind = webKind ?: return
+        providerRow = { cur -> activity.findViewById<ViewGroup>(R.id.providers).providerRow(kind, providers.map { (id, name) -> Provider(id, Opt.Toggle(name, null, id == cur) { if (id != cur) onPick(id) }) }) }
         providerRow?.invoke(current)
         activity.findViewById<View>(R.id.web_bar).visibility = View.VISIBLE
     }

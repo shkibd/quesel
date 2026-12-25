@@ -171,6 +171,7 @@ internal class SettingsBackup(private val f: SectionFragment) {
         val steps = CleanupSteps(listOf(
             App.instance.getString(R.string.set_reset_cleanup_keys) to { AiEndpoints.forgetAllKeys() },
             App.instance.getString(R.string.set_reset_cleanup_blocklists) to { deleteDownloadedBlocklists() },
+            App.instance.getString(R.string.set_reset_cleanup_icons) to { ProviderIcons.forgetPictures() },
         ))
         return if (names.isEmpty()) steps.run() else steps.retry(names)
     }

@@ -50,12 +50,15 @@ internal fun ViewGroup.options(ctx: Context, items: List<Opt>) {
             g as ViewGroup
             for (i in 0 until g.childCount) {
                 val v = g.getChildAt(i).takeIf { it.tag == SEPARATOR } ?: continue
-                val lone = i == 0 || i == g.childCount - 1 || g.getChildAt(i - 1).top != v.top || g.getChildAt(i + 1).top != v.top
+                val lone = i == 0 || i == g.childCount - 1 || !g.getChildAt(i - 1).beside(v) || !g.getChildAt(i + 1).beside(v)
                 v.visibility = if (lone) android.view.View.INVISIBLE else android.view.View.VISIBLE
             }
         }
     }
 }
+
+/** On the same line: a separator can be lower or higher than the words beside it. */
+private fun android.view.View.beside(other: android.view.View) = top < other.bottom && bottom > other.top
 
 /** Updates an existing row of the same shape; false when the views do not fit the items. */
 private fun reuse(group: ViewGroup, items: List<Opt>, compact: Boolean): Boolean {
@@ -116,10 +119,11 @@ private fun Context.compactLabel(o: Opt): TextView {
 /** Selected compact options use the emphasized type style, not colour alone. */
 private fun TextView.applyCompact(o: Opt) {
     val selected = o is Opt.Toggle && o.selected
-    setTextColor(themeColor(if (selected) androidx.appcompat.R.attr.colorPrimary
-        else com.google.android.material.R.attr.colorOnSurface))
+    // The appearance brings a colour of its own, so it goes first.
     setTextAppearance(if (selected) R.style.TextAppearance_Quesel_CompactOption_Selected
         else R.style.TextAppearance_Quesel_CompactOption)
+    setTextColor(themeColor(if (selected) androidx.appcompat.R.attr.colorPrimary
+        else com.google.android.material.R.attr.colorOnSurface))
 }
 
 private fun Context.compactClose(onClose: () -> Unit): TextView {

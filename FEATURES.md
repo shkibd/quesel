@@ -135,9 +135,11 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | Setting | Choices | Default |
 |---|---|---|
 | **Option style** | Icons and chips, Compact text (Text \| Translate \| …) | Icons and chips |
+| **Provider icons** | first letter, logo, symbol or your picture for each provider | the service's logo |
 | **Animations** | on, off | on |
 | **While text is being read** | Nothing, A scan down the screen, A soft light around the edge | A soft light around the edge |
 
+- **Provider icons** lists every search, chat, translation and song service with the icon that stands beside its name in the panel. Tap one to give it its first letter, another logo or symbol, or a picture from the phone; **Reset** brings its own icon back. The logos are part of the app, a picked picture is copied small into the app, and no site is asked for its icon.
 - **Option style** chooses icons and chips or compact text; **Animations** covers opening, closing and panel animations, with the system animation speed still applying; **While text is being read** is the effect shown in Text mode while the screen is still being read.
 ### Filter over the captured screen
 | Setting | Choices | Default |
@@ -238,7 +240,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Uploaded JPEG quality** | 40–95%, steps of 1% | 80% |
 
 - **Google results in Quesel's own layout** shows Google's results as a list in the panel, like Circle to Search does: the AI Overview with its sources, picture matches in columns, web results and Google's tabs. Quesel reads them from Google's page, which loads behind the list; a button next to **Open in browser** switches between the two. A picture opens its site directly. **AI Mode** shows the conversation, says when it is thinking or writing, and there the search field asks a follow-up question; when Google wants its cookie question answered first, its page is shown for that. When the page cannot be read, the page itself is shown.
-- The fallback tries only the next provider and only when no provider chip was picked; **Custom image search endpoint** must answer the multipart POST with a redirect, and **Custom endpoint file field** names the form field; a Google consent page is shown and the upload retried with the same provider after it is answered.
+- The fallback tries only the next provider and only when no provider was picked; **Custom image search endpoint** must answer the multipart POST with a redirect, and **Custom endpoint file field** names the form field; a Google consent page is shown and the upload retried with the same provider after it is answered.
 - Privacy: the selection leaves the device only for this action, to the chosen provider; the result page loads in the WebView or browser per **Show result pages**; image searches appear in History.
 
 ## History
@@ -258,7 +260,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 
 ## Translation
 - Translates a selection, a text selection, the whole screen, or live over other apps; on-device translation uses Firefox Translations (57 languages to and from English, other pairs through English) and the optional Opus-MT model for any language to English.
-- Online translators are chosen per use with the **Translate with** chips or set as the default; **Translate screen** draws translated blocks over the original text in place, and a tap compares.
+- Online translators are chosen per use in the **Translate with** row or set as the default; **Translate screen** draws translated blocks over the original text in place, and a tap compares.
 - The language picker has **From** and **To**; the target is remembered and the source applies to the current overlay only; automatic source detection works per text, so mixed-language screens are handled; it runs in the app with Google's CLD3 model (Apache-2.0), with Traditional and Simplified Chinese told apart by their characters.
 - After a selection is translated, the panel's header is a **From → To** selector that translates again on change; the top-right language chip steps aside while it is shown.
 ### Translation settings
@@ -269,7 +271,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Translator fallback** | None, On device, DeepL, Google Cloud Translation, Microsoft Translator, LibreTranslate, AI assistant | None |
 
 - **Translate into** is the settings list; the overlay picker offers installed or catalogued Firefox packs for the local engine and the platform language list for cloud engines; **On device** uses Firefox models plus Opus-MT for uncovered languages.
-- **Translator** is tried first and **Translator fallback** when it fails, with None disabling fallback; a **Translate with** chip uses that engine for the current text without the configured fallback.
+- **Translator** is tried first and **Translator fallback** when it fails, with None disabling fallback; picking one under **Translate with** uses that engine for the current text without the configured fallback.
 ### Online translators
 | Setting | Choices | Default |
 |---|---|---|

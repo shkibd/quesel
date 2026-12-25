@@ -78,8 +78,8 @@ class ChromeController(private val activity: LensActivity) {
             }
         }
         activity.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.query_layout).setEndIconOnClickListener { activity.actions.submitQuery() }
-        // The helper line can wrap or change height: keep the lift using the measured field+helper height.
-        activity.findViewById<View>(R.id.query_layout).addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB ->
+        // The hint can wrap or change height: keep the lift by what is measured.
+        activity.findViewById<View>(R.id.query_hint).addOnLayoutChangeListener { _, _, t, _, b, _, oldT, _, oldB ->
             if (b - t != oldB - oldT) keyboardLift.fit()
         }
         // Typing keeps the panel at half height (the field sits above the keyboard); drag up for more.

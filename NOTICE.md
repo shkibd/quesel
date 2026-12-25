@@ -19,6 +19,7 @@ below keeps its own license.
 | — Marian (in bergamot-translator) | MIT | |
 | — ruy, SentencePiece (in bergamot-translator) | Apache-2.0 | |
 | — PCRE2 (in bergamot-translator's sentence splitter) | BSD-3-Clause | |
+| Service logos of Simple Icons 16.41.0 (`ic_brand_*.xml`) | CC0-1.0 | github.com/simple-icons/simple-icons. The names and logos belong to their owners; Quesel shows them only to tell the services apart |
 | ZXing core | Apache-2.0 | Maven Central `com.google.zxing:core` |
 | Material Components, AndroidX Preference | Apache-2.0 | Google Maven |
 | ONNX Runtime Java bindings | MIT | Maven Central `com.microsoft.onnxruntime:onnxruntime-android` (the native library is downloaded on demand, see below) |

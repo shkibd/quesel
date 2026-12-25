@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One icon to pick in the sheet of a provider (ProviderIconSheet). -->
+<com.google.android.material.button.MaterialButton xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="?attr/materialIconButtonStyle"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:backgroundTint="@color/tile_bg"
+    android:checkable="true"
+    android:insetTop="0dp"
+    android:insetBottom="0dp"
+    app:iconGravity="textStart"
+    app:iconSize="24dp"
+    app:iconTint="@color/mode_fg"
+    app:shapeAppearance="?attr/shapeAppearanceCornerLarge" />

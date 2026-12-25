@@ -3,10 +3,9 @@ package org.quesel.ui.lens
 import android.content.Intent
 import android.graphics.Rect
 import android.text.format.Formatter
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
-import android.widget.LinearLayout
 import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.chip.ChipGroup
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.runSafely
@@ -34,9 +33,7 @@ import org.quesel.ui.LensView
 import org.quesel.ui.Opt
 import org.quesel.ui.OverlayStyle
 import org.quesel.ui.SelectionAreas
-import org.quesel.ui.dp
 import org.quesel.ui.downloadPrompt
-import org.quesel.ui.options
 import java.util.Locale
 import java.util.concurrent.CancellationException
 
@@ -171,7 +168,7 @@ class LensActions(private val activity: LensActivity) {
                     activity.results.removeAllViews()
                     if (out.engine == "none") {
                         if (activity.reader.mostlyUnreadable()) activity.scriptHint() else renderer.note(activity.getString(R.string.ov_already_in_language, to))
-                        translatorChips(null, { e -> enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(ImageSearchRequest.WholeScreen, "google", picked = true) }
+                        translatorChoice(null, { e -> enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(ImageSearchRequest.WholeScreen, "google", picked = true) }
                     } else {
                         // The languages are the panel's own selectors (the detected source when on
                         // Auto): changing either side translates the screen again.
@@ -184,11 +181,11 @@ class LensActions(private val activity: LensActivity) {
                         activity.recordHistory(org.quesel.core.history.HistoryKind.TRANSLATE_SCREEN, out.engine,
                             out.texts.joinToString("\n\n"), from = out.source.orEmpty(), to = Prefs.targetLang)
                         renderer.note(activity.getString(R.string.ov_tap_compare))
-                        translatorChips(out.engine, { e -> lens.overlays = emptyList(); enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(ImageSearchRequest.WholeScreen, "google", picked = true) }
+                        translatorChoice(out.engine, { e -> lens.overlays = emptyList(); enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(ImageSearchRequest.WholeScreen, "google", picked = true) }
                         renderer.textCard(out.texts.joinToString("\n\n"))
                     }
                 }.onFailure { e -> activity.fail(e) { enterTranslate(activity.translationRoute.picked) }
-                    translatorChips(engine, { x -> enterTranslate(x) }, activity.getString(R.string.ov_google_lens)) { searchImage(ImageSearchRequest.WholeScreen, "google", picked = true) } }
+                    translatorChoice(engine, { x -> enterTranslate(x) }, activity.getString(R.string.ov_google_lens)) { searchImage(ImageSearchRequest.WholeScreen, "google", picked = true) } }
             }
         }
     }
@@ -291,22 +288,23 @@ class LensActions(private val activity: LensActivity) {
                 else renderer.answered(activity.getString(R.string.ov_sent_notice,
                     Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, Formatter.formatShortFileSize(activity, sentBytes.get())))
                 renderer.textCard(out.texts[0])
-                translatorChips(out.engine, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }
+                translatorChoice(out.engine, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }
                 activity.menu.syncLanguage()
             }.onFailure { activity.fail(it) { translateText(t, activity.translationRoute.picked) } }
-            if (r.isFailure) translatorChips(activity.translationRoute.picked, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }
+            if (r.isFailure) translatorChoice(activity.translationRoute.picked, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }
         }
     }
 
-    /** "Translate with" chips: every translator that is set up, plus one keyless web option. */
-    private fun translatorChips(current: String?, pick: (String) -> Unit, webLabel: String, web: () -> Unit) {
-        val group = ChipGroup(activity).apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(4) } }
+    /** "Translate with": every translator that is set up, plus one keyless web option. */
+    private fun translatorChoice(current: String?, pick: (String) -> Unit, webLabel: String, web: () -> Unit) {
         val ready = Engines.TRANSLATORS.filter { Engines.translatorReady(it) }
-        val items = ready.mapTo(ArrayList<Opt>(ready.size + 1)) { e -> Opt.Toggle(Engines.TRANSLATOR_NAMES.getValue(e), null, e == current) { if (e != current) pick(e) } }
-        items += Opt.Action(webLabel, R.drawable.ic_open, web)
-        if (ready.size == 1) items += Opt.Action(activity.getString(R.string.ov_set_up_translators)) { activity.openSettings() }
-        group.options(activity, items)
-        renderer.section(activity.getString(R.string.ov_translate_with)); activity.results.addView(group)
+        val items = ready.mapTo(ArrayList(ready.size + 2)) { e -> Provider(e, Opt.Toggle(Engines.TRANSLATOR_NAMES.getValue(e), null, e == current) { if (e != current) pick(e) }) }
+        items += Provider("gt", Opt.Action(webLabel, null, web))
+        if (ready.size == 1) items += Provider(null, Opt.Action(activity.getString(R.string.ov_set_up_translators), R.drawable.ic_settings) { activity.openSettings() })
+        renderer.section(activity.getString(R.string.ov_translate_with))
+        val row = activity.layoutInflater.inflate(R.layout.provider_row, activity.results, false)
+        row.findViewById<ViewGroup>(R.id.provider_row).providerRow(ResultKind.TRANSLATE, items)
+        activity.results.addView(row)
     }
 
     fun translateWeb(t: String) {

@@ -66,8 +66,7 @@
                     android:paddingBottom="0dp" />
             </com.google.android.material.textfield.TextInputLayout>
 
-            <!-- What can be done with the picture itself. As high as the field; its hint line is below them.
-                 The width unfolds (syncImageActions), so the buttons have theirs whatever room there is. -->
+            <!-- What can be done with the picture itself. As high as the field. The width unfolds (syncImageActions), so the buttons have theirs whatever room there is. -->
             <LinearLayout
                 android:id="@+id/image_actions"
                 android:layout_width="@dimen/image_actions_folded"
@@ -96,6 +95,18 @@
                     app:icon="@drawable/ic_share" />
             </LinearLayout>
         </LinearLayout>
+
+        <!-- What the field sends, and where (syncSearchHint): under the whole row, not only the field. -->
+        <TextView
+            android:id="@+id/query_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:accessibilityLiveRegion="polite"
+            android:paddingHorizontal="32dp"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:visibility="gone" />
 
         <HorizontalScrollView
             android:id="@+id/area_bar"
@@ -155,12 +166,14 @@
                 android:layout_weight="1"
                 android:scrollbars="none">
 
-                <com.google.android.material.chip.ChipGroup
+                <!-- Filled by ProviderRow. -->
+                <LinearLayout
                     android:id="@+id/providers"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:paddingHorizontal="16dp"
-                    app:singleLine="true" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="8dp" />
             </HorizontalScrollView>
 
             <!-- Switches between Google's page and the app's own layout of it (GoogleResults). -->
@@ -215,6 +228,7 @@
                     android:id="@+id/area_results_before"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clipToPadding="false"
                     android:orientation="vertical"
                     android:paddingHorizontal="16dp" />
 
@@ -222,6 +236,7 @@
                     android:id="@+id/results"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clipToPadding="false"
                     android:orientation="vertical"
                     android:paddingHorizontal="16dp" />
 
@@ -229,6 +244,7 @@
                     android:id="@+id/area_results_after"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clipToPadding="false"
                     android:orientation="vertical"
                     android:paddingHorizontal="16dp" />
             </LinearLayout>

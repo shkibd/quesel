@@ -56,6 +56,7 @@ object SettingsSchema {
         "ocr_scripts" to SettingType.STRING_SET,
         "ocr_speed" to SettingType.STRING,
         "threads" to SettingType.STRING,
+        "provider_icons" to SettingType.STRING,
         "source_online" to SettingType.BOOLEAN,
         "triggers" to SettingType.STRING,
     )

@@ -76,17 +76,19 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
+                    android:spacing="4dp"
+                    app:innerCornerSize="50%"
                     app:selectionRequired="true"
                     app:singleSelection="true">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/live_sound_phone"
-                        style="?attr/materialButtonOutlinedStyle"
+                        style="?attr/borderlessButtonStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="48dp"
                         android:backgroundTint="@color/tile_bg"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
+                        android:insetTop="4dp"
+                        android:insetBottom="4dp"
                         android:maxLines="1"
                         android:minWidth="48dp"
                         android:paddingHorizontal="12dp"
@@ -97,12 +99,12 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/live_sound_mic"
-                        style="?attr/materialButtonOutlinedStyle"
+                        style="?attr/borderlessButtonStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="48dp"
                         android:backgroundTint="@color/tile_bg"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
+                        android:insetTop="4dp"
+                        android:insetBottom="4dp"
                         android:maxLines="1"
                         android:minWidth="48dp"
                         android:paddingHorizontal="12dp"
@@ -114,7 +116,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/live_sound_record"
-                    style="?attr/materialButtonTonalStyle"
+                    style="?attr/materialButtonStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:maxLines="1"

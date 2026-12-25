@@ -1,9 +1,8 @@
 package org.quesel.ui.lens
 
 import android.content.Context
-import android.view.View
 import android.widget.TextView
-import com.google.android.material.textfield.TextInputLayout
+import androidx.core.view.isVisible
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.Feature
@@ -93,24 +92,20 @@ internal fun LensActivity.textSearchPage(q: String, engine: String): TextSearchP
 internal fun LensActivity.syncSearchHint() {
     if (!sheetReady) return
     syncImageActions()
-    val layout = findViewById<TextInputLayout>(R.id.query_layout) ?: return
+    val line = findViewById<TextView>(R.id.query_hint) ?: return
     // On Google's AI Mode the field asks a follow-up question there.
     val asks = panel.google.asking
     queryField.hint = getString(if (asks) R.string.ov_google_ask else R.string.search_hint)
     // Without a selection the field behaves as before: no hint, whatever is typed.
     val text = if (asks || selRect == null) null else searchHintText(this, searchPlan())
-    val fresh = layout.helperText == null
-    layout.helperText = text
-    if (text != null) layout.findViewById<TextView>(com.google.android.material.R.id.textinput_helper_text)?.let {
-        it.setSingleLine(false)
-        it.maxLines = Int.MAX_VALUE
-        it.ellipsize = null
-        // The rows below are still where a new line appears (glide).
-        if (fresh && Prefs.animations) (it.parent as View).run {
-            alpha = 0f
-            animate().alpha(1f).setStartDelay(Motion.short2(context).toLong()).setDuration(Motion.medium2(context).toLong()).start()
-        }
+    val fresh = text != null && !line.isVisible
+    if (text != null && line.text.toString() != text) line.text = text
+    line.isVisible = text != null
+    // The rows below are still where a new line appears (glide).
+    if (fresh && Prefs.animations) {
+        line.alpha = 0f
+        line.animate().alpha(1f).setStartDelay(Motion.short2(this).toLong()).setDuration(Motion.medium2(this).toLong()).start()
     }
-    // Fit uses the measured field and helper height; recompute once this text has been laid out.
-    layout.post { if (sheetReady) chrome.keyboardLift.fit() }
+    // Fit uses the measured field and hint; recompute once this text has been laid out.
+    line.post { if (sheetReady) chrome.keyboardLift.fit() }
 }
