@@ -216,7 +216,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Remember search site choices** | on, off | on |
 | **Clear search site data** | action | — |
 
-- **Strict in-app site allowlist** keeps only the explicit search/result hosts (www/lens/translate/consent.google, www.bing.com, Yandex, DuckDuckGo, Brave, Startpage, Ecosia, Qwant, TinEye and Duck.ai) and the configured SearXNG/custom endpoints (matched by scheme, host and port) in the in-app WebView; other result links open in the default browser.
+- **Strict in-app site allowlist** keeps only the explicit search/result hosts (www/lens/translate/consent.google, www.bing.com, Yandex, DuckDuckGo, Brave, Startpage, Ecosia, Qwant, TinEye, Duck.ai, AHA Music and Shazam) and the configured SearXNG/custom endpoints (matched by scheme, host and port) in the in-app WebView; other result links open in the default browser.
 - **Block ads and trackers** applies to in-app result pages only and adds a built-in ad, analytics and tracking host list to the user's lists.
 - **Add a preset list** offers StevenBlack unified hosts (ads, trackers, malware, hosts format, about 80,000 entries), HaGeZi Light (ads, trackers, telemetry, `||host^`), HaGeZi Multi Pro (extended ads, trackers, malware, scams, `||host^`) and OISD small (plain domains), adding its URL and downloading the list.
 - **Your blocklist URLs** accepts hosts files (`0.0.0.0 host`), one host per line and `||host^` rules, and downloads lists only with **Update lists** or a preset, under the Model downloads rule; **Extra hosts to block** takes the same formats, keeps the entries in the settings and blocks the host and subdomains.
@@ -237,7 +237,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Uploaded image size (longest side)** | 256–2048 px, steps of 64 px | 1024 px |
 | **Uploaded JPEG quality** | 40–95%, steps of 1% | 80% |
 
-- **Google results in Quesel's own layout** shows Google's results as a list in the panel, like Circle to Search does: the AI Overview with its sources, picture matches in columns, web results and Google's tabs. Quesel reads them from Google's page, which loads behind the list; a button next to **Open in browser** switches between the two. A picture opens its site directly. When the page cannot be read, the page itself is shown; **AI Mode** always is.
+- **Google results in Quesel's own layout** shows Google's results as a list in the panel, like Circle to Search does: the AI Overview with its sources, picture matches in columns, web results and Google's tabs. Quesel reads them from Google's page, which loads behind the list; a button next to **Open in browser** switches between the two. A picture opens its site directly. **AI Mode** shows the conversation, and there the search field asks a follow-up question. When the page cannot be read, the page itself is shown.
 - The fallback tries only the next provider and only when no provider chip was picked; **Custom image search endpoint** must answer the multipart POST with a redirect, and **Custom endpoint file field** names the form field; a Google consent page is shown and the upload retried with the same provider after it is answered.
 - Privacy: the selection leaves the device only for this action, to the chosen provider; the result page loads in the WebView or browser per **Show result pages**; image searches appear in History.
 
@@ -313,7 +313,7 @@ In **Overlay**:
 ## Sound
 The note in the search bar, or **Find this song** in the panel, names the song that is playing.
 - The overlay closes and a small bar stays over the app, which works as usual: most players stop while the overlay covers them. **Record** records what the phone plays (Android asks each time; some apps do not allow it), **Microphone** records the room. The bar can be dragged up and down.
-- After **Record**, listening starts with the first sound, so there is a minute to press play. The song is looked up by itself after 5 seconds, and again after 11 when the first try finds nothing. **Stop** looks up what was heard so far. The song shows in the bar; **More** opens it in the overlay.
+- After **Record**, listening starts with the first sound, so there is a minute to press play. The song is looked up by itself after 5 seconds, and again after 11 when the first try finds nothing. **Stop** looks up what was heard so far. The song shows in the bar; **More** opens its Shazam page in the browser, or in the panel with **Open song pages in Quesel** (off by default) in **Sound**.
 - The bar closes with its ×, when the screen locks, when an excluded app comes up, when another capture starts, or after ten minutes without use. Without the accessibility service, sound is recorded from the overlay.
 - The phone makes a fingerprint of the recording and sends only that to Shazam, without a location. The lookup is not an official Shazam service and can stop working.
 - The result offers Shazam's page, a YouTube search, a web search and a copy, and is kept in the history.
@@ -339,6 +339,7 @@ The note in the search bar, or **Find this song** in the panel, names the song t
 
 - **Offline mode** blocks every request, including model and blocklist downloads; the per-feature rows apply before any connection; **Model downloads** also covers blocklists and the optional ONNX Runtime.
 - **Hide copied text** marks what Quesel copies as private: Android 13 and newer shows dots in the copy preview, and keyboards that respect the marker keep it out of their clipboard history.
+- The small up and down arrows at the top of the panel stand for the data used since the overlay opened, result pages included. They take the accent colour once something went over the network; a tap shows how much was sent and received, and where the last answer came from.
 - **Keep results in memory** reuses identical answers for web, image and AI results and for translations, and 0 disables the cache; **Data used** shows sent and received bytes including model downloads and resets on tap.
 ### What stays on the device
 - Screenshots stay in memory and are discarded when the overlay closes, except history thumbnails, an explicit **Save**, **Share** (JPEG from memory, dropped after two minutes) and pins (until the service stops); text recognition and on-device translation run on the device, and the apps' own text is read at capture time only.

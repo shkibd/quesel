@@ -157,7 +157,7 @@ class AiChatCancellationTest {
             val theme = ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.Theme_Quesel)
             val results = LinearLayout(theme)
             val actions = LinearLayout(theme)
-            return ResultsRenderer(theme, { results }, { actions }, { _ -> }, { _ -> }, { _ -> }, { _, _ -> }, {})
+            return ResultsRenderer(theme, { results }, { actions }, { _ -> }, { _ -> }, { _ -> }, { _, _ -> }, {}, { _ -> })
         }
     }
 

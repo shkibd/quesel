@@ -24,7 +24,7 @@ data class LinkResult(
     override val icon: String,
 ) : PageResult
 
-/** The search's own written answer: [text] as Markdown, [note] the page's caution about it. */
+/** The search's own written answer: [title] a heading for it or "", [text] as Markdown, [note] the page's caution about it. */
 data class PageOverview(val title: String, val text: String, val note: String, val sources: List<LinkResult>)
 
 /** Another view of the same search; [url] is "" for the [current] one. */
@@ -39,9 +39,12 @@ data class PageResults(
     val tabs: List<PageTab>, val overview: PageOverview?, val results: List<PageResult>,
     /** Pictures left out because the page does not know their thumbnail yet. */
     val pending: Int = 0,
+    /** AI Mode: the page is a conversation, and [answers] has one entry per turn, "" for one not written yet. */
+    val isChat: Boolean = false, val answers: List<PageOverview> = emptyList(),
 ) {
     companion object {
         private const val MAX_RESULTS = 200
+        private const val MAX_TURNS = 50
         private const val MAX_TITLE = 300
         private const val MAX_TEXT = 12_000
         private const val MAX_URL = 8_192
@@ -58,9 +61,10 @@ data class PageResults(
             return PageResults(
                 ready = root["ready"] == true, isResults = root["page"] == true,
                 tabs = root.objects("tabs").mapNotNull(::tab),
-                overview = (root["overview"] as? Map<*, *>)?.let(::overview),
+                overview = (root["overview"] as? Map<*, *>)?.let(::overview)?.takeIf { it.text.isNotEmpty() },
                 results = items.mapNotNull(::result).distinct().take(MAX_RESULTS),
                 pending = items.count { it["kind"] == "image" && it["image"] == "" },
+                isChat = root["chat"] == true, answers = root.objects("answers").take(MAX_TURNS).map(::overview),
             )
         }
 
@@ -71,11 +75,8 @@ data class PageResults(
             return PageTab(label, url, current).takeIf { label.isNotEmpty() && (current || ProviderUrls.isGoogleResult(url)) }
         }
 
-        private fun overview(o: Map<*, *>): PageOverview? {
-            val text = o.text("text", MAX_TEXT)
-            if (text.isEmpty()) return null
-            return PageOverview(o.text("title", MAX_TITLE), text, o.text("note", MAX_TITLE), o.objects("sources").mapNotNull(::link).distinct())
-        }
+        private fun overview(o: Map<*, *>) = PageOverview(o.text("title", MAX_TITLE), o.text("text", MAX_TEXT),
+            o.text("note", MAX_TITLE), o.objects("sources").mapNotNull(::link).distinct())
 
         private fun result(o: Map<*, *>): PageResult? {
             if (o["kind"] != "image") return link(o)

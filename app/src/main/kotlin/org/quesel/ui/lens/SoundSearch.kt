@@ -56,6 +56,14 @@ internal class SoundSearch(private val activity: LensActivity) {
         activity.selection.enterSelect(stay = true)
         panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
         finish(from.outcome, from.source, recorded = true)
+        (from.outcome as? SoundOutcome.Found)?.song?.takeIf { Prefs.songInPanel && it.url.isNotEmpty() }?.let(::songPage)
+    }
+
+    /** Shazam's page about [song], over its card. */
+    private fun songPage(song: Song) {
+        panel.cancelChatFill()
+        panel.showWeb(ResultKind.SOUND, listOf(SHAZAM to activity.getString(R.string.ov_shazam)), SHAZAM) {}
+        panel.loadWeb(song.url)
     }
 
     /** Puts the outcome in the panel; [recorded]: the history has it already. */
@@ -86,13 +94,13 @@ internal class SoundSearch(private val activity: LensActivity) {
 
     private fun found(song: Song, source: AudioSourceKind, recorded: Boolean) {
         renderer.songCard(song)
-        renderer.status(activity.getString(R.string.ov_sound_sent))
+        renderer.answered(activity.getString(R.string.ov_sound_sent))
         val open = ArrayList<Opt>()
-        if (song.url.isNotEmpty()) open += Opt.Action(activity.getString(R.string.ov_shazam), R.drawable.ic_open) { activity.open(song.url) }
-        open += Opt.Action(activity.getString(R.string.ov_youtube), R.drawable.ic_open) { activity.open(YOUTUBE + android.net.Uri.encode(song.query)) }
+        if (song.url.isNotEmpty()) open += Opt.Action(activity.getString(R.string.ov_shazam), R.drawable.ic_open) { if (Prefs.songInPanel) songPage(song) else activity.open(song.url) }
+        open += Opt.Action(activity.getString(R.string.ov_youtube), R.drawable.ic_open) { activity.open(song.videoSearch) }
         open += Opt.Action(activity.getString(R.string.ov_web_search), R.drawable.ic_search) { activity.textSearch(song.query) }
         renderer.setOptions(*open.toTypedArray(), again(source), *page())
-        if (!recorded) activity.recordHistory(HistoryKind.SOUND, "shazam", song.label, url = song.url)
+        if (!recorded) activity.recordHistory(HistoryKind.SOUND, SHAZAM, song.label, url = song.url)
     }
 
     private fun unknown(source: AudioSourceKind) {
@@ -145,6 +153,6 @@ internal class SoundSearch(private val activity: LensActivity) {
     }
 
     private companion object {
-        const val YOUTUBE = "https://www.youtube.com/results?search_query="
+        const val SHAZAM = "shazam"
     }
 }

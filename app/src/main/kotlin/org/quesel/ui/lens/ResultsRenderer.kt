@@ -37,6 +37,8 @@ class ResultsRenderer(
     private val open: (String) -> Unit,
     private val openCode: (Code, Intent) -> Unit,
     private val raise: () -> Unit,
+    /** Takes how an answer came about: who gave it, how fast, what was sent for it. */
+    val answered: (String) -> Unit,
 ) {
     fun add(v: View) { results().addView(v) }
 

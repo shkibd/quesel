@@ -31,6 +31,7 @@ import org.quesel.core.history.HistoryKind
 import org.quesel.ml.Code
 import org.quesel.ml.Models
 import org.quesel.net.Net
+import org.quesel.ui.lens.DataUse
 import org.quesel.ui.lens.FrameStore
 import org.quesel.ui.lens.ChatActions
 import org.quesel.ui.lens.ChromeController
@@ -122,6 +123,7 @@ class LensActivity : AppCompatActivity() {
     internal lateinit var actions: LensActions
     internal lateinit var chatActions: ChatActions
     internal lateinit var share: ShareActions
+    internal val dataUse by lazy { DataUse(this) }
     internal val sound by lazy { SoundSearch(this) }
     internal lateinit var chrome: ChromeController
     internal lateinit var workCtl: WorkController
@@ -158,7 +160,7 @@ class LensActivity : AppCompatActivity() {
         selectionMenu = SelectionMenu(this, findViewById(R.id.canvas_host))
         codeChips = CodeChips(this, findViewById(R.id.canvas_host), lens, areas, ::copy,
             { codes, replace -> renderer.showCodes(codes, replace) }, ::openCode)
-        renderer = ResultsRenderer(this, { results }, { actionChips }, ::copy, ::shareText, ::open, ::openCode, { panel.raise() })
+        renderer = ResultsRenderer(this, { results }, { actionChips }, ::copy, ::shareText, ::open, ::openCode, { panel.raise() }, dataUse::answered)
         modes = findViewById(R.id.modes)
         sheetView = findViewById<MaterialCardView>(R.id.sheet)
         sheet = BottomSheetBehavior.from(sheetView)
@@ -222,7 +224,7 @@ class LensActivity : AppCompatActivity() {
         liveHandOver = null // the root cancel above removed it from the handler
         if (::selection.isInitialized) selection.release()
         if (::frames.isInitialized) frames.release()
-        if (::panel.isInitialized) panel.release()
+        if (::panel.isInitialized) { panel.release(); dataUse.release() }
         // Only this overlay's own download prompts: the settings screen may still be listening.
         downloadListeners.forEach { Models.listeners -= it }; downloadListeners.clear()
         EntityFinder.clear()

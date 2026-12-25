@@ -220,7 +220,7 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
             counts = read.counts
             Shot.mark("screen OCR ${read.lines.size} lines")
             val engine = activity.getString(if (cloud) R.string.ov_google_cloud_vision else R.string.ov_on_device_ocr)
-            activity.renderer.status(if (cloudReady && long)
+            activity.renderer.answered(if (cloudReady && long)
                 activity.resources.getQuantityString(R.plurals.ov_ocr_status_long, read.lines.size, engine, read.lines.size, how)
                 else activity.resources.getQuantityString(R.plurals.ov_ocr_status, read.lines.size, engine, read.lines.size, how))
             if (!cloud && read.counts.mostlyUnreadable) activity.scriptHint()

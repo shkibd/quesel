@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.SystemClock
 import org.quesel.Generation
+import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.Work
 import org.quesel.audio.SongFinder
@@ -14,6 +15,10 @@ import org.quesel.core.capture.CaptureMode
 import org.quesel.core.history.HistoryKind
 import org.quesel.core.settings.AudioSourceKind
 import org.quesel.history.HistoryStore
+import org.quesel.runSafely
+import org.quesel.ui.lens.page
+import org.quesel.ui.lens.songInPanel
+import org.quesel.ui.lens.webBrowserIntent
 
 /**
  * Sound search over a live app. Most players stop when the overlay covers them, so the phone's
@@ -31,7 +36,7 @@ internal class LiveSound private constructor(private val svc: EdgeService) {
     private val root = Work()
     private val gen = Generation(root)
     private val bar = LiveSoundBar(svc, onRecord = ::record, onStop = ::finish, onAgain = { record(source) },
-        onMore = ::toOverlay, onClose = ::stop)
+        onMore = ::more, onClose = ::stop)
     private var source = AudioSourceKind.PLAYBACK
     private var finder: SongFinder? = null
     private var outcome: SoundOutcome? = null
@@ -93,6 +98,14 @@ internal class LiveSound private constructor(private val svc: EdgeService) {
             SoundOutcome.Stopped -> bar.ready()
         }
         touched()
+    }
+
+    /** A found song's page in the browser, unless the user wants it in the panel; other answers are shown there. */
+    private fun more() {
+        val song = (outcome as? SoundOutcome.Found)?.song
+        if (song == null || Prefs.songInPanel) { toOverlay(); return }
+        val browser = webBrowserIntent(song.page)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (browser != null && runSafely { svc.startActivity(browser) }.isSuccess) stop() else toOverlay()
     }
 
     private fun toOverlay() {

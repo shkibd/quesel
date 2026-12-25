@@ -17,11 +17,13 @@ class WebHostsTest {
     }
 
     @Test
-    fun theSoundSearchPageStaysInThePanel() {
+    fun theSoundSearchPagesStayInThePanel() {
         for (strict in listOf(false, true)) {
             assertEquals(true, stays("https://aha-music.com/upload", strict))
             assertEquals(false, stays("https://notaha-music.com/upload", strict))
             assertEquals(false, stays("https://aha-music.com.example/upload", strict))
+            assertEquals(true, stays("https://www.shazam.com/track/1/x", strict))
+            assertEquals(false, stays("https://notshazam.com/track/1/x", strict))
         }
     }
 }

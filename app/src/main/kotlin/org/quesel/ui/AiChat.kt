@@ -53,7 +53,7 @@ class AiChat(
                 renderer.clear()
                 show(AiChatOrder.endpointId(endpoint.id))
                 renderer.section(renderer.context.getString(R.string.set_answer))
-                renderer.status(renderer.context.getString(R.string.set_status_sent, endpoint.model, Formatter.formatShortFileSize(renderer.context, sentBytes.get())))
+                renderer.answered(renderer.context.getString(R.string.set_status_sent, endpoint.model, Formatter.formatShortFileSize(renderer.context, sentBytes.get())))
                 renderer.textCard(answer, markdown = true)
                 record(endpoint.name, prompt, rects)
             }.onFailure { fail(it) {

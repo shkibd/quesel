@@ -103,9 +103,8 @@ internal class ImageSearch(private val activity: LensActivity) {
                 activity.recordHistory(if (q.isBlank()) HistoryKind.IMAGE else HistoryKind.IMAGE_TEXT,
                     e, if (many && q.isBlank()) activity.resources.getQuantityString(R.plurals.ov_areas, rects.size, rects.size) else q,
                     url = Engines.withQuery(e, url, q), thumb = thumb)
-                activity.notify(if (q.isNotBlank() && !Engines.takesQuery(e))
-                        activity.getString(R.string.ov_sent_notice_no_words, Engines.IMAGE_NAMES[e], Formatter.formatShortFileSize(activity, size), Engines.IMAGE_NAMES[e])
-                    else activity.getString(R.string.ov_sent_notice, Engines.IMAGE_NAMES[e], Formatter.formatShortFileSize(activity, size)))
+                activity.renderer.answered(activity.getString(R.string.ov_sent_notice, Engines.IMAGE_NAMES[e], Formatter.formatShortFileSize(activity, size)))
+                if (q.isNotBlank() && !Engines.takesQuery(e)) activity.notify(activity.getString(R.string.ov_no_words, Engines.IMAGE_NAMES[e]))
                 if (Prefs.resultsInBrowser) { panel.closeWeb(); activity.actions.browserTab(Engines.withQuery(e, url, q)) }
                 else {
                     val pageUrl = Engines.withQuery(e, url, q)

@@ -8,6 +8,8 @@
     <string name="set_sound_about_summary">Tap the note in the search bar, then Record, and play the song. Your phone makes a fingerprint of up to 12 seconds, and only that goes to Shazam, without your location. This is not an official Shazam service, so it can stop working. If it finds nothing, you can give the recording itself to the AHA Music website.</string>
     <string name="set_song">Song</string>
     <string name="set_audio_source">Listen to</string>
+    <string name="set_song_in_panel">Open song pages in Quesel</string>
+    <string name="set_song_in_panel_summary">More, on a song that was found, opens its page in the panel instead of the browser</string>
     <string name="set_audio_test">Test capture</string>
     <string name="set_audio_test_summary">Records 5 seconds through the chosen source</string>
 

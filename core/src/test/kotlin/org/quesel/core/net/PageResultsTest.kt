@@ -48,6 +48,17 @@ class PageResultsTest {
     }
 
     @Test
+    fun readsAConversation() {
+        val p = PageResults.parse("""{"ready":true,"page":true,"chat":true,"tabs":[],"items":[],"overview":null,"answers":[
+            {"title":"Reply","text":"A **tower**","note":"","sources":[{"site":"Wiki","title":"Tower","url":"https://example.org/t","icon":""},
+            {"site":"Bad","title":"Bad","url":"intent://x","icon":""}]},{"title":"","text":"","note":"","sources":[]}]}""") ?: error("not read")
+        assertTrue(p.isChat)
+        assertEquals(listOf("A **tower**", ""), p.answers.map { it.text }) // a turn without its answer keeps its place
+        assertEquals(listOf("https://example.org/t"), p.answers[0].sources.map { it.url })
+        assertFalse(page().isChat)
+    }
+
+    @Test
     fun repeatedResultsAreShownOnce() = assertEquals(1, page(item() + "," + item()).results.size)
 
     @Test

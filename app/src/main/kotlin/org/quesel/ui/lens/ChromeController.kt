@@ -46,7 +46,7 @@ class ChromeController(private val activity: LensActivity) {
         if (activity.sheetReady) return
         activity.sheetReady = true
         activity.findViewById<android.view.ViewStub>(R.id.sheet_stub)?.inflate()
-        activity.sheetContent = activity.findViewById(R.id.sheet_content)
+        activity.sheetContent = activity.findViewById(R.id.sheet_content); activity.dataUse.attach(activity.findViewById(R.id.data_use))
         activity.setResults(activity.findViewById(R.id.results), activity.findViewById(R.id.actions),
             activity.findViewById(R.id.progress), activity.findViewById<TextInputEditText>(R.id.query).keepText())
         // The top-right language chip steps aside while the panel shows its own source/target selector.

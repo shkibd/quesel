@@ -83,7 +83,7 @@
     <string name="ov_uploading_to">Uploading %1$s to %2$s…</string>
     <string name="ov_searching_provider">Searching %1$s for %2$s + “%3$s”…</string>
     <string name="ov_sent_notice">%1$s · %2$s sent</string>
-    <string name="ov_sent_notice_no_words">%1$s · %2$s sent · %3$s cannot add words</string>
+    <string name="ov_no_words">%1$s cannot add words to a picture</string>
     <string name="ov_searching">Searching…</string>
     <string name="ov_results_for">Results for “%1$s”</string>
     <string name="ov_no_results">No results.</string>
@@ -255,6 +255,12 @@
     <string name="ov_page_gone">The result page stopped, probably for lack of memory. Pick the provider again to reload it.</string>
     <!-- Online text recognition: the API answered without any texts. -->
     <string name="ov_cloud_vision_empty">Cloud Vision returned an empty response.</string>
+    <!-- The panel's data icon -->
+    <string name="ov_data_title">Data used by this overlay</string>
+    <string name="ov_data_used">Data used: %1$s sent, %2$s received</string>
+    <string name="ov_data_sent">%1$s sent</string>
+    <string name="ov_data_received">%1$s received</string>
+    <string name="ov_data_answer">Last answer: %1$s</string>
     <!-- Google's picture results in the app's own layout -->
     <string name="ov_google_page">Show Google\'s page</string>
     <string name="ov_google_list">Show results in Quesel</string>
@@ -263,5 +269,8 @@
     <string name="ov_google_less">Show less</string>
     <string name="ov_google_pictures">Visual matches</string>
     <string name="ov_google_links">Web results</string>
+    <string name="ov_google_ai_mode">AI Mode</string>
+    <string name="ov_google_ask">Ask a follow-up question</string>
+    <string name="ov_google_waiting">Waiting for the answer</string>
     <string name="ov_google_nothing">No exact matches found</string>
 </resources>

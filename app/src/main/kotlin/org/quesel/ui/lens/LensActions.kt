@@ -178,7 +178,7 @@ class LensActions(private val activity: LensActivity) {
                         LanguageSelector.horizontal(activity.results).bind(activity.translateSource ?: out.source, Prefs.targetLang,
                             onSource = { activity.menu.showLanguagePicker(initialTarget = false) },
                             onTarget = { activity.menu.showLanguagePicker(initialTarget = true) })
-                        renderer.status(activity.getString(R.string.ov_translation_screen_status,
+                        renderer.answered(activity.getString(R.string.ov_translation_screen_status,
                             Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, android.os.SystemClock.elapsedRealtime() - t0,
                             Formatter.formatShortFileSize(activity, sentBytes.get())))
                         activity.recordHistory(org.quesel.core.history.HistoryKind.TRANSLATE_SCREEN, out.engine,
@@ -243,6 +243,7 @@ class LensActions(private val activity: LensActivity) {
         activity.syncSearchHint()
         val q = query.text?.toString()?.trim().orEmpty()
         (activity.getSystemService(InputMethodManager::class.java)).hideSoftInputFromWindow(query.windowToken, 0)
+        if (panel.google.ask(q)) return
         // The search field searches the web; AI actions take the selection from their own chips.
         when (val plan = activity.searchPlan(q)) {
             is SearchPlan.Image -> activity.selRect?.let { searchImage(ImageSearchRequest.Region(it), plan.provider, q) }
@@ -287,7 +288,7 @@ class LensActions(private val activity: LensActivity) {
                     onTarget = { activity.menu.showLanguagePicker(initialTarget = true) { translateText(t, activity.translationRoute.picked) } },
                 )
                 if (out.engine == "none") renderer.note(activity.getString(R.string.ov_already_in_language, Locale(Prefs.targetLang).displayLanguage))
-                else renderer.status(activity.getString(R.string.ov_sent_notice,
+                else renderer.answered(activity.getString(R.string.ov_sent_notice,
                     Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, Formatter.formatShortFileSize(activity, sentBytes.get())))
                 renderer.textCard(out.texts[0])
                 translatorChips(out.engine, { e -> translateText(t, e) }, activity.getString(R.string.ov_google_translate_web)) { translateWeb(t) }

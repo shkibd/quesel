@@ -8,7 +8,7 @@ package org.quesel.core.net
 object WebHosts {
     private val PROVIDER = Regex("""(^|\.)(google\.${ProviderUrls.GOOGLE_TLD}|gstatic\.com|""" +
         """bing\.com|microsoft\.com|msn\.com|yandex\.(com|[a-z]{2}|com\.[a-z]{2})|yastatic\.net|ya\.ru|tineye\.com|""" +
-        """duckduckgo\.com|duck\.ai|startpage\.com|search\.brave\.com|ecosia\.org|qwant\.com|aha-music\.com)$""", RegexOption.IGNORE_CASE)
+        """duckduckgo\.com|duck\.ai|startpage\.com|search\.brave\.com|ecosia\.org|qwant\.com|aha-music\.com|shazam\.com)$""", RegexOption.IGNORE_CASE)
 
     private val USER_CONTENT = Regex("""(^|\.)((sites|docs|drive|script|groups|forms|colab|books|earth|jamboard|mail|myaccount)\.google\.|""" +
         """answers\.microsoft\.com$|(disk|mail)\.yandex\.)""", RegexOption.IGNORE_CASE)
@@ -19,7 +19,7 @@ object WebHosts {
         """^(?:(?:www|lens|translate|consent)\.google\.${ProviderUrls.GOOGLE_TLD}|www\.bing\.com|""" +
             """(?:www\.)?yandex\.$YANDEX_TLD|(?:www\.)?ya\.ru|(?:www\.)?duckduckgo\.com|duck\.ai|""" +
             """search\.brave\.com|(?:www\.)?startpage\.com|(?:www\.)?ecosia\.org|(?:www\.)?qwant\.com|""" +
-            """(?:www\.)?tineye\.com|(?:www\.)?aha-music\.com)$""",
+            """(?:www\.)?tineye\.com|(?:www\.)?aha-music\.com|(?:www\.)?shazam\.com)$""",
         RegexOption.IGNORE_CASE,
     )
 

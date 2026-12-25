@@ -162,7 +162,7 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             selection.setSelectionActions()
             val engine = activity.getString(if (cloud && ocr && !fromScreen) R.string.ov_google_cloud_vision else R.string.ov_on_device_result)
             val sent = android.text.format.Formatter.formatShortFileSize(activity, sentBytes.get())
-            renderer.status(activity.getString(
+            renderer.answered(activity.getString(
                 when {
                     appHit != null -> R.string.ov_selection_status_app_text
                     fromScreen -> R.string.ov_selection_status_screen

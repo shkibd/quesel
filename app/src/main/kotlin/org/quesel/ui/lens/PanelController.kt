@@ -53,7 +53,7 @@ class PanelController(
     private var providerRow: ((String) -> Unit)? = null
     /** The one consent-page retry, bound to its provider and selection. */
     internal val consent = ConsentGate()
-    private val google = GoogleResults(activity, this)
+    internal val google = GoogleResults(activity, this)
     /** The hand-over to an AI chat page shown in the panel, until it has sent or given up. */
     var chatFill: org.quesel.ui.ChatSites.Fill? = null
         private set
@@ -280,7 +280,7 @@ class PanelController(
         val host = activity.findViewById<ViewGroup>(R.id.web_host)
         host.visibility = View.VISIBLE
         if (web == null) web = org.quesel.ui.Web.create(activity, feature = { webKind?.feature }, onExternal = { activity.open(it.toString()) },
-            onLoaded = { url -> chatFill?.onLoaded(url) }, onGone = { gone -> if (web === gone) { web = null; cancelChatFill(); consent.clear(); activity.snack(activity.getString(R.string.ov_page_gone)) } },
+            onLoaded = { url -> chatFill?.onLoaded(url); activity.dataUse.sync() }, onGone = { gone -> if (web === gone) { web = null; cancelChatFill(); consent.clear(); activity.snack(activity.getString(R.string.ov_page_gone)) } },
             pageColor = { if (Prefs.pageTheme) MaterialColors.getColor(sheetView, com.google.android.material.R.attr.colorSurfaceContainerLow) else null },
             onPage = { url ->
             consent.pageStarted(url, activity.areas.current)?.let { next -> web?.stopLoading(); next() }

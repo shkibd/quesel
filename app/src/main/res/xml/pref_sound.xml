@@ -8,6 +8,8 @@
         <ListPreference app:key="audio_source" app:defaultValue="playback" app:entries="@array/audio_source_names"
             app:entryValues="@array/audio_source_values" app:iconSpaceReserved="false"
             app:title="@string/set_audio_source" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="song_in_panel" app:defaultValue="false" app:iconSpaceReserved="false"
+            app:title="@string/set_song_in_panel" app:summary="@string/set_song_in_panel_summary" />
         <Preference app:key="audio_test" app:iconSpaceReserved="false" app:persistent="false"
             app:title="@string/set_audio_test" app:summary="@string/set_audio_test_summary" />
     </PreferenceCategory>
