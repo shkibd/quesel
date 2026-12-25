@@ -5,7 +5,7 @@
     <string name="set_sound_summary">Find out what song is playing</string>
     <string name="set_sound_capture">Sound search</string>
     <string name="set_sound_about">How songs are found</string>
-    <string name="set_sound_about_summary">Tap the note in the search bar, then Record, and play the song. Your phone makes a fingerprint of up to 12 seconds, and only that goes to Shazam, without your location. This is not an official Shazam service, so it can stop working. If it finds nothing, you can give the recording itself to the AHA Music website.</string>
+    <string name="set_sound_about_summary">Tap Audio in the search bar, then Start, and play the song. Your phone makes a fingerprint of up to 12 seconds, and only that goes to Shazam, without your location. This is not an official Shazam service, so it can stop working. If it finds nothing, you can give the recording itself to the AHA Music website.</string>
     <string name="set_song">Song</string>
     <string name="set_audio_source">Listen to</string>
     <string name="set_song_in_panel">Open song pages in Quesel</string>
@@ -47,12 +47,14 @@
     <string name="audio_test_not_started">The capture did not start</string>
 
     <!-- Sound search in the overlay -->
-    <string name="ov_sound_action">Find this song</string>
+    <string name="ov_sound_action">Audio</string>
     <string name="ov_sound_disabled">Sound search is disabled in settings</string>
     <string name="ov_sound_allow">Waiting for your permission to record…</string>
     <string name="ov_sound_listening">Listening…</string>
     <string name="ov_sound_listening_playback">Keep the song playing on this phone. Only a fingerprint of the sound is sent to Shazam.</string>
     <string name="ov_sound_listening_mic">Hold the phone near the music. Only a fingerprint of the sound is sent to Shazam.</string>
+    <string name="ov_sound_ready_playback">Finds the song that is playing on this phone. Start goes back to your app, with a small bar over it, because most players stop behind this screen. Only a fingerprint of the sound is sent to Shazam.</string>
+    <string name="ov_sound_ready_mic">Finds a song that is playing near you. Tap Start and hold the phone near the music. Only a fingerprint of the sound is sent to Shazam.</string>
     <string name="ov_sound_playback">This phone</string>
     <string name="ov_sound_mic">Microphone</string>
     <string name="ov_sound_again">Listen again</string>
@@ -61,7 +63,8 @@
     <string name="ov_sound_silent_playback">No sound was heard. Nothing is playing, or the app does not let others record it: try the microphone.</string>
     <string name="ov_sound_silent_mic">No sound was heard. Hold the phone nearer to the music.</string>
     <!-- The bar over the live app -->
-    <string name="ov_sound_record">Record</string>
+    <string name="ov_sound_start">Start</string>
+    <string name="ov_sound_starting">Starting…</string>
     <string name="ov_sound_play">Play the song now</string>
     <string name="ov_sound_play_detail">Listening starts with the first sound</string>
     <string name="ov_sound_mic_detail">Hold the phone near the music</string>

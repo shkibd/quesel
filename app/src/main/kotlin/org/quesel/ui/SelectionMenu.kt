@@ -27,9 +27,10 @@ class SelectionMenu(private val activity: Activity, private val host: ViewGroup)
     /** The current items were measured and given their layout size. */
     private var measured = false
 
-    /** Shows [items] above [region] (canvas-host coordinates), replacing the previous toolbar. */
-    fun show(region: RectF, items: List<Item>) {
+    /** Shows [items] above [region] (canvas-host coordinates), replacing the previous toolbar; its × runs [onClose]. */
+    fun show(region: RectF, items: List<Item>, onClose: () -> Unit) {
         anchor = RectF(region)
+        card.findViewById<View>(R.id.selection_menu_close).run { tooltipText = contentDescription; setOnClickListener { onClose() } }
         row.removeAllViews()
         for (item in items) row.addView(itemView(item))
         measured = false

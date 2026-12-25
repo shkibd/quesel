@@ -58,7 +58,7 @@ class ChromeController(private val activity: LensActivity) {
             { l, t, w, d -> activity.workGuarded(l, t, w, d) }, { rect -> activity.frames.selectionJpeg(rect) },
             activity.chatActions::recordAiChat, activity.share::fail,
             { activity.areas.selected }, { activity.frames.frame?.let { android.graphics.Rect(0, 0, it.width, it.height) } })
-        animateChildren(activity.results); animateChildren(activity.actionTiles)
+        animateChildren(activity.results); if (Prefs.compactOptions) animateChildren(activity.actionTiles) // tiles bring their own
         activity.sheetContent.updatePadding(bottom = activity.bottomInset)
         // The collapsed height follows the rows above the progress bar (they change with the result page).
         activity.progress.addOnLayoutChangeListener { _, _, top, _, _, _, oldTop, _, _ ->
@@ -100,12 +100,12 @@ class ChromeController(private val activity: LensActivity) {
 
     fun idleContent() {
         activity.results.removeAllViews()
-        // Whole-screen actions (long screenshot, live translation, save, share) live in the More menu.
+        // The others are in the More menu. Search and Translate stand where a selection's have their place.
         activity.renderer.setActions(
-            Triple(activity.getString(R.string.ov_text), R.drawable.ic_text) { activity.modes.check(R.id.mode_text) },
-            Triple(activity.getString(R.string.ov_translate), R.drawable.ic_translate) { activity.modes.check(R.id.mode_translate) },
             Triple(activity.getString(R.string.ov_search_screen_action), R.drawable.ic_image_search) { activity.actions.searchImage(ImageSearchRequest.WholeScreen) },
-            Triple(activity.getString(R.string.ov_sound_action), R.drawable.ic_music) { activity.sound.start() },
+            Triple(activity.getString(R.string.ov_text), R.drawable.ic_text) { activity.modes.check(R.id.mode_text) },
+            Triple(activity.getString(R.string.ov_sound_action), R.drawable.ic_sound) { activity.sound.open() },
+            Triple(activity.getString(R.string.ov_translate), R.drawable.ic_translate) { activity.modes.check(R.id.mode_translate) },
         )
         activity.renderer.note(activity.getString(R.string.ov_select_hint))
     }
@@ -304,7 +304,7 @@ class ChromeController(private val activity: LensActivity) {
         search.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.float_search_image -> { screenAction(); true }
-                R.id.float_search_sound -> { activity.sound.start(); true }
+                R.id.float_search_sound -> { activity.sound.overApp(); true }
                 else -> false
             }
         }
@@ -353,7 +353,7 @@ class ChromeController(private val activity: LensActivity) {
             override fun handleOnBackPressed() {
                 // Back closes the results (not page history: result pages redirect, so going back
                 // inside them can land on the same page again).
-                if (activity.panel.webKind != null) { activity.panel.closeWeb(); return }
+                if (activity.panel.webKind != null) { activity.panel.closeWeb(); return } else if (activity.sound.showing) { activity.sound.close(); return }
                 if (activity.lens.modes.text || activity.lens.modes.translate || activity.lens.selection != null || activity.lens.hasSelectedText) {
                     activity.selection.enterSelect()
                 } else dismiss()

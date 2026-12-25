@@ -71,24 +71,56 @@
                         android:textColor="?attr/colorOnSurfaceVariant" />
                 </LinearLayout>
 
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/live_sound_sources"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/live_sound_phone"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:backgroundTint="@color/tile_bg"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:maxLines="1"
+                        android:minWidth="48dp"
+                        android:paddingHorizontal="12dp"
+                        android:text="@string/ov_sound_playback"
+                        android:textColor="@color/mode_fg"
+                        app:icon="@drawable/ic_device"
+                        app:iconTint="@color/mode_fg" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/live_sound_mic"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:backgroundTint="@color/tile_bg"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:maxLines="1"
+                        android:minWidth="48dp"
+                        android:paddingHorizontal="12dp"
+                        android:text="@string/ov_sound_mic"
+                        android:textColor="@color/mode_fg"
+                        app:icon="@drawable/ic_mic"
+                        app:iconTint="@color/mode_fg" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/live_sound_record"
                     style="?attr/materialButtonTonalStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:maxLines="1"
-                    android:text="@string/ov_sound_record"
+                    android:minWidth="48dp"
+                    android:text="@string/ov_sound_start"
                     app:icon="@drawable/ic_record" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/live_sound_mic"
-                    style="?attr/borderlessButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:maxLines="1"
-                    android:text="@string/ov_sound_mic"
-                    app:icon="@drawable/ic_mic" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/live_sound_close"

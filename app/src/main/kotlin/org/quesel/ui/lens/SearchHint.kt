@@ -1,6 +1,7 @@
 package org.quesel.ui.lens
 
 import android.content.Context
+import android.view.View
 import android.widget.TextView
 import com.google.android.material.textfield.TextInputLayout
 import org.quesel.Prefs
@@ -14,6 +15,7 @@ import org.quesel.core.net.TextSearchPage
 import org.quesel.net.Engines
 import org.quesel.net.Net
 import org.quesel.ui.LensActivity
+import org.quesel.ui.Motion
 
 /** The route decision for the search field, reading the current policy and provider setup. */
 internal fun searchPlanNow(selection: Boolean, selectionText: String?, words: String): SearchPlan {
@@ -97,11 +99,17 @@ internal fun LensActivity.syncSearchHint() {
     queryField.hint = getString(if (asks) R.string.ov_google_ask else R.string.search_hint)
     // Without a selection the field behaves as before: no hint, whatever is typed.
     val text = if (asks || selRect == null) null else searchHintText(this, searchPlan())
+    val fresh = layout.helperText == null
     layout.helperText = text
     if (text != null) layout.findViewById<TextView>(com.google.android.material.R.id.textinput_helper_text)?.let {
         it.setSingleLine(false)
         it.maxLines = Int.MAX_VALUE
         it.ellipsize = null
+        // The rows below are still where a new line appears (glide).
+        if (fresh && Prefs.animations) (it.parent as View).run {
+            alpha = 0f
+            animate().alpha(1f).setStartDelay(Motion.short2(context).toLong()).setDuration(Motion.medium2(context).toLong()).start()
+        }
     }
     // Fit uses the measured field and helper height; recompute once this text has been laid out.
     layout.post { if (sheetReady) chrome.keyboardLift.fit() }

@@ -47,7 +47,7 @@ private fun SelectionController.activate(to: SelectionAreas.Area) {
     else { if (to.state == SelectionAreas.AreaState.NEEDS_RERUN) to.state = SelectionAreas.AreaState.INTERRUPTED; showResults(to) }
 }
 
-/** Removes one area from its tab's close icon; removing the last one clears the selection. */
+/** Removes one area, from its tab's or its toolbar's close icon; removing the last one clears the selection. */
 internal fun SelectionController.removeArea(i: Int) {
     stopAdding()
     val areas = activity.areas
@@ -61,7 +61,7 @@ internal fun SelectionController.removeArea(i: Int) {
     if (wasActive && activity.panel.webKind != null) activity.panel.closeWeb(quiet = true)
     areas.remove(i)
     activity.codeChips.drop(gone)
-    if (areas.size == 0) { showIdle(); return }
+    if (areas.size == 0) { deselected(); return }
     // Removing the shown area can point the active index at one that is off; the panel's live
     // column must belong to an area that is on (turn the first one on if none is).
     if (areas.current?.on != true) {

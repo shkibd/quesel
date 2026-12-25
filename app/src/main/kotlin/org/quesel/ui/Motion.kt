@@ -14,6 +14,9 @@ object Motion {
     fun short2(c: Context): Int = MotionUtils.resolveThemeDuration(c,
         com.google.android.material.R.attr.motionDurationShort2, 100)
 
+    fun short4(c: Context): Int = MotionUtils.resolveThemeDuration(c,
+        com.google.android.material.R.attr.motionDurationShort4, 200)
+
     fun medium2(c: Context): Int = MotionUtils.resolveThemeDuration(c,
         com.google.android.material.R.attr.motionDurationMedium2, 300)
 

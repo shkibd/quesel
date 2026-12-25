@@ -20,6 +20,7 @@
     <string name="ov_run_again">Run again</string>
     <string name="ov_save">Save</string>
     <string name="ov_pin">Pin</string>
+    <string name="ov_deselect">Deselect this area</string>
     <string name="ov_select_more">Select more</string>
     <string name="ov_select_all">Select all</string>
     <string name="ov_read_text">Read text</string>

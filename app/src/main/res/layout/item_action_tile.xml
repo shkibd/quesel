@@ -13,10 +13,11 @@
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/tile_icon"
-        style="?attr/materialIconButtonFilledTonalStyle"
+        style="?attr/materialIconButtonStyle"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="48dp"
         android:layout_marginHorizontal="4dp"
+        android:backgroundTint="@color/tile_bg"
         android:clickable="false"
         android:duplicateParentState="true"
         android:focusable="false"
@@ -25,6 +26,7 @@
         android:insetBottom="0dp"
         app:iconGravity="textStart"
         app:iconSize="28dp"
+        app:iconTint="@color/mode_fg"
         app:shapeAppearance="?attr/shapeAppearanceCornerLarge" />
 
     <TextView

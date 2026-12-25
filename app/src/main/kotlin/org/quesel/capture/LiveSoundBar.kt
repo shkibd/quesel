@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.view.isVisible
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import org.quesel.Prefs
 import org.quesel.R
@@ -26,8 +27,9 @@ import kotlin.math.abs
  * The bar of [LiveSound]: an accessibility overlay window near the bottom of the screen, over an
  * app that stays usable. It can be dragged up and down, off the player's own buttons.
  */
-internal class LiveSoundBar(svc: Context, private val onRecord: (AudioSourceKind) -> Unit, private val onStop: () -> Unit,
-                            private val onAgain: () -> Unit, private val onMore: () -> Unit, private val onClose: () -> Unit) {
+internal class LiveSoundBar(svc: Context, private val onSource: (AudioSourceKind) -> Unit, private val onStart: () -> Unit,
+                            private val onStop: () -> Unit, private val onSwitch: (AudioSourceKind) -> Unit,
+                            private val onMore: () -> Unit, private val onClose: () -> Unit) {
     private val wm = svc.getSystemService(WindowManager::class.java)
     /** The app's Material theme; services get no activity theme of their own. */
     private val context: Context = org.quesel.ui.serviceTheme(svc)
@@ -38,6 +40,8 @@ internal class LiveSoundBar(svc: Context, private val onRecord: (AudioSourceKind
     private val title: TextView = card.findViewById(R.id.live_sound_title)
     private val detail: TextView = card.findViewById(R.id.live_sound_detail)
     private val record: MaterialButton = card.findViewById(R.id.live_sound_record)
+    private val sources: MaterialButtonToggleGroup = card.findViewById(R.id.live_sound_sources)
+    private val phone: MaterialButton = card.findViewById(R.id.live_sound_phone)
     private val mic: MaterialButton = card.findViewById(R.id.live_sound_mic)
     private val actions: View = card.findViewById(R.id.live_sound_actions)
     private val more: MaterialButton = card.findViewById(R.id.live_sound_more)
@@ -51,16 +55,15 @@ internal class LiveSoundBar(svc: Context, private val onRecord: (AudioSourceKind
         frame.position = { lp.y }
         frame.onDrag = ::drag
         card.findViewById<View>(R.id.live_sound_close).apply { tooltipText = contentDescription; setOnClickListener { onClose() } }
-        card.findViewById<View>(R.id.live_sound_again).setOnClickListener { onAgain() }
-        mic.setOnClickListener { onRecord(AudioSourceKind.MICROPHONE) }
-        // Large text on a narrow screen: the microphone keeps its icon, and the row fits.
-        val config = context.resources.configuration
-        if (config.screenWidthDp / config.fontScale < 340) mic.apply { contentDescription = text; tooltipText = text; text = null }
+        card.findViewById<View>(R.id.live_sound_again).setOnClickListener { onStart() }
+        sources.addOnButtonCheckedListener { _, id, on ->
+            if (on) { onSource(if (id == R.id.live_sound_mic) AudioSourceKind.MICROPHONE else AudioSourceKind.PLAYBACK); fit() }
+        }
     }
 
     /** Shows the bar; false when the window could not be added, so the mode must not run. */
-    fun show(): Boolean {
-        ready()
+    fun show(source: AudioSourceKind): Boolean {
+        ready(source)
         if (logged("sound search bar") { wm.addView(frame, lp) }.isFailure) return false
         added = true
         frame.post(::fit) // the buttons know their size only in a window
@@ -75,15 +78,16 @@ internal class LiveSoundBar(svc: Context, private val onRecord: (AudioSourceKind
         return true
     }
 
-    /** Record, the microphone and close. */
-    fun ready() {
-        progress.isVisible = false; text.isVisible = false; actions.isVisible = false; mic.isVisible = true
-        button(R.string.ov_sound_record, R.drawable.ic_record) { onRecord(AudioSourceKind.PLAYBACK) }
+    /** The two sources with [source] picked, Start and close. */
+    fun ready(source: AudioSourceKind) {
+        progress.isVisible = false; text.isVisible = false; actions.isVisible = false; sources.isVisible = true
+        sources.check(if (source == AudioSourceKind.MICROPHONE) R.id.live_sound_mic else R.id.live_sound_phone)
+        button(R.string.ov_sound_start, R.drawable.ic_record, onStart)
         fit()
     }
 
     fun recording(main: String, sub: String?) {
-        progress.isVisible = true; actions.isVisible = false; mic.isVisible = false
+        progress.isVisible = true; actions.isVisible = false; sources.isVisible = false
         button(R.string.ov_stop, R.drawable.ic_stop, onStop)
         say(main, sub)
         fit()
@@ -91,28 +95,35 @@ internal class LiveSoundBar(svc: Context, private val onRecord: (AudioSourceKind
 
     /** The recording is over, and its answer is on the way: only closing is left. */
     fun searching() {
-        progress.isVisible = true; actions.isVisible = false; mic.isVisible = false; record.isVisible = false
+        progress.isVisible = true; actions.isVisible = false; sources.isVisible = false; record.isVisible = false
         say(context.getString(R.string.ov_sound_searching), null)
         fit()
     }
 
-    /** An answer, with the full card behind its second button, or the source to [instead] try. */
+    /** An answer, with the full card behind its second button, or the other source to pick [instead]. */
     fun answer(main: String, sub: String?, instead: AudioSourceKind? = null) {
-        progress.isVisible = false; record.isVisible = false; mic.isVisible = false; actions.isVisible = true
+        progress.isVisible = false; record.isVisible = false; sources.isVisible = false; actions.isVisible = true
         say(main, sub)
         val (label, icon) = when (instead) {
             null -> R.string.ov_sound_more to R.drawable.ic_open
             AudioSourceKind.MICROPHONE -> R.string.ov_sound_mic to R.drawable.ic_mic
-            AudioSourceKind.PLAYBACK -> R.string.ov_sound_record to R.drawable.ic_record
+            AudioSourceKind.PLAYBACK -> R.string.ov_sound_playback to R.drawable.ic_device
         }
         more.setText(label); more.setIconResource(icon)
-        more.setOnClickListener { if (instead == null) onMore() else onRecord(instead) }
+        more.setOnClickListener { if (instead == null) onMore() else onSwitch(instead) }
         fit()
     }
 
     private fun button(label: Int, icon: Int, run: () -> Unit) {
         record.isVisible = true
-        record.setText(label); record.setIconResource(icon); record.setOnClickListener { run() }
+        label(record, true, label); record.setIconResource(icon); record.setOnClickListener { run() }
+    }
+
+    /** A button's words go when there is no room for them; its icon and what it is called stay. */
+    private fun label(b: MaterialButton, on: Boolean, name: Int) {
+        val words = context.getString(name)
+        b.text = if (on) words else null
+        b.contentDescription = words; b.tooltipText = words
     }
 
     private fun say(main: String, sub: String?) {
@@ -129,6 +140,17 @@ internal class LiveSoundBar(svc: Context, private val onRecord: (AudioSourceKind
     private fun fit() {
         if (!added) return
         val room = minOf(OverlayWindow.area(wm).width(), context.dp(MAX_WIDTH_DP)) - frame.paddingLeft - frame.paddingRight
+        if (sources.isVisible) {
+            // The source that is not picked loses its word first, then Start, whose dot says enough.
+            val picked = sources.checkedButtonId
+            for (words in Words.entries) {
+                label(record, words <= Words.PICKED, R.string.ov_sound_start)
+                label(phone, words == Words.ALL || (words != Words.NONE && picked == phone.id), R.string.ov_sound_playback)
+                label(mic, words == Words.ALL || (words != Words.NONE && picked == mic.id), R.string.ov_sound_mic)
+                card.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+                if (card.measuredWidth <= room) break
+            }
+        }
         card.measure(View.MeasureSpec.makeMeasureSpec(room, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
         lp.width = card.measuredWidth + frame.paddingLeft + frame.paddingRight
         update()
@@ -167,6 +189,9 @@ internal class LiveSoundBar(svc: Context, private val onRecord: (AudioSourceKind
         lp.y = (from + up).coerceIn(0, highest + OverlayWindow.bottomInset(wm))
         update()
     }
+
+    /** Which buttons are named while the bar waits for Start, from the widest screen to the narrowest. */
+    private enum class Words { ALL, PICKED, PICKED_ONLY, NONE }
 
     private companion object {
         const val MAX_WIDTH_DP = 440

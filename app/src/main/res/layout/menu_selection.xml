@@ -10,18 +10,35 @@
     app:cardElevation="@dimen/overlay_card_elevation"
     app:shapeAppearance="?attr/shapeAppearanceCornerMedium">
 
-    <!-- Three actions with long labels or a large font are wider than a small phone. -->
-    <HorizontalScrollView
+    <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:scrollbars="none">
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="4dp">
 
-        <LinearLayout
-            android:id="@+id/selection_menu_row"
+        <!-- Three actions with long labels or a large font are wider than a small phone; closing stays in reach. -->
+        <HorizontalScrollView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/selection_menu_row"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/selection_menu_close"
+            style="?attr/materialIconButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="4dp" />
-    </HorizontalScrollView>
+            android:contentDescription="@string/ov_deselect"
+            app:icon="@drawable/ic_close"
+            app:iconTint="?attr/colorOnSurface" />
+    </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

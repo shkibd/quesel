@@ -66,13 +66,15 @@
                     android:paddingBottom="0dp" />
             </com.google.android.material.textfield.TextInputLayout>
 
-            <!-- What can be done with the picture itself. As high as the field; its hint line is below them. -->
+            <!-- What can be done with the picture itself. As high as the field; its hint line is below them.
+                 The width unfolds (syncImageActions), so the buttons have theirs whatever room there is. -->
             <LinearLayout
                 android:id="@+id/image_actions"
-                android:layout_width="wrap_content"
+                android:layout_width="@dimen/image_actions_folded"
                 android:layout_height="56dp"
-                android:layout_marginStart="4dp"
                 android:layout_marginEnd="-8dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="0dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:visibility="gone">
@@ -80,7 +82,7 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/selection_save"
                     style="?attr/materialIconButtonStyle"
-                    android:layout_width="wrap_content"
+                    android:layout_width="48dp"
                     android:layout_height="wrap_content"
                     android:contentDescription="@string/ov_save"
                     app:icon="@drawable/ic_save" />
@@ -88,7 +90,7 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/selection_share"
                     style="?attr/materialIconButtonStyle"
-                    android:layout_width="wrap_content"
+                    android:layout_width="48dp"
                     android:layout_height="wrap_content"
                     android:contentDescription="@string/ov_share"
                     app:icon="@drawable/ic_share" />

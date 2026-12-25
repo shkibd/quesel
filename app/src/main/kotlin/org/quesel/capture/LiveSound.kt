@@ -16,6 +16,7 @@ import org.quesel.core.history.HistoryKind
 import org.quesel.core.settings.AudioSourceKind
 import org.quesel.history.HistoryStore
 import org.quesel.runSafely
+import org.quesel.ui.LensActivity
 import org.quesel.ui.lens.page
 import org.quesel.ui.lens.songInPanel
 import org.quesel.ui.lens.webBrowserIntent
@@ -23,21 +24,20 @@ import org.quesel.ui.lens.webBrowserIntent
 /**
  * Sound search over a live app. Most players stop when the overlay covers them, so the phone's
  * own sound and the microphone are recorded from a small bar ([LiveSoundBar]) while the app
- * underneath stays usable. Stop looks up what was heard so far. The full result needs the
+ * underneath stays usable. Start records the picked source, Stop looks up what was heard so far. The full result needs the
  * overlay, which opens again over the current screen and takes the answer over ([Handoff]).
  *
  * It ends when the user closes it, a capture or another mode starts, the phone locks, an excluded
  * app comes up, or nobody used it for [IDLE_MS]. Main thread only.
  */
-internal class LiveSound private constructor(private val svc: EdgeService) {
+internal class LiveSound private constructor(private val svc: EdgeService, private var source: AudioSourceKind) {
     /** What the overlay shows: the [outcome] of recording [source]. */
     class Handoff(val outcome: SoundOutcome, val source: AudioSourceKind)
 
     private val root = Work()
     private val gen = Generation(root)
-    private val bar = LiveSoundBar(svc, onRecord = ::record, onStop = ::finish, onAgain = { record(source) },
-        onMore = ::more, onClose = { leave() })
-    private var source = AudioSourceKind.PLAYBACK
+    private val bar = LiveSoundBar(svc, onSource = { source = it; touched() }, onStart = ::record, onStop = ::finish,
+        onSwitch = { source = it; ready(); touched() }, onMore = ::more, onClose = { leave() })
     private var finder: SongFinder? = null
     private var outcome: SoundOutcome? = null
     /** The system's prompts must not be covered. */
@@ -45,8 +45,9 @@ internal class LiveSound private constructor(private val svc: EdgeService) {
     private var hiddenForShot = false
     private var idle: Runnable? = null
 
-    private fun record(from: AudioSourceKind) {
-        outcome = null; source = from
+    private fun record() {
+        val from = source
+        outcome = null
         val work = gen.next()
         val asks = from == AudioSourceKind.PLAYBACK || !micAllowed()
         prompt(asks)
@@ -57,6 +58,12 @@ internal class LiveSound private constructor(private val svc: EdgeService) {
         finder?.start(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or
             Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
         touched()
+    }
+
+    /** Records as soon as the overlay is gone: a consent screen or a player must not meet it. */
+    private fun recordUncovered(tries: Int = UNCOVER_TRIES) {
+        bar.recording(svc.getString(R.string.ov_sound_starting), null)
+        gen.next().postDelayed(UNCOVER_MS) { if (LensActivity.resumedNow && tries > 0) recordUncovered(tries - 1) else record() }
     }
 
     private fun micAllowed() = svc.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -79,7 +86,7 @@ internal class LiveSound private constructor(private val svc: EdgeService) {
         touched()
     }
 
-    private fun ready() { gen.next(); outcome = null; prompt(false); bar.ready() }
+    private fun ready() { gen.next(); outcome = null; prompt(false); bar.ready(source) }
 
     private fun show(o: SoundOutcome) {
         prompt(false)
@@ -95,7 +102,7 @@ internal class LiveSound private constructor(private val svc: EdgeService) {
                 if (source == AudioSourceKind.PLAYBACK) R.string.ov_sound_silent_playback else R.string.ov_sound_silent_mic), null, other)
             is SoundOutcome.Problem -> bar.answer(o.message, null, other.takeIf { o.heard == null })
             is SoundOutcome.Blocked -> bar.answer(o.error.message ?: svc.getString(R.string.ov_sound_disabled), null)
-            SoundOutcome.Stopped -> bar.ready()
+            SoundOutcome.Stopped -> bar.ready(source)
         }
         touched()
     }
@@ -138,6 +145,9 @@ internal class LiveSound private constructor(private val svc: EdgeService) {
 
     companion object {
         private const val PROMPT_MS = 20_000L
+        /** How often, and for how long, a start from the panel looks whether the overlay has gone. */
+        private const val UNCOVER_MS = 100L
+        private const val UNCOVER_TRIES = 15
         private const val IDLE_MS = 10 * 60_000L
         /** A capture that failed must not leave its hand-over for one the user starts later. */
         private const val HANDOFF_MS = 6_000L
@@ -147,19 +157,21 @@ internal class LiveSound private constructor(private val svc: EdgeService) {
         private var handoffAt = 0L
 
         val active: Boolean get() = current != null
+        /** Whether there can be a bar at all. */
+        val available: Boolean get() = EdgeService.instance != null
 
         /**
-         * Shows the bar; false without the accessibility service or when its window was refused.
-         * The microphone listens at once. Playback waits for Record: the app has to come back first.
+         * Shows the bar with [source] picked; false without the accessibility service or when its
+         * window was refused. It waits for Start, unless the user tapped that already: [record].
          */
-        fun open(source: AudioSourceKind): Boolean {
+        fun open(source: AudioSourceKind, record: Boolean = false): Boolean {
             val svc = EdgeService.instance ?: return false
             close()
-            val mode = LiveSound(svc)
-            if (!mode.bar.show()) { mode.stop(); return false }
+            val mode = LiveSound(svc, source)
+            if (!mode.bar.show(source)) { mode.stop(); return false }
             current = mode
             mode.touched()
-            if (source == AudioSourceKind.MICROPHONE) mode.record(source)
+            if (record) mode.recordUncovered()
             return true
         }
 

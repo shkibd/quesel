@@ -4,4 +4,7 @@
     <dimen name="overlay_card_elevation">6dp</dimen>
     <!-- The sheet's search field and the floating search pill share the same full round. -->
     <dimen name="search_field_corner">28dp</dimen>
+    <!-- Save and Share beside the search field; folded, the width only makes up for their negative margin. -->
+    <dimen name="image_actions_width">100dp</dimen>
+    <dimen name="image_actions_folded">8dp</dimen>
 </resources>

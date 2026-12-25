@@ -32,6 +32,8 @@ class SelectionController(internal val activity: LensActivity) {
     private var revealed: RectF? = null
     private var revealBelow = 0
     private var adding = false
+    /** The panel was already open when the first area was selected: it stays when the last one goes. */
+    private var openBefore = false
     // The canvas reads these copies on the UI thread, independently of edits to the selection.
     private val viewAreas = ArrayList<RectF>(SelectionAreas.MAX)
 
@@ -106,6 +108,7 @@ class SelectionController(internal val activity: LensActivity) {
         activity.codeChips.clearAreas(); areas.clear(); syncAreas()
         lens.modes = lens.modes.copy(text = true); panel.syncBar(); activity.syncReading()
         lens.setSelection(null); unreveal(); activity.selectionMenu.hide()
+        if (activity.sheetReady) activity.results.removeAllViews()
         reader.withScreenText(partial = true) { lines ->
             lens.words = textWordsOf(lines)
             renderer.setOptions( // the checked Text chip leaves Text mode without going back to the bar
@@ -147,6 +150,7 @@ class SelectionController(internal val activity: LensActivity) {
     fun newSelection(r: RectF, after: (() -> Unit)? = null, add: Boolean = adding, found: ObjectOutline? = null) {
         adding = false; lens.addMode = false
         if (add && !areas.canAdd) return
+        if (areas.size == 0) openBefore = panelOpen()
         if (!add) panel.endResults(clearPage = true)
         val wasBusy = activity.busyNow
         // Changing the selection cancels any read, upload or answer still in flight for the old set.
@@ -257,6 +261,12 @@ class SelectionController(internal val activity: LensActivity) {
     fun onSelection(r: RectF, action: SelectionAction = Prefs.afterSelection, after: (() -> Unit)? = null, plan: TranslationPlan? = null) =
         answers.onSelection(r, action, after, plan)
 
+    private fun panelOpen() = (panel.state is PanelState.Sheet || panel.showingResults) &&
+        activity.sheet.state != BottomSheetBehavior.STATE_COLLAPSED
+
+    /** The last area was closed: back to the screen's actions, in the panel when it was open before. */
+    internal fun deselected() = showIdle(stay = openBefore && panelOpen())
+
     internal fun takeAddMode(): Boolean { val v = adding; adding = false; return v }
 
     internal fun setSelectionActions() {
@@ -292,7 +302,7 @@ class SelectionController(internal val activity: LensActivity) {
         // Only an object with a known edge can be told from its background.
         if (a.found != null) items += if (a.alone) SelectionMenu.Item(activity.getString(R.string.ov_whole_area), R.drawable.ic_select_all) { setAlone(a, false) }
             else SelectionMenu.Item(activity.getString(R.string.ov_object_only), R.drawable.ic_lasso_select) { setAlone(a, true) }
-        activity.selectionMenu.show(lens.mapToView(a.rectF), items)
+        activity.selectionMenu.show(lens.mapToView(a.rectF), items) { areas.areas.indexOf(a).takeIf { it >= 0 }?.let(::removeArea) }
     }
 
     /** With or without the background: changes what an image search sends, and repeats the one being shown. */
