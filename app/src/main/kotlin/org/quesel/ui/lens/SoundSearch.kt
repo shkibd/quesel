@@ -1,5 +1,7 @@
 package org.quesel.ui.lens
 
+import android.os.SystemClock
+import android.view.View
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import org.quesel.Prefs
 import org.quesel.R
@@ -19,8 +21,10 @@ import org.quesel.net.Net
 import org.quesel.ui.ChatHandoff
 import org.quesel.ui.ChatSites
 import org.quesel.ui.LensActivity
+import org.quesel.ui.Motion
 import org.quesel.ui.Opt
 import org.quesel.ui.SoundPage
+import org.quesel.ui.motionDuration
 
 /**
  * "What song is this?" in the panel. The recording runs over the live app ([LiveSound]), since
@@ -29,7 +33,7 @@ import org.quesel.ui.SoundPage
  *
  * The recording stops as soon as there is an answer, and with everything that replaces this
  * search (a selection, another mode, closing the overlay). It is kept in memory only, for the
- * "Send recording to AHA Music" button.
+ * "Send clip to AHA" button.
  */
 internal class SoundSearch(private val activity: LensActivity) {
     private val panel get() = activity.panel
@@ -56,7 +60,9 @@ internal class SoundSearch(private val activity: LensActivity) {
         activity.selection.enterSelect(stay = true)
         panel.show(BottomSheetBehavior.STATE_HALF_EXPANDED)
         finish(from.outcome, from.source, recorded = true)
-        (from.outcome as? SoundOutcome.Found)?.song?.takeIf { Prefs.songInPanel && it.url.isNotEmpty() }?.let(::songPage)
+        val song = (from.outcome as? SoundOutcome.Found)?.song?.takeIf { Prefs.songInPanel && it.url.isNotEmpty() } ?: return
+        // Starting a web page stalls the screen for a moment: the panel opens first, with the song in it.
+        activity.gen.current().postDelayed(activity.motionDuration(com.google.android.material.R.attr.motionDurationLong4, 600) + SETTLE_MS) { songPage(song) }
     }
 
     /** Shazam's page about [song], over its card. */
@@ -64,6 +70,24 @@ internal class SoundSearch(private val activity: LensActivity) {
         panel.cancelChatFill()
         panel.showWeb(ResultKind.SOUND, listOf(SHAZAM to activity.getString(R.string.ov_shazam)), SHAZAM) {}
         panel.loadWeb(song.url)
+        reveal(SystemClock.elapsedRealtime())
+    }
+
+    /** Fades the page in once there is something to see, instead of the empty page a site starts with. */
+    private fun reveal(since: Long) {
+        val web = panel.web ?: return
+        web.alpha = 0f
+        activity.progress.visibility = View.VISIBLE
+        fun done() { if (!activity.busyNow) activity.progress.visibility = View.INVISIBLE }
+        fun look() {
+            // Another page took over: it must not find the view transparent.
+            if (panel.webKind != ResultKind.SOUND) { web.alpha = 1f; done(); return }
+            val there = web.url.orEmpty().startsWith("https") && web.progress >= PAGE_SHOWS
+            if (!there && SystemClock.elapsedRealtime() - since < PAGE_PATIENCE_MS) { activity.workRoot.postDelayed(PAGE_POLL_MS, ::look); return }
+            done()
+            if (Prefs.animations) web.animate().alpha(1f).setDuration(Motion.medium2(activity).toLong()).start() else web.alpha = 1f
+        }
+        look()
     }
 
     /** Puts the outcome in the panel; [recorded]: the history has it already. */
@@ -96,8 +120,8 @@ internal class SoundSearch(private val activity: LensActivity) {
         renderer.songCard(song)
         renderer.answered(activity.getString(R.string.ov_sound_sent))
         val open = ArrayList<Opt>()
-        if (song.url.isNotEmpty()) open += Opt.Action(activity.getString(R.string.ov_shazam), R.drawable.ic_open) { if (Prefs.songInPanel) songPage(song) else activity.open(song.url) }
-        open += Opt.Action(activity.getString(R.string.ov_youtube), R.drawable.ic_open) { activity.open(song.videoSearch) }
+        if (song.url.isNotEmpty()) open += Opt.Action(activity.getString(R.string.ov_shazam), R.drawable.ic_music) { if (Prefs.songInPanel) songPage(song) else activity.open(song.url) }
+        open += Opt.Action(activity.getString(R.string.ov_youtube), R.drawable.ic_play) { activity.open(song.videoSearch) }
         open += Opt.Action(activity.getString(R.string.ov_web_search), R.drawable.ic_search) { activity.textSearch(song.query) }
         renderer.setOptions(*open.toTypedArray(), again(source), *page())
         if (!recorded) activity.recordHistory(HistoryKind.SOUND, SHAZAM, song.label, url = song.url)
@@ -154,5 +178,11 @@ internal class SoundSearch(private val activity: LensActivity) {
 
     private companion object {
         const val SHAZAM = "shazam"
+        /** After the panel's opening animation, a frame or two of rest. */
+        const val SETTLE_MS = 50L
+        const val PAGE_POLL_MS = 100L
+        /** Loading progress in percent at which a site usually has drawn its first screen. */
+        const val PAGE_SHOWS = 70
+        const val PAGE_PATIENCE_MS = 4_000L
     }
 }

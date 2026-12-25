@@ -73,7 +73,7 @@
     <string name="ov_youtube">YouTube</string>
     <string name="ov_web_search">Web search</string>
     <string name="ov_aha_music">AHA Music</string>
-    <string name="ov_try_aha">Send recording to AHA Music</string>
+    <string name="ov_try_aha">Send clip to AHA</string>
     <string name="ov_aha_changed">AHA Music did not take the recording. The page may have changed.</string>
     <string name="ov_aha_start">AHA Music has the recording: tap its search button</string>
 </resources>

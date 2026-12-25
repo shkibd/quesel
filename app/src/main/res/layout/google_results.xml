@@ -20,6 +20,19 @@
         app:tabContentStart="0dp"
         app:tabMode="scrollable" />
 
+    <!-- AI Mode is writing. It keeps its place while hidden, so the list below does not jump. -->
+    <com.google.android.material.progressindicator.LinearProgressIndicator
+        android:id="@+id/google_working"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:importantForAccessibility="no"
+        android:indeterminate="true"
+        android:visibility="invisible"
+        app:hideAnimationBehavior="inward"
+        app:showAnimationBehavior="outward"
+        app:trackCornerRadius="4dp" />
+
     <com.google.android.material.progressindicator.CircularProgressIndicator
         android:id="@+id/google_progress"
         android:layout_width="wrap_content"

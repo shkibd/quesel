@@ -270,7 +270,8 @@
     <string name="ov_google_pictures">Visual matches</string>
     <string name="ov_google_links">Web results</string>
     <string name="ov_google_ai_mode">AI Mode</string>
-    <string name="ov_google_ask">Ask a follow-up question</string>
-    <string name="ov_google_waiting">Waiting for the answer</string>
+    <string name="ov_google_ask">Ask a follow-up</string>
+    <string name="ov_google_thinking">Thinking…</string>
+    <string name="ov_google_writing">Writing…</string>
     <string name="ov_google_nothing">No exact matches found</string>
 </resources>

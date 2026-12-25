@@ -14,7 +14,6 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.chip.ChipGroup
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
@@ -47,6 +46,7 @@ import org.quesel.ui.lens.ShareActions
 import org.quesel.ui.lens.SoundSearch
 import org.quesel.ui.lens.TapSelection
 import org.quesel.ui.lens.WorkController
+import org.quesel.ui.lens.bindImageActions
 
 /**
  * The "circle to search" surface. Everything shown here is computed on-device unless the user
@@ -66,12 +66,12 @@ class LensActivity : AppCompatActivity() {
     internal lateinit var areaBar: View
     internal lateinit var areaTabs: AreaTabs
     private lateinit var _results: LinearLayout
-    private lateinit var _actions: ChipGroup
+    private lateinit var _actions: LinearLayout
     private lateinit var _progress: LinearProgressIndicator
     private lateinit var _query: TextInputEditText
     internal lateinit var aiChat: AiChat
     internal val results get(): LinearLayout { ensureSheet(); return _results }
-    internal val actionChips get(): ChipGroup { ensureSheet(); return _actions }
+    internal val actionTiles get(): LinearLayout { ensureSheet(); return _actions }
     internal val progress get(): LinearProgressIndicator { ensureSheet(); return _progress }
     internal val queryField get(): TextInputEditText { ensureSheet(); return _query }
     /** The screenshot and every crop of it; workers lease the frame through it. */
@@ -160,7 +160,7 @@ class LensActivity : AppCompatActivity() {
         selectionMenu = SelectionMenu(this, findViewById(R.id.canvas_host))
         codeChips = CodeChips(this, findViewById(R.id.canvas_host), lens, areas, ::copy,
             { codes, replace -> renderer.showCodes(codes, replace) }, ::openCode)
-        renderer = ResultsRenderer(this, { results }, { actionChips }, ::copy, ::shareText, ::open, ::openCode, { panel.raise() }, dataUse::answered)
+        renderer = ResultsRenderer(this, { results }, { actionTiles }, ::copy, ::shareText, ::open, ::openCode, { panel.raise() }, dataUse::answered)
         modes = findViewById(R.id.modes)
         sheetView = findViewById<MaterialCardView>(R.id.sheet)
         sheet = BottomSheetBehavior.from(sheetView)
@@ -232,9 +232,10 @@ class LensActivity : AppCompatActivity() {
 
     internal fun ensureSheet() = chrome.ensureSheet()
 
-    internal fun setResults(results: LinearLayout, actions: ChipGroup, progress: LinearProgressIndicator,
+    internal fun setResults(results: LinearLayout, actions: LinearLayout, progress: LinearProgressIndicator,
                             query: TextInputEditText) {
         _results = results; _actions = actions; _progress = progress; _query = query
+        bindImageActions()
     }
 
     internal fun openSettings(open: String? = null) = chrome.openSettings(open)

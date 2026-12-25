@@ -273,8 +273,6 @@ class SelectionController(internal val activity: LensActivity) {
                 if (t != null) activity.actions.translateText(t) else activity.selRectF?.let { onSelection(it, SelectionAction.TRANSLATE) }
             }
             SelectionActions.Action.SEARCH_TEXT -> if (t != null) list += Triple(activity.getString(R.string.ov_search_text), R.drawable.ic_search) { activity.actions.textSearch(t) }
-            SelectionActions.Action.SAVE -> list += Triple(activity.getString(R.string.ov_save), R.drawable.ic_save) { activity.saveImage(activity.selRect) }
-            SelectionActions.Action.SHARE -> list += Triple(activity.getString(R.string.ov_share), R.drawable.ic_share) { activity.shareImage(activity.selRect) }
         }
         renderer.setActions(*list.toTypedArray())
         showToolbar()

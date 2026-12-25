@@ -31,7 +31,7 @@
     <string-array name="results_in_values"><item>app</item><item>browser</item></string-array>
     <string-array name="reading_anim_names"><item>Nothing</item><item>A scan down the screen</item><item>A soft light around the edge</item></string-array>
     <string-array name="reading_anim_values"><item>off</item><item>scan</item><item>glow</item></string-array>
-    <string-array name="option_style_names"><item>Chips</item><item>Compact text (Text | Translate | …)</item></string-array>
+    <string-array name="option_style_names"><item>Icons and chips</item><item>Compact text (Text | Translate | …)</item></string-array>
     <string-array name="option_style_values"><item>chips</item><item>text</item></string-array>
     <string-array name="panel_style_names"><item>Bottom panel</item><item>Floating bar</item></string-array>
     <string-array name="panel_style_values"><item>sheet</item><item>bar</item></string-array>

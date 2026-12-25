@@ -51,10 +51,25 @@ class ChatProgressTest {
 
     /** Coming back to a finished conversation must not count the time away. */
     @Test
-    fun aRestartReadsAgain() {
+    fun comingBackReadsAgain() {
         val chat = ChatProgress(0)
         chat.step(answers("First"), 1_000)
-        chat.restart(100_000)
+        chat.resume(100_000)
         assertEquals(State.WRITING, chat.step(answers("First"), 100_300))
+    }
+
+    /** Google's cookie question came first: the words never reached the conversation. */
+    @Test
+    fun aQuestionThatWasNotSentIsForgotten() {
+        val chat = ChatProgress(0)
+        chat.step(answers("First"), 1_000)
+        chat.ask("how old", 2_000)
+        chat.resume(30_000)
+        assertEquals(State.WRITING, chat.step(answers("First"), 30_300))
+        assertEquals(State.DONE, chat.step(answers("First"), 30_301 + ChatProgress.QUIET_MS))
+        assertNull(chat.question(1))
+        chat.ask("how old", 40_000)
+        assertEquals(State.WRITING, chat.step(answers("First", "1950"), 41_000))
+        assertEquals("how old", chat.question(1))
     }
 }

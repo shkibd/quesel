@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.LayoutRes
+import androidx.annotation.StringRes
 import androidx.core.net.toUri
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
@@ -29,7 +30,8 @@ internal sealed class GoogleRow(@param:LayoutRes val layout: Int) {
     /** An AI Mode answer, by its [turn] in the conversation. */
     data class Answer(val turn: Int, val answer: PageOverview) : GoogleRow(R.layout.item_google_overview)
     data class Question(val text: String) : GoogleRow(R.layout.item_google_question)
-    data object Waiting : GoogleRow(R.layout.item_google_waiting)
+    /** AI Mode is at work, and [text] says what it does. */
+    data class Working(@param:StringRes val text: Int) : GoogleRow(R.layout.item_google_working)
     data class Heading(val text: Int) : GoogleRow(R.layout.item_google_heading)
     data class Picture(val result: PictureResult) : GoogleRow(R.layout.item_google_picture)
     data class Link(val result: LinkResult) : GoogleRow(R.layout.item_google_link)
@@ -64,17 +66,17 @@ internal class GoogleResultsAdapter(private val context: Context, private val on
         submitList(rows, done)
     }
 
-    /** Shows the conversation of [page]; [question] has the user's words, [waiting]: the last answer has not begun. */
-    fun converse(page: PageResults, question: (Int) -> String?, waiting: Boolean, done: () -> Unit) {
+    /** Shows a conversation's [answers]; [question] has the user's words, [working] says that the last answer is not complete. */
+    fun converse(answers: List<PageOverview>, question: (Int) -> String?, working: GoogleRow.Working?, done: () -> Unit) {
         val rows = ArrayList<GoogleRow>()
-        page.answers.forEachIndexed { turn, answer ->
+        answers.forEachIndexed { turn, answer ->
             // The page's own heading for a turn that was not asked here.
             (question(turn) ?: answer.title.takeIf { turn > 0 })?.let { rows += GoogleRow.Question(it) }
             if (answer.text.isNotEmpty()) rows += GoogleRow.Answer(turn, answer)
         }
-        if (waiting) {
-            question(page.answers.size)?.let { rows += GoogleRow.Question(it) } // the page has not taken it up yet
-            rows += GoogleRow.Waiting
+        if (working != null) {
+            question(answers.size)?.let { rows += GoogleRow.Question(it) } // the page has not taken it up yet
+            rows += working
         }
         submitList(rows, done)
     }
@@ -82,7 +84,10 @@ internal class GoogleResultsAdapter(private val context: Context, private val on
     /** Where the last question is, to bring it into view. */
     fun lastQuestion(): Int = currentList.indexOfLast { it is GoogleRow.Question }
 
-    fun clear() { unfolded = false; pictures.clear(); submitList(null) }
+    /** Another page is coming: nothing of this one stays, except for pictures both may show. */
+    fun renew() { unfolded = false; arriving = false; submitList(null) }
+
+    fun clear() { renew(); pictures.clear() }
 
     override fun getItemViewType(position: Int) = getItem(position).layout
 
@@ -105,7 +110,7 @@ internal class GoogleResultsAdapter(private val context: Context, private val on
             }
             is GoogleRow.Answer -> written(view, row.answer, context.getString(R.string.ov_google_ai_mode), Int.MAX_VALUE)
             is GoogleRow.Question -> view.findViewById<TextView>(R.id.google_question).text = row.text
-            GoogleRow.Waiting -> Unit
+            is GoogleRow.Working -> view.findViewById<TextView>(R.id.google_working_text).setText(row.text)
             is GoogleRow.Picture -> {
                 result(view, row.result)
                 view.findViewById<RatioImageView>(R.id.google_image).apply {
@@ -116,6 +121,9 @@ internal class GoogleResultsAdapter(private val context: Context, private val on
             is GoogleRow.Link -> result(view, row.result)
         }
     }
+
+    override fun onViewAttachedToWindow(holder: Holder) { if (holder.itemViewType == R.layout.item_google_working) holder.itemView.pulse(true) }
+    override fun onViewDetachedFromWindow(holder: Holder) { if (holder.itemViewType == R.layout.item_google_working) holder.itemView.pulse(false) }
 
     private fun result(view: View, r: PageResult) {
         view.findViewById<TextView>(R.id.google_title).text = r.title
@@ -175,6 +183,7 @@ internal class GoogleResultsAdapter(private val context: Context, private val on
             a is GoogleRow.Link && b is GoogleRow.Link -> a.result.url == b.result.url
             a is GoogleRow.Overview && b is GoogleRow.Overview -> true
             a is GoogleRow.Answer && b is GoogleRow.Answer -> a.turn == b.turn
+            a is GoogleRow.Working && b is GoogleRow.Working -> true
             else -> a == b
         }
         override fun areContentsTheSame(a: GoogleRow, b: GoogleRow) = a == b

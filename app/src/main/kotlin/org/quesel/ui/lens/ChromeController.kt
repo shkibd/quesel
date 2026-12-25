@@ -58,7 +58,7 @@ class ChromeController(private val activity: LensActivity) {
             { l, t, w, d -> activity.workGuarded(l, t, w, d) }, { rect -> activity.frames.selectionJpeg(rect) },
             activity.chatActions::recordAiChat, activity.share::fail,
             { activity.areas.selected }, { activity.frames.frame?.let { android.graphics.Rect(0, 0, it.width, it.height) } })
-        animateChildren(activity.results); animateChildren(activity.actionChips)
+        animateChildren(activity.results); animateChildren(activity.actionTiles)
         activity.sheetContent.updatePadding(bottom = activity.bottomInset)
         // The collapsed height follows the rows above the progress bar (they change with the result page).
         activity.progress.addOnLayoutChangeListener { _, _, top, _, _, _, oldTop, _, _ ->

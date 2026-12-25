@@ -36,3 +36,20 @@ internal fun View.heightAt(width: Int): Int {
     measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
     return measuredHeight
 }
+
+/** Lets this view fade out and in again and again, for something that is at work; off: it is fully there. */
+internal fun View.pulse(on: Boolean) {
+    (getTag(R.id.google_working) as? android.animation.Animator)?.cancel()
+    setTag(R.id.google_working, null)
+    alpha = 1f
+    if (!on || !Prefs.animations) return
+    val pulsing = android.animation.ObjectAnimator.ofFloat(this, View.ALPHA, 1f, PULSE_ALPHA)
+    pulsing.duration = Motion.long2(context) * 2L
+    pulsing.interpolator = Motion.standard(context)
+    pulsing.repeatMode = android.animation.ValueAnimator.REVERSE
+    pulsing.repeatCount = android.animation.ValueAnimator.INFINITE
+    setTag(R.id.google_working, pulsing)
+    pulsing.start()
+}
+
+private const val PULSE_ALPHA = 0.45f

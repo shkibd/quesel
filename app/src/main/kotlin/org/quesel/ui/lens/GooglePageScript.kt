@@ -153,12 +153,14 @@ internal val GOOGLE_PAGE_JS = """
 
 /**
  * Asks [question], a quoted JavaScript string, in the open AI Mode conversation, as typing it into
- * the page's field and pressing its send button would. False when the page has no such field.
+ * the page's field and pressing its send button would. False when the page has no such field, or
+ * asks something itself first: its cookie dialog lets nothing be sent before it is answered.
  */
 internal fun googleAskJs(question: String) = """
     (function () {
       var field = Array.prototype.find.call(document.querySelectorAll('textarea[placeholder]'), function (e) { return e.getClientRects().length > 0; });
-      if (!field) return false;
+      var asks = Array.prototype.some.call(document.querySelectorAll('[role=dialog][aria-modal=true]'), function (e) { return e.getClientRects().length > 0; });
+      if (!field || asks) return false;
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, $question);
       field.dispatchEvent(new Event('input', { bubbles: true }));
       // The button appears once the page has seen the words.

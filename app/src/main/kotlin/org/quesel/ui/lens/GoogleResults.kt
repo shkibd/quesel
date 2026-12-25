@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.tabs.TabLayout
 import org.json.JSONObject
 import org.quesel.App
@@ -47,8 +48,12 @@ internal class GoogleResults(private val activity: LensActivity, private val pan
     private var shown: PageResults? = null
     /** The conversation, while AI Mode is shown. */
     private var chat = ChatProgress(0)
-    /** An answer is awaited or being written. */
+    /** An answer is awaited or being written; the line below the tabs says so wherever the list is scrolled to. */
     private var writing = false
+        set(on) {
+            field = on
+            view?.findViewById<LinearProgressIndicator>(R.id.google_working)?.run { if (on) show() else hide() }
+        }
     private var tabbed: List<PageTab> = emptyList()
     /** Whether the search field says it asks AI Mode. */
     private var hinted = false
@@ -65,19 +70,24 @@ internal class GoogleResults(private val activity: LensActivity, private val pan
         if (!readable(url)) { hide(); return }
         chat = ChatProgress(SystemClock.elapsedRealtime())
         panel.web?.evaluateJavascript(GOOGLE_PAGE_OLD, null)
-        read()
+        read(url)
     }
 
-    /** Shows the view, waiting, and reads the page until it has settled. */
-    private fun read() {
+    /** Shows the view, waiting, and reads the page at [url] until it has settled. */
+    private fun read(url: String) {
         shown = null
         val v = view ?: activity.layoutInflater.inflate(R.layout.google_results, host(), false).also(::prepare)
         if (v.parent == null) host().addView(v)
         v.isVisible = true
         list?.run { isVisible = false; updatePadding(bottom = dp(24)) }
+        // The rows of the page before: animating from them to these, the list can lose its place and stay empty.
+        adapter?.renew()
         message(null)
-        v.findViewById<View>(R.id.google_progress).isVisible = true
-        chat.restart(SystemClock.elapsedRealtime())
+        chat.resume(SystemClock.elapsedRealtime())
+        writing = AI_MODE in url
+        // AI Mode takes a few seconds before it says anything: its own line tells that it is at work.
+        if (writing) { appear(); adapter?.converse(emptyList(), chat::question, GoogleRow.Working(R.string.ov_google_thinking)) {} }
+        else v.findViewById<View>(R.id.google_progress).isVisible = true
         toggle(true)
         syncHint()
         poll(gen.next(), SystemClock.elapsedRealtime(), readyAt = 0)
@@ -142,10 +152,15 @@ internal class GoogleResults(private val activity: LensActivity, private val pan
         if (page.answers.any { it.text.isNotEmpty() }) {
             tabs(page.tabs)
             appear()
+            val first = shown == null // the line that says "thinking" would otherwise keep its place, below the answer
             shown = page
             syncHint()
             panel.fitWeb()
-            adapter?.converse(page, chat::question, waiting = state == ChatProgress.State.WAITING) {}
+            adapter?.converse(page.answers, chat::question, when (state) {
+                ChatProgress.State.WAITING -> GoogleRow.Working(R.string.ov_google_thinking)
+                ChatProgress.State.WRITING -> GoogleRow.Working(R.string.ov_google_writing)
+                else -> null
+            }) { if (first) toTop() }
         }
         if (writing) poll(work, startedAt, readyAt = 0)
     }
@@ -164,10 +179,10 @@ internal class GoogleResults(private val activity: LensActivity, private val pan
         web.evaluateJavascript(googleAskJs(JSONObject.quote(question))) { asked ->
             if (work.isCancelled) return@evaluateJavascript
             if (asked == "true") poll(work, now, readyAt = 0)
-            else { activity.queryField.setText(question); showPage() } // no field to ask in: the page can say why
+            else { activity.queryField.setText(question); showPage() } // nothing to ask in, or a question of Google's own first: the page shows it
         }
         // Posted: opening the panel gives the list its full height with the next layout.
-        adapter?.converse(page, chat::question, waiting = true) { list?.run { post(::raiseQuestion) } }
+        adapter?.converse(page.answers, chat::question, GoogleRow.Working(R.string.ov_google_thinking)) { list?.run { post(::raiseQuestion) } }
         return true
     }
 
@@ -178,6 +193,9 @@ internal class GoogleResults(private val activity: LensActivity, private val pan
         list.updatePadding(bottom = (list.height - list.dp(QUESTION_DP)).coerceAtLeast(list.dp(24)))
         (list.layoutManager as? StaggeredGridLayoutManager)?.scrollToPositionWithOffset(row, 0)
     }
+
+    /** With an offset: without one, the layout can place a row it already had outside the list, and all others after it. */
+    private fun toTop() { (list?.layoutManager as? StaggeredGridLayoutManager)?.scrollToPositionWithOffset(0, 0) }
 
     /** The search field says what it does; its text depends on whether AI Mode is shown. */
     private fun syncHint() {
@@ -202,11 +220,12 @@ internal class GoogleResults(private val activity: LensActivity, private val pan
     private fun show(page: PageResults) {
         // Only new content redraws the list; the page can also lose rows while it loads.
         if (shown?.let { it.overview == page.overview && it.results.size >= page.results.size } == true) return
+        writing = false
         val atTop = shown == null || list?.canScrollVertically(-1) == false
         shown = page
         tabs(page.tabs)
         appear()
-        adapter?.submit(page) { if (atTop) list?.scrollToPosition(0) }
+        adapter?.submit(page) { if (atTop) toTop() }
         panel.fitWeb()
     }
 
@@ -256,7 +275,7 @@ internal class GoogleResults(private val activity: LensActivity, private val pan
         setIconResource(if (native) R.drawable.ic_web else R.drawable.ic_grid)
         contentDescription = activity.getString(if (native) R.string.ov_google_page else R.string.ov_google_list)
         tooltipText = contentDescription
-        setOnClickListener { if (native) showPage() else read() }
+        setOnClickListener { if (native) showPage() else read(panel.web?.url.orEmpty()) }
     }
 
     /** The page is replaced or closed. */
@@ -289,6 +308,7 @@ internal class GoogleResults(private val activity: LensActivity, private val pan
         /** A short question with the line that waits for its answer. */
         const val QUESTION_DP = 88
         private const val EXACT = "udm=48"
+        private const val AI_MODE = "udm=50"
 
         fun readable(url: String): Boolean = ProviderUrls.isGoogleResult(url) &&
             url.toUri().run { path == "/search" && !ProviderUrls.isGoogleConsent(host.orEmpty()) }

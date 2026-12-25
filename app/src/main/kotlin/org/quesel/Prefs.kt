@@ -197,7 +197,7 @@ object Prefs {
     val strictWebHosts get() = b("strict_web_hosts", false)
     // AI (OpenAI-compatible)
     /** Action chips under a selection, in the user's order. */
-    val actionOrder get() = s("action_order", "image,chat,copy,read,translate,search_text,save,share")
+    val actionOrder get() = s("action_order", "image,chat,read,translate,search_text")
     /** AI chat providers (duckai, brave, ai:<endpoint id>) in the user's order. */
     val chatOrder get() = s("chat_order", "duckai,brave")
     val chatPrompt get() = s("chat_prompt", org.quesel.ui.ChatSites.DEFAULT_PROMPT)

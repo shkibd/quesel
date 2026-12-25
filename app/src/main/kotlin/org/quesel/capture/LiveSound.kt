@@ -36,7 +36,7 @@ internal class LiveSound private constructor(private val svc: EdgeService) {
     private val root = Work()
     private val gen = Generation(root)
     private val bar = LiveSoundBar(svc, onRecord = ::record, onStop = ::finish, onAgain = { record(source) },
-        onMore = ::more, onClose = ::stop)
+        onMore = ::more, onClose = { leave() })
     private var source = AudioSourceKind.PLAYBACK
     private var finder: SongFinder? = null
     private var outcome: SoundOutcome? = null
@@ -105,22 +105,31 @@ internal class LiveSound private constructor(private val svc: EdgeService) {
         val song = (outcome as? SoundOutcome.Found)?.song
         if (song == null || Prefs.songInPanel) { toOverlay(); return }
         val browser = webBrowserIntent(song.page)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (browser != null && runSafely { svc.startActivity(browser) }.isSuccess) stop() else toOverlay()
+        if (browser != null && runSafely { svc.startActivity(browser) }.isSuccess) leave() else toOverlay()
     }
 
     private fun toOverlay() {
-        handoff = Handoff(outcome ?: return, source); handoffAt = SystemClock.elapsedRealtime()
-        svc.capture(CaptureMode.SELECT) // ends this bar first, like any other mode
+        val left = Handoff(outcome ?: return, source)
+        handoff = left; handoffAt = SystemClock.elapsedRealtime()
+        leave { if (handoff === left) svc.capture(CaptureMode.SELECT) } // gone when the phone was locked meanwhile
     }
 
     private fun touched() {
         idle?.let(root::remove)
-        idle = root.postDelayed(IDLE_MS, ::stop)
+        idle = root.postDelayed(IDLE_MS) { leave() }
     }
 
     private fun prompt(on: Boolean) { hiddenForPrompt = on; sync() }
     private fun sync() = bar.setVisible(!hiddenForPrompt && !hiddenForShot)
 
+    /** The end the user sees: the bar fades out, then [then] runs. */
+    private fun leave(then: () -> Unit = {}) {
+        if (current === this) current = null
+        root.cancel()
+        bar.leave(then)
+    }
+
+    /** Ends at once, for a screenshot or another mode that is about to start. */
     private fun stop() {
         if (current === this) current = null
         root.cancel()

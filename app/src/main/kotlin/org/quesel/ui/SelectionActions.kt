@@ -8,13 +8,14 @@ import org.quesel.core.net.ProviderOrder
 /**
  * The actions offered for a selection, in the user's order. An id is kept even while its action
  * does not apply (copy without selected text), so the same position holds the text or the
- * read/translate alternative and an order survives the presence or absence of text.
+ * read/translate alternative and an order survives the presence or absence of text. Save and
+ * share are not among them: they have their own icons beside the search field.
  */
 object SelectionActions {
     /** One action of the selection menu; [id] is its name in the stored order. */
     enum class Action(val id: String) {
         IMAGE("image"), CHAT("chat"), READ("read"), TRANSLATE("translate"),
-        SEARCH_TEXT("search_text"), SAVE("save"), SHARE("share");
+        SEARCH_TEXT("search_text");
 
         companion object {
             fun of(id: String): Action? = entries.firstOrNull { it.id == id }
@@ -30,8 +31,6 @@ object SelectionActions {
         "read" to R.string.set_read_text,
         "translate" to R.string.set_translate,
         "search_text" to R.string.set_search_text,
-        "save" to R.string.set_save,
-        "share" to R.string.set_share,
     )
 
     /** The saved order, with an action added in a later version appended. */

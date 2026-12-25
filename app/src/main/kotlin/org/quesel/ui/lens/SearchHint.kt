@@ -90,10 +90,11 @@ internal fun LensActivity.textSearchPage(q: String, engine: String): TextSearchP
 /** The search field's helper line: what submitting it sends and where, for the current selection, words and providers. */
 internal fun LensActivity.syncSearchHint() {
     if (!sheetReady) return
+    syncImageActions()
     val layout = findViewById<TextInputLayout>(R.id.query_layout) ?: return
     // On Google's AI Mode the field asks a follow-up question there.
     val asks = panel.google.asking
-    layout.hint = getString(if (asks) R.string.ov_google_ask else R.string.search_hint)
+    queryField.hint = getString(if (asks) R.string.ov_google_ask else R.string.search_hint)
     // Without a selection the field behaves as before: no hint, whatever is typed.
     val text = if (asks || selRect == null) null else searchHintText(this, searchPlan())
     layout.helperText = text

@@ -19,6 +19,7 @@ import org.quesel.core.settings.AudioSourceKind
 import org.quesel.runSafely
 import org.quesel.ui.Motion
 import org.quesel.ui.dp
+import org.quesel.ui.motionDuration
 import kotlin.math.abs
 
 /**
@@ -140,6 +141,18 @@ internal class LiveSoundBar(svc: Context, private val onRecord: (AudioSourceKind
 
     /** Back above the bottom edge: the old height can be off a rotated screen. */
     fun rotated() { lp.y = restingY(); fit() }
+
+    /** Fades out before it goes; [then] runs once it is off the screen, and so off a screenshot. */
+    fun leave(then: () -> Unit) {
+        if (!added || !Prefs.animations) { destroy(); then(); return }
+        lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        update()
+        card.animate().cancel()
+        card.pivotX = card.width / 2f; card.pivotY = card.height.toFloat()
+        card.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f)
+            .setDuration(context.motionDuration(com.google.android.material.R.attr.motionDurationShort4, 200))
+            .setInterpolator(Motion.standard(context)).withEndAction { destroy(); then() }.start()
+    }
 
     fun destroy() {
         if (added) runSafely { wm.removeViewImmediate(frame) } // already detached by the system: harmless

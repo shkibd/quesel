@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An action of the panel (ActionTiles). The tile takes the touch; its icon shows the ripple.
+     All tiles are equally wide: they share the row, and when they do not fit it scrolls, with room
+     for one word of the label (its width goes by the text size). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:clickable="true"
+    android:focusable="true"
+    android:orientation="vertical">
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/tile_icon"
+        style="?attr/materialIconButtonFilledTonalStyle"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginHorizontal="4dp"
+        android:clickable="false"
+        android:duplicateParentState="true"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        app:iconGravity="textStart"
+        app:iconSize="28dp"
+        app:shapeAppearance="?attr/shapeAppearanceCornerLarge" />
+
+    <TextView
+        android:id="@+id/tile_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:gravity="center_horizontal"
+        android:maxLines="2"
+        android:maxEms="4"
+        android:minEms="4"
+        android:paddingVertical="4dp"
+        android:textAppearance="?attr/textAppearanceLabelMedium"
+        android:textColor="?attr/colorOnSurface" />
+</LinearLayout>

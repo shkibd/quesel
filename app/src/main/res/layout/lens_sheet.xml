@@ -27,32 +27,73 @@
                 app:iconSize="20dp" />
         </FrameLayout>
 
-        <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/query_layout"
-            style="?attr/textInputFilledStyle"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="16dp"
-            android:hint="@string/search_hint"
-            app:boxCornerRadiusBottomEnd="@dimen/search_field_corner"
-            app:boxCornerRadiusBottomStart="@dimen/search_field_corner"
-            app:boxCornerRadiusTopEnd="@dimen/search_field_corner"
-            app:boxCornerRadiusTopStart="@dimen/search_field_corner"
-            app:endIconDrawable="@drawable/ic_search"
-            app:endIconMode="custom">
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
 
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/query"
-                android:layout_width="match_parent"
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/query_layout"
+                style="?attr/textInputFilledStyle"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
+                app:boxCornerRadiusBottomEnd="@dimen/search_field_corner"
+                app:boxCornerRadiusBottomStart="@dimen/search_field_corner"
+                app:boxCornerRadiusTopEnd="@dimen/search_field_corner"
+                app:boxCornerRadiusTopStart="@dimen/search_field_corner"
+                app:boxStrokeWidth="0dp"
+                app:boxStrokeWidthFocused="0dp"
+                app:endIconDrawable="@drawable/ic_search"
+                app:endIconMode="custom"
+                app:hintEnabled="false">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/query"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:gravity="center_vertical"
+                    android:hint="@string/search_hint"
+                    android:imeOptions="actionSearch"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:minHeight="56dp"
+                    android:paddingTop="0dp"
+                    android:paddingBottom="0dp" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <!-- What can be done with the picture itself. As high as the field; its hint line is below them. -->
+            <LinearLayout
+                android:id="@+id/image_actions"
+                android:layout_width="wrap_content"
+                android:layout_height="56dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="-8dp"
                 android:gravity="center_vertical"
-                android:imeOptions="actionSearch"
-                android:inputType="text"
-                android:maxLines="1"
-                android:minHeight="56dp"
-                android:paddingTop="0dp"
-                android:paddingBottom="0dp" />
-        </com.google.android.material.textfield.TextInputLayout>
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/selection_save"
+                    style="?attr/materialIconButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/ov_save"
+                    app:icon="@drawable/ic_save" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/selection_share"
+                    style="?attr/materialIconButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/ov_share"
+                    app:icon="@drawable/ic_share" />
+            </LinearLayout>
+        </LinearLayout>
 
         <HorizontalScrollView
             android:id="@+id/area_bar"
@@ -73,15 +114,17 @@
         <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="12dp"
+            android:fillViewport="true"
             android:scrollbars="none">
 
-            <com.google.android.material.chip.ChipGroup
+            <!-- Filled by ActionTiles; scrolls when there are more than fit. -->
+            <LinearLayout
                 android:id="@+id/actions"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="16dp"
-                app:singleLine="true" />
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp" />
         </HorizontalScrollView>
 
         <com.google.android.material.progressindicator.LinearProgressIndicator

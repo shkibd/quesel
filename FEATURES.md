@@ -68,13 +68,13 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 - Frozen screenshot; circle, scribble or tap selects with corner handles; **Select more** appends an area (up to four, each with its own tab, text, codes and results); back closes an open result page, then the selection or mode, then the overlay.
 - Modes:
   - **Select (circle to search)**: circle, scribble or tap a region.
-  - **Select text**: every word selectable, slanted text along its own slant; the text bar has Copy, Search, Translate, Share, Select all and an action for a detected link, address, date, price or other item; the panel's checked **Text** chip leaves the mode.
+  - **Select text**: every word selectable, slanted text along its own slant; the text bar has Copy, Search, Translate, Share, Select all and an action for a detected link, address, date, price or other item; the panel's checked **Text** icon leaves the mode.
   - **Translate screen**: translation drawn over the original text; tap to compare; a drag circles a region over the translation, and the **Circle to select** button in the bar turns that off or on.
   - **Select text** and **Translate screen** combine: the translation's words and the text left untranslated are selectable, and a tap on no word shows the original, whose words are then selectable.
 - The floating bar has an arrow under it that hides the controls or opens the full panel (**Bottom arrow**); with a word selection the frozen screen slides up so the selection stays above the panel, and the panel rises just enough to keep the search field above the keyboard.
 - **More** menu, growing out of its button: **Long screenshot**, **Live translate** (service running), **Save**, **Share**, **History**, **Settings**; starting **Live translate** from the floating bar turns the bar into the live translation bar.
 - A capture started while the overlay is open (a tile, the assistant gesture) closes the overlay first and captures the app underneath.
-- Chips follow **Action order**, only applicable: **Search image**, **AI chat**, **Read text** (the transcription, with Copy, when the text is already read), **Translate**, **Search text**, **Save**, **Share**; the toolbar has **Pin**, **Select more** and, for an object found by a tap, **Object only** / **Whole area**.
+- The panel has **Save** and **Share** as icons beside the search field and the other actions as large icons below it, side by side. They follow **Action order**, only applicable: **Search image**, **AI chat**, **Read text** (the transcription, with Copy, when the text is already read), **Translate**, **Search text**; the toolbar has **Pin**, **Select more** and, for an object found by a tap, **Object only** / **Whole area**.
 - Objects in the pictures on screen get a light along their own edges, and a tap inside one selects it. **Object only** makes an image search send just that object, on white; **Whole area** sends the rectangle around it. Switching while the results of an image search are open repeats the search. Landscape screens and long screenshots get no lights, but a tap there still finds the object.
 - **Save** writes the selection or whole screen as PNG to Pictures/Quesel; **Share** sends a JPEG through the system share sheet from memory, dropped after two minutes; no storage permission.
 ### Overlay settings
@@ -85,7 +85,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **On device / Online switch** | on, off | off |
 | **After selecting a region** | Read the text, Read and translate the text, Search the image, Nothing (choose an action) | Read the text |
 | **Screen button in the search bar** | Search the screen image, Transcribe the screen, Translate the screen, Ask an AI chat about the screen | Search the screen image |
-| **Action order** | drag to reorder the seven actions | Search image, AI chat, Read text, Translate, Search text, Save, Share |
+| **Action order** | drag to reorder the five actions | Search image, AI chat, Read text, Translate, Search text |
 | **Panel style** | Bottom panel, Floating bar | Floating bar |
 | **Bottom arrow** | Hides the controls, Opens the panel | Hides the controls |
 | **Show the panel when opened** | on, off | on |
@@ -95,7 +95,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Search results open at** | Half height (pull up for more), Full height | Half height (pull up for more) |
 
 - **When activated** is the start mode for captures that do not name one; **Text / Translate switch** shows the mode switch; **On device / Online switch** chooses online or on-device recognition and translation per use.
-- **After selecting a region** runs automatically; **Nothing** shows only the chips; QR and barcode scanning still runs alongside text reading, while the whole-screen scan is separate.
+- **After selecting a region** runs automatically; **Nothing** shows only the actions; QR and barcode scanning still runs alongside text reading, while the whole-screen scan is separate.
 - **Panel style** is a bottom panel or a floating bar that grows into the panel; **Show the panel when opened** off leaves the bottom clear; **Close button** off leaves the back gesture; **Settings button in the overlay** adds a gear that opens settings and closes the overlay; **Search results open at** sets in-app height (browser Custom Tab half height when chosen and supported).
 - **Haptic feedback** covers opening, lasso start and finish, selection snapping and word crossing, following system touch feedback.
 ### On-device analysis settings
@@ -134,11 +134,11 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 ### Overlay appearance
 | Setting | Choices | Default |
 |---|---|---|
-| **Option style** | Chips, Compact text (Text \| Translate \| …) | Chips |
+| **Option style** | Icons and chips, Compact text (Text \| Translate \| …) | Icons and chips |
 | **Animations** | on, off | on |
 | **While text is being read** | Nothing, A scan down the screen, A soft light around the edge | A soft light around the edge |
 
-- **Option style** chooses chips or compact text; **Animations** covers opening, closing and panel animations, with the system animation speed still applying; **While text is being read** is the effect shown in Text mode while the screen is still being read.
+- **Option style** chooses icons and chips or compact text; **Animations** covers opening, closing and panel animations, with the system animation speed still applying; **While text is being read** is the effect shown in Text mode while the screen is still being read.
 ### Filter over the captured screen
 | Setting | Choices | Default |
 |---|---|---|
@@ -237,7 +237,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Uploaded image size (longest side)** | 256–2048 px, steps of 64 px | 1024 px |
 | **Uploaded JPEG quality** | 40–95%, steps of 1% | 80% |
 
-- **Google results in Quesel's own layout** shows Google's results as a list in the panel, like Circle to Search does: the AI Overview with its sources, picture matches in columns, web results and Google's tabs. Quesel reads them from Google's page, which loads behind the list; a button next to **Open in browser** switches between the two. A picture opens its site directly. **AI Mode** shows the conversation, and there the search field asks a follow-up question. When the page cannot be read, the page itself is shown.
+- **Google results in Quesel's own layout** shows Google's results as a list in the panel, like Circle to Search does: the AI Overview with its sources, picture matches in columns, web results and Google's tabs. Quesel reads them from Google's page, which loads behind the list; a button next to **Open in browser** switches between the two. A picture opens its site directly. **AI Mode** shows the conversation, says when it is thinking or writing, and there the search field asks a follow-up question; when Google wants its cookie question answered first, its page is shown for that. When the page cannot be read, the page itself is shown.
 - The fallback tries only the next provider and only when no provider chip was picked; **Custom image search endpoint** must answer the multipart POST with a redirect, and **Custom endpoint file field** names the form field; a Google consent page is shown and the upload retried with the same provider after it is answered.
 - Privacy: the selection leaves the device only for this action, to the chosen provider; the result page loads in the WebView or browser per **Show result pages**; image searches appear in History.
 
@@ -317,7 +317,7 @@ The note in the search bar, or **Find this song** in the panel, names the song t
 - The bar closes with its ×, when the screen locks, when an excluded app comes up, when another capture starts, or after ten minutes without use. Without the accessibility service, sound is recorded from the overlay.
 - The phone makes a fingerprint of the recording and sends only that to Shazam, without a location. The lookup is not an official Shazam service and can stop working.
 - The result offers Shazam's page, a YouTube search, a web search and a copy, and is kept in the history.
-- **Send recording to AHA Music** gives the recording itself to the AHA Music website, shown in the panel. Nothing goes there without this tap.
+- **Send clip to AHA** gives the recording itself to the AHA Music website, shown in the panel. Nothing goes there without this tap.
 - **Listen to** in **Sound** picks what the note does: **Playback (what is playing)** (default) opens the bar and waits for **Record**, **Microphone** opens it already listening. **Sound search** in **Network and privacy** limits it to Wi-Fi or turns it off, which also hides the note.
 - **Test capture** records 5 seconds through the chosen source; the audio stays in memory.
 
@@ -349,7 +349,7 @@ The note in the search bar, or **Find this song** in the panel, names the song t
 - **Web search**: the query goes to the chosen provider; an in-app result page then loads from that provider.
 - **Image search**: the cropped, downscaled, re-encoded JPEG goes to the chosen reverse image search provider.
 - **Online text recognition**: the screenshot or selection JPEG goes to Google Cloud Vision, only when the On device / Online switch is on and a Google Cloud key is set.
-- **Sound search**: a fingerprint of the recording goes to Shazam; the recording itself goes to AHA Music only with **Send recording to AHA Music**.
+- **Sound search**: a fingerprint of the recording goes to Shazam; the recording itself goes to AHA Music only with **Send clip to AHA**.
 - **Online translation**: the text goes to DeepL, Google Cloud Translation, Microsoft Translator, LibreTranslate or the AI endpoint; the fallback can also send it; Google Translate (web) puts the text in the page URL.
 - **AI assistant**: the selected image or images and the question go to Duck.ai, Ask Brave or the custom endpoint; AI chat pages are third-party pages in the app's WebView.
 - **Blocklists**: the configured list URLs are fetched only with **Update lists** or when a preset is added.
