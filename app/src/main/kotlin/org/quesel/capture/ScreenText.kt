@@ -9,6 +9,7 @@ import org.quesel.core.ocr.AppText
 import org.quesel.core.ocr.Quad
 import org.quesel.core.ocr.SecurePane
 import org.quesel.core.ocr.TextLine
+import org.quesel.core.ocr.TextRows
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 
@@ -43,9 +44,11 @@ object ScreenText {
     class Read private constructor(private val walk: Walk) {
         /** The raw walk: [lineWindow] and [imageWindow] index [windows], which is top window first. */
         internal class Walk(val lines: List<TextLine>, val lineWindow: IntArray, val images: List<RectF>,
-                            val imageWindow: IntArray, val windows: List<SecurePane.Bounds>)
+                            val imageWindow: IntArray, val windows: List<SecurePane.Bounds>, val unplaced: List<FloatArray>)
 
-        val lines: List<TextLine> = AppText.dedupe(walk.lines)
+        val lines: List<TextLine> = TextRows.join(AppText.dedupe(walk.lines))
+        /** [lines] without paragraphs that are only partly there: those are for OCR. */
+        val solid: List<TextLine> by lazy { AppText.solid(lines, walk.unplaced) }
         val images: List<RectF> get() = walk.images
         /** Every window the walk saw, top first, including those it read nothing from. */
         val windows: List<SecurePane.Bounds> get() = walk.windows
@@ -64,12 +67,12 @@ object ScreenText {
             val keepLines = walk.lines.indices.filter { walk.lineWindow[it] !in drop }
             val keepImages = walk.images.indices.filter { walk.imageWindow[it] !in drop }
             return Read(Walk(keepLines.map { walk.lines[it] }, IntArray(keepLines.size) { walk.lineWindow[keepLines[it]] },
-                keepImages.map { walk.images[it] }, IntArray(keepImages.size) { walk.imageWindow[keepImages[it]] }, walk.windows))
+                keepImages.map { walk.images[it] }, IntArray(keepImages.size) { walk.imageWindow[keepImages[it]] }, walk.windows, walk.unplaced))
         }
 
         companion object {
             internal fun of(walk: Walk) = Read(walk)
-            val EMPTY = Read(Walk(emptyList(), IntArray(0), emptyList(), IntArray(0), emptyList()))
+            val EMPTY = Read(Walk(emptyList(), IntArray(0), emptyList(), IntArray(0), emptyList(), emptyList()))
         }
     }
 

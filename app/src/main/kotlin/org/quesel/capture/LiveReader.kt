@@ -83,7 +83,7 @@ internal class LiveReader(private val svc: EdgeService) {
         val all = ScreenTextReader.read(svc, m.widthPixels, m.heightPixels, top, bottom, wanted = { r -> val b = box(r); areas.any { overlap(it, b) } }) { true }
         // A window that blocks screenshots is black in the picture, and its text is not for us.
         val read = if (f.window) all.only(f.bounds) else all.without(SecurePane.blackedOut(f.img, f.img.width.toFloat() / f.bounds.width(), all.windows))
-        return read.lines.map { l -> TextLine(l.text, Quad(FloatArray(4) { f.x(l.quad.xs[it]) }, FloatArray(4) { f.y(l.quad.ys[it]) }), l.confidence, l.charPos, l.paragraph) }
+        return read.solid.map { l -> TextLine(l.text, Quad(FloatArray(4) { f.x(l.quad.xs[it]) }, FloatArray(4) { f.y(l.quad.ys[it]) }), l.confidence, l.charPos, l.paragraph) }
     }
 
     /** Icons and textures read as a letter or two; there is nothing to translate in those. */

@@ -53,6 +53,12 @@ object Paragraphs {
         // In capitals (a meme, a heading) a capital letter does not mark a new sentence.
         val starts = n.firstOrNull()?.let { it.isUpperCase() || it.isDigit() } == true && n.any { it.isLowerCase() }
         if (!starts && p.lastOrNull()?.let { it in SENTENCE_END } != true) return false
+        return hadRoom(prev, pb, next, nb, width)
+    }
+
+    /** Whether the first word of [next] would have fit after [prev] within [width]: the line did not have to end there. */
+    internal fun hadRoom(prev: TextLine, pb: FloatArray, next: TextLine, nb: FloatArray, width: Float): Boolean {
+        val n = next.text.trim()
         val firstWord = n.substringBefore(' ')
         val wordWidth = (nb[2] - nb[0]) * (firstWord.length + 1) / n.length.coerceAtLeast(1)
         return pb[2] - pb[0] + wordWidth + 0.5f * (pb[3] - pb[1]) < width

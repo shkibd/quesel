@@ -48,4 +48,16 @@ class AppTextTest {
         val ocr = listOf(line("only OCR", 0f, 0f, 100f, 30f))
         assertEquals(ocr, AppText.merge(emptyList(), ocr))
     }
+
+    private fun at(text: String, l: Float, t: Float, r: Float) =
+        TextLine(text, Quad(floatArrayOf(l, r, r, l), floatArrayOf(t, t, t + 50, t + 50)), 1f, FloatArray(0))
+
+    @Test fun `a paragraph the app placed only in part is left to OCR`() {
+        val heading = at("Schlesien", 40f, 20f, 300f)
+        val other = at("Der nächste Absatz.", 40f, 400f, 500f)
+        val lines = listOf(heading, at("schlesisch", 100f, 120f, 300f), at("Oder", 100f, 260f, 200f), other)
+        // The words between the links: over the rows at 120 and 190, the one at 260 follows them.
+        assertEquals(listOf(heading, other), AppText.solid(lines, listOf(floatArrayOf(40f, 120f, 900f, 240f))))
+        assertEquals(lines, AppText.solid(lines, emptyList()))
+    }
 }

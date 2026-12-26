@@ -29,6 +29,33 @@ object AppText {
         return kept.sortedWith(compareBy({ it.quad.bounds()[1] }, { it.quad.bounds()[0] }))
     }
 
+    /**
+     * [lines] without the paragraphs the app told only parts of: [unplaced] are boxes of texts whose
+     * letters it did not place (a browser may place the links of a sentence and not the words
+     * between them). Such a paragraph has to be read as a whole, or its pieces make no sense.
+     */
+    fun solid(lines: List<TextLine>, unplaced: List<FloatArray>): List<TextLine> {
+        if (unplaced.isEmpty()) return lines
+        val left = lines.toMutableList()
+        val gaps = ArrayDeque(unplaced)
+        while (gaps.isNotEmpty() && left.isNotEmpty()) {
+            val g = gaps.removeFirst()
+            val near = left.filter { l ->
+                val b = l.quad.bounds(); val h = b[3] - b[1]
+                // The next row of the paragraph, or the next piece of the same one.
+                val inRow = minOf(b[3], g[3]) - maxOf(b[1], g[1]) > h / 2
+                if (inRow) minOf(b[2], g[2]) - maxOf(b[0], g[0]) > -h / 2
+                else minOf(b[2], g[2]) > maxOf(b[0], g[0]) && maxOf(b[1], g[1]) - minOf(b[3], g[3]) < NEXT_ROW * h
+            }
+            left -= near.toSet()
+            near.mapTo(gaps) { it.quad.bounds() }
+        }
+        return left
+    }
+
+    /** Rows of one paragraph are closer together than this, in text heights. */
+    private const val NEXT_ROW = 0.75f
+
     /** The apps' own lines plus the OCR lines over places they do not cover (pictures). */
     fun merge(app: List<TextLine>, ocr: List<TextLine>): List<TextLine> =
         if (app.isEmpty()) ocr else app + ocr.filter { o -> app.none { covers(it, o, 0.4f) } }

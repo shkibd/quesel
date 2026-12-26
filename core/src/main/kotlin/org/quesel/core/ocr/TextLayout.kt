@@ -59,21 +59,31 @@ object TextLayout {
      * [block] cut where its rows change colour: a heading, a link or a caption set under a
      * paragraph close enough to join it by spacing alone. [ink] is each of the block's lines' ink
      * colour, in order; [same] tells whether two inks are one colour. Pieces of one row stay
-     * together, so a row is never split.
+     * together, so a row is never split. A sentence that runs on from one row to the next is not
+     * cut either when [shared] finds a colour both rows have: one is only mostly link.
      */
-    fun splitByInk(block: TextBlock, ink: List<Int>, same: (Int, Int) -> Boolean): List<TextBlock> {
+    fun splitByInk(block: TextBlock, ink: List<Int>, same: (Int, Int) -> Boolean,
+                   shared: (Int, Int) -> Boolean = { _, _ -> false }): List<TextBlock> {
         require(ink.size == block.lines.size) { "one ink per line" }
         if (block.lines.size < 2) return listOf(block)
         val out = ArrayList<TextBlock>()
+        val all = block.lines.map { it.quad.bounds() }
+        val width = all.maxOf { it[2] } - all.minOf { it[0] }
         var start = 0
         for (i in 1 until block.lines.size) {
-            val prev = block.lines[i - 1].quad.bounds(); val next = block.lines[i].quad.bounds()
+            val prev = all[i - 1]; val next = all[i]
             val newRow = (next[1] + next[3]) / 2 > prev[3]
-            if (newRow && !same(ink[i - 1], ink[i])) { out += TextBlock(block.lines.subList(start, i)); start = i }
+            if (newRow && !same(ink[i - 1], ink[i]) &&
+                !(runsOn(block.lines[i - 1], prev, block.lines[i], next, width) && shared(i - 1, i))) { out += TextBlock(block.lines.subList(start, i)); start = i }
         }
         out += TextBlock(block.lines.subList(start, block.lines.size))
         return out
     }
+
+    /** Whether a sentence may go on from [prev] to [next]: a caption over a heading does not. */
+    private fun runsOn(prev: TextLine, pb: FloatArray, next: TextLine, nb: FloatArray, width: Float) =
+        !Paragraphs.hadRoom(prev, pb, next, nb, width) &&
+            (next.text.firstOrNull { it.isLetterOrDigit() }?.isLowerCase() == true || prev.text.length >= SENTENCE)
 
     private class MutableBlock(val paragraph: Int) {
         val lines = ArrayList<TextLine>()
@@ -168,6 +178,8 @@ object TextLayout {
 
     private data class PositionedLine(val line: TextLine, val top: Float, val left: Float)
 
+    /** A row of so many letters is part of a sentence rather than a label. */
+    private const val SENTENCE = 20
     private const val MAX_HEIGHT_RATIO = 1.45f
     private const val MAX_LINE_GAP = 0.75f
     private const val LEFT_EDGE_TOLERANCE = 0.15f

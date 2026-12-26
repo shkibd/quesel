@@ -154,15 +154,15 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
     /** The picture the accessibility tree reported at [x], [y], when it has arrived. */
     fun imageAt(x: Float, y: Float): android.graphics.RectF? = appRead?.getNow(null)?.imageAt(x, y)
 
-    /** The apps' own text if it has arrived (it takes tens of milliseconds); null if there is none. */
-    fun appLines(): List<TextLine>? = appRead?.getNow(null)?.lines?.takeIf { it.isNotEmpty() }
+    /** The apps' own text, whole paragraphs only, if it has arrived (it takes tens of milliseconds); null if there is none. */
+    fun appLines(): List<TextLine>? = appRead?.getNow(null)?.solid?.takeIf { it.isNotEmpty() }
 
     /** OCR skips boxes the apps' own text already covers (asked after detection, when it has usually arrived). */
     val appSkip: (Quad) -> Boolean = { q -> appLines()?.let { ScreenText.covered(it, q) } == true }
 
     /** [ocr] lines with the apps' own text in front of them (waits briefly for it; background only). */
     fun withAppText(ocr: List<TextLine>): List<TextLine> {
-        val app = appRead?.let { runSafely { it.get(1, TimeUnit.SECONDS) }.getOrNull() }?.lines.orEmpty()
+        val app = appRead?.let { runSafely { it.get(1, TimeUnit.SECONDS) }.getOrNull() }?.solid.orEmpty()
         return ScreenText.merge(app, ocr)
     }
 
@@ -234,7 +234,7 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
         }
         // The apps' own text: the whole answer when nothing can read pictures, otherwise shown
         // at once (when [partial] is wanted) while the pictures are read.
-        val app = appLines()
+        val app = appRead?.getNow(null)?.lines?.takeIf { it.isNotEmpty() }
         if (app != null && !cloud && !LocalOcr.ready) { noteCloudBlocked(long); got(Read(app, counts ?: LocalOcr.Counts()), activity.getString(R.string.ov_apps_own_text)); return }
         if (app != null && partial) { activity.renderer.status(activity.resources.getQuantityString(R.plurals.ov_app_text_reading, app.size, app.size)); next(app) }
         val label = when {

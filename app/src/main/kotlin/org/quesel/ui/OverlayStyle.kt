@@ -5,6 +5,7 @@ import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.TextBlock
 import org.quesel.core.ocr.TextLayout
 import org.quesel.core.ocr.TextLine
+import org.quesel.core.ocr.TextRows
 import org.quesel.core.ui.InkedLines
 import org.quesel.core.ui.TextColors
 import org.quesel.core.ui.TextMetrics
@@ -17,11 +18,15 @@ object OverlayStyle {
     /**
      * [lines] grouped into the blocks to translate: paragraphs by spacing, then cut where the ink
      * changes (a heading, a link), so each block is translated as its own text and drawn in its
-     * own colour. The per-line inks travel with the block for [overlayFor].
+     * own colour. A sentence with links in it stays whole. The per-line inks travel with the
+     * block for [overlayFor].
      */
     fun blocks(img: ArgbImage, lines: List<TextLine>): List<TextBlock> = TextLayout.groupBlocks(lines).flatMap { b ->
         val inks = b.lines.map { TextColors.of(img, TextBlock(listOf(it)).box()).ink }
-        TextLayout.splitByInk(TextBlock(InkedLines(img, b.lines, inks)), inks, TextColors::sameInk)
+        val words = arrayOfNulls<List<Int>>(b.lines.size)
+        fun of(i: Int) = words[i] ?: TextRows.words(b.lines[i]).map { TextColors.of(img, TextBlock(listOf(it)).box()).ink }.also { words[i] = it }
+        TextLayout.splitByInk(TextBlock(InkedLines(img, b.lines, inks)), inks, TextColors::sameInk,
+            shared = { i, j -> of(i).any { x -> of(j).any { TextColors.sameInk(x, it) } } })
     }
 
     /**
@@ -35,12 +40,12 @@ object OverlayStyle {
         val box = block.box()
         val lineH = block.lines.map { it.quad.height() }.sorted()[block.lines.size / 2]
         val background = TextColors.of(img, box).background
-        // The ink comes from the longest line, whose box holds the least besides letters: a flag
-        // or an icon beside a short line would otherwise decide the block's text colour. The inks
-        // computed while cutting blocks are reused; a block from elsewhere is scanned here.
-        val longest = block.lines.indices.maxBy { TextBlock(listOf(block.lines[it])).box().width }
-        val lineInk = (block.lines as? InkedLines)?.inkAt(img, longest)
-            ?: TextColors.of(img, TextBlock(listOf(block.lines[longest])).box()).ink
+        // The colour of most of the text: a flag or an icon beside a short line, or a line that is
+        // mostly link, must not decide it. The inks computed while cutting blocks are reused; a
+        // block from elsewhere is scanned here.
+        val inks = block.lines.indices.map { (block.lines as? InkedLines)?.inkAt(img, it) ?: TextColors.of(img, TextBlock(listOf(block.lines[it])).box()).ink }
+        val widths = block.lines.map { TextBlock(listOf(it)).box().width }
+        val lineInk = inks.maxBy { ink -> inks.indices.filter { TextColors.sameInk(ink, inks[it]) }.map { widths[it] }.sum() }
         val ink = lineInk.takeIf { TextColors.contrast(it, background) >= MIN_CONTRAST }
             ?: TextColors.readableOn(background)
         val rect = RectF(box.cx - box.width / 2, box.cy - box.height / 2, box.cx + box.width / 2, box.cy + box.height / 2)

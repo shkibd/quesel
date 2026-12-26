@@ -35,6 +35,8 @@ internal object ScreenTextReader {
         val probe = Region()
         val visual = VisualLine()
         val boxes = BoxCounter()
+        /** Boxes of the texts whose letters the app did not place. */
+        val unplaced = ArrayList<FloatArray>()
     }
 
     /** [wanted]: only texts at these places are read; asking an app for its letters' places is what takes time. */
@@ -93,7 +95,7 @@ internal object ScreenTextReader {
                 covered.op(wb, Region.Op.UNION)
                 if (!current()) break
             }
-            return ScreenText.Read.of(ScreenText.Read.Walk(out, lineWindow.toIntArray(), found, imageWindow.toIntArray(), bounds))
+            return ScreenText.Read.of(ScreenText.Read.Walk(out, lineWindow.toIntArray(), found, imageWindow.toIntArray(), bounds, scratch.unplaced))
         } finally {
             // Recycle failures are harmless: the platform may already have done it.
             nodes?.forEach { runSafely { it.recycle() } }
@@ -172,12 +174,16 @@ internal object ScreenTextReader {
             if (boxes.mostlyDuplicated()) rects = null
         }
         if (rects == null) {
-            if (hasBoxes) return
-            // No character boxes: only a short single line can be placed (spread over the node).
+            if (covered.contains(nb.centerX(), nb.centerY())) return
             val t = text.trim()
-            if ('\n' in t || nb.height() > maxOf(frameWidth, frameHeight) * 0.04f || covered.contains(nb.centerX(), nb.centerY())) return
+            // No character boxes: only a short single line can be placed (spread over the node).
+            if (hasBoxes || '\n' in t || nb.height() > maxOf(frameWidth, frameHeight) * 0.04f) {
+                s.unplaced += floatArrayOf(nb.left.toFloat(), nb.top.toFloat(), nb.right.toFloat(), nb.bottom.toFloat()); return
+            }
             val pos = FloatArray(t.length) { (it + 0.5f) / t.length }
-            out += line(t, RectF(nb), pos)
+            // The spaces at its ends take up room like its letters.
+            val space = nb.width().toFloat() / text.length; val before = text.indexOfFirst { !it.isWhitespace() }
+            out += line(t, RectF(nb.left + before * space, nb.top.toFloat(), nb.left + (before + t.length) * space, nb.bottom.toFloat()), pos)
             return
         }
         val sb = s.text
