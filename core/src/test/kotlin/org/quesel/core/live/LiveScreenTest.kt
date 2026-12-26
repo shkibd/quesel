@@ -1,0 +1,209 @@
+package org.quesel.core.live
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.quesel.core.geom.Box
+import kotlin.math.abs
+import kotlin.random.Random
+
+/** Pages of made-up letters, scrolled, zoomed and changed. */
+class LiveScreenTest {
+    private val width = 280; private val height = 600
+
+    /** A line of [seed]'s letters at [y] of a page, 14 pixels high; each line has its own. */
+    private class Page(val width: Int, val height: Int) {
+        val px = ByteArray(width * height) { 240.toByte() }
+        fun line(seed: Int, y: Int, x0: Int = 16, x1: Int = width - 24): Page {
+            val r = Random(seed)
+            var x = x0
+            while (x < x1 - 9) {
+                if (r.nextInt(6) == 0) { x += 7; continue }
+                for (part in 0 until 3) {
+                    val px0 = x + r.nextInt(6); val py0 = y + r.nextInt(10); val w = 2 + r.nextInt(3) * r.nextInt(2); val h = 2 + r.nextInt(8)
+                    for (yy in py0 until minOf(py0 + h, y + 14, height)) for (xx in px0 until minOf(px0 + w, width)) if (yy >= 0) px[yy * width + xx] = 20
+                }
+                x += 9
+            }
+            return this
+        }
+        fun sight() = Sight(Luma(width, height, px))
+    }
+
+    /** [n] paragraphs of two lines, 60 pixels apart, seen from [from] down, below a bar that stays. */
+    private fun page(from: Int, seeds: (Int) -> Int = { it }, n: Int = 40): Page {
+        val p = Page(width, height)
+        for (i in 0 until n) for (k in 0..1) {
+            val y = 40 + i * 60 + k * 18 - from
+            if (y >= 40 && y < height) p.line(100 * seeds(i) + k, y)
+        }
+        return p.line(9999, 10)
+    }
+
+    private fun paragraph(i: Int, from: Int) = LiveScreen.Block(Box(16f, 40f + i * 60 - from, 256f, 72f + i * 60 - from), 14f, "p$i")
+
+    /** A screen on which all of [page] at 0 was read. */
+    private fun known(): LiveScreen<String> {
+        val s = LiveScreen<String>()
+        s.changed(ScreenChange.first(page(0).sight()))
+        assertNotNull(s.next(0))
+        s.add((0 until 9).map { paragraph(it, 0) } + LiveScreen.Block(Box(16f, 8f, 256f, 26f), 14f, "bar"))
+        s.done()
+        return s
+    }
+
+    private fun <V : Any> V?.sure(): V = requireNotNull(this)
+
+    private fun LiveScreen<String>.at(name: String) = blocks.firstOrNull { it.value == name }?.box
+
+    @Test fun nothingToReadOnAStillScreen() {
+        val s = known()
+        s.changed(ScreenChange.between(page(0).sight(), page(0).sight()))
+        assertNull(s.next(5000))
+        assertEquals(10, s.blocks.size)
+    }
+
+    @Test fun scrollMovesTheTextsAndReadsOnlyWhatCameIn() {
+        val s = known()
+        val c = ScreenChange.between(page(0).sight(), page(120).sight())
+        s.changed(c)
+        assertEquals(paragraph(4, 120).box.top, s.at("p4").sure().top, 1f)
+        assertEquals("the bar stays", 8f, s.at("bar").sure().top, 0f)
+        assertNull("scrolled away", s.at("p0"))
+        val job = s.next(5000).sure()
+        assertTrue("only the bottom: ${job.areas}", job.areas.all { it.top > height - 200 })
+        assertTrue(c.share < 0.3f)
+    }
+
+    @Test fun whatWasReadIsPlacedWhereItIsByNow() {
+        val s = LiveScreen<String>()
+        s.changed(ScreenChange.first(page(0).sight()))
+        assertNotNull(s.next(0))
+        s.changed(ScreenChange.between(page(0).sight(), page(66).sight()))
+        assertNull("one reading at a time", s.next(400))
+        s.add(listOf(paragraph(0, 0), paragraph(3, 0))); s.done()
+        assertNull("it went away meanwhile", s.at("p0"))
+        assertEquals(paragraph(3, 66).box.top, s.at("p3").sure().top, 1f)
+        assertNotNull("the bottom came in meanwhile", s.next(800))
+    }
+
+    /** The page as [z] shows it. */
+    private fun zoomed(z: Motion): Page {
+        val b = Page(width, height)
+        val from = Luma(width, height, page(0).px)
+        for (y in 0 until height) for (x in 0 until width) {
+            val v = from.at((x - z.dx) / z.scale, (y - z.dy) / z.scale)
+            b.px[y * width + x] = (if (v < 0) 240 else v.toInt()).toByte()
+        }
+        return b
+    }
+
+    @Test fun zoomKeepsTheTextsOnTheirPlaces() {
+        val s = known()
+        val z = Motion(1.5f, -20f, -90f)
+        val c = ScreenChange.between(page(0).sight(), zoomed(z).sight())
+        assertTrue("found ${c.motions}", c.motions.any { abs(it.scale - 1.5f) < 0.02f })
+        s.changed(c)
+        val p = s.blocks.first { it.value == "p3" }
+        assertEquals(1.5f, p.motion.scale, 0.02f)
+        assertEquals(z.of(paragraph(3, 0).box).top, p.box.top, 2f)
+        assertTrue("its right end left the screen", p.shown.sure().right <= width)
+    }
+
+    @Test fun halfLinesAreNotReadAgainAndAreWholeAfterZoomingOut() {
+        val s = known()
+        val near = zoomed(Motion(1.5f, -20f, -90f)); val aside = zoomed(Motion(1.5f, -60f, -90f))
+        s.changed(ScreenChange.between(page(0).sight(), near.sight()))
+        val p = s.blocks.first { it.value == "p3" }
+        assertEquals(LiveScreen.State.KNOWN, p.state)
+        assertTrue(p.readable)
+        s.changed(ScreenChange.between(near.sight(), aside.sight()))
+        assertEquals(LiveScreen.State.KNOWN, s.blocks.first { it.value == "p3" }.state)
+        s.changed(ScreenChange.between(aside.sight(), page(0).sight()))
+        val back = s.blocks.first { it.value == "p3" }
+        assertEquals(LiveScreen.State.KNOWN, back.state)
+        assertNull(back.shown)
+        assertEquals(paragraph(3, 0).box.left, back.box.left, 1.5f)
+    }
+
+    @Test fun whatGoesUnderTheBarIsCutThere() {
+        val s = known()
+        s.changed(ScreenChange.between(page(0).sight(), page(14).sight()))
+        val p = s.blocks.first { it.value == "p0" }
+        assertEquals(26f, p.box.top, 1f)
+        assertTrue("${p.shown}", p.shown.sure().top >= 32f)
+    }
+
+    @Test fun anotherPageDropsEverythingThatIsGone() {
+        val s = known()
+        val c = ScreenChange.between(page(0).sight(), page(0, { it + 500 }).sight())
+        s.changed(c)
+        assertEquals(listOf("bar"), s.blocks.map { it.value })
+        assertTrue(c.share > 0.35f)
+    }
+
+    @Test fun aChangedParagraphStaysUntilItWasReadAgain() {
+        val s = known()
+        s.changed(ScreenChange.between(page(0).sight(), page(0, { if (it == 4) 77 else it }).sight()))
+        assertNotNull(s.at("p4"))
+        val job = s.next(5000).sure()
+        assertEquals(1, job.areas.size)
+        assertTrue(job.areas[0].contains(100f, paragraph(4, 0).box.centerY))
+        s.add(listOf(LiveScreen.Block(paragraph(4, 0).box, 14f, "new"))); s.done()
+        assertNull(s.at("p4")); assertNotNull(s.at("new"))
+        assertEquals(10, s.blocks.size)
+    }
+
+    @Test fun aReadingThatFailedIsTriedAgain() {
+        val s = LiveScreen<String>()
+        s.changed(ScreenChange.first(page(0).sight()))
+        val job = s.next(0).sure()
+        s.failed(retry = true)
+        assertEquals(job.areas, s.next(100).sure().areas)
+        s.failed(retry = false)
+        assertNull(s.next(200))
+    }
+
+    @Test fun whatWaitsBelowABarIsNotLostWhenItMovesOn() {
+        val s = known()
+        s.changed(ScreenChange.between(page(0).sight(), page(300).sight()))
+        s.changed(ScreenChange.between(page(300).sight(), page(200).sight()))
+        s.changed(ScreenChange.between(page(200).sight(), page(0).sight()))
+        val areas = s.next(5000).sure().areas
+        for (i in 0..4) assertTrue("paragraph $i in $areas", areas.any { it.contains(100f, paragraph(i, 0).box.centerY) })
+    }
+
+    @Test fun aReadingOfWhatScrolledAwayIsOutdated() {
+        val s = LiveScreen<String>()
+        s.changed(ScreenChange.first(page(0).sight()))
+        assertNotNull(s.next(0))
+        assertTrue(!s.outdated(ScreenChange.between(page(0).sight(), page(60).sight())))
+        assertTrue(s.outdated(ScreenChange.between(page(0).sight(), page(420).sight())))
+    }
+
+    @Test fun aPlaceThatNeverRestsIsReadNowAndThen() {
+        val s = known()
+        var last = page(0); var reads = 0
+        for (k in 1..20) {
+            val now = page(0, { if (it == 4) 1000 + k else it })
+            s.changed(ScreenChange.between(last.sight(), now.sight())); last = now
+            if (s.next(5000L + k * 350) != null) { reads++; s.done() }
+        }
+        assertTrue("$reads readings in 7 s", reads in 4..9)
+    }
+
+    @Test fun iconsBesideKnownTextAreNotReadButOtherTextIs() {
+        val p = Page(width, height).line(1, 100, 60).line(2, 300).line(3, 104, 16, 34)
+        val c = ScreenChange.first(p.sight())
+        val left = c.inkIn(c.news, listOf(Box(60f, 98f, 256f, 116f)), plain = true)
+        assertTrue("$left", left.isNotEmpty() && left.all { it.top > 280 })
+    }
+
+    @Test fun placesNearEachOtherAreReadTogether() {
+        val rows = (0 until 5).map { Box(20f, 100f + it * 30, 250f, 120f + it * 30) }
+        assertEquals(1, Areas.packed(rows).size)
+        assertEquals(2, Areas.packed(listOf(rows[0], Box(20f, 500f, 250f, 520f))).size)
+    }
+}

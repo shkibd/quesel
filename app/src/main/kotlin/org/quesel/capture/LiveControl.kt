@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -35,7 +36,7 @@ import org.quesel.ui.themeColor
  * full-screen window then morphs from the island to the pill's exact place, and the real pill
  * takes over before the copy goes, so neither window ever has to change size.
  */
-class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val onClose: () -> Unit) {
+class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val onClose: () -> Unit, private val onOutside: () -> Unit) {
     /**
      * Where the pill starts: the island's bounds on the screen and a picture of its buttons.
      * [shown] runs when the morph's first frame is about to be drawn over the island, so the
@@ -71,7 +72,13 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
         val card = card().apply { addView(row, FrameLayout.LayoutParams(-2, context.dp(56))) }
         language = lang
         // The card's shadow needs room inside the window.
-        val frame = FrameLayout(context).apply {
+        val frame = object : FrameLayout(context) {
+            // Only that the app under it was touched; Android does not say where.
+            override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+                if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) { onOutside(); return true }
+                return super.dispatchTouchEvent(e)
+            }
+        }.apply {
             setPadding(context.dp(8), context.dp(8), context.dp(8), context.dp(8)); clipToPadding = false
             addView(card)
         }
@@ -205,7 +212,7 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
 
     private fun pillParams() = OverlayWindow.params(
         WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-        gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+        watchOutsideTouch = true, gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
     ).apply {
         // The 48 dp gap is above the navigation bar or gesture handle, not from the display edge.
         y = OverlayWindow.bottomInset(wm) + context.dp(48)

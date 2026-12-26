@@ -53,6 +53,11 @@ object ScreenText {
         /** Smallest picture containing the point, or null. */
         fun imageAt(x: Float, y: Float): RectF? = images.filter { it.contains(x, y) }.minByOrNull { it.width() * it.height() }
 
+        /** This read with only what came from windows at [bounds]. */
+        fun only(bounds: android.graphics.Rect): Read = without(windows.indices.filterTo(HashSet()) { i ->
+            windows[i].let { it.left != bounds.left || it.top != bounds.top || it.right != bounds.right || it.bottom != bounds.bottom }
+        })
+
         /** This read without what came from the windows at [drop]. */
         fun without(drop: Set<Int>): Read {
             if (drop.isEmpty()) return this

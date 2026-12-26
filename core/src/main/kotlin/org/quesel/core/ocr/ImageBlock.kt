@@ -1,10 +1,6 @@
 package org.quesel.core.ocr
 
-/**
- * One live-translation block, placed onto the overlay by [place]. Live translation caches blocks
- * as fractions of the OCR image (image pixel over image size), so a later frame with a moved
- * window passes its own offset and screen size instead of the mapping the text was read with.
- */
+/** One live-translation block in the pixels of the picture it was read in, placed onto the overlay by [place]. */
 data class ImageBlock(
     val left: Float,
     val top: Float,

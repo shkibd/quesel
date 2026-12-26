@@ -58,9 +58,9 @@ object EdgeModes {
         runSafely { svc.refreshEventFilter() } // the old service may already be gone
     }
 
-    fun onForeground() { live?.checkExcluded(); LiveSound.onForeground() }
+    fun onForeground(own: Boolean) { live?.checkExcluded(own); LiveSound.onForeground() }
 
-    fun onScroll() { live?.onScroll() }
+    fun onScroll(e: android.view.accessibility.AccessibilityEvent) { live?.onScroll(e) }
 
     /** A lock or screen-off: a long capture, running or being composed, opens nothing, and sound search ends. */
     fun onLocked() { longShot?.screenLocked(); LiveSound.onLocked() }
@@ -68,7 +68,7 @@ object EdgeModes {
     /** A long capture cannot stitch frames of two orientations; live translation's boxes are stale. */
     fun onRotated() {
         longShot?.rotated()
-        live?.onScroll(); LiveSound.onRotated()
+        live?.onRotated(); LiveSound.onRotated()
     }
 
     /** The app's content changed (live translation on Android 13 and older takes shots only then). */

@@ -37,8 +37,9 @@ internal object ScreenTextReader {
         val boxes = BoxCounter()
     }
 
+    /** [wanted]: only texts at these places are read; asking an app for its letters' places is what takes time. */
     fun read(svc: AccessibilityService, frameWidth: Int, frameHeight: Int, topBar: Int, bottomBar: Int,
-             current: () -> Boolean): ScreenText.Read {
+             wanted: ((Rect) -> Boolean)? = null, current: () -> Boolean): ScreenText.Read {
         val out = ArrayList<TextLine>()
         val found = ArrayList<RectF>()
         // Which window each line and picture came from, and every window's bounds, top first.
@@ -78,7 +79,7 @@ internal object ScreenTextReader {
                         if (!n.isVisibleToUser) continue
                         if (smartSelect) image(n, found, covered, frameWidth, frameHeight, scratch.bounds)
                         val t = n.text
-                        if (appText && !t.isNullOrBlank() && !isPassword(n)) {
+                        if (appText && !t.isNullOrBlank() && !isPassword(n) && (wanted == null || wanted(scratch.bounds.also(n::getBoundsInScreen)))) {
                             lines(n, t.toString(), covered, frameWidth, frameHeight, out, scratch)
                         }
                         for (i in n.childCount - 1 downTo 0) {

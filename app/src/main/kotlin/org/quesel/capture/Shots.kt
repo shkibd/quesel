@@ -18,6 +18,7 @@ object Shots {
     const val LOCKED = -3
     /** The hidden overlays need a frame or two to leave the screen before it is captured. */
     const val HIDE_MS = 120L
+    val QUICK_MS = if (android.os.Build.VERSION.SDK_INT >= 31) 350L else 1000L // for live translation: the platform refuses quicker ones
     const val TIMEOUT_MS = 5000L // a platform screenshot not answered by then is given up
 }
 
@@ -52,14 +53,14 @@ private fun wrap(s: AccessibilityService.ScreenshotResult): Bitmap? =
  * overlays hidden for the shot, and the capture re-checked for excluded windows (with the
  * caller's [seen], see [excludedOnScreen]) right before the platform call.
  */
-fun EdgeService.takeShot(seen: MutableMap<Int, String>? = null, after: (Bitmap?, Int) -> Unit) {
+fun EdgeService.takeShot(seen: MutableMap<Int, String>? = null, gap: Long = 1000, after: (Bitmap?, Int) -> Unit) {
     // A rebound service is the live one; the old instance's connection no longer exists.
-    EdgeService.instance?.let { if (it !== this) { it.takeShot(seen, after); return } }
+    EdgeService.instance?.let { if (it !== this) { it.takeShot(seen, gap, after); return } }
     // The service was disabled: no retry chain may keep the destroyed instance alive.
     if (EdgeService.instance == null) { after(null, Shots.FAILED); return }
-    if (shotInFlight) { App.main.postDelayed({ takeShot(seen, after) }, 100); return }
-    val wait = 1000 - (SystemClock.elapsedRealtime() - lastShot)
-    if (wait > 0) { App.main.postDelayed({ takeShot(seen, after) }, wait); return }
+    if (shotInFlight) { App.main.postDelayed({ takeShot(seen, gap, after) }, 100); return }
+    val wait = gap - (SystemClock.elapsedRealtime() - lastShot)
+    if (wait > 0) { App.main.postDelayed({ takeShot(seen, gap, after) }, wait); return }
     // Claimed from the start of the hide delay, so a second request cannot slip in while the first
     // one's overlays are leaving, nor shoot after they came back.
     shotInFlight = true
@@ -85,13 +86,6 @@ fun EdgeService.takeShot(seen: MutableMap<Int, String>? = null, after: (Bitmap?,
     }, delay)
 }
 
-/**
- * Android 14+: a screenshot of the active app's window alone, for live translation. Quesel's own
- * overlay windows are not part of it, so they stay on screen instead of blinking for every frame.
- * [after] gets the picture and the window's bounds on screen, or null and an error code. Same rate
- * limit and exclusion checks as [takeShot]; a window that blocks screenshots fails with
- * ERROR_TAKE_SCREENSHOT_SECURE_WINDOW.
- */
 /** The active app window, else the largest one (one half in split screen); from [windows] already read. */
 internal fun activeAppWindow(windows: List<android.view.accessibility.AccessibilityWindowInfo>): android.view.accessibility.AccessibilityWindowInfo? {
     val apps = windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
@@ -99,13 +93,19 @@ internal fun activeAppWindow(windows: List<android.view.accessibility.Accessibil
     return apps.firstOrNull { it.isActive } ?: apps.maxByOrNull { it.getBoundsInScreen(r); r.width().toLong() * r.height() }
 }
 
+/**
+ * Android 14+: a screenshot of the active app's window alone, for live translation. Quesel's own
+ * overlay windows are not part of it, so they need not leave the screen. [after] gets the picture
+ * and the window's bounds on screen, or null and an error code (ERROR_TAKE_SCREENSHOT_SECURE_WINDOW
+ * for a window that blocks screenshots). Same exclusion checks and limit ([gap]) as [takeShot].
+ */
 @androidx.annotation.RequiresApi(34)
-fun EdgeService.takeAppWindowShot(after: (Bitmap?, android.graphics.Rect?, Int) -> Unit) {
-    EdgeService.instance?.let { if (it !== this) { it.takeAppWindowShot(after); return } }
+fun EdgeService.takeAppWindowShot(gap: Long, after: (Bitmap?, android.graphics.Rect?, Int) -> Unit) {
+    EdgeService.instance?.let { if (it !== this) { it.takeAppWindowShot(gap, after); return } }
     if (EdgeService.instance == null) { after(null, null, Shots.FAILED); return }
-    if (shotInFlight) { App.main.postDelayed({ takeAppWindowShot(after) }, 100); return }
-    val wait = 1000 - (SystemClock.elapsedRealtime() - lastShot)
-    if (wait > 0) { App.main.postDelayed({ takeAppWindowShot(after) }, wait); return }
+    if (shotInFlight) { App.main.postDelayed({ takeAppWindowShot(gap, after) }, 100); return }
+    val wait = gap - (SystemClock.elapsedRealtime() - lastShot)
+    if (wait > 0) { App.main.postDelayed({ takeAppWindowShot(gap, after) }, wait); return }
     if (keyguardLocked()) { after(null, null, Shots.LOCKED); return }
     if (excludedOnScreen()) { after(null, null, Shots.EXCLUDED); return }
     // Unreadable while the service disconnects: then there is no window to shoot.

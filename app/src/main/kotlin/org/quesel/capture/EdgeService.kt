@@ -114,9 +114,9 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
                 if (!lock.locked && keyguardLocked()) lock.set(true)
                 foreground = it.toString()
                 bubble?.onForeground(foreground)
-                EdgeModes.onForeground()
+                EdgeModes.onForeground(own = it == packageName)
             }
-            AccessibilityEvent.TYPE_VIEW_SCROLLED -> EdgeModes.onScroll()
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> EdgeModes.onScroll(e)
             // Quesel's own windows (live translation's control and picker) change too: not news.
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> if (e.packageName != packageName) EdgeModes.onContentChanged()
         }
@@ -146,13 +146,13 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         // Null once this instance's connection is gone (a rebind replaced it); setting null crashes.
         val info = serviceInfo ?: return
         serviceInfo = info.apply {
-            // Window changes: exclusions, modes (which app is in front); scrolling hides stale boxes.
+            // Window changes: exclusions, modes (which app is in front); live translation moves with scrolling.
             eventTypes = if (Prefs.excludedApps.isEmpty() && !EdgeModes.liveActive && !EdgeModes.longActive) 0
             else AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 (if (EdgeModes.liveActive) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0) or
-                // Before Android 14 live translation shoots only after a change; on 14+ a change
-                // ends the slower pace of a still screen (see LiveTranslate).
+                // It shoots after a change, on Android 14+ also now and then without one.
                 (if (EdgeModes.liveActive) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0)
+            notificationTimeout = if (EdgeModes.liveActive) 0 else 200 // it needs every scroll event; others may be bundled
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
         }
     }

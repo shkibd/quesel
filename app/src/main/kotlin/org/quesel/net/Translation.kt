@@ -50,14 +50,16 @@ object Translation {
      * the overlay); no fallback then. [source] is a fixed source language (chosen in the
      * overlay); null identifies each text. [cancelled] is checked before each request and
      * before every fallback engine, so a superseded job stops instead of finishing the screen.
+     * [context] is other text of the same screen, which only helps to tell the language.
      * [each] gets each block as soon as an engine answers it; when an engine that answered some
      * blocks fails, [retract] runs before the fallback, so the caller clears them and a fallback
      * that skips a block cannot leave the failed engine's text on screen.
      */
     fun translate(texts: List<String>, target: String = Prefs.targetLang, engine: String? = null,
-                  source: String? = null, cancelled: () -> Boolean = { false },
+                  source: String? = null, context: List<String> = emptyList(), cancelled: () -> Boolean = { false },
                   each: ((Int, String) -> Unit)? = null, retract: (() -> Unit)? = null): Out {
-        val (langs, main) = if (source == null) languages(texts, target) else texts.map { source } to source
+        val (langs, main) = if (source != null) texts.map { source } to source
+            else languages(texts + context, target).let { (all, main) -> all.take(texts.size) to main }
         if (langs.all { it == target }) return Out(texts, "none", main)
         val chain = if (engine != null) listOf(Translator.of(engine) ?: throw IOException(App.instance.getString(R.string.net_unknown_translation_engine, engine)))
         else listOfNotNull(Prefs.translatorKind, Prefs.translatorFallbackKind).distinct()
