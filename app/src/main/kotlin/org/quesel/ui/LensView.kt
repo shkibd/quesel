@@ -28,11 +28,11 @@ import org.quesel.ui.lens.LensOverlays
 import org.quesel.ui.lens.ObjectMarks
 import org.quesel.ui.lens.OverlayModes
 import org.quesel.ui.lens.TextSelection
+import org.quesel.ui.lens.TopStrip
 import org.quesel.ui.lens.WordTaps
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import org.quesel.core.ui.EdgePull
 import org.quesel.core.geom.TurnedBox
 
 /**
@@ -179,8 +179,7 @@ class LensView(c: Context) : View(c) {
     )
 
     private val wordTaps = WordTaps(this, textSelection)
-    /** Height of the strip at the top where a swipe down belongs to the system (status bar, notifications). */
-    var topEdge = 0
+    internal val topStrip = TopStrip()
 
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = 5 * d; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = Color.WHITE
@@ -192,7 +191,6 @@ class LensView(c: Context) : View(c) {
     private val lasso = Lasso(this, primary, tertiary)
     private val cornerPath = Path()
     private var drawing = false
-    private var fromEdge = false
     private var pulling = false // so far the stroke is the system's swipe from its own edge
     private val corner = CornerDrag()
     private var shapesFrom: List<AreaShape?> = emptyList() // what a cancelled corner drag goes back to
@@ -425,6 +423,7 @@ class LensView(c: Context) : View(c) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (frame == null) return false
+        if (topStrip.touch(e)) return true
         val m = modes
         return when {
             m.circleDrag -> touchSelect(e, compareTap = m.translate) // a drag circles; with Translate a tap compares
@@ -454,9 +453,6 @@ class LensView(c: Context) : View(c) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = x; downY = y; pulling = false
-                // The hidden status bar still takes the touches on it; once the finger leaves it, the
-                // touch arrives here as a new one, wherever it is by then, but keeps its older start.
-                fromEdge = y < topEdge || e.eventTime > e.downTime
                 val p = toImage(x, y)
                 // Checked in frame coordinates: 36 dp on screen around the nearest corner.
                 if (!addMode && selection?.let { corner.grab(it, p[0], p[1], 36 * d / frameScale) } == true) {
@@ -504,9 +500,10 @@ class LensView(c: Context) : View(c) {
                     drawing = false
                     val drawn = lasso.bounds
                     val tap = drawn.width() < 24 * d && drawn.height() < 24 * d
-                    if (tap || isPull(x, y)) lasso.clear()
+                    val forBar = topStrip.keeps(tap, drawn.bottom)
+                    if (tap || forBar || isPull(x, y)) lasso.clear()
                     // A pull opens the status bar; taken for a circle, it searched the top of the screen.
-                    if (hypot(x - downX, y - downY) > touchSlop && isPull(x, y)) Unit
+                    if (forBar || hypot(x - downX, y - downY) > touchSlop && isPull(x, y)) Unit
                     else if (tap && !addMode && areas.size < 2 && wordTaps.tap()) Unit
                     // Translate alone: a tap compares, or clears a selection the user already made.
                     else if (compareTap && tap) {
@@ -541,7 +538,7 @@ class LensView(c: Context) : View(c) {
         return true
     }
 
-    private fun isPull(x: Float, y: Float) = fromEdge && EdgePull.isPull(x - downX, y - downY, lasso.bounds.width(), lasso.bounds.height())
+    private fun isPull(x: Float, y: Float) = topStrip.isPull(x, y, lasso.bounds.width(), lasso.bounds.height())
 
     /** [WordTaps] took the gesture or a tap: nothing is circled. */
     internal fun wordsTaken() { drawing = false; lasso.clear(); invalidate(); onWordsTaken() }
