@@ -106,6 +106,14 @@
     <string name="set_animations">Animations</string>
     <string name="set_animations_summary">Opening, closing and panel animations. The system animation speed applies too</string>
     <string name="set_reading_anim">While text is being read</string>
+    <string name="set_outline_look">Object outlines</string>
+    <string name="set_lasso_look">Circling</string>
+    <string name="set_line_colour">Colour</string>
+    <string name="set_line_custom">Own colour</string>
+    <string name="set_line_glow">Glow</string>
+    <string name="set_line_width">Thickness</string>
+    <string name="set_outline_time">Vanish</string>
+    <string name="set_lasso_trace">Trace</string>
     <string name="set_capture_filter">Filter over the captured screen</string>
     <string name="set_filter">Filter</string>
     <string name="set_glow_colours">Glow colours</string>
@@ -156,7 +164,7 @@
     <string name="set_circle_objects">Smart selection on circles</string>
     <string name="set_circle_objects_summary">A circle drawn around one object selects exactly that object. A circle around several things or around text stays as you drew it</string>
     <string name="set_mark_objects">Glow objects when the overlay opens</string>
-    <string name="set_mark_objects_summary">Draws a light along the edges of the objects in the pictures on screen, and a tap inside one selects exactly that object. Runs on the device with the same model as smart selection; nothing is uploaded</string>
+    <string name="set_mark_objects_summary">Draws a light along the edges of the objects in the pictures on screen, and of smaller ones in what you circle; a tap inside one selects exactly that object. Colour, glow and how long it stays are in Appearance. Runs on the device with the same model as smart selection; nothing is uploaded</string>
     <string name="set_object_alone">Search objects without their background</string>
     <string name="set_object_alone_summary">An image search sends only the object you selected, on white, and not what is around it. The selection\'s toolbar changes it for one search</string>
     <string name="set_find_codes">Find QR codes and barcodes</string>

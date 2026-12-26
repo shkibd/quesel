@@ -86,3 +86,17 @@ enum class BubbleStyle(val wire: String) {
         fun of(wire: String?): BubbleStyle? = entries.firstOrNull { it.wire == wire }
     }
 }
+
+/** The colour of a line drawn over the screen (`outline_color`, `lasso_color`). Unknown: the setting's default. */
+enum class LineTint(val wire: String) {
+    /** The theme's accent colours, line and glow. */
+    THEME("theme"),
+    /** A white line that glows in the theme's accent colours. */
+    WHITE("white"),
+    CUSTOM("custom"),
+    ;
+
+    companion object {
+        fun of(wire: String?): LineTint? = entries.firstOrNull { it.wire == wire }
+    }
+}

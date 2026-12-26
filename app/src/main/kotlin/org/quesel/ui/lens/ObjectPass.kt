@@ -62,6 +62,7 @@ internal class ObjectPass(private val activity: LensActivity) {
 
     /** Starts the pass or goes on with it, when the overlay is idle and there is something left to do. */
     fun mark() {
+        if (activity.lens.selection == null) activity.lens.objectMarks.clearInside()
         val outlines = screen ?: return
         if (!started || done || pass?.isCancelled == false || !wanted()) return
         // A selection, a mode and closing the overlay all end the current generation, and this with it.
@@ -143,6 +144,43 @@ internal class ObjectPass(private val activity: LensActivity) {
         }
     }
 
+    /**
+     * Marks the smaller objects in the circled [region] (frame pixels), of which [chosen] is the one
+     * it is about. What the look at the whole screen found comes first; a closer look at the region
+     * alone then finds what was too small there. [work] is the circle's: the next gesture ends it.
+     */
+    fun parts(region: Box, chosen: Box?, work: Work) {
+        if (width == 0 || !Prefs.markObjects || !Outlines.ready) return
+        val minSide = activity.dp(12).toFloat()
+        frames.onWork {
+            if (work.isCancelled) return@onWork
+            runSafely {
+                Outlines.onFastCores {
+                    fun show(found: List<ObjectOutline>) = work.post { if (!activity.isDestroyed) activity.lens.objectMarks.inside(region, found) }
+                    val far = screen?.let { s -> frames.withPixels { img -> Runtime.use { s.parts(Outlines.net(), img, region, chosen, minSide) } } }.orEmpty()
+                    if (far.isNotEmpty()) show(far)
+                    val part = around(region)
+                    if (work.isCancelled || screen != null && part.width * part.height > CLOSER * width * height) return@onFastCores
+                    val img = frames.pixelsFast(Rect(part.left, part.top, part.left + part.width, part.top + part.height))
+                    fun moved(b: Box) = Box(b.left - part.left, b.top - part.top, b.right - part.left, b.bottom - part.top)
+                    val near = Runtime.use { ScreenOutlines(img.width, img.height).parts(Outlines.net(), img, moved(region), chosen?.let(::moved), minSide) }
+                        .map { it.movedBy(part.left, part.top) }
+                    if (BuildConfig.DEBUG) android.util.Log.d("Quesel", "objects: ${far.size}, closer ${near.size} in the circle")
+                    // The closer look is the better one, but may miss what only the whole picture explains.
+                    val all = near + far.filter { f -> near.none { it.box.iou(f.box) > SAME || it.box.contains(f.box.centerX, f.box.centerY) || f.box.contains(it.box.centerX, it.box.centerY) } }
+                    if (all.isNotEmpty()) show(all)
+                }
+            }.onFailure { if (BuildConfig.DEBUG) android.util.Log.w("Quesel", "objects in the circle failed", it) }
+        }
+    }
+
+    /** The part of the frame to look at for [region]: with some of what is around it, in a shape the network sees undistorted. */
+    private fun around(region: Box): Region {
+        val h = maxOf(region.height * MORE, region.width * MORE * SHAPE).toInt().coerceAtMost(height)
+        val w = maxOf(region.width * MORE, h / SHAPE).toInt().coerceAtMost(width)
+        return Region((region.centerX - w / 2f).toInt().coerceIn(0, width - w), (region.centerY - h / 2f).toInt().coerceIn(0, height - h), w, h)
+    }
+
     private fun ask(x: Float, y: Float, wanted: () -> Boolean): ObjectOutline? =
         around(x, y) { s, img, left, top -> s.at(Outlines.net(), img, x - left, y - top, wanted) }
 
@@ -158,5 +196,11 @@ internal class ObjectPass(private val activity: LensActivity) {
 
     private companion object {
         const val TAP_FIRST_MS = 150L
+        /** A circle around more than this share of the screen gains nothing from a closer look. */
+        const val CLOSER = 0.6f
+        const val MORE = 1.15f
+        /** Height by width, between what the network takes as it is. */
+        const val SHAPE = 1.6f
+        const val SAME = 0.6f
     }
 }

@@ -6,12 +6,10 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Shader
 import android.util.TypedValue
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -24,6 +22,7 @@ import org.quesel.ui.lens.AreaShape
 import org.quesel.ui.lens.CornerDrag
 import org.quesel.ui.lens.LensBadges
 import org.quesel.ui.lens.LensMode
+import org.quesel.ui.lens.Lasso
 import org.quesel.ui.lens.LensEffects
 import org.quesel.ui.lens.LensOverlays
 import org.quesel.ui.lens.ObjectMarks
@@ -187,17 +186,14 @@ class LensView(c: Context) : View(c) {
         style = Paint.Style.STROKE; strokeWidth = 5 * d; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = Color.WHITE
     }
     private val glowPaint = Paint(strokePaint).apply { strokeWidth = 12 * d; maskFilter = android.graphics.BlurMaskFilter(8 * d, android.graphics.BlurMaskFilter.Blur.NORMAL) }
-    // One gradient moved by a matrix each frame: not a new shader per lasso frame.
-    private val glowMatrix = Matrix()
-    private val glowShader = LinearGradient(0f, 0f, 1f, 1f, primary, tertiary, Shader.TileMode.CLAMP)
     private val cornerPaint = Paint(strokePaint).apply { strokeWidth = 4 * d; color = Color.WHITE }
     private val codePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3 * d }
 
-    private val path = Path(); private val cornerPath = Path()
+    private val lasso = Lasso(this, primary, tertiary)
+    private val cornerPath = Path()
     private var drawing = false
     private var fromEdge = false
     private var pulling = false // so far the stroke is the system's swipe from its own edge
-    private var pathBounds = RectF()
     private val corner = CornerDrag()
     private var shapesFrom: List<AreaShape?> = emptyList() // what a cancelled corner drag goes back to
     private var downX = 0f; private var downY = 0f
@@ -404,12 +400,7 @@ class LensView(c: Context) : View(c) {
 
     /** The circling stroke while the finger is down (Select, Text's circle and Translate). */
     private fun drawLasso(c: Canvas) {
-        if (!drawing || pulling) return
-        glowMatrix.setScale(pathBounds.width() + 1f, pathBounds.height() + 1f)
-        glowMatrix.postTranslate(pathBounds.left, pathBounds.top)
-        glowShader.setLocalMatrix(glowMatrix)
-        glowPaint.shader = glowShader
-        c.drawPath(path, glowPaint); c.drawPath(path, strokePaint)
+        if (!pulling) lasso.draw(c, drawing)
     }
 
     private fun drawCorners(c: Canvas, r: RectF) {
@@ -423,7 +414,7 @@ class LensView(c: Context) : View(c) {
             it.moveTo(r.left + len, r.bottom); it.lineTo(r.left + rad, r.bottom); it.quadTo(r.left, r.bottom, r.left, r.bottom - rad); it.lineTo(r.left, r.bottom - len)
         }
         // The dark halo is drawn wide and blurred, then the crisp white line on top.
-        glowPaint.shader = null; glowPaint.color = 0x88000000.toInt()
+        glowPaint.color = 0x88000000.toInt()
         c.drawPath(p, glowPaint); glowPaint.color = Color.WHITE
         c.drawPath(p, cornerPaint)
     }
@@ -476,7 +467,7 @@ class LensView(c: Context) : View(c) {
                         Haptics.tick(this, HapticFeedbackConstants.CONTEXT_CLICK)
                         wordTaps.leave(); onCode(code); return true
                     }
-                    path.reset(); path.moveTo(x, y); pathBounds.set(x, y, x, y); drawing = true; lassoTicked = false
+                    lasso.start(x, y, e.eventTime); drawing = true; lassoTicked = false
                     // Another area, or a choice among several, is not given up for a word.
                     if (!addMode && areas.size < 2) wordTaps.arm(x, y, frameScale)
                 }
@@ -502,8 +493,8 @@ class LensView(c: Context) : View(c) {
                     if (!lassoTicked && !pulling && hypot(x - downX, y - downY) > touchSlop) {
                         lassoTicked = true; Haptics.tick(this, HapticFeedbackConstants.GESTURE_START)
                     }
-                    for (i in 0 until e.historySize) { path.lineTo(e.getHistoricalX(i), e.getHistoricalY(i)); pathBounds.union(e.getHistoricalX(i), e.getHistoricalY(i)) }
-                    path.lineTo(x, y); pathBounds.union(x, y)
+                    for (i in 0 until e.historySize) lasso.add(e.getHistoricalX(i), e.getHistoricalY(i), e.getHistoricalEventTime(i))
+                    lasso.add(x, y, e.eventTime)
                 }
                 invalidate()
             }
@@ -511,7 +502,9 @@ class LensView(c: Context) : View(c) {
                 if (corner.held) { if (corner.moved) selection?.let(onEdit) }
                 else if (drawing) {
                     drawing = false
-                    val tap = pathBounds.width() < 24 * d && pathBounds.height() < 24 * d
+                    val drawn = lasso.bounds
+                    val tap = drawn.width() < 24 * d && drawn.height() < 24 * d
+                    if (tap || isPull(x, y)) lasso.clear()
                     // A pull opens the status bar; taken for a circle, it searched the top of the screen.
                     if (hypot(x - downX, y - downY) > touchSlop && isPull(x, y)) Unit
                     else if (tap && !addMode && areas.size < 2 && wordTaps.tap()) Unit
@@ -526,7 +519,7 @@ class LensView(c: Context) : View(c) {
                             // an answer ready (the square stays when nothing is found).
                             val half = min(width, height) * 0.22f
                             RectF(x - half, y - half, x + half, y + half)
-                        } else RectF(pathBounds).apply { inset(-10 * d, -10 * d) }
+                        } else RectF(drawn).apply { inset(-10 * d, -10 * d) }
                         val img = RectF(); inv.mapRect(img, r); clampToFrame(img)
                         if (img.width() > 8 && img.height() > 8) {
                             wordTaps.leave()
@@ -542,16 +535,16 @@ class LensView(c: Context) : View(c) {
             }
             MotionEvent.ACTION_CANCEL -> {
                 if (corner.moved) { selection?.let(corner::restore); shapes = shapesFrom }
-                drawing = false; corner.release(); invalidate()
+                drawing = false; lasso.clear(); corner.release(); invalidate()
             }
         }
         return true
     }
 
-    private fun isPull(x: Float, y: Float) = fromEdge && EdgePull.isPull(x - downX, y - downY, pathBounds.width(), pathBounds.height())
+    private fun isPull(x: Float, y: Float) = fromEdge && EdgePull.isPull(x - downX, y - downY, lasso.bounds.width(), lasso.bounds.height())
 
     /** [WordTaps] took the gesture or a tap: nothing is circled. */
-    internal fun wordsTaken() { drawing = false; invalidate(); onWordsTaken() }
+    internal fun wordsTaken() { drawing = false; lasso.clear(); invalidate(); onWordsTaken() }
 
     private fun clampToFrame(r: RectF) {
         val f = frame ?: return

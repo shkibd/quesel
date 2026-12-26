@@ -55,6 +55,7 @@ internal class TapSelection(private val activity: LensActivity, private val sele
         val width = f.width; val height = f.height
         val area = Area(square, add)
         val marked = if (Prefs.markObjects) lens.objectMarks.hit(tapX, tapY) else null
+        if (marked == null || !lens.objectMarks.isPart(marked)) lens.objectMarks.clearInside()
         if (marked != null) { activity.smartGen.next(); area.place(around(marked, width, height)); return }
 
         // Pictures from this overlay's own capture only; a read that has not arrived yet gives none.
@@ -76,11 +77,12 @@ internal class TapSelection(private val activity: LensActivity, private val sele
      */
     fun circled(region: RectF) {
         val f = frames.frame
+        lens.objectMarks.clearInside()
+        val circle = Box(region.left, region.top, region.right, region.bottom)
         if (!Prefs.smartSelect || !Prefs.circleObjects || f == null || !Outlines.ready) { selection.newSelection(region); return }
         activity.objects.pause()
         val add = selection.takeAddMode(); lens.addMode = false
-        val circle = Box(region.left, region.top, region.right, region.bottom)
-        search(Area(region, add), wait = true, offer = null) { stopped ->
+        search(Area(region, add), wait = true, offer = null, after = { activity.objects.parts(circle, it?.box, activity.smartGen.current()) }) { stopped ->
             activity.objects.inside(circle, stopped)?.let { around(it, f.width, f.height) }
         }
     }
@@ -97,9 +99,10 @@ internal class TapSelection(private val activity: LensActivity, private val sele
 
     /**
      * Runs [find] on a worker and selects what it says. [area] is selected as drawn when it takes
-     * long (never without [wait]) or finds nothing; [offer] runs after the selection was answered.
+     * long (never without [wait]) or finds nothing; [offer] runs after the selection was answered,
+     * [after] once it is known what was selected.
      */
-    private fun search(area: Area, wait: Boolean, offer: (() -> Unit)?, find: (stopped: () -> Boolean) -> Target?) {
+    private fun search(area: Area, wait: Boolean, offer: (() -> Unit)?, after: (ObjectOutline?) -> Unit = {}, find: (stopped: () -> Boolean) -> Target?) {
         val my = activity.smartGen.next()
         val uploads = uploads()
         var started = false
@@ -120,6 +123,7 @@ internal class TapSelection(private val activity: LensActivity, private val sele
                 val target = result.getOrNull()
                 if (target != null && !(started && uploads)) area.place(target, offer)
                 else if (!started) area.place(Target(area.drawn), offer)
+                after(target?.outline)
             }
         }
     }

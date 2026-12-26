@@ -21,7 +21,7 @@ class SafePrefixesTest {
     private val oldPrefixes = listOf(
         "theme_", "capture_", "anim", "haptic", "reading_anim", "option_style", "panel_",
         "results_height", "show_close", "show_modes", "edge_hide_landscape", "ocr_scripts", "ocr_speed",
-        "bubble_", "show_settings", "action_order", "provider_icons",
+        "bubble_", "show_settings", "action_order", "provider_icons", "outline_", "lasso_",
     )
     private val oldSafeTrigger = setOf(
         "enabled", "edge", "gesture", "length", "thickness", "offset", "hold", "visible",

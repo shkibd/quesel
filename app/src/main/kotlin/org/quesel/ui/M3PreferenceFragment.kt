@@ -27,7 +27,7 @@ import org.quesel.net.Net
  */
 abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
     companion object {
-        val COLOR_KEYS = setOf("theme_custom", "theme_bg_custom", "capture_c1", "capture_c2", "capture_c3") +
+        val COLOR_KEYS = setOf("theme_custom", "theme_bg_custom", "capture_c1", "capture_c2", "capture_c3", "outline_custom", "lasso_custom") +
             Theming.FILTER_COLORS.values.map { it.first }
         /** Edited in a multi-line dialog: one host per line. */
         val MULTILINE_KEYS = setOf("web_block_extra")

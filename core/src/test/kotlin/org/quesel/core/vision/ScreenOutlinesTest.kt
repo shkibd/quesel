@@ -157,6 +157,20 @@ class ScreenOutlinesTest {
     }
 
     @Test
+    fun theSmallerObjectsInACircleAreFoundBesideTheOneItIsAbout() {
+        val bus = disc(220f, 550f, 170f)
+        val net = Scripted(listOf(find(thing = 2f, inside = bus), find(thing = -0.5f, inside = disc(150f, 600f, 30f)), find(thing = 0f, inside = disc(290f, 600f, 30f)),
+            find(thing = 1f, inside = disc(60f, 260f, 40f)), find(thing = -3f, sure = -2f, inside = disc(220f, 480f, 30f))))
+        val img = screen(); val s = ScreenOutlines(w, h)
+        val circle = Box(30f, 360f, 410f, 740f)
+        val chosen = checkNotNull(s.inside(net, img, circle) { true }).box
+        assertEquals("the two wheels", listOf(150f, 290f), s.parts(net, img, circle, chosen, 24f).map { it.box.centerX }.sorted().map { Math.round(it / 5) * 5f })
+        assertEquals("too small to tap", 0, s.parts(net, img, circle, chosen, 80f).size)
+        assertEquals("nothing chosen: the bus is what was circled", 2, s.parts(net, img, circle, null, 24f).size)
+        assertEquals("one look for all", 1, net.looks)
+    }
+
+    @Test
     fun aCircleAroundWhatWasNotFoundAsksTheSecondNetworkInPicturesOnly() {
         val net = Scripted(discs = listOf(floatArrayOf(200f, 500f, 80f)))
         val around = Box(100f, 400f, 300f, 600f)

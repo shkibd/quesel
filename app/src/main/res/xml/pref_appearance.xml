@@ -31,6 +31,32 @@
             app:iconSpaceReserved="false" app:title="@string/set_reading_anim" app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
+    <PreferenceCategory app:title="@string/set_outline_look" app:iconSpaceReserved="false">
+        <ListPreference app:key="outline_color" app:defaultValue="theme" app:entries="@array/line_color_names" app:entryValues="@array/line_color_values"
+            app:iconSpaceReserved="false" app:title="@string/set_line_colour" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="outline_custom" app:defaultValue="#FFD54F" app:iconSpaceReserved="false"
+            app:title="@string/set_line_custom" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="outline_time" app:defaultValue="0" app:entries="@array/outline_time_names" app:entryValues="@array/outline_time_values"
+            app:iconSpaceReserved="false" app:title="@string/set_outline_time" app:useSimpleSummaryProvider="true" />
+        <org.quesel.ui.SliderPreference app:sliderMin="0" app:sliderMax="100" app:sliderStep="5" app:unit="@string/set_unit_percent"
+            app:key="outline_glow" app:defaultValue="80" app:iconSpaceReserved="false" app:title="@string/set_line_glow" />
+        <org.quesel.ui.SliderPreference app:sliderMin="1" app:sliderMax="16" app:sliderStep="1" app:unit="@string/set_unit_dp"
+            app:key="outline_width" app:defaultValue="3" app:iconSpaceReserved="false" app:title="@string/set_line_width" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/set_lasso_look" app:iconSpaceReserved="false">
+        <ListPreference app:key="lasso_color" app:defaultValue="white" app:entries="@array/line_color_names" app:entryValues="@array/line_color_values"
+            app:iconSpaceReserved="false" app:title="@string/set_line_colour" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="lasso_custom" app:defaultValue="#FFD54F" app:iconSpaceReserved="false"
+            app:title="@string/set_line_custom" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="lasso_trace" app:defaultValue="0" app:entries="@array/lasso_trace_names" app:entryValues="@array/lasso_trace_values"
+            app:iconSpaceReserved="false" app:title="@string/set_lasso_trace" app:useSimpleSummaryProvider="true" />
+        <org.quesel.ui.SliderPreference app:sliderMin="0" app:sliderMax="100" app:sliderStep="5" app:unit="@string/set_unit_percent"
+            app:key="lasso_glow" app:defaultValue="100" app:iconSpaceReserved="false" app:title="@string/set_line_glow" />
+        <org.quesel.ui.SliderPreference app:sliderMin="1" app:sliderMax="16" app:sliderStep="1" app:unit="@string/set_unit_dp"
+            app:key="lasso_width" app:defaultValue="5" app:iconSpaceReserved="false" app:title="@string/set_line_width" />
+    </PreferenceCategory>
+
     <PreferenceCategory app:title="@string/set_capture_filter" app:iconSpaceReserved="false">
         <ListPreference app:key="capture_filter" app:defaultValue="glow" app:entries="@array/capture_filter_names" app:entryValues="@array/capture_filter_values"
             app:iconSpaceReserved="false" app:title="@string/set_filter" app:useSimpleSummaryProvider="true" />

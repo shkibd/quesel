@@ -80,12 +80,34 @@ class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
     }
 
     /** The objects to mark, the best first, no two of them the same; [minSide] is in frame pixels. */
-    fun marks(img: ArgbImage, minSide: Float, workers: OutlineNet.Workers, max: Int = MAX_MARKS): List<ObjectOutline> {
-        val kept = ArrayList<Found>()
-        for (f in finds.orEmpty().filter { worthMarking(it, minSide) }.sortedByDescending { it.value }) {
-            if (kept.none { it.mask.iou(f.mask) >= SAME }) kept += f
+    fun marks(img: ArgbImage, minSide: Float, workers: OutlineNet.Workers, max: Int = MAX_MARKS): List<ObjectOutline> =
+        best(finds.orEmpty().filter { worthMarking(it, minSide) }, max).map { outline(it, img, workers) }
+
+    /**
+     * The smaller objects in [region] (frame pixels), as [marks]: who circled something looks at it
+     * closely, so less sure finds count too. [chosen] is the object the region was drawn around: it
+     * is not one of its own parts.
+     */
+    fun parts(net: OutlineNet, img: ArgbImage, region: Box, chosen: Box?, minSide: Float): List<ObjectOutline> {
+        prepare(net, img)
+        val smaller = finds.orEmpty().filter {
+            val box = it.box()
+            worthMarking(it, minSide, PART_VALUE) && box.inside(region) >= PART_INSIDE &&
+                box.area < LARGEST_PART * (chosen ?: region).area && (chosen == null || box.iou(chosen) < SAME_BOX)
         }
-        return whole(kept).take(max).map { outline(it, img, workers) }
+        return best(smaller, MAX_MARKS).map { outline(it, img, net.workers) }
+    }
+
+    private fun Box.inside(o: Box): Float {
+        val w = min(right, o.right) - max(left, o.left); val h = min(bottom, o.bottom) - max(top, o.top)
+        return if (w <= 0f || h <= 0f || area <= 0f) 0f else w * h / area
+    }
+
+    /** The surest of [finds], no two of them the same. */
+    private fun best(finds: List<Found>, max: Int): List<Found> {
+        val kept = ArrayList<Found>()
+        for (f in finds.sortedByDescending { it.value }) if (kept.none { it.mask.iou(f.mask) >= SAME }) kept += f
+        return whole(kept).take(max)
     }
 
     /**
@@ -155,10 +177,10 @@ class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
             .maxByOrNull { it.value + WHOLE * ln(it.share / USUAL_SHARE) }
     }
 
-    private fun worthMarking(f: Found, minSide: Float): Boolean {
+    private fun worthMarking(f: Found, minSide: Float, least: Float = MARK_VALUE): Boolean {
         val w = (f.mask.right - f.mask.left).toFloat() * frameW / f.mask.width
         val h = (f.mask.bottom - f.mask.top).toFloat() * frameH / f.mask.height
-        return f.value >= MARK_VALUE && !f.panel && f.share <= MAX_SHARE && min(w, h) >= minSide
+        return f.value >= least && !f.panel && f.share <= MAX_SHARE && min(w, h) >= minSide
     }
 
     /** Outside a picture only a clear, separate shape counts (an app icon); cards and plain areas are the edge finder's. */
@@ -204,6 +226,12 @@ class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
         private const val SIZE = 0.15f
         private const val USUAL_SHARE = 0.03f
         private const val MARK_VALUE = 0f
+        /** The same for the smaller objects in what was circled. */
+        private const val PART_VALUE = -0.7f
+        private const val PART_INSIDE = 0.7f
+        /** Larger than this share of what was circled it is that itself. */
+        private const val LARGEST_PART = 0.6f
+        private const val SAME_BOX = 0.6f
         /** Under this the second network knows better what was tapped. */
         private const val TAP_VALUE = -1f
 

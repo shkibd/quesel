@@ -10,6 +10,7 @@ import androidx.preference.ListPreference
 import com.google.android.material.R as MaterialR
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.settings.LineTint
 import org.quesel.core.settings.ThemeBackground
 import org.quesel.core.settings.ThemeColor
 
@@ -34,6 +35,14 @@ internal fun SectionFragment.setupAppearance() {
             p.setOnPreferenceChangeListener { _, v ->
                 (Theming.parseColor(v as String) != null).also { ok -> if (ok) swatch(v) }
             }
+        }
+    }
+    // The same for the lines over the screen; nothing has to be redrawn for them.
+    for (line in listOf("outline", "lasso")) findPreference<ListPreference>("${line}_color")?.let { p ->
+        p.setOnPreferenceChangeListener { _, v ->
+            val previous = p.value
+            if (v == LineTint.CUSTOM.wire) pickNow("${line}_custom", onCancel = { p.value = previous }, apply = { visibility() })
+            true
         }
     }
     // Picking "Custom" as accent opens the colour picker right away.
