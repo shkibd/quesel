@@ -144,7 +144,7 @@
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:minHeight="48dp"
-            android:paddingHorizontal="12dp"
+            android:paddingHorizontal="16dp"
             android:text="@string/ov_auto_to_en"
             android:textAppearance="?attr/textAppearanceLabelMedium"
             android:textColor="@color/mode_fg"
@@ -202,6 +202,7 @@
                 android:layout_height="56dp"
                 android:layout_weight="1"
                 android:hint="@string/ov_search"
+                android:paddingEnd="4dp"
                 app:backgroundTint="?attr/colorSurfaceContainerHigh"
                 app:defaultMarginsEnabled="false"
                 app:menu="@menu/lens_search_bar"
@@ -222,7 +223,7 @@
                     android:layout_height="match_parent"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="4dp">
+                    android:paddingHorizontal="8dp">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/float_text"

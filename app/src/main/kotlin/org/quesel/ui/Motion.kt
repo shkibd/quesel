@@ -26,6 +26,10 @@ object Motion {
     fun emphasized(c: Context) = MotionUtils.resolveThemeInterpolator(c,
         com.google.android.material.R.attr.motionEasingEmphasizedInterpolator, PathInterpolator(0.2f, 0f, 0f, 1f))
 
+    /** For what answers a touch: it moves at once and settles slowly. */
+    fun emphasizedDecelerate(c: Context) = MotionUtils.resolveThemeInterpolator(c,
+        com.google.android.material.R.attr.motionEasingEmphasizedDecelerateInterpolator, PathInterpolator(0.05f, 0.7f, 0.1f, 1f))
+
     fun standard(c: Context) = MotionUtils.resolveThemeInterpolator(c,
         com.google.android.material.R.attr.motionEasingStandardInterpolator, PathInterpolator(0.2f, 0f, 0f, 1f))
 }

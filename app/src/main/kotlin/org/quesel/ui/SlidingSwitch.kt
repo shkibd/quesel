@@ -103,7 +103,7 @@ internal class SlidingSwitch(ctx: Context, attrs: AttributeSet?) : MaterialButto
         follow()
         slide = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = Motion.medium2(context).toLong()
-            interpolator = Motion.emphasized(context)
+            interpolator = Motion.emphasizedDecelerate(context)
             doOnEnd { before = emptyList() }
             addUpdateListener { a -> for (i in now.indices) now[i] = from[i] + (next[i] - from[i]) * a.animatedFraction; follow() }
             start()

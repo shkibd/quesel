@@ -11,24 +11,25 @@ import androidx.core.view.isVisible
 import com.google.android.material.button.MaterialButton
 import org.quesel.App
 import org.quesel.R
+import org.quesel.core.net.DataTally
+import org.quesel.core.net.DataTally.Traffic
+import org.quesel.net.Net
 import org.quesel.ui.LensActivity
 import org.quesel.ui.themeColor
 
 /**
  * The small icon at the top of the panel that stands for the data this overlay used. It takes the
  * theme's accent once something went over the network, and a tap shows how much, and where the last
- * answer came from. The numbers are Android's own count for the app, so result pages are in them.
- * Main thread.
+ * answer came from. The numbers are Android's own count for the app, so result pages are in them;
+ * [DataTally] leaves out what moves without anything being asked for. Main thread.
  */
 internal class DataUse(private val activity: LensActivity) {
-    private class Traffic(val sent: Long, val received: Long)
-
-    /** The counters when the overlay opened; null where Android does not count. */
-    @Volatile private var start: Traffic? = null
+    /** Counts from the moment the overlay opened; null where Android does not count. */
+    @Volatile private var tally: DataTally? = null
     private var answer: String? = null
     private var popup: PopupWindow? = null
 
-    init { App.io.execute { start = read() } }
+    init { App.io.execute { tally = read()?.let { DataTally(it).also { t -> t.look(it, requests(), page = false) } } } }
 
     /** The panel's views exist from now on. */
     fun attach(button: MaterialButton) {
@@ -52,12 +53,14 @@ internal class DataUse(private val activity: LensActivity) {
     private fun show(anchor: View) = measure { used ->
         if (!anchor.isAttachedToWindow || popup?.isShowing == true) return@measure
         val view = activity.layoutInflater.inflate(R.layout.data_use, activity.findViewById(R.id.root), false)
+        val nothing = used != null && used.sent + used.received == 0L
+        view.findViewById<View>(R.id.data_none).isVisible = nothing
         view.findViewById<TextView>(R.id.data_sent).apply {
-            isVisible = used != null
+            isVisible = used != null && !nothing
             text = activity.getString(R.string.ov_data_sent, size(used?.sent ?: 0))
         }
         view.findViewById<TextView>(R.id.data_received).apply {
-            isVisible = used != null
+            isVisible = used != null && !nothing
             text = activity.getString(R.string.ov_data_received, size(used?.received ?: 0))
         }
         view.findViewById<TextView>(R.id.data_answer).apply {
@@ -76,13 +79,17 @@ internal class DataUse(private val activity: LensActivity) {
     private fun size(bytes: Long) = Formatter.formatShortFileSize(activity, bytes)
 
     /** What was used since the start, read off the main thread: the counters are a call to the system. */
-    private fun measure(then: (Traffic?) -> Unit) = App.io.execute {
-        val from = start
-        val now = read()
-        val used = if (from == null || now == null) null
-            else Traffic((now.sent - from.sent).coerceAtLeast(0), (now.received - from.received).coerceAtLeast(0))
-        App.ui { if (!activity.isDestroyed) then(used) }
+    private fun measure(then: (Traffic?) -> Unit) {
+        val page = activity.panel.webKind != null
+        App.io.execute {
+            val now = read()
+            val used = if (now == null) null else tally?.look(now, requests(), page)
+            App.ui { if (!activity.isDestroyed) then(used) }
+        }
     }
+
+    /** What the app's own requests moved. */
+    private fun requests() = Traffic(Net.sent.get(), Net.received.get())
 
     private fun read(): Traffic? {
         val sent = TrafficStats.getUidTxBytes(Process.myUid())
