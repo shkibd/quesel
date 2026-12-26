@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A switch answers a touch by sliding, so a press draws nothing; keyboard focus and a pointer still show. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:alpha="0.1" android:color="?attr/colorOnSurface" android:state_focused="true" />
+    <item android:alpha="0.08" android:color="?attr/colorOnSurface" android:state_hovered="true" />
+    <item android:color="@android:color/transparent" />
+</selector>

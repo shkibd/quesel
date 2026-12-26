@@ -40,6 +40,7 @@
         <item name="preferenceCategoryTitleTextColor">?attr/colorPrimary</item>
         <item name="preferenceCategoryTitleTextAppearance">?attr/textAppearanceTitleSmall</item>
         <item name="switchPreferenceCompatStyle">@style/Pref.Switch</item>
+        <item name="checkBoxPreferenceStyle">@style/Pref.Check</item>
     </style>
 
     <style name="Preference.Quesel" parent="@style/Preference.Material">
@@ -65,6 +66,10 @@
     <style name="Pref.Switch" parent="Preference.SwitchPreferenceCompat.Material">
         <item name="android:layout">@layout/preference_m3</item>
         <item name="android:widgetLayout">@layout/pref_switch</item>
+    </style>
+    <style name="Pref.Check" parent="Preference.CheckBoxPreference.Material">
+        <item name="android:layout">@layout/preference_m3</item>
+        <item name="android:widgetLayout">@layout/pref_check</item>
     </style>
 
     <!-- "Black dark theme": applied over the activity theme in dark mode only. -->
@@ -119,12 +124,14 @@
         <item name="android:insetBottom">4dp</item>
         <item name="android:maxLines">1</item>
         <item name="android:minWidth">48dp</item>
-        <item name="android:paddingLeft">12dp</item>
-        <item name="android:paddingRight">12dp</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
         <item name="android:textColor">@color/mode_fg</item>
         <item name="backgroundTint">@android:color/transparent</item>
         <item name="iconGravity">textStart</item>
         <item name="iconTint">@color/mode_fg</item>
+        <!-- A press would draw a second filled shape on the button that the switch's own one is about to slide to. -->
+        <item name="rippleColor">@color/switch_state</item>
     </style>
     <!-- Over the screenshot it shares a line with the round buttons, also on a narrow screen. -->
     <style name="Widget.Quesel.SwitchButton.Small">

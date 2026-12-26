@@ -65,10 +65,10 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         }
     }
 
-    /** Cached host counts of the user's lists, for the "Update lists" summary. */
-    internal fun blocklistSummary(ctx: Context): String {
+    /** Stored lists and their hosts, for the "Blocklists" row; null keeps what the row says about itself. */
+    private fun blocklistSummary(ctx: Context): String? {
         val lists = Blocklist.cached()
-        if (lists.isEmpty()) return ctx.getString(R.string.set_no_lists_yet)
+        if (lists.isEmpty()) return null
         val hosts = lists.sumOf { it.hosts }
         return ctx.resources.getQuantityString(R.plurals.set_blocklists_cached, lists.size, lists.size, hosts)
     }
@@ -95,7 +95,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
                 if (mode != AppCompatDelegate.getDefaultNightMode()) AppCompatDelegate.setDefaultNightMode(mode) else activity?.recreate()
             }
             "bubble_style" -> { refresh(); if (Prefs.bubbleOn) SystemBubble.show(requireContext()) }
-            "web_block_urls", "web_block_extra" -> Blocklist.drop()
+            "web_block_extra" -> Blocklist.drop()
             // "Keep results" set to 0: the kept answers and their screen text go now, not when
             // the next search or sweep would drop them.
             "cache_minutes" -> if (Prefs.cacheMinutes <= 0) App.bg.execute {
@@ -225,7 +225,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         val my = ++refreshGen
         val app = c.applicationContext
         val models = findPreference<Preference>("models")
-        val lists = findPreference<Preference>("web_block_update")
+        val lists = findPreference<Preference>("web_block_lists")
         val traffic = findPreference<Preference>("traffic")
         App.io.execute {
             Net.persistCounters()
@@ -246,7 +246,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
                     showStatus(c, ocrMissing)
                     models.summary = getString(R.string.set_models_summary, packs, Formatter.formatShortFileSize(c, used))
                 }
-                lists?.summary = summary
+                lists?.summary = summary ?: getString(R.string.set_blocklists_summary)
             }
         }
     }

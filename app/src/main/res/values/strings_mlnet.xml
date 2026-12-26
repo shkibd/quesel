@@ -67,8 +67,8 @@
     <string name="ml_delete_failed">Could not remove all files</string>
     <!-- Network access and blocklists -->
     <string name="net_offline_on">Offline mode is on</string>
-    <string name="net_feature_disabled">Network for “%1$s” is disabled in settings</string>
-    <string name="net_feature_unmetered_only">Network for “%1$s” is limited to unmetered networks in settings</string>
+    <string name="net_feature_disabled">Network access for “%1$s” is turned off. Change it in Settings, Network and privacy</string>
+    <string name="net_feature_unmetered_only">“%1$s” may only use Wi-Fi or another unmetered network, and this one is metered. Change it in Settings, Network and privacy</string>
     <string name="net_redirect_not_https">Refused a redirect to a non-HTTPS address</string>
     <string name="net_not_plain_url">Refused an address with a backslash or a control character in it</string>
     <string name="net_only_https">Only HTTPS (or plain HTTP to a local-network host) is allowed: %1$s</string>

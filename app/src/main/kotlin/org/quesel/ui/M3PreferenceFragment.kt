@@ -29,8 +29,8 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
     companion object {
         val COLOR_KEYS = setOf("theme_custom", "theme_bg_custom", "capture_c1", "capture_c2", "capture_c3") +
             Theming.FILTER_COLORS.values.map { it.first }
-        /** Edited in a multi-line dialog: one URL or one host per line. */
-        val MULTILINE_KEYS = setOf("web_block_urls", "web_block_extra")
+        /** Edited in a multi-line dialog: one host per line. */
+        val MULTILINE_KEYS = setOf("web_block_extra")
         /** Free-text settings that must be a loadable address under the same rules as the network code. */
         private val URL_KEYS = setOf("text_custom_url", "searx_url", "image_custom_url", "libre_url")
     }

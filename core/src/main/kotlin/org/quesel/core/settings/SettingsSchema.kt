@@ -59,6 +59,7 @@ object SettingsSchema {
         "provider_icons" to SettingType.STRING,
         "source_online" to SettingType.BOOLEAN,
         "triggers" to SettingType.STRING,
+        "web_block_urls" to SettingType.STRING,
     )
 
     /** The choices and ranges of the code-built controls, as their listeners build them. */

@@ -129,7 +129,7 @@ class SearchFragment : M3PreferenceFragment() {
                         // Rows that open a code-built subpage open that page, not a scroll target.
                         val open: () -> Fragment = when {
                             fragment?.endsWith("AppPickerFragment") == true -> ({ AppPickerFragment() })
-                            fragment?.endsWith("BlocklistPresetsFragment") == true -> ({ BlocklistPresetsFragment() })
+                            fragment?.endsWith("BlocklistsFragment") == true -> ({ BlocklistsFragment() })
                             fragment?.endsWith("AiEndpointsFragment") == true -> ({ AiEndpointsFragment() })
                             else -> ({ page.fragment(title, key) })
                         }

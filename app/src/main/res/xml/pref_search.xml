@@ -43,17 +43,12 @@
         <SwitchPreferenceCompat app:key="web_block" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="@string/set_block_ads"
             app:summary="@string/set_block_ads_summary" />
-        <Preference app:key="web_block_presets" app:dependency="web_block" app:iconSpaceReserved="false"
-            app:title="@string/set_add_preset_list" app:summary="@string/set_add_preset_list_summary"
-            app:fragment="org.quesel.ui.BlocklistPresetsFragment" />
-        <EditTextPreference app:key="web_block_urls" app:defaultValue="" app:dependency="web_block" app:iconSpaceReserved="false"
-            app:title="@string/set_blocklist_urls" app:summary="@string/set_none"
-            app:dialogMessage="@string/set_blocklist_urls_dialog" />
+        <Preference app:key="web_block_lists" app:dependency="web_block" app:iconSpaceReserved="false"
+            app:title="@string/set_blocklists" app:summary="@string/set_blocklists_summary"
+            app:fragment="org.quesel.ui.BlocklistsFragment" />
         <EditTextPreference app:key="web_block_extra" app:defaultValue="" app:dependency="web_block" app:iconSpaceReserved="false"
             app:title="@string/set_extra_hosts" app:summary="@string/set_none"
             app:dialogMessage="@string/set_extra_hosts_dialog" />
-        <Preference app:key="web_block_update" app:dependency="web_block" app:iconSpaceReserved="false" app:title="@string/set_update_lists"
-            app:summary="@string/set_no_lists_yet" />
         <SwitchPreferenceCompat app:key="web_keep_cookies" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="@string/set_keep_cookies"
             app:summary="@string/set_keep_cookies_summary" />

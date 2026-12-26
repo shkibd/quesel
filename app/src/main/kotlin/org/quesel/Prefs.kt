@@ -105,8 +105,8 @@ object Prefs {
     /** Whether selected text may go to the platform TextClassifier for dates and addresses (another app: ASI or the maker's); language identification does not use it. */
     val textClassifier get() = b("text_classifier", true)
     val appText get() = b("app_text", true) // take the text apps expose to accessibility services (exact and instant)
-    /** Select the object under the finger instead of a fixed square; falls back to the square. */
-    val smartSelect get() = b("smart_select", true)
+    val smartSelect get() = b("smart_select", true) // select the object under the finger instead of a fixed square; falls back to the square
+    val circleObjects get() = b("circle_objects", true) // a circle around one object selects exactly that object
     val markObjects get() = b("mark_objects", true) // glow objects at open; a tap inside one selects it
     val objectAlone get() = b("object_alone", false) // image search leaves out what is around a tapped object
     /** Text recognition speed; an unknown stored value uses Balanced (PP-OCRv5 mobile). */
@@ -159,11 +159,11 @@ object Prefs {
     val resultsInBrowser get() = s("results_in", "app") == "browser"
     /** In-app result pages: block requests to known ad and tracker hosts. */
     val webBlock get() = b("web_block", true)
-    /** User blocklist URLs (hosts file, plain host list or `||host^` rules), one per line. */
-    val blocklistUrls: List<String> get() = s("web_block_urls", "").lineSequence()
+    val blocklistText get() = s("web_block_urls", "") // one per line, see BlocklistLines
+    /** The lists that are on (hosts file, plain host list or `||host^` rules). */
+    val blocklistUrls: List<String> get() = blocklistText.lineSequence()
         .map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("!") }.distinct().toList()
-    /** Extra hosts to block, one rule per line in the same formats. */
-    val blocklistExtra get() = s("web_block_extra", "")
+    val blocklistExtra get() = s("web_block_extra", "") // more hosts to block, one rule per line in the same formats
     val imageEngine get() = s("image_engine", org.quesel.core.net.ImageProvider.GOOGLE.id)
     /** Reverse image search providers in the user's order, comma separated. */
     val imageOrder get() = s("image_order", "google,bing,yandex,tineye,custom")

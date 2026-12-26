@@ -153,10 +153,12 @@
     <string name="set_text_ready_summary">Tap a word on the frozen screen to select it, or hold it and drag for more, without opening Text first. Nothing is highlighted until you do. The Text button still highlights every word.</string>
     <string name="set_smart_select">Smart selection on tap</string>
     <string name="set_smart_select_summary">Taps select the object under your finger (a product, plant, face or picture) instead of a fixed square. Falls back to the square when nothing is found; the object model is a one-time download</string>
+    <string name="set_circle_objects">Smart selection on circles</string>
+    <string name="set_circle_objects_summary">A circle drawn around one object selects exactly that object. A circle around several things or around text stays as you drew it</string>
     <string name="set_mark_objects">Glow objects when the overlay opens</string>
     <string name="set_mark_objects_summary">Draws a light along the edges of the objects in the pictures on screen, and a tap inside one selects exactly that object. Runs on the device with the same model as smart selection; nothing is uploaded</string>
     <string name="set_object_alone">Search objects without their background</string>
-    <string name="set_object_alone_summary">An image search sends only the object you tapped, on white, and not what is around it. The selection\'s toolbar changes it for one search</string>
+    <string name="set_object_alone_summary">An image search sends only the object you selected, on white, and not what is around it. The selection\'s toolbar changes it for one search</string>
     <string name="set_find_codes">Find QR codes and barcodes</string>
     <string name="set_find_codes_summary">Scans the frozen screen on device as soon as it opens</string>
     <string name="set_text_classifier">Use Android\'s text classifier</string>
@@ -189,14 +191,10 @@
     <string name="set_strict_web_hosts_summary">Keeps only explicit search and result hosts, plus your configured SearXNG and custom search servers, inside the app; other result links open in the browser</string>
     <string name="set_block_ads">Block ads and trackers</string>
     <string name="set_block_ads_summary">In-app result pages: requests to known ad, analytics and tracking hosts are not loaded (less data, less tracking). A page that breaks can be reloaded with this off</string>
-    <string name="set_add_preset_list">Add a preset list</string>
-    <string name="set_add_preset_list_summary">StevenBlack unified hosts, HaGeZi Light, HaGeZi Multi Pro and OISD small, with their URLs and what they block</string>
-    <string name="set_blocklist_urls">Your blocklist URLs</string>
-    <string name="set_blocklist_urls_dialog">One URL per line. Hosts files (0.0.0.0 host), one host per line and Adblock rules of the form ||host^ are read; everything else is ignored. Lists download only with \"Update lists\".</string>
+    <string name="set_blocklists">Blocklists</string>
+    <string name="set_blocklists_summary">StevenBlack, HaGeZi, OISD and your own lists</string>
     <string name="set_extra_hosts">Extra hosts to block</string>
     <string name="set_extra_hosts_dialog">One host or blocklist rule per line, in the same formats. Hosts are kept in the settings and block the host and its subdomains.</string>
-    <string name="set_update_lists">Update lists</string>
-    <string name="set_no_lists_yet">No lists downloaded yet</string>
     <string name="set_keep_cookies">Remember search site choices</string>
     <string name="set_page_dialogs">Allow page dialogs</string>
     <string name="set_page_dialogs_summary">Lets result pages show their own pop-up messages, questions and \"Leave this page?\" prompts. Off: they are dismissed without being shown</string>
@@ -427,8 +425,6 @@
     <string name="set_translation_header">%1$d of %2$d language pairs installed · %3$s (Firefox Translations, MPL-2.0). Pairs to and from English; other pairs pivot through English.</string>
     <string name="set_model_installed">Installed · %1$s · tap to remove</string>
     <string name="set_model_download">%1$s download · tap to get</string>
-    <string name="set_blocklist_line">%1$s\n  %2$d hosts</string>
-    <string name="set_blocklist_total">\n\nTotal: %1$d hosts</string>
     <string name="set_version">Version %1$s</string>
     <string name="set_traffic_summary">Sent %1$s, received %2$s by Quesel, result pages and model downloads included. Tap to reset.</string>
     <string name="set_ready">Ready</string>
@@ -490,24 +486,41 @@
     <string name="set_reset_cleanup_keys">AI endpoint keys</string>
     <string name="set_reset_cleanup_blocklists">downloaded blocklist files</string>
 
-    <!-- Blocklist -->
-    <string name="set_blocklist_need_url">Add a blocklist URL or a preset list first</string>
-    <string name="set_downloads_blocked">Downloads are blocked on this network (Settings → Network → Model downloads)</string>
+    <!-- Blocklists -->
+    <string name="set_blocklists_known">Known lists</string>
+    <string name="set_blocklists_own">Your own lists</string>
+    <string name="set_blocklist_add">Add a list</string>
+    <string name="set_blocklist_add_summary">Hosts files, plain host names or Adblock rules</string>
+    <string name="set_blocklist_add_dialog">The address of the list. Several lists: one address per line.</string>
+    <string name="set_blocklist_add_button">Add</string>
+    <string name="set_blocklist_url">Address</string>
+    <string name="set_blocklist_remove">Remove this list</string>
+    <string name="set_blocklist_removed">List removed</string>
+    <string name="set_blocklist_off">Off</string>
+    <string name="set_blocklist_missing">Not downloaded</string>
+    <string name="set_blocklist_waiting">Not downloaded yet</string>
+    <string name="set_blocklist_failed">Download failed: %1$s</string>
+    <plurals name="set_blocklist_hosts">
+        <item quantity="one">Downloaded · %1$,d host</item>
+        <item quantity="other">Downloaded · %1$,d hosts</item>
+    </plurals>
+    <plurals name="set_blocklists_failed">
+        <item quantity="one">%1$d list could not be updated</item>
+        <item quantity="other">%1$d lists could not be updated</item>
+    </plurals>
+    <string name="set_update_lists">Update lists</string>
+    <string name="set_update_lists_summary">Downloads the ticked lists again</string>
+    <!-- Why a download did not start (DownloadBlock) -->
+    <string name="set_blocked_offline_mode">Not downloaded: offline mode is on</string>
+    <string name="set_blocked_downloads_off">Not downloaded: downloads are turned off in the network settings</string>
+    <string name="set_blocked_metered">Not downloaded: downloads wait for Wi-Fi, and this network is metered</string>
+    <string name="set_blocked_no_network">Not downloaded: no internet connection</string>
+    <string name="set_blocked_change">Change</string>
     <string name="set_downloading">Downloading…</string>
-    <string name="set_no_lists_to_download">No lists to download.</string>
     <string name="set_blocklists_updated">Blocklists updated</string>
-    <string name="set_update_failed">Update failed: %1$s</string>
     <string name="set_cleared">Cleared</string>
     <string name="set_cleared_no_webview">Cookies and site data cleared; the page cache needs a WebView</string>
     <string name="set_clear_site_data_failed">Could not clear site data</string>
-    <string name="set_preset_added_blocked">Added; downloads are blocked by the network settings</string>
-    <string name="set_preset_blocked_snack">Added %1$s; downloads are blocked</string>
-    <string name="set_preset_refresh">Already in the list; refreshing…</string>
-    <string name="set_preset_downloading">Added; downloading…</string>
-    <string name="set_preset_downloaded">Downloaded · %1$d hosts</string>
-    <string name="set_preset_failed">Added; download failed: %1$s</string>
-    <string name="set_list_added">List added and downloaded</string>
-    <string name="set_list_added_failed">List added, download failed: %1$s</string>
 
     <!-- Secrets -->
     <string name="set_key_stored">Stored encrypted with an Android Keystore key</string>
@@ -624,18 +637,14 @@
         <item quantity="one">%1$d app excluded: the screen-edge triggers stay inactive there (the assistant gesture is controlled by Android)</item>
         <item quantity="other">%1$d apps excluded: the screen-edge triggers stay inactive there (the assistant gesture is controlled by Android)</item>
     </plurals>
-    <plurals name="set_n_lists">
-        <item quantity="one">%1$d list</item>
-        <item quantity="other">%1$d lists</item>
-    </plurals>
     <plurals name="set_n_hosts">
         <item quantity="one">%1$d host</item>
         <item quantity="other">%1$d hosts</item>
     </plurals>
     <string name="set_models_summary">%1$d installed · %2$s used. Text recognition scripts and translation models.</string>
     <plurals name="set_blocklists_cached">
-        <item quantity="one">%1$d list, %2$d hosts cached</item>
-        <item quantity="other">%1$d lists, %2$d hosts cached</item>
+        <item quantity="one">%1$d list, %2$,d hosts</item>
+        <item quantity="other">%1$d lists, %2$,d hosts</item>
     </plurals>
     <!-- Quick setup (first run) -->
     <string name="set_quick_setup">Quick setup</string>

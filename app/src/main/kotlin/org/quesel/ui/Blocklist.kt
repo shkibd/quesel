@@ -181,10 +181,7 @@ object Blocklist {
         } finally {
             staged.forEach { it.first.delete() }
         }
-        // Drop cached text files of lists the user removed. Only .txt files are ours to delete,
-        // so a concurrent cache writer's unique temp file is left alone.
-        val keep = Prefs.blocklistUrls.map { fileFor(it).name }.toSet()
-        dir.listFiles()?.filter { it.isFile && it.name.endsWith(".txt") && it.name !in keep }?.forEach { it.delete() }
+        prune()
         // A cache write cut off by a crash leaves its temp file; one older than any write could take is gone.
         val stale = System.currentTimeMillis() - 10 * 60_000L
         dir.listFiles()?.filter { it.isFile && it.name.startsWith("hosts") && it.name.endsWith(".tmp") && it.lastModified() < stale }?.forEach { it.delete() }
@@ -195,6 +192,15 @@ object Blocklist {
         if (lists.complete) runSafely { storeCompiled(lists.hosts, cacheStamp) }
         drop() // the next page request reads the new files
         out
+    }
+
+    /**
+     * Deletes the stored text files of lists the user switched off or removed. Only .txt files are
+     * ours to delete, so a concurrent cache writer's unique temp file is left alone.
+     */
+    fun prune() = synchronized(updating) {
+        val keep = Prefs.blocklistUrls.map { fileFor(it).name }.toSet()
+        dir.listFiles()?.filter { it.isFile && it.name.endsWith(".txt") && it.name !in keep }?.forEach { it.delete() }
     }
 
     /** Held while lists download (not the lookup's lock, which a page load may wait on). */
