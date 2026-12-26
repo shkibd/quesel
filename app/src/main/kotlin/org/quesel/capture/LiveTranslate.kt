@@ -131,7 +131,8 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     private fun pickLanguage() {
         val c = control ?: return
         paused = true
-        picker = org.quesel.ui.LanguagePicker.show(c.context, "local", source, overlay = true, dismissed = {
+        // A list that cannot be shown must not leave the mode paused.
+        picker = logged("live translation languages") { org.quesel.ui.LanguagePicker.show(c.context, "local", source, overlay = true, dismissed = {
             picker = null
             paused = false
             if (run) pace.next(CLOSED_MS)
@@ -141,7 +142,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             control?.setLabel(label())
             // Everything on screen is translated again into the new pair.
             forget(); pace.dirty = true
-        }
+        } }.onFailure { paused = false }.getOrNull()
     }
 
     private fun tick() {
@@ -170,15 +171,8 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
      * the screen turns out to be fine a moment later.
      */
     private fun barred() {
-        val now = SystemClock.elapsedRealtime()
-        if (barredAt == 0L) barredAt = now
-        if (now - barredAt > (if (last == null) BARRED_START_MS else BARRED_MS)) { stop(svc.getString(R.string.ov_live_stopped_excluded)); return }
-        overlay?.leave(null)
-        pace.dirty = true
-        pace.next(BARRED_MS / 6)
+        if (pace.barred(starting = last == null)) overlay?.leave(null) else stop(svc.getString(R.string.ov_live_stopped_excluded))
     }
-    /** Since when [barred], or 0. */
-    private var barredAt = 0L
 
     /** [window]: the captured window on screen; null for a whole-display shot, on which [veils] were when it was [asked] for. */
     private fun onShot(bmp: Bitmap?, window: Rect?, code: Int, my: Int, veils: LiveVeils?, asked: Long) {
@@ -193,7 +187,6 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         }
         // Check before the pixel copy: the screen can change while the shot is taken.
         if (svc.excludedOnScreen()) { bmp.recycle(); processing = false; barred(); return }
-        barredAt = 0L
         pace.shot()
         // It scrolled meanwhile, or the picture may show translations that were drawn since: the next one tells.
         if (scrolledSince(asked) || veils != null && (overlay?.settledAt ?: 0L) > asked) { bmp.recycle(); pace.dirty = true; ended(); return }
@@ -229,6 +222,14 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     private fun seen(frame: LiveFrame, change: ScreenChange) {
         // Another page than the one that was translated: nobody knows what is under the translations.
         if (frame.veils.any { it.under != null } && change.shareBeside(frame.veils, frame.step) > ANOTHER) { again(frame); return }
+        // Another page opens, and is read afresh. The picture may still show the one before, whose
+        // translations must not come back, or (of the whole display) the new one on its way in.
+        if (pace.early(frame.at) && (last != null || !windowShots)) {
+            val other = change.turned >= ANOTHER
+            if (other) { forget(); anchor.find() }
+            if (other && windowShots) seen(frame, ScreenChange.first(frame.sight)) else { pace.soon(); frames.done(frame) }
+            return
+        }
         if (screen.outdated(change)) { reading++; screen.failed(retry = true) }
         val before = screen.blocks.associate { it.value to it.box }
         screen.changed(change)
@@ -396,10 +397,6 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         private const val CLOSED_MS = 300L
         /** So much of what is beside the translations is new: the page is another one. */
         private const val ANOTHER = 0.35f
-        /** A window that is being drawn is known again well within this. */
-        private const val BARRED_MS = 1200L
-        /** Quesel's own overlay takes longer to leave the screen, above all in a process that just started. */
-        private const val BARRED_START_MS = 4000L
         /** From the picture to its callback. */
         private const val SHOT_MS = 30L
         private const val TIMEOUT_MS = 10 * 60 * 1000L

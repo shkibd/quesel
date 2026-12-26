@@ -15,6 +15,8 @@ internal class LivePace(private val handler: Handler, private val window: Boolea
     /** The change was a scroll or a new page, worth a quick picture; plain content changes wait. */
     private var quick = false
     private var lastAt = 0L
+    /** When the app last opened another page or window. */
+    private var turnedAt = -TURN_MS
     /** Pictures in a row that showed nothing new. */
     private var unchanged = 0
     private var planned: Runnable? = null
@@ -22,12 +24,28 @@ internal class LivePace(private val handler: Handler, private val window: Boolea
     /** A picture is being taken now. */
     fun taken() { dirty = false; quick = false }
 
-    fun shot() { lastAt = SystemClock.elapsedRealtime() }
+    fun shot() { lastAt = SystemClock.elapsedRealtime(); barredAt = 0L }
+
+    /** Since when no picture may be taken, or 0. */
+    private var barredAt = 0L
+
+    /** Something is on the screen that must not be captured: looks again soon; false when that lasts too long. */
+    fun barred(starting: Boolean): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (barredAt == 0L) barredAt = now
+        if (now - barredAt > (if (starting) BARRED_START_MS else BARRED_MS)) return false
+        dirty = true
+        next(BARRED_MS / 6)
+        return true
+    }
 
     fun found(news: Boolean) { unchanged = if (news) 0 else unchanged + 1 }
 
     /** What is known of the screen is not enough: the next picture as soon as it can be. */
     fun soon() { dirty = true; quick = true; unchanged = 0 }
+
+    /** Whether a picture taken at [time] may still show the page that is leaving. */
+    fun early(time: Long) = time - turnedAt < TURN_MS
 
     /** Plans the next picture, after [delay] or what the pace asks for. */
     fun next(delay: Long? = null) {
@@ -48,7 +66,7 @@ internal class LivePace(private val handler: Handler, private val window: Boolea
     /** The app reported a change; [settled] waits for a burst of them (a page that loads) to end. */
     fun changed(settled: Boolean) {
         dirty = true
-        if (settled) { quick = true; unchanged = 0 }
+        if (settled) { quick = true; unchanged = 0; turnedAt = SystemClock.uptimeMillis() }
         if (waits()) return // what is being waited for plans the next one
         if (window && !settled) {
             // The timer had slowed down on a still screen: back to the normal pace.
@@ -78,5 +96,11 @@ internal class LivePace(private val handler: Handler, private val window: Boolea
         const val CONTENT_GAP_MS = 3000L
         const val FIRST_GAP_MS = 600L
         const val LEAST_MS = 50L
+        /** A window that is being drawn is known again well within this. */
+        const val BARRED_MS = 1200L
+        /** Quesel's own overlay takes longer to leave the screen, above all in a process that just started. */
+        const val BARRED_START_MS = 4000L
+        /** Another page is on the screen this long after the app reported it, whatever its animation. */
+        const val TURN_MS = 600L
     }
 }

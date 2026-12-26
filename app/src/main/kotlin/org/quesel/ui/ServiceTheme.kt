@@ -24,7 +24,12 @@ internal fun serviceTheme(c: Context): Context {
         AppCompatDelegate.MODE_NIGHT_YES -> Configuration.UI_MODE_NIGHT_YES
         else -> config.uiMode and mask
     }
-    var ctx: Context = ContextThemeWrapper(c.createConfigurationContext(config), R.style.Theme_Quesel)
+    // A dialog opened with this context needs the service's own window manager: it alone holds the
+    // token that lets the service add windows, and a configuration context has a manager without it.
+    val windows = c.getSystemService(Context.WINDOW_SERVICE)
+    var ctx: Context = object : ContextThemeWrapper(c.createConfigurationContext(config), R.style.Theme_Quesel) {
+        override fun getSystemService(name: String): Any? = if (name == WINDOW_SERVICE) windows else super.getSystemService(name)
+    }
     ctx = when (val col = Prefs.themeColor) {
         ThemeColor.WALLPAPER -> DynamicColors.wrapContextIfAvailable(ctx)
         ThemeColor.DEFAULT -> ctx
