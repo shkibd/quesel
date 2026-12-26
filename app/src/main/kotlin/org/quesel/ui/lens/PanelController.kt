@@ -286,7 +286,7 @@ class PanelController(
         }).also {
             host.addView(it, ViewGroup.LayoutParams(-1, -1))
         }
-        web?.stopLoading(); native.hide()
+        web?.stopLoading(); native.await(kind)
         // The user's result-height setting decides the opening height: pull the header for more.
         show(if (Prefs.resultsFull) BottomSheetBehavior.STATE_EXPANDED else BottomSheetBehavior.STATE_HALF_EXPANDED)
         fitWeb()

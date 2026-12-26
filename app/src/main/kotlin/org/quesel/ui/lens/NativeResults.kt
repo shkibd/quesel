@@ -33,11 +33,12 @@ import org.quesel.ui.dp
 internal val Prefs.nativeResults: Boolean get() = runSafely { sp.getBoolean("google_native", false) }.getOrDefault(false)
 
 /**
- * Search results in the app's own layout. The sites offer no interface for them, so their page loads
- * in the panel's WebView as always, behind this view, and [pageReader]'s script reads it: no request
- * more than the page makes, except for thumbnails. When the page cannot be read (a question from the
- * site, a changed layout), it is shown itself. In Google's AI Mode the panel's search field asks
- * follow-up questions through the page's own field ([googleAskJs]). Main thread.
+ * Search results in the app's own layout. The sites offer no interface for them and answer only a
+ * real browser, so their page loads in the panel's WebView, out of sight behind this view and
+ * without its pictures, and [pageReader]'s script reads it: no request more than the page makes,
+ * except for the thumbnails shown. Only when the page cannot be read (a question from the site, a
+ * changed layout) or the user asks for it, it is shown itself. In Google's AI Mode the panel's
+ * search field asks follow-up questions through the page's own field ([googleAskJs]). Main thread.
  */
 internal class NativeResults(private val activity: LensActivity, private val panel: PanelController) {
     private val gen = Generation(activity.workRoot)
@@ -50,6 +51,8 @@ internal class NativeResults(private val activity: LensActivity, private val pan
     private var site: ResultSite? = null
     /** The page is shown because of a question of the site's; once it is answered, the results may follow. */
     private var asked = false
+    /** Since when the site shows something else than results, 0: it does not. */
+    private var otherAt = 0L
     /** The pages before this one, when the user asked for more results. */
     private var earlier: PageResults? = null
     /** The conversation, while AI Mode is shown. */
@@ -70,10 +73,20 @@ internal class NativeResults(private val activity: LensActivity, private val pan
     /** The search field asks AI Mode a follow-up question instead of searching. */
     val asking: Boolean get() = showing && shown?.isChat == true
 
+    /**
+     * Another search was asked for. The page before it is covered at once: its address may only be
+     * known after an upload, and the site's own page is not to be seen in between.
+     */
+    fun await(kind: ResultKind) {
+        hide()
+        if (wanted(kind)) cover()
+    }
+
+    private fun wanted(kind: ResultKind?) = Prefs.nativeResults && (kind == ResultKind.IMAGE || kind == ResultKind.TEXT)
+
     /** A page is about to load at [url]: covers it when it is a result page the app can read. */
     fun begin(url: String) {
-        val kind = panel.webKind
-        if (!Prefs.nativeResults || (kind != ResultKind.IMAGE && kind != ResultKind.TEXT) || ResultSite.of(url) == null) { hide(); return }
+        if (!wanted(panel.webKind) || ResultSite.of(url) == null) { hide(); return }
         chat = ChatProgress(SystemClock.elapsedRealtime())
         panel.web?.evaluateJavascript(PAGE_OLD, null)
         read(url)
@@ -88,24 +101,34 @@ internal class NativeResults(private val activity: LensActivity, private val pan
     /** Shows the view, waiting, and reads the page at [url] until it has settled. */
     private fun read(url: String) {
         site = ResultSite.of(url) ?: return
-        shown = null; earlier = null
-        val v = view ?: activity.layoutInflater.inflate(R.layout.native_results, host(), false).also(::prepare)
-        if (v.parent == null) host().addView(v)
-        v.isVisible = true
+        shown = null; earlier = null; otherAt = 0L
+        val v = cover()
         // The fully open panel ends below the screen by as much as it starts below its top.
         list?.run { isVisible = false; updatePadding(bottom = dp(24) + activity.sheet.expandedOffset) }
         // The rows of the page before: animating from them to these, the list can lose its place and stay empty.
         adapter?.renew()
-        message(null)
         chat.resume(SystemClock.elapsedRealtime())
         writing = site == ResultSite.GOOGLE && AI_MODE in url
         // AI Mode takes a few seconds before it says anything: its own line tells that it is at work.
         if (writing) { appear(); adapter?.converse(emptyList(), chat::question, ResultRow.Working(R.string.ov_google_thinking)) {} }
-        else v.findViewById<View>(R.id.found_progress).isVisible = true
         toggle(true)
         syncHint()
         poll(gen.next(), SystemClock.elapsedRealtime(), readyAt = 0)
     }
+
+    /** Puts the view over the page, waiting. */
+    private fun cover(): View {
+        val v = view ?: activity.layoutInflater.inflate(R.layout.native_results, host(), false).also(::prepare)
+        if (v.parent == null) host().addView(v)
+        v.isVisible = true
+        list?.isVisible = false
+        waiting(null)
+        pictures(false)
+        return v
+    }
+
+    /** Whether the page loads its pictures: out of sight they would only cost data. */
+    private fun pictures(load: Boolean) { panel.web?.settings?.blockNetworkImage = !load }
 
     private fun prepare(v: View) {
         view = v
@@ -143,6 +166,7 @@ internal class NativeResults(private val activity: LensActivity, private val pan
     private fun take(page: PageResults?, work: Work, startedAt: Long, before: Long) {
         val now = SystemClock.elapsedRealtime()
         if (page != null && page.isResults && page.isChat) { converse(page, work, startedAt, now); return }
+        if (otherAt != 0L && page?.isResults == true) { otherAt = 0L; if (shown == null && earlier == null) waiting(null) }
         val readyAt = if (before == 0L && page?.ready == true) now else before
         val settled = readyAt > 0 && now - readyAt > SETTLED_MS
         // The first pictures get their thumbnails last: shown without them, the list would jump.
@@ -152,8 +176,13 @@ internal class NativeResults(private val activity: LensActivity, private val pan
             // The written answer often comes after the results.
             shown != null -> if (!settled && now - startedAt < WRITTEN_MS) poll(work, startedAt, readyAt)
             earlier != null && (settled || now - startedAt > PATIENCE_MS) -> noMore()
-            // A question from the site, or a layout this version cannot read: the user gets the page.
-            page?.ready == true && !page.isResults -> { val first = !asked; showPage(); asked = first }
+            // A question from the site, or a layout this version cannot read: the user gets the page. Many
+            // sites go through a page of their own first, which moves on by itself and is not worth showing.
+            page?.ready == true && !page.isResults -> {
+                if (otherAt == 0L) otherAt = now
+                if (now - otherAt > (if (page.checking) CHECK_MS else OTHER_MS)) { val first = !asked; showPage(); asked = first }
+                else { if (page.checking) checking(); poll(work, now, readyAt = 0) }
+            }
             page != null && readyAt > 0 && now - readyAt > NOTHING_MS && nothingFound(page) -> {
                 tabs(page.tabs)
                 message(activity.getString(R.string.ov_found_nothing))
@@ -179,7 +208,7 @@ internal class NativeResults(private val activity: LensActivity, private val pan
                 ChatProgress.State.WAITING -> ResultRow.Working(R.string.ov_google_thinking)
                 ChatProgress.State.WRITING -> ResultRow.Working(R.string.ov_google_writing)
                 else -> null
-            }) { if (first) toTop() }
+            }) { if (first) list?.toTop() }
         }
         if (writing) poll(work, startedAt, readyAt = 0)
     }
@@ -213,9 +242,6 @@ internal class NativeResults(private val activity: LensActivity, private val pan
         (list.layoutManager as? StaggeredGridLayoutManager)?.scrollToPositionWithOffset(row, 0)
     }
 
-    /** With an offset: without one, the layout can place a row it already had outside the list, and all others after it. */
-    private fun toTop() { (list?.layoutManager as? StaggeredGridLayoutManager)?.scrollToPositionWithOffset(0, 0) }
-
     /** The search field says what it does; its text depends on whether AI Mode is shown. */
     private fun syncHint() {
         if (asking == hinted) return
@@ -237,7 +263,8 @@ internal class NativeResults(private val activity: LensActivity, private val pan
         (page.nothing || (site == ResultSite.GOOGLE && page.tabs.any { !it.current } && EXACT in panel.web?.url.orEmpty()))
 
     private fun show(read: PageResults) {
-        val page = earlier?.plus(read) ?: read
+        // Google can take its answer back a moment after it was there: once shown it stays.
+        val page = earlier?.plus(read) ?: read.copy(overview = read.overview ?: shown?.overview)
         // Only new content redraws the list; the page can also lose rows while it loads.
         if (shown?.let { it.overview == page.overview && (it.results.size > page.results.size || it.results == page.results) } == true) return
         writing = false
@@ -245,7 +272,7 @@ internal class NativeResults(private val activity: LensActivity, private val pan
         shown = page
         tabs(page.tabs)
         appear()
-        submit(page, if (page.next.isEmpty()) null else ResultRow.More(page.next)) { if (atTop) toTop() }
+        submit(page, if (page.next.isEmpty()) null else ResultRow.More(page.next)) { list?.run { if (atTop) toTop(); post { revive() } } }
         panel.fitWeb()
     }
 
@@ -297,6 +324,14 @@ internal class NativeResults(private val activity: LensActivity, private val pan
         else activity.open(url)
     }
 
+    /** The site tests the browser by itself, which takes a while: says so while it lasts. */
+    private fun checking() = waiting(activity.getString(R.string.ov_found_checking))
+
+    private fun waiting(text: String?) {
+        message(text)
+        view?.findViewById<View>(R.id.found_progress)?.isVisible = true
+    }
+
     private fun message(text: String?) {
         val v = view ?: return
         v.findViewById<View>(R.id.found_progress).isVisible = false
@@ -307,6 +342,7 @@ internal class NativeResults(private val activity: LensActivity, private val pan
     private fun showPage() {
         gen.next()
         view?.isVisible = false
+        pictures(true)
         shown = null; earlier = null; writing = false; asked = false
         syncHint()
         toggle(false)
@@ -327,6 +363,7 @@ internal class NativeResults(private val activity: LensActivity, private val pan
         gen.next()
         shown = null; earlier = null; writing = false; asked = false
         adapter?.clear()
+        pictures(true)
         view?.run { isVisible = false; findViewById<View>(R.id.found_tabs).isVisible = false }
         if (activity.sheetReady) { activity.findViewById<View>(R.id.web_native).isVisible = false; syncHint() }
     }
@@ -348,6 +385,10 @@ internal class NativeResults(private val activity: LensActivity, private val pan
         /** A loaded page without a single result is not going to get one. */
         const val NOTHING_MS = 1_000L
         const val PENDING_MS = 6_000L
+        /** A page on the way to the results moves on within this. */
+        const val OTHER_MS = 2_500L
+        /** A site's own test of the browser that takes longer than this needs the user. */
+        const val CHECK_MS = 90_000L
         /** Fewer results may be a page that is still being written. */
         const val ENOUGH = 4
         const val COLUMN_DP = 200

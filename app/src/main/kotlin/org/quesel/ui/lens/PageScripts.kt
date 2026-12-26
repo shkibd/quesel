@@ -15,7 +15,7 @@ internal fun pageReader(site: ResultSite): String = """
       var out = { ready: document.readyState === 'complete', page: true, tabs: [], items: [], overview: null, next: '' };
       if (!document.body) return out;
       // The check some sites run first: the page works on it for a while, then opens the results.
-      if (document.querySelector('script[id^=anubis]')) { out.page = false; return out; }
+      if (document.querySelector('script[id^=anubis]')) { out.page = false; out.checking = true; return out; }
       $PAGE_HELPERS
       ${bodyOf(site)}
       return out;
@@ -109,7 +109,10 @@ private const val PAGE_HELPERS = """
           var title = lines(a.querySelector('h2, h3, .title') || a).join(' ');
           var all = lines(b);
           var at = all.findIndex(function (l) { return title.indexOf(l) === 0; });
-          var site = all.slice(0, Math.max(at, 0)).find(function (l) { return !address(l) && l.length > 2; });
+          // Its name comes before its address; what stands between that and the title is something to tap.
+          var head = all.slice(0, Math.max(at, 0));
+          var where = head.findIndex(address);
+          var site = (where < 0 ? head : head.slice(0, where)).find(function (l) { return l.length > 2; });
           // Its address is shown with it, also where its link goes through the search site first.
           var named = all.map(function (l) { return (l.match(/^(?:https?:\/\/)?(?:www\.)?((?:[\w-]+\.)+[a-z]{2,})(?=$|[ ›\/])/) || [])[1]; }).filter(Boolean)[0];
           // Short links of the site's own beside a result ("Visit in Anonymous View") are no part of its text.

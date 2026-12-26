@@ -124,4 +124,11 @@ class PageResultsTest {
         assertFalse(page().nothing)
         assertTrue(PageResults.parse("""{"ready":true,"page":true,"tabs":[],"items":[],"nothing":true}""", ResultSite.TINEYE)?.nothing ?: false)
     }
+
+    @Test
+    fun aSiteTestingTheBrowserIsNoResultPage() {
+        val p = PageResults.parse("""{"ready":true,"page":false,"checking":true,"tabs":[],"items":[]}""", ResultSite.STARTPAGE) ?: error("not read")
+        assertTrue(p.checking && !p.isResults)
+        assertFalse(page().checking)
+    }
 }

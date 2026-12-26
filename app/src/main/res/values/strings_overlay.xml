@@ -275,6 +275,7 @@
     <string name="ov_found_images">Images</string>
     <string name="ov_found_next">More results</string>
     <string name="ov_found_loading">Loading…</string>
+    <string name="ov_found_checking">The site is checking that you are not a robot. This can take a minute, and the results follow by themselves.</string>
     <string name="ov_google_ai_mode">AI Mode</string>
     <string name="ov_google_ask">Ask a follow-up</string>
     <string name="ov_google_thinking">Thinking…</string>

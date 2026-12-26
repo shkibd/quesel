@@ -45,6 +45,8 @@ data class PageResults(
     val next: String = "",
     /** The site says that it found nothing. */
     val nothing: Boolean = false,
+    /** Not a result page yet: the site tests the browser and moves on by itself. */
+    val checking: Boolean = false,
 ) {
     /** These results and those of the page after them, [more]. */
     operator fun plus(more: PageResults): PageResults =
@@ -76,7 +78,7 @@ data class PageResults(
                 results = items.mapNotNull(::result).distinct().take(MAX_RESULTS),
                 pending = items.count { it["kind"] == "image" && it["image"] == "" },
                 isChat = root["chat"] == true, answers = root.objects("answers").take(MAX_TURNS).map(::overview),
-                next = root.text("next", MAX_URL).takeIf(site::isResults).orEmpty(), nothing = root["nothing"] == true,
+                next = root.text("next", MAX_URL).takeIf(site::isResults).orEmpty(), nothing = root["nothing"] == true, checking = root["checking"] == true,
             )
         }
 
