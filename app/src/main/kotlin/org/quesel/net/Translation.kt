@@ -9,6 +9,7 @@ import org.quesel.core.net.TranslationGroups
 import org.quesel.core.net.TranslationLanguages
 import org.quesel.core.ocr.Script
 import org.quesel.core.ocr.ScriptMerge
+import org.quesel.core.text.Untranslatable
 import org.quesel.ml.LangId
 import org.quesel.ml.LocalMt
 import org.quesel.ml.Models
@@ -28,7 +29,8 @@ object Translation {
      * script apart (see [TranslationLanguages]).
      */
     fun languages(texts: List<String>, target: String): Pair<List<String?>, String?> {
-        val letters = texts.map { t -> t.count { it.isLetter() } }
+        // An address says nothing about the page's language.
+        val letters = texts.map { t -> if (Untranslatable.keep(t)) 0 else t.count { it.isLetter() } }
         val own = texts.indices.map { i -> TranslationLanguages.own(letters[i], LangId.answer(texts[i])) }
         val identified = TranslationLanguages.main(letters, own, target)
         val joined = if (identified == null) texts.joinToString(" ") else null
@@ -99,11 +101,15 @@ object Translation {
         val groups = linkedMapOf<String?, MutableList<Int>>()
         for (i in texts.indices) {
             val language = langs[i]
-            if (language != target) groups.getOrPut(language) { ArrayList() }.add(i)
+            // Numbers and addresses stay as they are, and need no model.
+            if (language != target && !Untranslatable.keep(texts[i])) groups.getOrPut(language) { ArrayList() }.add(i)
         }
+        if (groups.isEmpty()) return out
         // The main language first: its text is most of the screen.
         val order = groups.keys.sortedByDescending { if (it == main) Int.MAX_VALUE else groups.getValue(it).size }
         val routes = order.associateWithTo(HashMap()) { LocalMt.route(it, target) }
+        // Also when no text here was taken for it: the rest of the screen tells it, and that is the way for a line read wrongly.
+        if (main != target) routes.getOrPut(main) { LocalMt.route(main, target) }
         if (routes[main] == null) {
             // Too little text to identify, or identified as a language without a model (a short
             // Polish caption read as Czech): the likeliest language that can be translated.
@@ -112,8 +118,8 @@ object Translation {
             }
         }
         if (routes[main] == null && routes.values.all { it == null }) {
-            // Not [main]: on a page already in [target], only a foreign block is without a model.
-            val missing = order.first()
+            // On a page already in [target], only a foreign block is without a model.
+            val missing = main?.takeIf { it != target } ?: order.first()
             throw NeedsModelException(
                 LocalMt.suggest(missing, target).let { s -> if (LocalMt.needsRuntime(s) && !Models.runtimeInstalled) listOf(Models.RUNTIME) + s else s },
                 missing?.let {

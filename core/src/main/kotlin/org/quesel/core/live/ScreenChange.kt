@@ -143,6 +143,33 @@ class ScreenChange private constructor(
         return Areas.joined(clusters(open).filter { it.size >= FEW && !(plain && it.mark) }.map { it.box })
     }
 
+    /**
+     * [area] in parts about [tall] high, from the top, so that the first can be shown before the last
+     * is read. It is only cut where nothing is written over more than the space between two lines;
+     * a picture or a long paragraph stays whole.
+     */
+    fun bands(area: Box, tall: Float): List<Box> {
+        val left = (area.left / CELL).toInt().coerceIn(0, cols); val right = kotlin.math.ceil(area.right / CELL).toInt().coerceIn(left, cols)
+        fun empty(y: Int) = (left until right).none { inked[y * cols + it] }
+        val out = ArrayList<Box>()
+        var top = area.top
+        while (area.bottom - top > tall * 1.5f) {
+            val from = ((top + tall / 2) / CELL).toInt().coerceIn(0, rows); val to = ((minOf(top + tall * 1.5f, area.bottom - tall / 2)) / CELL).toInt().coerceIn(from, rows)
+            // The widest gap; of those as wide the first.
+            var best = -1; var size = 0; var y = from
+            while (y < to) {
+                val start = y
+                while (y < to && empty(y)) y++
+                if (y - start > size) { size = y - start; best = start }
+                y++
+            }
+            if (size < BREAK) break
+            val cut = (best + size / 2f) * CELL
+            out += Box(area.left, top, area.right, cut); top = cut
+        }
+        return out + Box(area.left, top, area.right, area.bottom)
+    }
+
     /** Cells that belong together: [l], [t] to [r], [b] (not included), [size] of them. */
     private class Cluster(val l: Int, val t: Int, val r: Int, val b: Int, val size: Int) {
         val box get() = Box(l * CELL.toFloat(), t * CELL.toFloat(), r * CELL.toFloat(), b * CELL.toFloat())
@@ -195,6 +222,8 @@ class ScreenChange private constructor(
         private const val LEAST = 0.15f
         private const val GAP = 2
         private const val FEW = 3
+        /** So many empty rows are more than the space between two lines. */
+        private const val BREAK = 2
         /** Icons are at most so many cells high. */
         private const val MARK = 5
         private const val MOVED = 0.25f

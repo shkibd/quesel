@@ -29,4 +29,19 @@ class TranslationMissingModelTest {
         assertTrue("$missing", missing is NeedsModelException)
         assertEquals("No offline model for Japanese → English", missing?.message)
     }
+
+    /** A line taken for Luxembourgish on a German page needs the page's model, not one that does not exist. */
+    @Test fun aLineReadWronglyGoesWithItsPage() {
+        val german = listOf("Seit Wochen kämpft eine Frau darum, mit ihrem Kind zu ihrem Mann nach Deutschland zu kommen.",
+            "Die Regierung in Berlin will die Regeln im kommenden Jahr ändern, sagte die Ministerin am Samstag.")
+        val missing = App.io.submit(Callable { runSafely { Translation.translate(listOf("Sendung verpasst?"), "en", "local", context = german) }.exceptionOrNull() })
+            .get(20, TimeUnit.SECONDS)
+        assertEquals("No offline model for German → English", missing?.message)
+    }
+
+    @Test fun anAddressNeedsNoModel() {
+        val address = listOf("https://www.zdfheute.de/")
+        val out = App.io.submit(Callable { Translation.translate(address, "en", "local") }).get(20, TimeUnit.SECONDS)
+        assertEquals(address, out.texts)
+    }
 }

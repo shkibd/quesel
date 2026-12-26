@@ -249,7 +249,11 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         if (veiled) pace.soon()
         draw()
         overlay?.back()
-        if (job == null) { frames.done(frame); return }
+        if (job == null) {
+            // Places that did not rest get their turn, also when the app reports nothing more.
+            if (!screen.reading && screen.waiting) pace.dirty = true
+            frames.done(frame); return
+        }
         readAt = now
         read(LiveReader.Page(frame, change, job, screen.blocks.map { it.value.source }, source))
     }

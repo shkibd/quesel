@@ -272,4 +272,21 @@ class LiveScreenTest {
         val c = ScreenChange.first(Sight(luma))
         assertTrue("${c.news}", c.inkIn(listOf(Box(64f, 504f, 216f, 536f)), emptyList(), plain = false).isEmpty())
     }
+
+    @Test fun aScreenIsReadInPartsBetweenItsParagraphs() {
+        val c = ScreenChange.first(page(0).sight())
+        val all = Box(0f, 30f, width.toFloat(), 600f)
+        val bands = c.bands(all, 200f)
+        assertTrue("${bands.size}", bands.size in 2..4)
+        assertEquals(all.top, bands.first().top); assertEquals(all.bottom, bands.last().bottom)
+        for ((a, b) in bands.zipWithNext()) {
+            assertEquals(a.bottom, b.top)
+            // Paragraphs are 32 high and 60 apart, from 40 down.
+            assertTrue("cut at ${a.bottom}", (a.bottom - 40) % 60 > 32)
+        }
+        // Lines without a gap, and what is low, stay whole.
+        val long = Page(width, height).apply { for (y in 40 until 580 step 18) line(y, y) }
+        assertEquals(1, ScreenChange.first(long.sight()).bands(all, 200f).size)
+        assertEquals(1, c.bands(Box(0f, 30f, width.toFloat(), 300f), 200f).size)
+    }
 }

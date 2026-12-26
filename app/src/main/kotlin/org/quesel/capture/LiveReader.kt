@@ -69,19 +69,26 @@ internal class LiveReader(private val svc: EdgeService) {
         val seen = (app.map { it.quad.box() } + known).map { Box(it.left / Luma.SCALE, it.top / Luma.SCALE, it.right / Luma.SCALE, it.bottom / Luma.SCALE) }
         val t1 = SystemClock.elapsedRealtime()
         val left = Areas.packed(p.change.inkIn(p.job.areas, seen, plain = app.isNotEmpty()))
-        val read = ArrayList<TextLine>()
-        for (a in left) {
+        val gaps = left.flatMap { p.change.bands(it, BAND) }
+        var lines = 0
+        val held = ArrayList(if (early) emptyList() else fresh)
+        for ((n, a) in gaps.withIndex()) {
             if (cancelled()) return true
             val at = a.scaled().let { Rect((it.left - PAD).toInt(), (it.top - PAD).toInt(), (it.right + PAD).toInt(), (it.bottom + PAD).toInt()) }
-            if (!at.intersect(0, 0, f.img.width, f.img.height) || at.width() < LEAST || at.height() < LEAST) continue
-            read += LocalOcr.run(cut(f.img, at), OCR_SIDE, skip = { q -> val b = q.box(); known.any { Areas.covered(Box(b.left + at.left, b.top + at.top, b.right + at.left, b.bottom + at.top), it) > 0.5f } },
-                cancelled = cancelled, purge = false).map { l ->
-                TextLine(l.text, Quad(FloatArray(4) { l.quad.xs[it] + at.left }, FloatArray(4) { l.quad.ys[it] + at.top }), l.confidence, l.charPos, l.paragraph)
+            if (at.intersect(0, 0, f.img.width, f.img.height) && at.width() >= LEAST && at.height() >= LEAST) {
+                val read = LocalOcr.run(cut(f.img, at), OCR_SIDE, skip = { q -> val b = q.box(); known.any { Areas.covered(Box(b.left + at.left, b.top + at.top, b.right + at.left, b.bottom + at.top), it) > 0.5f } },
+                    cancelled = cancelled, purge = false).map { l ->
+                    TextLine(l.text, Quad(FloatArray(4) { l.quad.xs[it] + at.left }, FloatArray(4) { l.quad.ys[it] + at.top }), l.confidence, l.charPos, l.paragraph)
+                }
+                lines += read.size
+                held += ScreenText.merge(app, read).drop(app.size)
             }
+            // What is read is shown while the rest is read, once there is enough of it to tell its language.
+            if (n < gaps.lastIndex && letters(texts) + letters(held.map { it.text }) >= ENOUGH) { show(held); held.clear() }
         }
-        if (BuildConfig.DEBUG) Log.d("Quesel", "live: app text ${app.size} lines ${t2 - t0} ms, translated ${t1 - t2} ms; OCR of ${left.size} places ${SystemClock.elapsedRealtime() - t1} ms, ${read.size} lines")
+        if (BuildConfig.DEBUG) Log.d("Quesel", "live: app text ${app.size} lines ${t2 - t0} ms, translated ${t1 - t2} ms; OCR of ${gaps.size} places ${SystemClock.elapsedRealtime() - t1} ms, $lines lines")
         if (cancelled()) return true
-        show((if (early) emptyList() else fresh) + ScreenText.merge(app, read).drop(app.size))
+        show(held)
         missing?.let { throw it }
         return true
     }
@@ -150,6 +157,8 @@ internal class LiveReader(private val svc: EdgeService) {
         /** Letters need some of their background around them to be found. */
         const val PAD = 10f
         const val LEAST = 16
+        /** The screen is read in parts about this high, in [Luma]'s pixels: about a third of it. */
+        const val BAND = 200f
         /** So many letters tell the language of a page. */
         const val ENOUGH = 80
         /** The share of a page's letters in a language without a model that is worth a word. */
