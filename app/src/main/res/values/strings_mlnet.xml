@@ -9,7 +9,6 @@
     <string name="net_ai_cut_off">%1$s …\n\n(The answer was cut off at the length limit.)</string>
     <string name="net_cloud_ocr_key">Online text recognition needs a Google Cloud API key</string>
     <string name="net_cloud_vision_error">Cloud Vision: %1$s</string>
-    <string name="net_no_searxng">No SearXNG instance configured</string>
     <string name="net_unknown_image_engine">Unknown image engine %1$s</string>
     <string name="net_unknown_translation_engine">Unknown translation engine %1$s</string>
     <string name="net_unknown_engine">Unknown engine %1$s</string>
@@ -20,7 +19,6 @@
     <string name="net_shazam_busy">Shazam refused: too many searches. Try again in a while.</string>
     <string name="net_shazam_refused">Shazam did not answer the search (HTTP %1$d)</string>
     <string name="net_shazam_changed">Shazam sent an answer Quesel does not understand</string>
-    <string name="net_no_custom_endpoint">No custom endpoint configured</string>
     <string name="net_custom_no_redirect">Custom endpoint returned no redirect (HTTP %1$d)</string>
     <string name="net_custom_bad_redirect">Custom endpoint redirected to an address that cannot be shown</string>
     <string name="net_no_translation_engine">No translation engine enabled</string>

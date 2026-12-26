@@ -111,7 +111,7 @@ object Prefs {
     val objectAlone get() = b("object_alone", false) // image search leaves out what is around a tapped object
     /** Text recognition speed; an unknown stored value uses Balanced (PP-OCRv5 mobile). */
     val ocrSpeed get() = OcrSpeed.of(s("ocr_speed", OcrSpeed.BALANCED.wire)) ?: OcrSpeed.BALANCED
-    val ocrEngine get() = org.quesel.core.settings.OcrEngine.of(s("ocr_engine", org.quesel.core.settings.OcrEngine.CLASSIC.wire)) ?: org.quesel.core.settings.OcrEngine.CLASSIC // an unknown value uses Classic
+    val ocrEngine get() = org.quesel.core.settings.OcrEngine.of(s("ocr_engine", org.quesel.core.settings.OcrEngine.QUESEL_OCR.wire)) ?: org.quesel.core.settings.OcrEngine.QUESEL_OCR // see migrate() for older installs
     /** What happens after a selection; an unknown stored value does nothing (it never reads or uploads). */
     val afterSelection get() = AfterSelection.of(s("after_select", AfterSelection.TEXT.wire)) ?: AfterSelection.NONE
     /** What the search bar's screen button does; an unknown stored value searches the image. */
@@ -120,10 +120,14 @@ object Prefs {
 
     /** Carries settings of older versions over (also after importing an old export). */
     fun migrate() {
+        // Quesel OCR is the engine new installs start with. An older install that never chose keeps
+        // Classic, whose models it has. Written down at once, so that the two stay apart later.
+        if (!sp.contains("ocr_engine")) put("ocr_engine", (if (sp.all.isEmpty()) org.quesel.core.settings.OcrEngine.QUESEL_OCR else org.quesel.core.settings.OcrEngine.CLASSIC).wire)
         // Older imports could copy secret_* keys into the default preferences as plaintext.
         val plaintextSecrets = sp.all.keys.filter { it.startsWith("secret_") }
         if (plaintextSecrets.isNotEmpty()) sp.edit().also { e -> plaintextSecrets.forEach(e::remove) }.apply()
         AiEndpoints.migrate()
+        OwnSearches.migrate()
         if (!sp.contains("after_select") && (sp.contains("auto_image_search") || sp.contains("auto_ocr_selection"))) {
             put("after_select", when { b("auto_image_search", false) -> "image"; !b("auto_ocr_selection", true) -> "none"; else -> "text" })
         }
@@ -152,9 +156,6 @@ object Prefs {
 
     // Search
     val textEngine get() = s("text_engine", "duckduckgo")
-    val textCustomUrl get() = s("text_custom_url", "")
-    val searxUrl get() = s("searx_url", "").trimEnd('/')
-    val textInApp get() = b("text_in_app", false)
     /** Result pages: in the overlay's own WebView ("app") or the default browser as a Custom Tab ("browser"). */
     val resultsInBrowser get() = s("results_in", "app") == "browser"
     /** In-app result pages: block requests to known ad and tracker hosts. */
@@ -165,12 +166,8 @@ object Prefs {
         .map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("!") }.distinct().toList()
     val blocklistExtra get() = s("web_block_extra", "") // more hosts to block, one rule per line in the same formats
     val imageEngine get() = s("image_engine", org.quesel.core.net.ImageProvider.GOOGLE.id)
-    /** Reverse image search providers in the user's order, comma separated. */
-    val imageOrder get() = s("image_order", "google,bing,yandex,tineye,custom")
-    /** After a failed upload, try the next provider in [imageOrder] once. Off by default. */
+    /** After a failed upload, try the next provider in the order once. Off by default. */
     val imageFallbackOn get() = b("image_fallback_on", false)
-    val imageCustomUrl get() = s("image_custom_url", "")
-    val imageCustomField get() = s("image_custom_field", "image")
     val imageMaxSide get() = i("image_max_side", 1024)
     val imageQuality get() = i("image_quality", 80)
 

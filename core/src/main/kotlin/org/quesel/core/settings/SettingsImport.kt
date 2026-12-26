@@ -1,6 +1,7 @@
 package org.quesel.core.settings
 
 import org.quesel.core.json.MiniJson
+import org.quesel.core.net.OwnSearch
 
 /** A value import may store, and whether part of the input was dropped as invalid. */
 class ImportedValue(val value: Any, val dropped: Boolean)
@@ -80,6 +81,8 @@ object SettingsImport {
             "edge_excluded" -> value.takeIf(::isPackageList)?.let { ImportedValue(it, false) }
             "image_custom_field" -> value.takeIf(SettingsSchema::isSafeFormField)?.let { ImportedValue(it, false) }
             "ai_endpoints" -> endpoints(value, isAllowedUrl)
+            "own_searches" -> OwnSearch.parse(value, isAllowedUrl)?.let { (list, dropped) -> ImportedValue(list, dropped) }
+            "text_engine", "image_engine" -> value.takeIf(OwnSearch::isId)?.let { ImportedValue(it, false) }
             "web_block_urls" -> lines(value, isAllowedUrl)
             // Host rules (plain hosts, hosts-file lines, `||host^`): BlocklistParser owns their
             // format, so only the size is checked here.

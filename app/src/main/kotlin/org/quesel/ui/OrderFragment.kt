@@ -19,7 +19,7 @@ import org.quesel.core.net.ProviderOrder
 
 /**
  * A reorderable list stored as one comma-separated preference. Every reorderable list in the
- * settings is this screen with its own ids and labels: image providers, selection actions and AI
+ * settings is this screen with its own ids and labels: search services, selection actions and AI
  * chat providers are moved the same way, so they behave and look alike.
  */
 abstract class OrderFragment : Fragment() {
@@ -31,6 +31,12 @@ abstract class OrderFragment : Fragment() {
     protected abstract fun label(id: String): String
 
     protected abstract val intro: String
+
+    /** A row: it has the name (`order_name`) and the handle (`order_handle`), and what [bindRow] fills. */
+    protected open val rowLayout: Int get() = R.layout.item_order_row
+
+    /** Fills what a list has in its rows beside name and handle. */
+    protected open fun bindRow(row: View, id: String) = Unit
 
     private val order = ArrayList<String>()
     private lateinit var adapter: Adapter
@@ -64,6 +70,14 @@ abstract class OrderFragment : Fragment() {
         activity?.title = arguments?.getString("title") ?: getString(R.string.set_order)
     }
 
+    /** Shows the list anew after one of its entries was changed, added or removed. */
+    protected fun reload() {
+        order.clear()
+        order += current()
+        // The whole list: a new default changes two rows, and there are only a few.
+        @Suppress("NotifyDataSetChanged") if (view != null) adapter.notifyDataSetChanged()
+    }
+
     /** Moves one row; the order is saved after every move. */
     private fun move(from: Int, to: Int): Boolean {
         if (from == to || from !in order.indices || to !in order.indices) return false
@@ -75,7 +89,7 @@ abstract class OrderFragment : Fragment() {
 
     private inner class Adapter : RecyclerView.Adapter<Holder>() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-            val row = LayoutInflater.from(parent.context).inflate(R.layout.item_order_row, parent, false)
+            val row = LayoutInflater.from(parent.context).inflate(rowLayout, parent, false)
             return Holder(row, row.findViewById(R.id.order_name), row.findViewById(R.id.order_handle))
         }
 
@@ -83,6 +97,7 @@ abstract class OrderFragment : Fragment() {
             val id = order[position]
             val text = label(id)
             holder.name.text = text
+            bindRow(holder.itemView, id)
             holder.handle.contentDescription = getString(R.string.set_reorder_named, text)
             holder.handle.setImageResource(R.drawable.ic_drag_handle)
             holder.handle.setOnTouchListener { _, event: MotionEvent ->

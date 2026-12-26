@@ -72,7 +72,11 @@ object SettingsFile {
         }
         val checked = SettingsImport.imported(values, storedTypes, schema.allowed, schema.ranges) { Net.isAllowedUrl(it) }
         val out = LinkedHashMap<String, Any>()
-        for ((k, v) in checked.values) out[k] = if (k == "ai_endpoints" && v is List<*>) AiEndpoints.toJson(v) else v
+        for ((k, v) in checked.values) out[k] = when {
+            v !is List<*> -> v
+            k == "own_searches" -> OwnSearches.toJson(v)
+            else -> AiEndpoints.toJson(v)
+        }
         return ImportedSettings(out, checked.skipped)
     }
 

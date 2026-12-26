@@ -141,7 +141,7 @@ internal class SettingsBackup(private val f: SectionFragment) {
         SettingsVault.submit {
             // Preferences first; if that fails nothing changed, so it is a real failure. Once they
             // are cleared a cleanup failure is partial and the effective settings still refresh.
-            val cleared = runSafely { Prefs.sp.edit().clear().apply() }
+            val cleared = runSafely { Prefs.sp.edit().clear().apply(); Prefs.migrate() }
             if (cleared.isFailure) {
                 App.ui { if (f.isUiLive) f.snack(f.getString(R.string.set_reset_failed, cleared.exceptionOrNull()?.message)) }
                 return@submit

@@ -26,7 +26,7 @@ object SettingsSensitivity {
         "option_style",
         "outline_color", "outline_custom", "outline_glow", "outline_time", "outline_width",
         "panel_at_start", "panel_style",
-        "provider_icons",
+        "provider_icons", "provider_look", "provider_looks",
         "reading_anim", "results_height",
         "show_close", "show_modes", "show_settings",
         "theme_background", "theme_bg_custom", "theme_black", "theme_color", "theme_custom", "theme_mode",

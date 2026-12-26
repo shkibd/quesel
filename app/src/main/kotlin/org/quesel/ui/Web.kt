@@ -39,7 +39,7 @@ object Web {
     /** Whether [url] stays in-app: see [org.quesel.core.net.WebHosts]. */
     fun isProvider(url: String?): Boolean =
         org.quesel.core.net.WebHosts.isProvider(url, Prefs.strictWebHosts,
-            listOf(Prefs.searxUrl, Prefs.textCustomUrl, Prefs.imageCustomUrl))
+            org.quesel.OwnSearches.addresses)
 
     @SuppressLint("SetJavaScriptEnabled")
     /**

@@ -161,8 +161,9 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         for (id in wanted()) if (id !in tracking && Models.running(id)) tracking[id] = 0L
 
         val root = view ?: return
-        root.findViewById<TextView>(R.id.ocr_detail).text = getString(R.string.set_setup_text_detail,
-            size(packSize(LocalOcr.detector)))
+        root.findViewById<TextView>(R.id.ocr_detail).text =
+            if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) getString(R.string.set_setup_text_detail_quesel_ocr)
+            else getString(R.string.set_setup_text_detail, size(packSize(LocalOcr.detector)))
         root.findViewById<TextView>(R.id.mt_detail).text = when {
             !BergamotModel.available -> getString(R.string.set_not_available_cpu, Models.abi ?: getString(R.string.set_unknown))
             target != "en" -> getString(R.string.set_setup_translation_detail, Locale.forLanguageTag(target).displayLanguage)

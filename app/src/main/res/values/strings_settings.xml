@@ -98,8 +98,8 @@
     <string name="set_background_colour">Background colour</string>
     <string name="set_pure_black">Pure black (AMOLED)</string>
     <string name="set_pure_black_summary">Black instead of dark grey backgrounds in the dark theme</string>
-    <string name="set_native_results">Search results in Quesel\'s own layout (experimental)</string>
-    <string name="set_native_results_summary">Reads the result pages of Google, Bing, Yandex, TinEye and the web search engines and shows them in the panel, like Circle to Search does. A page that cannot be read is shown itself</string>
+    <string name="set_native_results">Results in Quesel\'s own layout</string>
+    <string name="set_native_results_summary">Experimental. Reads the result pages of Google, Bing, Yandex, TinEye and the web search engines and shows them in the panel, like Circle to Search does. A page that cannot be read is shown itself</string>
     <string name="set_page_theme">Match search pages to the theme (experimental)</string>
     <string name="set_page_theme_summary">Repaints the background of search and AI chat pages in the panel with the app\'s colour. Only the look changes; some sites may look odd</string>
     <string name="set_option_style">Option style</string>
@@ -112,7 +112,7 @@
     <string name="set_line_custom">Own colour</string>
     <string name="set_line_glow">Glow</string>
     <string name="set_line_width">Thickness</string>
-    <string name="set_outline_time">Vanish</string>
+    <string name="set_outline_time">Time on screen</string>
     <string name="set_lasso_trace">Trace</string>
     <string name="set_capture_filter">Filter over the captured screen</string>
     <string name="set_filter">Filter</string>
@@ -177,19 +177,37 @@
 
     <!-- Search settings -->
     <string name="set_web_search">Web search</string>
-    <string name="set_custom_search_url">Custom search URL</string>
-    <string name="set_custom_search_url_summary" formatted="false">Use %s for the query, e.g. https://example.org/search?q=%s</string>
-    <string name="set_searx_instance">SearXNG instance</string>
-    <string name="set_searx_summary">e.g. https://searx.example.org — used for the SearXNG engine and in-app results</string>
-    <string name="set_show_results_in_app">Show results in the app</string>
-    <string name="set_show_results_in_app_summary">Fetches only the JSON result list from your SearXNG instance instead of opening a web page</string>
+    <string name="set_show_results_in_app">Show results in Quesel</string>
+    <string name="set_show_results_in_app_summary">Fetches only the JSON result list from your SearXNG instance instead of opening its web page</string>
     <string name="set_image_search">Image search</string>
-    <string name="set_provider_order">Provider order</string>
-    <string name="set_image_fallback">If the upload fails, try the next provider in the order</string>
-    <string name="set_image_fallback_summary">Only the provider after the chosen one, and only when you did not pick a provider for this search</string>
-    <string name="set_custom_image_url">Custom image search endpoint</string>
-    <string name="set_custom_image_url_summary">Multipart POST URL that answers with a redirect to the result page</string>
-    <string name="set_custom_image_field">Custom endpoint file field</string>
+    <string name="set_search_services">Search services</string>
+    <string name="set_image_upload">Image upload</string>
+    <string name="set_services_intro">Services stand in this order beside your results. Tap one to change it, drag the handle to move it.</string>
+    <string name="set_service_default">Used by default</string>
+    <string name="set_service_default_named">Used by default · %1$s</string>
+    <string name="set_service_make_default">Use by default</string>
+    <string name="set_service_offer">Offer %1$s</string>
+    <string name="set_service_add">Add a service</string>
+    <string name="set_service_search_summary">SearXNG or another server or website of your own</string>
+    <string name="set_service_add_searxng">SearXNG server</string>
+    <string name="set_service_add_website">Website</string>
+    <string name="set_service_add_upload">Image search server</string>
+    <string name="set_service_address">Address</string>
+    <string name="set_service_address_searxng">For example https://searx.example.org</string>
+    <string name="set_service_address_website" formatted="false">%s stands for your words, for example https://example.org/search?q=%s</string>
+    <string name="set_service_address_upload">The picture is sent here as a form; the answer must lead to the result page</string>
+    <string name="set_service_field">Form field of the picture</string>
+    <string name="set_service_look">Icon and display</string>
+    <string name="set_service_remove">Remove %1$s?</string>
+    <string name="set_service_removed">Removed service</string>
+    <string name="set_provider_look">Show services as</string>
+    <string name="set_provider_look_one">Show as</string>
+    <string name="set_look_both">Icon and name</string>
+    <string name="set_look_icon">Only the icon</string>
+    <string name="set_look_name">Only the name</string>
+    <string name="set_look_usual">Like all others (%1$s)</string>
+    <string name="set_image_fallback">If an upload fails, try the next one</string>
+    <string name="set_image_fallback_summary">Only the service after the chosen one, and only when you did not pick one for this search</string>
     <string name="set_custom_image_field_error">Use 1–64 letters, digits, dot, dash, underscore or brackets</string>
     <string name="set_upload_size">Uploaded image size (longest side)</string>
     <string name="set_upload_quality">Uploaded JPEG quality</string>
@@ -325,8 +343,8 @@
     <string name="set_options">Options</string>
     <string name="set_ocr_engine">On-device text engine</string>
     <string name="set_engine_classic">Classic</string>
-    <string name="set_engine_quesel_ocr">Quesel OCR (preview)</string>
-    <string name="set_engine_classic_summary">The current pipeline: PP-OCR v5/v6 models and the scripts on this page.</string>
+    <string name="set_engine_quesel_ocr">Quesel OCR</string>
+    <string name="set_engine_classic_summary">The earlier engine: PP-OCR v5/v6 models for the scripts chosen on this page.</string>
     <string name="set_engine_quesel_ocr_summary">Needs the Quesel OCR model set, which you can download below.</string>
     <string name="set_engine_quesel_ocr_summary_ready">Uses the Quesel OCR model set. Everything it needs is installed.</string>
     <string name="set_engine_quesel_ocr_summary_missing">Needs the Quesel OCR model set, which you can download below. Missing: %1$s.</string>
@@ -592,7 +610,6 @@
     <string name="set_move_down">Move down</string>
     <string name="set_action_order_intro">Drag the handles to change the order. Only the actions that apply to the selection are shown, in this order.</string>
     <string name="set_chat_order_intro">Drag the handles to change the order. The first provider answers when you tap AI chat; the others can be picked in the panel.</string>
-    <string name="set_image_order_intro">Drag the handles to change the order. The providers are offered in this order; with “If the upload fails…” on, the one after the chosen provider is tried once.</string>
     <string name="set_detect_language">Detect language (Auto)</string>
     <string name="set_ai_engine">AI engine (ONNX Runtime %1$s)</string>
     <string name="set_download_prompt_detail">One-time download, then it works offline: %1$s · %2$s</string>
@@ -663,6 +680,7 @@
     <string name="set_setup_service">Accessibility service</string>
     <string name="set_setup_service_off">Quesel needs it to capture the screen when you ask. Open the settings, pick Quesel and turn it on.</string>
     <string name="set_setup_open_a11y">Open settings</string>
+    <string name="set_setup_text_detail_quesel_ocr">Reads the text on screen. One set of models for all its scripts; it finds out by itself which one a line is in.</string>
     <string name="set_setup_text_detail">Reads the text on screen. Pick the scripts you read; text detection (%1$s) comes with them.</string>
     <string name="set_setup_more_scripts">More scripts</string>
     <string name="set_setup_translation">Translation</string>
@@ -682,8 +700,8 @@
     <string name="set_setup_all_installed">Everything selected is installed.</string>
     <string name="set_setup_downloading">Downloading %1$s of %2$s…</string>
     <string name="set_setup_failed">%1$s failed: %2$s</string>
-    <string name="set_provider_icons">Provider icons</string>
-    <string name="set_provider_icons_summary">What stands beside each search, chat and translation service</string>
+    <string name="set_provider_icons">Icons of the services</string>
+    <string name="set_provider_icons_summary">Another icon, or only the icon or the name, for each search, chat and translation service</string>
     <string name="set_provider_icons_chat">AI chat</string>
     <string name="set_icon_letter">First letter</string>
     <string name="set_icon_pick_picture">Choose a picture</string>

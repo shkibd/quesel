@@ -15,6 +15,7 @@ import org.quesel.capture.LivePublisher
 import org.quesel.capture.Shot
 import org.quesel.core.mt.MtLanguages
 import org.quesel.core.net.Feature
+import org.quesel.core.net.OwnSearch
 import org.quesel.core.net.SearchPlan
 import org.quesel.core.ocr.Paragraphs
 import org.quesel.core.net.ProviderOrder
@@ -27,6 +28,7 @@ import org.quesel.net.BlockedException
 import org.quesel.net.ConsentNeeded
 import org.quesel.net.Engines
 import org.quesel.net.Net
+import org.quesel.net.SearchList
 import org.quesel.net.Translation
 import org.quesel.ui.LensActivity
 import org.quesel.ui.LensView
@@ -198,40 +200,32 @@ class LensActions(private val activity: LensActivity) {
     fun textSearch(q: String, engine: String = Prefs.textEngine) {
         if (q.isBlank()) return
         if (!Net.allowed(Feature.SEARCH)) { activity.fail(BlockedException(activity.getString(R.string.ov_web_search_disabled))) {}; return }
-        val searx = Prefs.searxUrl // read once: the request and the history entry name the same server
-        if (Prefs.textInApp && searx.isNotEmpty()) {
-            // The cards go into the results column; an open result page would hide them.
-            panel.endResults(clearPage = true)
-            activity.work(activity.getString(R.string.ov_searching), { Engines.searxResults(q, searx) }, watch = listOfNotNull(areas.current)) { r ->
-                r.onSuccess { list ->
-                    val thumb = activity.selectionThumbRect()
-                    activity.recordHistory(org.quesel.core.history.HistoryKind.TEXT, "searxng", q,
-                        url = Engines.searxPage(q, searx), thumb = thumb)
-                    activity.results.removeAllViews(); renderer.section(activity.getString(R.string.ov_results_for, q.take(60)))
-                    if (list.isEmpty()) renderer.note(activity.getString(R.string.ov_no_results))
-                    list.forEach { renderer.webResult(it) }
-                    panel.show(if (Prefs.resultsFull) BottomSheetBehavior.STATE_EXPANDED else BottomSheetBehavior.STATE_HALF_EXPANDED)
-                }.onFailure { activity.fail(it) { textSearch(q) } }
-            }
-            return
-        }
-        val engines = buildList {
-            addAll(listOf("duckduckgo" to activity.getString(R.string.ov_duckduckgo),
-                "google" to activity.getString(R.string.ov_google), "bing" to activity.getString(R.string.ov_bing),
-                "startpage" to activity.getString(R.string.ov_startpage), "brave" to activity.getString(R.string.ov_brave)))
-            if (Prefs.searxUrl.isNotEmpty()) add("searxng" to activity.getString(R.string.ov_searxng))
-            if (Prefs.textCustomUrl.isNotEmpty()) add("custom" to activity.getString(R.string.ov_custom))
-            if (none { it.first == engine }) add(0, engine to engine.replaceFirstChar { it.uppercase() })
-        }
         val page = activity.textSearchPage(q, engine) ?: return // not set up: said so, nothing sent
+        val engines = SearchList.WEB.offered(page.provider)
+        page.own?.takeIf { it.inApp }?.let { return searchInApp(q, it, page.url, engines) }
         val thumb = activity.selectionThumbRect()
-        activity.recordHistory(org.quesel.core.history.HistoryKind.TEXT, page.provider.id, q,
+        activity.recordHistory(org.quesel.core.history.HistoryKind.TEXT, page.provider, q,
             url = page.url, thumb = thumb)
         if (Prefs.resultsInBrowser) { browserTab(page.url); return }
         // History, the page and the chip row all name the provider that really answers.
-        panel.showWeb(ResultKind.TEXT, engines, page.provider.id) { e -> textSearch(q, e) }
-        panel.setPage(ResultKind.TEXT, engines, page.provider.id, page.url) { e -> textSearch(q, e) }
+        panel.showWeb(ResultKind.TEXT, engines, page.provider) { e -> textSearch(q, e) }
+        panel.setPage(ResultKind.TEXT, engines, page.provider, page.url) { e -> textSearch(q, e) }
         panel.loadWeb(page.url)
+    }
+
+    /** The results of a SearXNG server as cards under the provider row; its page is never opened. */
+    private fun searchInApp(q: String, server: OwnSearch, page: String, engines: List<Pair<String, String>>) {
+        panel.unloadChatPage()
+        panel.cardPanel(ResultKind.TEXT, server.id, engines) { e -> textSearch(q, e) }
+        activity.work(activity.getString(R.string.ov_searching), { Engines.searxResults(q, server.url) }, watch = listOfNotNull(areas.current)) { r ->
+            r.onSuccess { list ->
+                val thumb = activity.selectionThumbRect()
+                activity.recordHistory(org.quesel.core.history.HistoryKind.TEXT, server.id, q, url = page, thumb = thumb)
+                activity.results.removeAllViews(); renderer.section(activity.getString(R.string.ov_results_for, q.take(60)))
+                if (list.isEmpty()) renderer.note(activity.getString(R.string.ov_no_results))
+                list.forEach { renderer.webResult(it) }
+            }.onFailure { activity.fail(it) { textSearch(q, server.id) } }
+        }
     }
 
     /** Sends the field's words or selected text through [searchPlan]. */

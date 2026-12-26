@@ -16,9 +16,11 @@ import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toDrawable
 import org.quesel.App
+import org.quesel.OwnSearches
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.AiChatOrder
+import org.quesel.core.net.OwnSearchKind
 import org.quesel.core.ui.IconDrawing
 import org.quesel.core.ui.ProviderIcon
 import org.quesel.ui.lens.ResultKind
@@ -62,7 +64,12 @@ object ProviderIcons {
         AiChatOrder.DUCKAI -> IconDrawing.DUCKDUCKGO
         SoundPage.ID -> IconDrawing.MUSIC
         // Endpoints have the names the user gave them; the other ids are the names of the logos.
-        else -> if (AiChatOrder.endpoint(id) != null) IconDrawing.named(name) else IconDrawing.of(id)
+        else -> when {
+            AiChatOrder.endpoint(id) != null -> IconDrawing.named(name)
+            // A server or site the user added: the logo of SearXNG, or the first letter.
+            OwnSearches.get(kind == ResultKind.IMAGE, id)?.kind == OwnSearchKind.SEARXNG -> IconDrawing.SEARXNG
+            else -> IconDrawing.of(id)
+        }
     }?.let(ProviderIcon::Drawing) ?: ProviderIcon.Letter
 
     /**

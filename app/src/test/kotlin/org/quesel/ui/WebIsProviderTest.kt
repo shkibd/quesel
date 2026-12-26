@@ -98,6 +98,7 @@ class WebIsProviderTest {
         Prefs.put("searx_url", "https://search.example:8443")
         Prefs.put("text_custom_url", "https://custom.example/find?q=%s")
         Prefs.put("image_custom_url", "http://my_nas.lan:8080/image")
+        Prefs.migrate()
         for (strict in listOf(false, true)) {
             Prefs.put("strict_web_hosts", strict)
             assertTrue(provider("https://search.example:8443/search?q=x"))

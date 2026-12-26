@@ -2,19 +2,19 @@ package org.quesel.core.net
 
 import java.net.URLEncoder
 
-/** A text search as it will really run: a page to open, or the provider that is not set up. */
+/** A text search as it will really run: a page to open, or the service that is not set up. */
 sealed interface TextSearchPage {
-    /** The page the search opens and the provider that answers it. */
-    data class Page(val provider: TextEngine, val url: String) : TextSearchPage
+    /** The page the search opens and the service that answers it; [own] when the user added it. */
+    data class Page(val provider: String, val url: String, val own: OwnSearch? = null) : TextSearchPage
 
-    /** [engine] was chosen but has no address or no %s placeholder: the search must not run. */
-    data class NotConfigured(val engine: TextEngine) : TextSearchPage
+    /** [engine] was chosen but is not there any more, or has no address: the search must not run. */
+    data class NotConfigured(val engine: String) : TextSearchPage
 }
 
 /**
- * Resolves a configured text search to the page it opens. A SearXNG base that is empty, or a
- * custom template without %s, is not set up: the caller tells the user instead of silently
- * searching with another provider. A null or unknown engine is the default one, DuckDuckGo.
+ * Resolves a configured text search to the page it opens. An added service that is gone is not
+ * set up: the caller tells the user instead of silently searching with another one. A null or
+ * unknown engine is the default one, DuckDuckGo.
  */
 object TextSearch {
     /** The built-in providers' templates, keyed by the persisted engine id. */
@@ -32,14 +32,16 @@ object TextSearch {
     fun builtIn(engine: String, query: String): String? =
         TEMPLATES[engine]?.replace("%s", URLEncoder.encode(query, "UTF-8"))
 
-    fun resolve(engine: String?, searxUrl: String, customUrl: String, query: String): TextSearchPage {
-        val wanted = TextEngine.of(engine) ?: TextEngine.DUCKDUCKGO
-        val resolved: Pair<TextEngine, String>? = when (wanted) {
-            TextEngine.SEARXNG -> searxUrl.takeIf { it.isNotEmpty() }?.let { TextEngine.SEARXNG to "$it/search?q=%s" }
-            TextEngine.CUSTOM -> customUrl.takeIf { "%s" in it }?.let { TextEngine.CUSTOM to it }
-            else -> TEMPLATES[wanted.id]?.let { wanted to it }
+    /** [own] are the web search services the user added. */
+    fun resolve(engine: String?, own: List<OwnSearch>, query: String): TextSearchPage {
+        val added = own.firstOrNull { it.id == engine && !it.image }
+        if (added == null && engine != null && OwnSearch.isOwn(engine)) return TextSearchPage.NotConfigured(engine)
+        val template = when (added?.kind) {
+            null -> null
+            OwnSearchKind.SEARXNG -> added.url.trimEnd('/') + "/search?q=%s"
+            else -> added.url
         }
-        val (provider, template) = resolved ?: return TextSearchPage.NotConfigured(wanted)
-        return TextSearchPage.Page(provider, template.replace("%s", URLEncoder.encode(query, "UTF-8")))
+        val id = added?.id ?: TextEngine.of(engine)?.id ?: TextEngine.DUCKDUCKGO.id
+        return TextSearchPage.Page(id, (template ?: TEMPLATES.getValue(id)).replace("%s", URLEncoder.encode(query, "UTF-8")), added)
     }
 }

@@ -1,10 +1,6 @@
 <resources>
     <string-array name="activate_names"><item>Select (circle to search)</item><item>Select text</item><item>Translate screen</item></string-array>
     <string-array name="activate_values"><item>select</item><item>text</item><item>translate</item></string-array>
-    <string-array name="text_engine_names"><item>DuckDuckGo</item><item>Google</item><item>Bing</item><item>Startpage</item><item>Brave Search</item><item>Ecosia</item><item>Qwant</item><item>SearXNG</item><item>Custom</item></string-array>
-    <string-array name="text_engine_values"><item>duckduckgo</item><item>google</item><item>bing</item><item>startpage</item><item>brave</item><item>ecosia</item><item>qwant</item><item>searxng</item><item>custom</item></string-array>
-    <string-array name="image_engine_names"><item>Google Lens</item><item>Bing Visual Search</item><item>Yandex Images</item><item>TinEye</item><item>Custom</item></string-array>
-    <string-array name="image_engine_values"><item>google</item><item>bing</item><item>yandex</item><item>tineye</item><item>custom</item></string-array>
     <string-array name="tr_engine_names"><item>On device</item><item>DeepL</item><item>Google Cloud Translation</item><item>Microsoft Translator</item><item>LibreTranslate</item><item>AI assistant</item></string-array>
     <string-array name="tr_engine_values"><item>local</item><item>deepl</item><item>google</item><item>microsoft</item><item>libretranslate</item><item>ai</item></string-array>
     <string-array name="tr_fallback_names"><item>None</item><item>On device</item><item>DeepL</item><item>Google Cloud Translation</item><item>Microsoft Translator</item><item>LibreTranslate</item><item>AI assistant</item></string-array>
@@ -29,7 +25,7 @@
     <string-array name="capture_palette_values"><item>prism</item><item>aurora</item><item>sunset</item><item>ocean</item><item>forest</item><item>candy</item><item>custom</item></string-array>
     <string-array name="line_color_names"><item>Theme colours</item><item>White with a glow in the theme colours</item><item>Custom</item></string-array>
     <string-array name="line_color_values"><item>theme</item><item>white</item><item>custom</item></string-array>
-    <string-array name="outline_time_names"><item>Stay</item><item>After 2 seconds</item><item>After 3 seconds</item><item>After 5 seconds</item><item>After 10 seconds</item><item>After 30 seconds</item></string-array>
+    <string-array name="outline_time_names"><item>As long as Quesel is open</item><item>2 seconds</item><item>3 seconds</item><item>5 seconds</item><item>10 seconds</item><item>30 seconds</item></string-array>
     <string-array name="outline_time_values"><item>0</item><item>2000</item><item>3000</item><item>5000</item><item>10000</item><item>30000</item></string-array>
     <string-array name="lasso_trace_names"><item>Stays until you lift the finger</item><item>Fades quickly behind the finger</item><item>Fades behind the finger</item><item>Fades slowly behind the finger</item></string-array>
     <string-array name="lasso_trace_values"><item>0</item><item>400</item><item>900</item><item>2000</item></string-array>
@@ -37,6 +33,8 @@
     <string-array name="results_in_values"><item>app</item><item>browser</item></string-array>
     <string-array name="reading_anim_names"><item>Nothing</item><item>A scan down the screen</item><item>A soft light around the edge</item></string-array>
     <string-array name="reading_anim_values"><item>off</item><item>scan</item><item>glow</item></string-array>
+    <string-array name="provider_look_names"><item>@string/set_look_both</item><item>@string/set_look_icon</item><item>@string/set_look_name</item></string-array>
+    <string-array name="provider_look_values"><item>both</item><item>icon</item><item>name</item></string-array>
     <string-array name="option_style_names"><item>Icons and chips</item><item>Compact text (Text | Translate | …)</item></string-array>
     <string-array name="option_style_values"><item>chips</item><item>text</item></string-array>
     <string-array name="panel_style_names"><item>Bottom panel</item><item>Floating bar</item></string-array>

@@ -23,6 +23,8 @@
     <PreferenceCategory app:title="@string/set_overlay" app:iconSpaceReserved="false">
         <ListPreference app:key="option_style" app:defaultValue="chips" app:entries="@array/option_style_names" app:entryValues="@array/option_style_values"
             app:iconSpaceReserved="false" app:title="@string/set_option_style" app:useSimpleSummaryProvider="true" />
+        <ListPreference app:key="provider_look" app:defaultValue="both" app:entries="@array/provider_look_names" app:entryValues="@array/provider_look_values"
+            app:iconSpaceReserved="false" app:title="@string/set_provider_look" app:useSimpleSummaryProvider="true" />
         <Preference app:key="provider_icons" app:fragment="org.quesel.ui.ProviderIconsFragment" app:iconSpaceReserved="false"
             app:title="@string/set_provider_icons" app:summary="@string/set_provider_icons_summary" />
         <SwitchPreferenceCompat app:key="animations" app:defaultValue="true" app:iconSpaceReserved="false"

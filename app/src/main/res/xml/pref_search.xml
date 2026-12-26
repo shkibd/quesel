@@ -2,29 +2,17 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <PreferenceCategory app:title="@string/set_web_search" app:iconSpaceReserved="false">
-        <ListPreference app:key="text_engine" app:defaultValue="duckduckgo" app:entries="@array/text_engine_names"
-            app:entryValues="@array/text_engine_values" app:iconSpaceReserved="false" app:title="@string/set_web_search" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="text_custom_url" app:iconSpaceReserved="false" app:title="@string/set_custom_search_url"
-            app:summary="@string/set_custom_search_url_summary" />
-        <EditTextPreference app:key="searx_url" app:iconSpaceReserved="false" app:title="@string/set_searx_instance"
-            app:summary="@string/set_searx_summary" />
-        <SwitchPreferenceCompat app:key="text_in_app" app:defaultValue="false" app:iconSpaceReserved="false"
-            app:title="@string/set_show_results_in_app" app:summary="@string/set_show_results_in_app_summary" />
+    <PreferenceCategory app:title="@string/set_search_services" app:iconSpaceReserved="false">
+        <org.quesel.ui.WebServicesPreference app:key="text_order"
+            app:fragment="org.quesel.ui.WebServicesFragment" app:iconSpaceReserved="false" app:title="@string/set_web_search" />
+        <org.quesel.ui.ImageServicesPreference app:key="image_order"
+            app:fragment="org.quesel.ui.ImageServicesFragment" app:iconSpaceReserved="false" app:title="@string/set_image_search" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="@string/set_image_search" app:iconSpaceReserved="false">
-        <ListPreference app:key="image_engine" app:defaultValue="google" app:entries="@array/image_engine_names"
-            app:entryValues="@array/image_engine_values" app:iconSpaceReserved="false" app:title="@string/set_image_search" app:useSimpleSummaryProvider="true" />
-        <org.quesel.ui.ImageOrderPreference app:key="image_order"
-            app:fragment="org.quesel.ui.ImageOrderFragment" app:iconSpaceReserved="false" app:title="@string/set_provider_order" />
+    <PreferenceCategory app:title="@string/set_image_upload" app:iconSpaceReserved="false">
         <SwitchPreferenceCompat app:key="image_fallback_on" app:defaultValue="false" app:iconSpaceReserved="false"
             app:title="@string/set_image_fallback"
             app:summary="@string/set_image_fallback_summary" />
-        <EditTextPreference app:key="image_custom_url" app:iconSpaceReserved="false" app:title="@string/set_custom_image_url"
-            app:summary="@string/set_custom_image_url_summary" />
-        <EditTextPreference app:key="image_custom_field" app:defaultValue="image" app:iconSpaceReserved="false"
-            app:title="@string/set_custom_image_field" app:useSimpleSummaryProvider="true" />
         <org.quesel.ui.SliderPreference app:sliderMin="256" app:sliderMax="2048" app:sliderStep="64" app:unit="@string/set_unit_px"
             app:key="image_max_side" app:defaultValue="1024" app:iconSpaceReserved="false" app:title="@string/set_upload_size" />
         <org.quesel.ui.SliderPreference app:sliderMin="40" app:sliderMax="95" app:sliderStep="1" app:unit="@string/set_unit_percent"

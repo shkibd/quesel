@@ -89,10 +89,8 @@ internal fun SectionFragment.setupSecrets() {
         }
         true
     }
-    listOf("text_custom_url", "searx_url", "image_custom_url", "libre_url").forEach { k ->
-        findPreference<EditTextPreference>(k)?.let { p ->
-            val base = p.summary
-            p.summaryProvider = Preference.SummaryProvider<EditTextPreference> { it.text?.takeIf { t -> t.isNotBlank() } ?: base }
-        }
+    findPreference<EditTextPreference>("libre_url")?.let { p ->
+        val base = p.summary
+        p.summaryProvider = Preference.SummaryProvider<EditTextPreference> { it.text?.takeIf { t -> t.isNotBlank() } ?: base }
     }
 }

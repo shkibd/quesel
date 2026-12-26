@@ -28,6 +28,7 @@ internal object SettingVisibility {
         put("outline_custom") { Prefs.smartSelect && Prefs.markObjects && custom("outline_color") }
         put("lasso_custom") { custom("lasso_color") }
         put("text_ready") { Prefs.preRead } // there are no words to offer without the read
+        put("provider_look") { !Prefs.compactOptions } // there every option is its name
         put("pull_action") { Prefs.floatingBar } // only the floating bar has the arrow
         put("bubble_system_settings") { Prefs.bubbleStyle == BubbleStyle.SYSTEM }
     }

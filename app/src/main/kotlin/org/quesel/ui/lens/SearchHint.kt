@@ -6,20 +6,17 @@ import androidx.core.view.isVisible
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.net.Feature
-import org.quesel.core.net.ImageProvider
 import org.quesel.core.net.SearchPlan
-import org.quesel.core.net.TextEngine
-import org.quesel.core.net.TextSearch
 import org.quesel.core.net.TextSearchPage
 import org.quesel.net.Engines
 import org.quesel.net.Net
+import org.quesel.net.SearchList
 import org.quesel.ui.LensActivity
 import org.quesel.ui.Motion
 
 /** The route decision for the search field, reading the current policy and provider setup. */
 internal fun searchPlanNow(selection: Boolean, selectionText: String?, words: String): SearchPlan {
-    // In-app results always come from SearXNG, whatever the browser provider is.
-    val textProvider = if (Prefs.textInApp && Prefs.searxUrl.isNotEmpty()) TextEngine.SEARXNG.id else Prefs.textEngine
+    val textProvider = Prefs.textEngine
     val imageProvider = Prefs.imageEngine
     return SearchPlan.resolve(
         selection = selection,
@@ -29,8 +26,8 @@ internal fun searchPlanNow(selection: Boolean, selectionText: String?, words: St
         imageProvider = imageProvider,
         textProvider = textProvider,
         textAllowed = Net.allowed(Feature.SEARCH),
-        imageConfigured = imageProvider != ImageProvider.CUSTOM.id || Prefs.imageCustomUrl.isNotBlank(),
-        textConfigured = TextSearch.resolve(textProvider, Prefs.searxUrl, Prefs.textCustomUrl, "") is TextSearchPage.Page,
+        imageConfigured = imageProvider in SearchList.IMAGE.order,
+        textConfigured = Engines.textSearch("", textProvider) is TextSearchPage.Page,
         offline = Prefs.offline,
     )
 }
@@ -52,10 +49,10 @@ internal fun searchBlockedMessage(ctx: Context, plan: SearchPlan.Blocked): Strin
 internal fun searchHintText(ctx: Context, plan: SearchPlan): String? = when (plan) {
     is SearchPlan.Image -> ctx.getString(
         if (plan.withWords) R.string.ov_search_hint_image_words else R.string.ov_search_hint_image,
-        Engines.IMAGE_NAMES[plan.provider] ?: plan.provider,
+        SearchList.IMAGE.name(plan.provider),
     )
     is SearchPlan.Text -> {
-        val provider = TextEngine.of(plan.provider)?.label ?: TextEngine.DUCKDUCKGO.label
+        val provider = SearchList.WEB.name(plan.provider)
         val id = when {
             plan.includesSelection && plan.includesWords -> R.string.ov_search_hint_text_selection_words
             plan.includesSelection -> R.string.ov_search_hint_text_selection
@@ -64,27 +61,21 @@ internal fun searchHintText(ctx: Context, plan: SearchPlan): String? = when (pla
         ctx.getString(id, provider)
     }
     is SearchPlan.Blocked -> searchBlockedMessage(ctx, plan)
-    is SearchPlan.NotConfigured -> if (plan.image) ctx.getString(R.string.ov_custom_endpoint_not_set)
-        else ctx.getString(
-            if (plan.provider == TextEngine.SEARXNG.id) R.string.ov_searx_not_configured
-            else R.string.ov_custom_search_not_configured,
-        )
+    is SearchPlan.NotConfigured -> ctx.getString(if (plan.image) R.string.ov_image_service_missing else R.string.ov_web_service_missing)
     SearchPlan.None -> null
 }
 
-/** The chosen provider has no address: say so and offer the setting instead of searching. */
-internal fun LensActivity.textSearchNotConfigured(engine: TextEngine) {
-    val message = getString(if (engine == TextEngine.SEARXNG) R.string.ov_searx_not_configured
-        else R.string.ov_custom_search_not_configured)
+/** The chosen service is gone: say so and offer the setting instead of searching. */
+internal fun LensActivity.textSearchNotConfigured() {
     results.removeAllViews()
-    renderer.card(message, getString(R.string.ov_settings)) { openSettings("search") }
+    renderer.card(getString(R.string.ov_web_service_missing), getString(R.string.ov_settings)) { openSettings("search") }
     panel.raise()
 }
 
 /** The page a text search really opens, or null when its provider is not set up (and said so). */
 internal fun LensActivity.textSearchPage(q: String, engine: String): TextSearchPage.Page? {
     val plan = Engines.textSearch(q, engine)
-    if (plan is TextSearchPage.NotConfigured) { textSearchNotConfigured(plan.engine); return null }
+    if (plan is TextSearchPage.NotConfigured) { textSearchNotConfigured(); return null }
     return plan as TextSearchPage.Page
 }
 

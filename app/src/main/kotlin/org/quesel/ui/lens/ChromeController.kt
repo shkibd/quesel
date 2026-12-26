@@ -54,7 +54,7 @@ class ChromeController(private val activity: LensActivity) {
         activity.areaBar = activity.findViewById(R.id.area_bar)
         activity.areaTabs = AreaTabs(activity.findViewById(R.id.area_tabs)) { g, items -> g.options(activity, items) }
         activity.selection.syncAreaSections()
-        activity.aiChat = AiChat(activity.renderer, { c, p, pick -> activity.panel.chatPanel(c, p, pick) }, { id -> activity.chatActions.chat(id) },
+        activity.aiChat = AiChat(activity.renderer, { c, p, pick -> activity.panel.cardPanel(ResultKind.CHAT, c, p, pick) }, { id -> activity.chatActions.chat(id) },
             { l, t, w, d -> activity.workGuarded(l, t, w, d) }, { rect -> activity.frames.selectionJpeg(rect) },
             activity.chatActions::recordAiChat, activity.share::fail,
             { activity.areas.selected }, { activity.frames.frame?.let { android.graphics.Rect(0, 0, it.width, it.height) } })

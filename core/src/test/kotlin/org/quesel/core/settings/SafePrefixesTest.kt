@@ -21,7 +21,7 @@ class SafePrefixesTest {
     private val oldPrefixes = listOf(
         "theme_", "capture_", "anim", "haptic", "reading_anim", "option_style", "panel_",
         "results_height", "show_close", "show_modes", "edge_hide_landscape", "ocr_scripts", "ocr_speed",
-        "bubble_", "show_settings", "action_order", "provider_icons", "outline_", "lasso_",
+        "bubble_", "show_settings", "action_order", "provider_icons", "provider_look", "outline_", "lasso_",
     )
     private val oldSafeTrigger = setOf(
         "enabled", "edge", "gesture", "length", "thickness", "offset", "hold", "visible",
@@ -52,7 +52,7 @@ class SafePrefixesTest {
         val prefs = File(root, "app/src/main/kotlin/org/quesel/Prefs.kt").readText()
         Regex("""\b(?:b|i|s|put|contains|getString|getStringSet|getBoolean|getInt)\("([^"$]+)"""")
             .findAll(prefs).forEach { keys += it.groupValues[1] }
-        for (name in listOf("Prefs.kt", "capture/Triggers.kt", "AiEndpoints.kt")) {
+        for (name in listOf("Prefs.kt", "capture/Triggers.kt", "AiEndpoints.kt", "OwnSearches.kt", "ui/ProviderLooks.kt")) {
             val f = File(root, "app/src/main/kotlin/org/quesel/$name")
             if (f.isFile) Regex("""\bKEY = "([^"]+)"""").findAll(f.readText()).forEach { keys += it.groupValues[1] }
         }
@@ -84,5 +84,6 @@ class SafePrefixesTest {
         assertTrue(SettingsSensitivity.isSensitive("auto_ocr_selection"))
         assertTrue("a key the list does not have must stay sensitive", SettingsSensitivity.isSensitive("future_url"))
         assertTrue(SettingsSensitivity.isSensitive("text_custom_url"))
+        assertTrue(SettingsSensitivity.isSensitive("own_searches"))
     }
 }

@@ -6,8 +6,11 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.quesel.OwnSearches
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.net.OwnSearch
+import org.quesel.core.net.OwnSearchKind
 import org.quesel.core.net.SearchPlan
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -65,38 +68,29 @@ class SearchHintTest {
     }
 
     @Test
-    fun missingSearxngAddressSaysSoInTheHint() {
-        Prefs.put("text_engine", "searxng")
-        Prefs.put("searx_url", "")
-        val plan = searchPlanNow(selection = true, selectionText = "a sign", words = "")
-        assertEquals(SearchPlan.NotConfigured(image = false, provider = "searxng"), plan)
-        assertEquals(app.getString(R.string.ov_searx_not_configured), searchHintText(app, plan))
+    fun aServiceThatIsNotSetUpSaysSoInTheHint() {
+        for (engine in listOf("searxng", "custom", "own_1")) {
+            Prefs.put("text_engine", engine)
+            val plan = searchPlanNow(selection = true, selectionText = "a sign", words = "")
+            assertEquals(SearchPlan.NotConfigured(image = false, provider = engine), plan)
+            assertEquals(app.getString(R.string.ov_web_service_missing), searchHintText(app, plan))
+        }
     }
 
     @Test
-    fun incompleteCustomTemplateSaysSoInTheHint() {
-        Prefs.put("text_engine", "custom")
-        Prefs.put("text_custom_url", "https://example.org/search")
-        val plan = searchPlanNow(selection = true, selectionText = "a sign", words = "")
-        assertEquals(SearchPlan.NotConfigured(image = false, provider = "custom"), plan)
-        assertEquals(app.getString(R.string.ov_custom_search_not_configured), searchHintText(app, plan))
-    }
-
-    @Test
-    fun missingCustomImageEndpointSaysSoInTheHint() {
+    fun anImageServiceThatIsNotSetUpSaysSoInTheHint() {
         Prefs.put("image_engine", "custom")
-        Prefs.put("image_custom_url", "")
         val plan = searchPlanNow(selection = true, selectionText = null, words = "orchid")
         assertEquals(SearchPlan.NotConfigured(image = true, provider = "custom"), plan)
-        assertEquals(app.getString(R.string.ov_custom_endpoint_not_set), searchHintText(app, plan))
+        assertEquals(app.getString(R.string.ov_image_service_missing), searchHintText(app, plan))
     }
 
     @Test
-    fun configuredSearxngStillShowsTheDestination() {
-        Prefs.put("text_engine", "searxng")
-        Prefs.put("searx_url", "https://searx.example")
+    fun aServiceOfTheUserIsNamedAsTheDestination() {
+        OwnSearches.save(OwnSearch("own_1", OwnSearchKind.SEARXNG, "Home", "https://searx.example"))
+        Prefs.put("text_engine", "own_1")
         val plan = searchPlanNow(selection = true, selectionText = "a sign", words = "")
-        assertEquals(SearchPlan.Text("searxng", includesSelection = true, includesWords = false), plan)
-        assertEquals(app.getString(R.string.ov_search_hint_text_selection, "SearXNG"), searchHintText(app, plan))
+        assertEquals(SearchPlan.Text("own_1", includesSelection = true, includesWords = false), plan)
+        assertEquals(app.getString(R.string.ov_search_hint_text_selection, "Home"), searchHintText(app, plan))
     }
 }

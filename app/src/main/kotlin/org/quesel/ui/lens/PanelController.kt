@@ -366,17 +366,17 @@ class PanelController(
         if (webKind != null) closeWeb(quiet = true)
     }
 
-    /** Puts the AI chat provider row above the result card; there is no page under it. */
-    fun chatPanel(current: String, providers: List<Pair<String, String>>, pick: (String) -> Unit) {
+    /** Puts the provider row above result cards; there is no page under it. */
+    fun cardPanel(kind: ResultKind, current: String, providers: List<Pair<String, String>>, pick: (String) -> Unit) {
         ensureSheet(); native.hide()
-        state = PanelState.Results(ResultKind.CHAT)
-        setPage(ResultKind.CHAT, providers, current, "") { pick(it) }
+        state = PanelState.Results(kind)
+        setPage(kind, providers, current, "") { pick(it) }
         showProviders(providers, current, pick)
         activity.findViewById<View>(R.id.web_browser).visibility = View.GONE
         activity.findViewById<View>(R.id.web_host).visibility = View.GONE
         activity.findViewById<View>(R.id.scroll).visibility = View.VISIBLE
         activity.findViewById<View>(R.id.actions).parent.let { (it as View).visibility = View.GONE }
-        show(BottomSheetBehavior.STATE_EXPANDED)
+        show(if (kind == ResultKind.CHAT || Prefs.resultsFull) BottomSheetBehavior.STATE_EXPANDED else BottomSheetBehavior.STATE_HALF_EXPANDED)
         fitWeb()
     }
 

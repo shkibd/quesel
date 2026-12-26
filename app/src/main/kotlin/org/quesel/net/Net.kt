@@ -105,13 +105,13 @@ object Net {
 
     private fun origin(u: URL) = u.host.lowercase() + ":" + (if (u.port >= 0) u.port else u.defaultPort)
 
-    /** The origins worked out for one set of the three settings: one immutable snapshot. */
+    /** The origins worked out for one set of added services: one immutable snapshot. */
     private class SelfHosted(val from: List<String>, val origins: Set<String>)
     @Volatile private var selfHosted: SelfHosted? = null
 
     // Asked for every plain-HTTP request of a self-hosted page: parse the settings only when they change.
     private fun selfHostedPages(): Set<String> {
-        val from = listOf(Prefs.searxUrl, Prefs.textCustomUrl, Prefs.imageCustomUrl)
+        val from = org.quesel.OwnSearches.addresses
         selfHosted?.takeIf { it.from == from }?.let { return it.origins }
         val origins = from.mapNotNullTo(HashSet()) { s -> runSafely { URL(s).takeIf { it.protocol == "http" }?.let(::origin) }.getOrNull() }
         selfHosted = SelfHosted(from, origins)

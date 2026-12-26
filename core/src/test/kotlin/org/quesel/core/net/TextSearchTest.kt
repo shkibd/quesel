@@ -1,63 +1,42 @@
 package org.quesel.core.net
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TextSearchTest {
+    private val searx = OwnSearch("searxng", OwnSearchKind.SEARXNG, "SearXNG", "https://search.example/")
+    private val site = OwnSearch("own_1", OwnSearchKind.WEBSITE, "Example", "https://example.org/find/%s")
+    private val upload = OwnSearch("custom", OwnSearchKind.UPLOAD, "Pictures", "https://pictures.example/up")
+    private val own = listOf(searx, site, upload)
+
+    private fun page(engine: String?, query: String = "q") = TextSearch.resolve(engine, own, query) as TextSearchPage.Page
+
     @Test
-    fun searxngWithoutABaseIsNotConfigured() {
-        assertEquals(TextSearchPage.NotConfigured(TextEngine.SEARXNG), TextSearch.resolve("searxng", "", "", "a b&c"))
+    fun anAddedServiceThatIsGoneIsNotSetUp() {
+        for (id in listOf("searxng", "custom", "own_2"))
+            assertEquals(TextSearchPage.NotConfigured(id), TextSearch.resolve(id, emptyList(), "a b&c"))
     }
 
     @Test
-    fun aConfiguredSearxngIsTheProviderThatAnswers() {
-        val page = TextSearch.resolve("searxng", "https://search.example", "", "q") as TextSearchPage.Page
-        assertEquals(TextEngine.SEARXNG, page.provider)
-        assertEquals("https://search.example/search?q=q", page.url)
+    fun aPictureServiceIsNoWebSearch() {
+        assertEquals(TextSearchPage.NotConfigured("custom"), TextSearch.resolve("custom", own, "q"))
     }
 
     @Test
-    fun aCustomTemplateWithoutAPlaceholderIsNotConfigured() {
-        assertEquals(TextSearchPage.NotConfigured(TextEngine.CUSTOM), TextSearch.resolve("custom", "", "https://example/search", "q"))
+    fun addedServicesAnswerThemselves() {
+        assertEquals(TextSearchPage.Page("searxng", "https://search.example/search?q=a+b%26c", searx), page("searxng", "a b&c"))
+        assertEquals(TextSearchPage.Page("own_1", "https://example.org/find/a+b", site), page("own_1", "a b"))
     }
 
     @Test
-    fun aCustomTemplateWithAPlaceholderIsTheProviderThatAnswers() {
-        val page = TextSearch.resolve("custom", "", "https://example/find/%s", "q") as TextSearchPage.Page
-        assertEquals(TextEngine.CUSTOM, page.provider)
-        assertEquals("https://example/find/q", page.url)
-    }
-
-    @Test
-    fun anUnknownEngineSearchesWithDuckDuckGo() {
-        val page = TextSearch.resolve("removed", "", "", "q") as TextSearchPage.Page
-        assertEquals(TextEngine.DUCKDUCKGO, page.provider)
-        assertEquals("https://duckduckgo.com/?q=q", page.url)
-    }
-
-    @Test
-    fun aMissingEngineSearchesWithDuckDuckGo() {
-        val page = TextSearch.resolve(null, "", "", "q") as TextSearchPage.Page
-        assertEquals(TextEngine.DUCKDUCKGO, page.provider)
-        assertEquals("https://duckduckgo.com/?q=q", page.url)
+    fun anUnknownOrMissingEngineSearchesWithDuckDuckGo() {
+        for (engine in listOf("removed", "", null)) assertEquals(TextSearchPage.Page("duckduckgo", "https://duckduckgo.com/?q=q"), page(engine))
     }
 
     @Test
     fun aBuiltInEngineKeepsItsTemplate() {
-        val page = TextSearch.resolve("bing", "", "", "q") as TextSearchPage.Page
-        assertEquals(TextEngine.BING, page.provider)
-        assertEquals("https://www.bing.com/search?q=q", page.url)
-    }
-
-    @Test
-    fun everyPlaceholderIsReplaced() {
-        val page = TextSearch.resolve("custom", "", "https://example/%s?q=%s", "a b") as TextSearchPage.Page
-        assertEquals("https://example/a+b?q=a+b", page.url)
-    }
-
-    @Test
-    fun notConfiguredIsNeverAPage() {
-        assertTrue(TextSearch.resolve("searxng", "", "", "q") !is TextSearchPage.Page)
+        assertEquals("https://www.bing.com/search?q=q", page("bing").url)
+        assertNull(page("bing").own)
     }
 }

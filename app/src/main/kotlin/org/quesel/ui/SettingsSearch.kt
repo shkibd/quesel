@@ -131,6 +131,8 @@ class SearchFragment : M3PreferenceFragment() {
                             fragment?.endsWith("AppPickerFragment") == true -> ({ AppPickerFragment() })
                             fragment?.endsWith("BlocklistsFragment") == true -> ({ BlocklistsFragment() })
                             fragment?.endsWith("AiEndpointsFragment") == true -> ({ AiEndpointsFragment() })
+                            fragment?.endsWith("WebServicesFragment") == true -> ({ WebServicesFragment() })
+                            fragment?.endsWith("ImageServicesFragment") == true -> ({ ImageServicesFragment() })
                             else -> ({ page.fragment(title, key) })
                         }
                         prefs += Entry(title, key, prefTitle, attr(p, "summary") ?: "", group,
@@ -159,6 +161,9 @@ class SearchFragment : M3PreferenceFragment() {
                         TriggerFragment().apply { arguments = bundleOf("id" to t.id, "title" to triggerTitle, "focus" to t.key(name)) }
                     })
                 }
+            }
+            for ((search, page) in listOf(R.string.set_web_search to ::WebServicesFragment, R.string.set_image_search to ::ImageServicesFragment)) {
+                add(Entry(ctx.getString(R.string.set_search), null, ctx.getString(R.string.set_service_add), ctx.getString(R.string.set_service_search_summary), ctx.getString(search)) { page() })
             }
             add(Entry(ctx.getString(R.string.set_ai_assistant), null, ctx.getString(R.string.set_add_endpoint), ctx.getString(R.string.set_add_endpoint_summary)) { AiEndpointsFragment() })
             add(Entry(activation, null, ctx.getString(R.string.set_trigger_settings), ctx.getString(R.string.set_trigger_search_summary)) { SettingsPage.ACTIVATION.fragment(activation) })

@@ -75,7 +75,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 - **More** menu, growing out of its button: **Long screenshot**, **Live translate** (service running), **Save**, **Share**, **History**, **Settings**; starting **Live translate** from the floating bar turns the bar into the live translation bar.
 - A capture started while the overlay is open (a tile, the assistant gesture) closes the overlay first and captures the app underneath.
 - The panel has **Save** and **Share** as icons beside the search field and the other actions as large icons below it, side by side. They follow **Action order**, only applicable: **Search image**, **AI chat**, **Read text** (the transcription, with Copy, when the text is already read), **Translate**, **Search text**; the toolbar has **Pin**, **Select more**, for an object found by a tap **Object only** / **Whole area**, and a × that deselects that one area. With nothing selected the icons are **Search screen**, **Text**, **Audio** and **Translate**; icons that both sets have stay while the others fade in and out. A panel that was open before the selection stays open after the ×.
-- Objects in the pictures on screen get a light along their own edges, and a tap inside one selects it. **Object only** makes an image search send just that object, on white; **Whole area** sends the rectangle around it. Switching while the results of an image search are open repeats the search. Landscape screens and long screenshots get no lights, but a tap there still finds the object.
+- Objects in the pictures on screen get a light along their own edges, and a tap inside one selects it; circling an area also outlines the smaller objects inside it. **Object only** makes an image search send just that object, on white; **Whole area** sends the rectangle around it. Switching while the results of an image search are open repeats the search. Landscape screens and long screenshots get no lights, but a tap there still finds the object.
 - **Save** writes the selection or whole screen as PNG to Pictures/Quesel; **Share** sends a JPEG through the system share sheet from memory, dropped after two minutes; no storage permission.
 ### Overlay settings
 | Setting | Choices | Default |
@@ -136,12 +136,26 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | Setting | Choices | Default |
 |---|---|---|
 | **Option style** | Icons and chips, Compact text (Text \| Translate \| …) | Icons and chips |
-| **Provider icons** | first letter, logo, symbol or your picture for each provider | the service's logo |
+| **Show services as** | Icon and name, Only the icon, Only the name | Icon and name |
+| **Icons of the services** | first letter, logo, symbol or your picture for each service, and how that one is shown | the service's logo |
 | **Animations** | on, off | on |
 | **While text is being read** | Nothing, A scan down the screen, A soft light around the edge | A soft light around the edge |
 
-- **Provider icons** lists every search, chat, translation and song service with the icon that stands beside its name in the panel. Tap one to give it its first letter, another logo or symbol, or a picture from the phone; **Reset** brings its own icon back. The logos are part of the app, a picked picture is copied small into the app, and no site is asked for its icon.
+- **Show services as** sets how search, chat, translation and song services stand in the panel; one service can differ from it on its own page. **Icons of the services** lists every search, chat, translation and song service with the icon that stands beside its name in the panel. Tap one to give it its first letter, another logo or symbol, or a picture from the phone; **Reset** brings its own icon back. The logos are part of the app, a picked picture is copied small into the app, and no site is asked for its icon.
 - **Option style** chooses icons and chips or compact text; **Animations** covers opening, closing and panel animations, with the system animation speed still applying; **While text is being read** is the effect shown in Text mode while the screen is still being read.
+### Object outlines and circling
+| Setting | Choices | Default |
+|---|---|---|
+| Object outlines: **Colour** | Theme colours, White with a glow in the theme colours, Custom | Theme colours |
+| Object outlines: **Time on screen** | as long as Quesel is open, 2, 3, 5, 10 or 30 seconds | as long as Quesel is open |
+| Object outlines: **Glow** | 0–100%, steps of 5% | 80% |
+| Object outlines: **Thickness** | 1–16 dp | 3 dp |
+| Circling: **Colour** | Theme colours, White with a glow in the theme colours, Custom | White with a glow in the theme colours |
+| Circling: **Trace** | stays until you lift the finger, fades quickly, fades, or fades slowly behind the finger | stays |
+| Circling: **Glow** | 0–100%, steps of 5% | 100% |
+| Circling: **Thickness** | 1–16 dp | 5 dp |
+
+- The two looks are independent. A tap still selects an object after its outline has gone.
 ### Filter over the captured screen
 | Setting | Choices | Default |
 |---|---|---|
@@ -200,16 +214,14 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 ### Web search settings
 | Setting | Choices | Default |
 |---|---|---|
-| **Web search** | DuckDuckGo, Google, Bing, Startpage, Brave Search, Ecosia, Qwant, SearXNG, Custom | DuckDuckGo |
-| **Custom search URL** | text; use `%s` for the query | empty |
-| **SearXNG instance** | base URL, for example `https://searx.example.org` | empty |
-| **Show results in the app** | on, off | off |
+| **Web search** | a list of services: DuckDuckGo, Google, Bing, Startpage, Brave Search, Ecosia, Qwant and your own; each offered or not, in your order, one used by default | DuckDuckGo; Ecosia and Qwant not offered |
 
-- **Custom search URL** needs `%s`; a custom template without it, or an empty SearXNG address, is not set up and offers its setting instead of searching with another provider; **SearXNG instance** serves the SearXNG provider and **Show results in the app**, which fetches only the JSON result list (15 results, safe search on) as cards and needs a SearXNG URL, otherwise the configured page provider is shown.
+- Tap a service to use it by default or change its icon and how it is shown; drag the handle to move it; the service used by default is always offered. **Add a service** adds any number of your own: a **SearXNG server** (its address, and whether its results show in Quesel, which fetches only the JSON result list, 15 results, safe search on) or a **Website** (an address with `%s` for the words). Each has its own name, address and icon, and can be changed or deleted later.
 ### Result pages, blocklists and cookies
 | Setting | Choices | Default |
 |---|---|---|
 | **Show result pages** | In the overlay, In the browser (Custom Tab; half height in Chrome-based browsers) | In the overlay |
+| **Results in Quesel's own layout** | on, off | off |
 | **Strict in-app site allowlist** | on, off | off |
 | **Block ads and trackers** | on, off | on |
 | **Blocklists** | opens the list page: four known lists and your own, each on or off | none on |
@@ -217,29 +229,25 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Remember search site choices** | on, off | on |
 | **Clear search site data** | action | — |
 
-- **Strict in-app site allowlist** keeps only the explicit search/result hosts (www/lens/translate/consent.google, www.bing.com, Yandex, DuckDuckGo, Brave, Startpage, Ecosia, Qwant, TinEye, Duck.ai, AHA Music and Shazam) and the configured SearXNG/custom endpoints (matched by scheme, host and port) in the in-app WebView; other result links open in the default browser.
+- **Strict in-app site allowlist** keeps only the explicit search/result hosts (www/lens/translate/consent.google, www.bing.com, Yandex, DuckDuckGo, Brave, Startpage, Ecosia, Qwant, TinEye, Duck.ai, AHA Music and Shazam) and the addresses of your own services (matched by scheme, host and port) in the in-app WebView; other result links open in the default browser.
 - **Block ads and trackers** applies to in-app result pages only and adds a built-in ad, analytics and tracking host list to the user's lists.
 - **Blocklists** offers StevenBlack unified hosts (ads, trackers, malware, hosts format, about 80,000 entries), HaGeZi Light (ads, trackers, telemetry, `||host^`), HaGeZi Multi Pro (extended ads, trackers, malware, scams, `||host^`) and OISD small (plain domains), and takes the addresses of your own lists; ticking a list downloads it, unticking stops using it and deletes its file, and your own lists can also be removed; every row says how many hosts it holds or why its download failed.
 - Lists can be hosts files (`0.0.0.0 host`), one host per line and `||host^` rules; they download only when ticked or with **Update lists** on that page, under the Model downloads rule, and a download that is not allowed says which network setting stops it; **Extra hosts to block** takes the same formats, keeps the entries in the settings and blocks the host and subdomains.
-- **Remember search site choices** keeps first-party cookies and site storage of in-app result pages, cleared when the overlay closes when off; **Clear search site data** deletes them immediately; privacy: the query goes to the chosen provider (SearXNG: the configured instance), in-app pages load provider content and blocked hosts are not requested, and links to other sites open in the default browser.
+- **Remember search site choices** keeps first-party cookies and site storage of in-app result pages, cleared when the overlay closes when off; **Clear search site data** deletes them immediately; privacy: the query goes to the chosen provider (SearXNG: your server), in-app pages load provider content and blocked hosts are not requested, and links to other sites open in the default browser.
 
 ## Image search
 - Image search uploads the selection to a reverse image search provider and shows that provider's result page; it runs from **Search image**, the screen button set to image search, or **After selecting a region** set to Search the image.
-- The upload is the cropped selection (or only the tapped object, see **Object only**), downscaled and re-encoded as JPEG without EXIF or other metadata; several areas are combined into one image; words in the search field are passed to Google Lens, Bing and Yandex, while TinEye and custom endpoints take no words.
+- The upload is the cropped selection (or only the tapped object, see **Object only**), downscaled and re-encoded as JPEG without EXIF or other metadata; several areas are combined into one image; words in the search field are passed to Google Lens, Bing and Yandex, while TinEye and your own servers take no words.
 ### Image search settings
 | Setting | Choices | Default |
 |---|---|---|
-| **Image search** | Google Lens, Bing Visual Search, Yandex Images, TinEye, Custom | Google Lens |
-| **Provider order** | drag to reorder the five providers | Google Lens, Bing Visual Search, Yandex Images, TinEye, Custom |
-| **If the upload fails, try the next provider in the order** | on, off | off |
-| **Google results in Quesel's own layout (experimental)** | on, off | off |
-| **Custom image search endpoint** | multipart POST URL that answers with a redirect | empty |
-| **Custom endpoint file field** | field name for the image file | image |
+| **Image search** | a list of services: Google Lens, Bing Visual Search, Yandex Images, TinEye and your own; each offered or not, in your order, one used by default | Google Lens |
+| **If an upload fails, try the next one** | on, off | off |
 | **Uploaded image size (longest side)** | 256–2048 px, steps of 64 px | 1024 px |
 | **Uploaded JPEG quality** | 40–95%, steps of 1% | 80% |
 
-- **Google results in Quesel's own layout** shows Google's results as a list in the panel, like Circle to Search does: the AI Overview with its sources, picture matches in columns, web results and Google's tabs. Quesel reads them from Google's page, which loads behind the list; a button next to **Open in browser** switches between the two. A picture opens its site directly. **AI Mode** shows the conversation, says when it is thinking or writing, and there the search field asks a follow-up question; when Google wants its cookie question answered first, its page is shown for that. When the page cannot be read, the page itself is shown.
-- The fallback tries only the next provider and only when no provider was picked; **Custom image search endpoint** must answer the multipart POST with a redirect, and **Custom endpoint file field** names the form field; a Google consent page is shown and the upload retried with the same provider after it is answered.
+- **Results in Quesel's own layout** shows the results of every search service as a list in the panel, like Circle to Search does: the AI Overview with its sources, picture matches in columns, web results and the service's tabs. Quesel reads them from the service's own page, which loads out of sight because the sites only answer a browser; a button next to **Open in browser** switches between the two. A picture opens its site directly. **AI Mode** shows the conversation, says when it is thinking or writing, and there the search field asks a follow-up question; when Google wants its cookie question answered first, its page is shown for that. When the page cannot be read, the page itself is shown.
+- The fallback tries only the next provider and only when no provider was picked; **Add a service** adds an **Image search server** of your own, which must answer the multipart POST with a redirect, with the name of the form field for the picture; a Google consent page is shown and the upload retried with the same provider after it is answered.
 - Privacy: the selection leaves the device only for this action, to the chosen provider; the result page loads in the WebView or browser per **Show result pages**; image searches appear in History.
 
 ## History

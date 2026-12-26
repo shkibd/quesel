@@ -6,7 +6,11 @@ package org.quesel.core.net
  * its own safe default, named where the setting is read.
  */
 
-/** A web search engine; [id] is the `text_engine` setting. */
+/**
+ * A web search engine; [id] is the `text_engine` setting. SearXNG and Custom are what older
+ * versions called the one server and the one site of the user; as services the user added
+ * ([OwnSearch]) they keep these ids.
+ */
 enum class TextEngine(val id: String, val label: String) {
     DUCKDUCKGO("duckduckgo", "DuckDuckGo"),
     GOOGLE("google", "Google"),

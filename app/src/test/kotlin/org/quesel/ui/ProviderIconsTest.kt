@@ -7,12 +7,16 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.quesel.OwnSearches
 import org.quesel.Prefs
 import org.quesel.core.net.ImageProvider
+import org.quesel.core.net.OwnSearch
+import org.quesel.core.net.OwnSearchKind
 import org.quesel.core.net.TextEngine
 import org.quesel.core.net.Translator
 import org.quesel.core.ui.IconDrawing
 import org.quesel.core.ui.ProviderIcon
+import org.quesel.core.ui.ProviderLook
 import org.quesel.ui.lens.ResultKind
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -46,6 +50,26 @@ class ProviderIconsTest {
     fun endpointsGoByTheirNames() {
         assertEquals(ProviderIcon.Drawing(IconDrawing.OLLAMA), ProviderIcons.usual(ResultKind.CHAT, "ai:1", "Ollama at home"))
         assertEquals(ProviderIcon.Letter, ProviderIcons.usual(ResultKind.CHAT, "ai:google", "AMR"))
+    }
+
+    @Test
+    fun aServerTheUserAddedHasTheLogoOfItsKindOrALetter() {
+        OwnSearches.save(OwnSearch("own_1", OwnSearchKind.SEARXNG, "Home", "https://a.example"))
+        OwnSearches.save(OwnSearch("own_2", OwnSearchKind.WEBSITE, "Books", "https://b.example/%s"))
+        assertEquals(ProviderIcon.Drawing(IconDrawing.SEARXNG), ProviderIcons.usual(ResultKind.TEXT, "own_1", "Home"))
+        assertEquals(ProviderIcon.Letter, ProviderIcons.usual(ResultKind.TEXT, "own_2", "Books"))
+    }
+
+    @Test
+    fun aLookIsForOneProviderAndFollowsTheOthersWithoutOne() {
+        assertEquals(ProviderLook.BOTH, ProviderLooks.of(ResultKind.TEXT, "google"))
+        Prefs.put("provider_look", "icon")
+        ProviderLooks.choose(ResultKind.TEXT, "google", ProviderLook.NAME)
+        assertEquals(ProviderLook.NAME, ProviderLooks.of(ResultKind.TEXT, "google"))
+        assertEquals(ProviderLook.ICON, ProviderLooks.of(ResultKind.IMAGE, "google"))
+        ProviderLooks.choose(ResultKind.TEXT, "google", null)
+        assertEquals(ProviderLook.ICON, ProviderLooks.of(ResultKind.TEXT, "google"))
+        assertFalse(Prefs.sp.contains("provider_looks"))
     }
 
     @Test

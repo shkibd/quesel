@@ -17,8 +17,6 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import org.quesel.R
 import org.quesel.Vault
-import org.quesel.core.settings.SettingsImport
-import org.quesel.core.settings.SettingsSchema
 import org.quesel.net.Net
 
 /**
@@ -32,7 +30,7 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
         /** Edited in a multi-line dialog: one host per line. */
         val MULTILINE_KEYS = setOf("web_block_extra")
         /** Free-text settings that must be a loadable address under the same rules as the network code. */
-        private val URL_KEYS = setOf("text_custom_url", "searx_url", "image_custom_url", "libre_url")
+        private val URL_KEYS = setOf("libre_url")
     }
 
     open val pageTitle: String? get() = arguments?.getString("title")
@@ -74,17 +72,8 @@ abstract class M3PreferenceFragment : PreferenceFragmentCompat() {
 
     /** A value a setting accepts, or the error to show on its field. */
     private fun inputError(key: String, value: String): String? {
-        // The field name goes into a multipart header: quotes, spaces or line breaks are not allowed.
-        if (key == "image_custom_field") return if (SettingsSchema.isSafeFormField(value)) null
-            else getString(R.string.set_custom_image_field_error)
         if (key !in URL_KEYS || value.isBlank()) return null
-        // A search template holds the query as %s; the address around it is what gets loaded.
-        if (key == "text_custom_url" && !SettingsImport.isCustomSearchTemplate(value)) {
-            return getString(R.string.set_custom_url_template_error)
-        }
-        val address = if (key == "text_custom_url") value.replace("%s", "q") else value
-        return if (Net.isAllowedUrl(address)) null
-        else getString(R.string.set_https_error)
+        return if (Net.isAllowedUrl(value)) null else getString(R.string.set_https_error)
     }
 
     override fun onDisplayPreferenceDialog(p: Preference) {

@@ -22,9 +22,9 @@ import org.quesel.App
 import org.quesel.R
 import org.quesel.core.history.HistoryEntry
 import org.quesel.core.history.HistoryKind
-import org.quesel.core.net.TextEngine
 import org.quesel.history.HistoryStore
 import org.quesel.net.Engines
+import org.quesel.net.SearchList
 
 /** A date heading or one recorded search; rows are compared by identity for [DiffUtil]. */
 sealed class HistoryRow {
@@ -213,8 +213,8 @@ class HistoryAdapter(
     }
 
     private fun providerLabel(ctx: android.content.Context, entry: HistoryEntry): String = when (entry.kind) {
-        HistoryKind.TEXT -> TextEngine.of(entry.provider)?.label ?: entry.provider.replaceFirstChar { it.uppercase() }
-        HistoryKind.IMAGE, HistoryKind.IMAGE_TEXT -> Engines.IMAGE_NAMES[entry.provider] ?: entry.provider
+        HistoryKind.TEXT -> SearchList.WEB.name(entry.provider)
+        HistoryKind.IMAGE, HistoryKind.IMAGE_TEXT -> SearchList.IMAGE.name(entry.provider)
         HistoryKind.TRANSLATE, HistoryKind.TRANSLATE_SCREEN -> Engines.TRANSLATOR_NAMES[entry.provider]
             ?: if (entry.provider == "gt") ctx.getString(R.string.set_google_translate) else entry.provider.replaceFirstChar { it.uppercase() }
         HistoryKind.SOUND -> ctx.getString(R.string.ov_shazam)

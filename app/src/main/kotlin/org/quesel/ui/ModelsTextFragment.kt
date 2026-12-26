@@ -44,9 +44,9 @@ class ModelsTextFragment : ModelPackFragment() {
 
         category(screen, getString(R.string.set_options)) {
             addPreference(ListPreference(ctx).apply {
-                key = "ocr_engine"; title = getString(R.string.set_ocr_engine); isIconSpaceReserved = false; setDefaultValue(OcrEngine.CLASSIC.wire)
-                entries = arrayOf(ctx.getString(R.string.set_engine_classic), ctx.getString(R.string.set_engine_quesel_ocr))
-                entryValues = OcrEngine.entries.map { it.wire }.toTypedArray()
+                key = "ocr_engine"; title = getString(R.string.set_ocr_engine); isIconSpaceReserved = false; setDefaultValue(OcrEngine.QUESEL_OCR.wire)
+                entries = arrayOf(ctx.getString(R.string.set_engine_quesel_ocr), ctx.getString(R.string.set_engine_classic))
+                entryValues = arrayOf(OcrEngine.QUESEL_OCR.wire, OcrEngine.CLASSIC.wire)
                 summary = getString(if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) R.string.set_engine_quesel_ocr_summary else R.string.set_engine_classic_summary)
                 // The value is persisted after this listener returns: refresh once it has.
                 setOnPreferenceChangeListener { _, _ -> Runtime.unloadAsync(); App.main.post { onModelChanged() }; true }
@@ -59,6 +59,10 @@ class ModelsTextFragment : ModelPackFragment() {
                 // The value is persisted after this listener returns: refresh once it has.
                 setOnPreferenceChangeListener { _, _ -> Runtime.unloadAsync(); App.main.post { onModelChanged() }; true }
             })
+        }
+
+        category(screen, getString(R.string.set_quesel_ocr_models)) {
+            addPreference(item(QueselOcr.MODEL_DIR, getString(R.string.set_quesel_ocr_model_title), getString(R.string.set_quesel_ocr_model_extra)))
         }
 
         category(screen, getString(R.string.set_scripts)) {
@@ -82,10 +86,6 @@ class ModelsTextFragment : ModelPackFragment() {
 
         category(screen, getString(R.string.set_detection)) {
             addPreference(item("ocr-det", getString(R.string.set_ppocrv5_det_title), getString(R.string.set_used_balanced)))
-        }
-
-        category(screen, getString(R.string.set_quesel_ocr_models)) {
-            addPreference(item(QueselOcr.MODEL_DIR, getString(R.string.set_quesel_ocr_model_title), getString(R.string.set_quesel_ocr_model_extra)))
         }
     }
 

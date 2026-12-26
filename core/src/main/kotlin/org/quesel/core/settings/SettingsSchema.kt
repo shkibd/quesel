@@ -40,7 +40,8 @@ object SettingsSchema {
      * could read. Without this table a file restored onto a fresh install is checked against the
      * destination's current values, which are empty then, so the value is dropped. `source_online`
      * (the overlay's On device / Online switch) travels too; it decides where data goes, so
-     * [SettingsSensitivity] asks before applying it.
+     * [SettingsSensitivity] asks before applying it. The single search addresses of older versions
+     * (`searx_url` and the like) are here for their files: the app turns them into added services.
      */
     val CODE_TYPES: Map<String, SettingType> = mapOf(
         "accel" to SettingType.STRING,
@@ -52,12 +53,25 @@ object SettingsSchema {
         "chat_site" to SettingType.STRING,
         "edge_excluded" to SettingType.STRING,
         "idle_unload" to SettingType.INT,
+        "image_custom_field" to SettingType.STRING,
+        "image_custom_url" to SettingType.STRING,
+        "image_engine" to SettingType.STRING,
+        "image_hidden" to SettingType.STRING,
+        "image_order" to SettingType.STRING,
         "ocr_engine" to SettingType.STRING,
         "ocr_scripts" to SettingType.STRING_SET,
         "ocr_speed" to SettingType.STRING,
-        "threads" to SettingType.STRING,
+        "own_searches" to SettingType.STRING,
         "provider_icons" to SettingType.STRING,
+        "provider_looks" to SettingType.STRING,
+        "searx_url" to SettingType.STRING,
         "source_online" to SettingType.BOOLEAN,
+        "text_custom_url" to SettingType.STRING,
+        "text_engine" to SettingType.STRING,
+        "text_hidden" to SettingType.STRING,
+        "text_in_app" to SettingType.BOOLEAN,
+        "text_order" to SettingType.STRING,
+        "threads" to SettingType.STRING,
         "triggers" to SettingType.STRING,
         "web_block_urls" to SettingType.STRING,
     )

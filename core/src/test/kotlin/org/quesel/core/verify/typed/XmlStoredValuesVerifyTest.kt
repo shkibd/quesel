@@ -10,9 +10,7 @@ import java.io.File
 import org.quesel.core.capture.CaptureMode
 import org.quesel.core.capture.TileAction
 import org.quesel.core.capture.TriggerOpen
-import org.quesel.core.net.ImageProvider
 import org.quesel.core.net.Policy
-import org.quesel.core.net.TextEngine
 import org.quesel.core.net.Translator
 import org.quesel.core.settings.AfterSelection
 import org.quesel.core.settings.BubbleStyle
@@ -22,6 +20,7 @@ import org.quesel.core.settings.ScreenAction
 import org.quesel.core.settings.ThemeBackground
 import org.quesel.core.settings.ThemeColor
 import org.quesel.core.settings.ThemeMode
+import org.quesel.core.ui.ProviderLook
 
 /**
  * Independent verification that the string forms of the typed settings still match the values
@@ -78,8 +77,7 @@ class XmlStoredValuesVerifyTest {
         assertEquals(enumValues("after_select_values"), AfterSelection.entries.map { it.wire }.toSet())
         assertEquals(enumValues("screen_button_values"), ScreenAction.entries.map { it.id }.toSet())
         assertEquals(enumValues("edge_open_values"), TriggerOpen.entries.map { it.wire }.toSet())
-        assertEquals(enumValues("text_engine_values"), TextEngine.entries.map { it.id }.toSet())
-        assertEquals(enumValues("image_engine_values"), ImageProvider.entries.map { it.id }.toSet())
+        assertEquals(enumValues("provider_look_values"), ProviderLook.entries.map { it.wire }.toSet())
         assertEquals(enumValues("tr_engine_values"), Translator.entries.map { it.id }.toSet())
 
         val fallbacks = enumValues("tr_fallback_values")
@@ -111,8 +109,7 @@ class XmlStoredValuesVerifyTest {
         assertEquals(TileAction.SELECT.id, default("tile_1_action"))
         assertEquals(TileAction.TEXT.id, default("tile_2_action"))
         assertEquals(TileAction.TRANSLATE.id, default("tile_3_action"))
-        assertEquals(TextEngine.DUCKDUCKGO.id, default("text_engine"))
-        assertEquals(ImageProvider.GOOGLE.id, default("image_engine"))
+        assertEquals(ProviderLook.BOTH.wire, default("provider_look"))
         assertEquals(Translator.LOCAL.id, default("translate_engine"))
         assertEquals("none", default("translate_fallback"))
 

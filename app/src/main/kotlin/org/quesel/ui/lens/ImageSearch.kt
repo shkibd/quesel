@@ -12,6 +12,7 @@ import org.quesel.net.BlockedException
 import org.quesel.net.ConsentNeeded
 import org.quesel.net.Engines
 import org.quesel.net.Net
+import org.quesel.net.SearchList
 import org.quesel.ui.LensActivity
 import java.util.concurrent.CancellationException
 
@@ -52,17 +53,17 @@ internal class ImageSearch(private val activity: LensActivity) {
             activity.fail(BlockedException(activity.getString(R.string.ov_image_search_disabled))) {}
             return
         }
-        val engines = Engines.imageOrder.filter { it != "custom" || Prefs.imageCustomUrl.isNotBlank() }
-        panel.showWeb(ResultKind.IMAGE, engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, engine) { e ->
+        val providers = SearchList.IMAGE.offered(engine)
+        val engines = providers.map { it.first }
+        val name = SearchList.IMAGE.name(engine)
+        panel.showWeb(ResultKind.IMAGE, providers, engine) { e ->
             run(request, e, q, picked = true)
         }
         // Warm the cookie store off the main thread for the picked provider's stored consent choice.
         cookieUrl(engine)?.let { u -> org.quesel.App.io.execute { org.quesel.ui.Web.warmCookies(u) } }
-        // An engine that is not set up must fail, not hand the image to the next provider.
+        // A service that is gone must fail, not hand the image to the next one.
         if (engine !in engines) {
-            val name = Engines.IMAGE_NAMES[engine] ?: engine
-            panel.webError(IllegalStateException(if (engine == "custom") activity.getString(R.string.ov_custom_endpoint_not_set)
-                else activity.getString(R.string.ov_provider_unavailable, name))) {}
+            panel.webError(IllegalStateException(activity.getString(R.string.ov_image_service_missing))) {}
             return
         }
         // Only the next provider, only when the user left the provider to the settings and asked
@@ -71,8 +72,8 @@ internal class ImageSearch(private val activity: LensActivity) {
         val tried = listOfNotNull(engine, fallback)
         var consentEngine: String? = null
         val what = if (many) activity.resources.getQuantityString(R.plurals.ov_areas, rects.size, rects.size) else activity.getString(R.string.ov_the_selection)
-        activity.workGuarded(if (q.isBlank()) activity.getString(R.string.ov_uploading_to, what, Engines.IMAGE_NAMES[engine])
-                else activity.getString(R.string.ov_searching_provider, Engines.IMAGE_NAMES[engine], what, q.take(40)), { cancellation ->
+        activity.workGuarded(if (q.isBlank()) activity.getString(R.string.ov_uploading_to, what, name)
+                else activity.getString(R.string.ov_searching_provider, name, what, q.take(40)), { cancellation ->
             if (cancellation.isCancelled()) throw CancellationException("image search superseded")
             val jpeg = when (payload) {
                 ImageSearchPayload.WholeScreen -> frames.selectionJpeg(null)
@@ -103,12 +104,12 @@ internal class ImageSearch(private val activity: LensActivity) {
                 activity.recordHistory(if (q.isBlank()) HistoryKind.IMAGE else HistoryKind.IMAGE_TEXT,
                     e, if (many && q.isBlank()) activity.resources.getQuantityString(R.plurals.ov_areas, rects.size, rects.size) else q,
                     url = Engines.withQuery(e, url, q), thumb = thumb)
-                activity.renderer.answered(activity.getString(R.string.ov_sent_notice, Engines.IMAGE_NAMES[e], Formatter.formatShortFileSize(activity, size)))
-                if (q.isNotBlank() && !Engines.takesQuery(e)) activity.notify(activity.getString(R.string.ov_no_words, Engines.IMAGE_NAMES[e]))
+                activity.renderer.answered(activity.getString(R.string.ov_sent_notice, SearchList.IMAGE.name(e), Formatter.formatShortFileSize(activity, size)))
+                if (q.isNotBlank() && !Engines.takesQuery(e)) activity.notify(activity.getString(R.string.ov_no_words, SearchList.IMAGE.name(e)))
                 if (Prefs.resultsInBrowser) { panel.closeWeb(); activity.actions.browserTab(Engines.withQuery(e, url, q)) }
                 else {
                     val pageUrl = Engines.withQuery(e, url, q)
-                    panel.setPage(ResultKind.IMAGE, engines.map { it to Engines.IMAGE_NAMES.getValue(it) }, e, pageUrl, owner) { x ->
+                    panel.setPage(ResultKind.IMAGE, providers, e, pageUrl, owner) { x ->
                         when {
                             request is ImageSearchRequest.WholeScreen -> run(ImageSearchRequest.WholeScreen, x, q, picked = true)
                             request is ImageSearchRequest.EnabledAreas && many -> run(ImageSearchRequest.EnabledAreas, x, q, picked = true)
@@ -137,7 +138,6 @@ internal class ImageSearch(private val activity: LensActivity) {
         ImageProvider.BING -> "https://www.bing.com"
         ImageProvider.YANDEX -> "https://yandex.com"
         ImageProvider.TINEYE -> "https://tineye.com"
-        ImageProvider.CUSTOM -> Prefs.imageCustomUrl.takeIf { it.isNotBlank() }
-        null -> null
+        ImageProvider.CUSTOM, null -> SearchList.IMAGE.own(engine)?.url
     }
 }

@@ -109,8 +109,8 @@ private fun SelectionController.showResults(a: SelectionAreas.Area) {
         }
     }
     a.panel.page?.let { p ->
-        // A custom endpoint has no page: show its provider row above the restored answer card.
-        if (p.kind == ResultKind.CHAT && p.url.isEmpty()) activity.panel.chatPanel(p.current, p.providers, p.pick)
+        // Cards have no page: only the provider row goes above the restored ones.
+        if (p.url.isEmpty()) activity.panel.cardPanel(p.kind, p.current, p.providers, p.pick)
         else { activity.panel.showWeb(p.kind, p.providers, p.current, p.pick); activity.panel.loadWeb(p.url) }
     }
 }
