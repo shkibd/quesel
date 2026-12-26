@@ -30,4 +30,12 @@ class DeepLTargetTest {
         assertEquals("ZH", DeepLTarget.target("zh", "CN"))
         assertEquals("JA", DeepLTarget.target("ja", "JP"))
     }
+
+    @Test
+    fun aSourceDeepLDoesNotKnowIsLeftToDeepL() {
+        assertEquals("PL", DeepLTarget.source("pl"))
+        assertEquals("NB", DeepLTarget.source("no"))
+        assertEquals(null, DeepLTarget.source("ms"))
+        assertEquals(null, DeepLTarget.source(null))
+    }
 }

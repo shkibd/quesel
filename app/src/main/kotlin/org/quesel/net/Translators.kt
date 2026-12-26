@@ -68,7 +68,7 @@ private object DeepL : CloudTranslator {
         return TranslateBatches.deepl(texts).flatMap { batch ->
             if (cancelled()) throw CancellationException("translation cancelled")
             val body = JSONObject().put("text", JSONArray(batch)).put("target_lang", targetLang)
-            source?.let { body.put("source_lang", it.uppercase()) }
+            DeepLTarget.source(source)?.let { body.put("source_lang", it) }
             val r = Net.request(Feature.TRANSLATE, "https://$host/v2/translate", "POST",
                 mapOf("Authorization" to "DeepL-Auth-Key $k"), body.toString().toByteArray(), "application/json", 1 shl 20)
             if (r.code != 200) throw HttpException(r.code, r.body)

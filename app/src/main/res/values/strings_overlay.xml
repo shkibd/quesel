@@ -257,8 +257,10 @@
     <!-- Online text recognition: the API answered without any texts. -->
     <string name="ov_cloud_vision_empty">Cloud Vision returned an empty response.</string>
     <!-- The panel's data icon -->
+    <string name="ov_server_reason">The service answered: %1$s (HTTP %2$d)</string>
     <string name="ov_data_title">Data used by this overlay</string>
     <string name="ov_data_used">Data used: %1$s sent, %2$s received</string>
+    <string name="ov_data_none">Nothing was sent or received</string>
     <string name="ov_data_sent">%1$s sent</string>
     <string name="ov_data_received">%1$s received</string>
     <string name="ov_data_answer">Last answer: %1$s</string>

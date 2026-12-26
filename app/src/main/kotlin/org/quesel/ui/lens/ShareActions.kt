@@ -17,7 +17,9 @@ import org.quesel.core.net.WebLinks
 import org.quesel.history.HistoryStore
 import org.quesel.ml.Code
 import org.quesel.ml.NeedsModelException
+import org.quesel.core.net.ServerReason
 import org.quesel.net.BlockedException
+import org.quesel.net.HttpException
 import org.quesel.ui.EntityFinder
 import org.quesel.ui.Haptics
 import org.quesel.ui.LensActivity
@@ -183,6 +185,8 @@ class ShareActions(private val activity: LensActivity) {
         when (e) {
             is NeedsModelException -> activity.downloadPrompt(e.packIds, e.message ?: activity.getString(R.string.ov_download_needed), retry)
             is BlockedException -> renderer.card(e.message ?: activity.getString(R.string.ov_blocked), activity.getString(R.string.ov_settings)) { activity.openSettings() }
+            is HttpException -> renderer.card(ServerReason.of(e.body)?.let { activity.getString(R.string.ov_server_reason, it, e.code) }
+                ?: e.message ?: e.javaClass.simpleName, activity.getString(R.string.ov_retry), retry)
             else -> renderer.card(e.message ?: e.javaClass.simpleName, activity.getString(R.string.ov_retry), retry)
         }
         activity.panel.raise()
