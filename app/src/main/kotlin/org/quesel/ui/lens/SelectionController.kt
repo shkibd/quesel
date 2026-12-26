@@ -258,8 +258,10 @@ class SelectionController(internal val activity: LensActivity) {
     /** The answer path lives next door; it owns the selection's read. */
     internal lateinit var answers: SelectionAnswer
 
-    fun onSelection(r: RectF, action: SelectionAction = Prefs.afterSelection, after: (() -> Unit)? = null, plan: TranslationPlan? = null) =
+    fun onSelection(r: RectF, action: SelectionAction = Prefs.afterSelection, after: (() -> Unit)? = null, plan: TranslationPlan? = null) {
+        WebWarm.start()
         answers.onSelection(r, action, after, plan)
+    }
 
     private fun panelOpen() = (panel.state is PanelState.Sheet || panel.showingResults) &&
         activity.sheet.state != BottomSheetBehavior.STATE_COLLAPSED

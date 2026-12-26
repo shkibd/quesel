@@ -8,6 +8,7 @@ import org.quesel.core.net.Feature
 import org.quesel.core.net.ImageProvider
 import org.quesel.core.net.OwnSearch
 import org.quesel.core.net.ProviderUrls
+import org.quesel.core.net.ResultSite
 import org.quesel.runSafely
 import java.io.IOException
 
@@ -37,21 +38,42 @@ private object Bing : ImageUpload {
         val r = Net.request(Feature.IMAGE, "https://www.bing.com/images/search?view=detailv2&iss=sbiupload&FORM=SBIHMP",
             "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
         // The result page must be Bing's own: the redirect opens in the WebView or the browser.
-        return r.location?.takeIf { r.code in 300..399 && "insightsToken" in it && ProviderUrls.isBingResult(it) }
+        val page = r.location?.takeIf { r.code in 300..399 && "insightsToken" in it && ProviderUrls.isBingResult(it) }
             ?: throw IOException(App.instance.getString(R.string.net_bing_rejected))
+        return following(page) ?: page
     }
+
+    /**
+     * Where [page] leads once Bing has made out what the picture shows. The browser would be sent
+     * there too, but only after opening a connection of its own; the one of the upload still stands.
+     */
+    private fun following(page: String): String? = runSafely { Net.request(Feature.IMAGE, page, maxBytes = 512 shl 10) }.getOrNull()
+        ?.takeIf { it.code in 300..399 }?.location?.takeIf { ResultSite.of(it) == ResultSite.BING }
 }
 
 private object Yandex : ImageUpload {
     override fun upload(jpeg: ByteArray, cookies: (String) -> String?, setCookies: (String, List<String>?) -> Unit): String {
+        val id = quick(jpeg) ?: whole(jpeg)
+        // The page for phones, which the site would send this browser to anyway, a round trip later.
+        return "https://yandex.com/images/touch/search?rpt=imageview&cbir_id=${Engines.enc(id)}"
+    }
+
+    /** The upload the site's own pages use: it only stores the picture, in a third of the time. */
+    private fun quick(jpeg: ByteArray): String? {
+        val url = "https://yandex.com/images-apphost/image-download?cbird=111&images_avatars_size=preview&images_avatars_namespace=images-cbir"
+        val r = Net.request(Feature.IMAGE, url, "POST", body = jpeg, contentType = "image/jpeg", maxBytes = 256 shl 10)
+        return runSafely { JSONObject(r.text).getString("cbir_id") }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    /** The upload of the search form, for when the site changes the other one: it also searches before it answers. */
+    private fun whole(jpeg: ByteArray): String {
         val mp = Multipart().file("upfile", "image.jpg", "image/jpeg", jpeg)
         val req = Engines.enc("""{"blocks":[{"block":"b-page_type_search-by-image__link"}]}""")
         val r = Net.request(Feature.IMAGE, "https://yandex.com/images/search?rpt=imageview&format=json&request=$req",
             "POST", body = mp.build(), contentType = mp.contentType, maxBytes = 256 shl 10)
-        val id = runSafely {
+        return runSafely {
             JSONObject(r.text).getJSONArray("blocks").getJSONObject(0).getJSONObject("params").getString("cbirId")
         }.getOrNull() ?: throw IOException(App.instance.getString(R.string.net_yandex_rejected, r.code))
-        return "https://yandex.com/images/search?rpt=imageview&cbir_id=${Engines.enc(id)}"
     }
 }
 

@@ -22,6 +22,7 @@ import org.quesel.core.net.ChatProgress
 import org.quesel.core.net.Feature
 import org.quesel.core.net.PageResults
 import org.quesel.core.net.PageTab
+import org.quesel.core.net.ReadPace
 import org.quesel.core.net.ResultSite
 import org.quesel.runSafely
 import org.quesel.ui.LensActivity
@@ -53,6 +54,8 @@ internal class NativeResults(private val activity: LensActivity, private val pan
     private var asked = false
     /** Since when the site shows something else than results, 0: it does not. */
     private var otherAt = 0L
+    /** How long the last read took, in ms. */
+    private var cost = 0L
     /** The pages before this one, when the user asked for more results. */
     private var earlier: PageResults? = null
     /** The conversation, while AI Mode is shown. */
@@ -148,13 +151,15 @@ internal class NativeResults(private val activity: LensActivity, private val pan
     }
 
     private fun poll(work: Work, startedAt: Long, readyAt: Long) {
-        work.postDelayed(if (shown == null || writing) POLL_MS else SETTLE_MS) {
+        work.postDelayed(ReadPace.next(ReadPace.phase(shown != null, loaded = readyAt > 0, writing, elsewhere = otherAt != 0L), cost)) {
             val web = panel.web ?: return@postDelayed hide()
             val site = site ?: return@postDelayed
             // Anywhere else on the site is a question of its own: a consent page, a check for robots.
             val here = site.isResults(web.url.orEmpty())
+            val from = SystemClock.elapsedRealtime()
             web.evaluateJavascript(pageReader(site)) { json ->
                 if (work.isCancelled) return@evaluateJavascript
+                cost = SystemClock.elapsedRealtime() - from
                 App.work.execute {
                     val page = PageResults.parse(json.orEmpty(), site)?.let { if (here) it else it.copy(isResults = false) }
                     App.ui { if (!work.isCancelled) take(page, work, startedAt, readyAt) }
@@ -169,8 +174,7 @@ internal class NativeResults(private val activity: LensActivity, private val pan
         if (otherAt != 0L && page?.isResults == true) { otherAt = 0L; if (shown == null && earlier == null) waiting(null) }
         val readyAt = if (before == 0L && page?.ready == true) now else before
         val settled = readyAt > 0 && now - readyAt > SETTLED_MS
-        // The first pictures get their thumbnails last: shown without them, the list would jump.
-        val complete = page != null && page.results.size >= ENOUGH && (page.pending == 0 || now - startedAt > PENDING_MS)
+        val complete = page != null && ReadPace.complete(page.results.size, page.pending, now - startedAt, if (readyAt > 0) now - readyAt else null)
         if (page != null && page.isResults && (complete || (settled && (page.results.isNotEmpty() || page.overview != null)))) show(page)
         when {
             // The written answer often comes after the results.
@@ -373,9 +377,6 @@ internal class NativeResults(private val activity: LensActivity, private val pan
     private fun host(): ViewGroup = activity.findViewById(R.id.web_host)
 
     private companion object {
-        const val POLL_MS = 300L
-        /** Between reads once something is shown. */
-        const val SETTLE_MS = 1_200L
         /** After the page finished loading, what comes late has come. */
         const val SETTLED_MS = 5_000L
         /** A page that shows nothing readable for so long is shown itself. */
@@ -384,13 +385,10 @@ internal class NativeResults(private val activity: LensActivity, private val pan
         const val WRITTEN_MS = 30_000L
         /** A loaded page without a single result is not going to get one. */
         const val NOTHING_MS = 1_000L
-        const val PENDING_MS = 6_000L
         /** A page on the way to the results moves on within this. */
         const val OTHER_MS = 2_500L
         /** A site's own test of the browser that takes longer than this needs the user. */
         const val CHECK_MS = 90_000L
-        /** Fewer results may be a page that is still being written. */
-        const val ENOUGH = 4
         const val COLUMN_DP = 200
         /** A short question with the line that waits for its answer. */
         const val QUESTION_DP = 88
