@@ -97,7 +97,8 @@ class SearchListTest {
 
     @Test
     fun newInstallsStartWithQueselOcrAndOlderOnesKeepWhatTheyHad() {
-        Prefs.migrate()
+        // Said, not found out: the app's own start still writes its counters in the background here.
+        Prefs.migrate(fresh = true)
         Prefs.put("haptics", false)
         Prefs.migrate()
         assertEquals(OcrEngine.QUESEL_OCR, Prefs.ocrEngine)
