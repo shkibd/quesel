@@ -47,6 +47,10 @@ class LiveScreen<T> {
     /** The cells that are being read, or null, and how many there were. */
     private var job: BooleanArray? = null
     private var jobSize = 0
+    /** Everything in the areas that are being read, also what was not new there. */
+    private var looked = BooleanArray(0)
+    /** Where texts were that this reading replaced or did not find again. */
+    private var unread = BooleanArray(0)
     /** What happened since the frame that is being read. */
     private val since = ArrayList<ScreenChange>()
     private val restless = Restless()
@@ -57,10 +61,15 @@ class LiveScreen<T> {
 
     fun changed(c: ScreenChange) {
         restless.add(c)
-        blocks = carried(blocks, c)
+        val old = blocks
+        blocks = carried(old, c)
         todo = c.carried(todo, news = true)
         job = job?.let { c.carried(it, news = false) }
+        looked = c.carried(looked, news = false); unread = c.carried(unread, news = false)
         if (job != null) since += c
+        // A title bar that was read in one with the page below it: the text went one way, and what
+        // stayed behind looks like nothing new although no text is there any more.
+        c.reopen(todo, c.carried(c.within(old.map { it.box }), news = false), blocks.map { it.box })
         now = c
     }
 
@@ -75,7 +84,7 @@ class LiveScreen<T> {
         restless.read(areas, time)
         blocks = blocks.map { b -> if (b.state == State.WANTED && areas.any { (b.shown ?: b.box).let { s -> it.contains(s.centerX, s.centerY) } }) b.to(State.READING) else b }
         val taken = c.take(todo, areas)
-        job = taken; jobSize = taken.count { it }; since.clear()
+        job = taken; jobSize = taken.count { it }; looked = c.within(areas); unread = BooleanArray(taken.size); since.clear()
         return Job(areas, blocks.filter { it.state == State.KNOWN }.map { it.box })
     }
 
@@ -85,15 +94,23 @@ class LiveScreen<T> {
         var here = found
         for (c in since) here = carried(here, c)
         val new = here.filter { b -> blocks.none { it.state == State.KNOWN && Areas.covered(b.box, it.box) > HALF } }
-        blocks = blocks.filterNot { old -> old.state != State.KNOWN && new.any { Areas.covered(old.box, it.box) > HALF || Areas.covered(it.box, old.box) > HALF } } + new
+        val (replaced, stay) = blocks.partition { old -> old.state != State.KNOWN && new.any { Areas.covered(old.box, it.box) > HALF || Areas.covered(it.box, old.box) > HALF } }
+        blocks = stay + new
+        gone(replaced.map { it.box })
     }
 
     /** Everything that was found is added: what was read again and not found is gone. */
     fun done() {
         if (job == null) return
-        blocks = blocks.filter { it.state != State.READING }
+        val (lost, found) = blocks.partition { it.state == State.READING }
+        blocks = found
+        gone(lost.map { it.box })
+        // A text that was read again in part, the rest under a bar or off the screen then, leaves the rest to be read.
+        now?.reopen(todo, BooleanArray(unread.size) { unread[it] && !looked[it] }, blocks.map { it.box })
         job = null; since.clear()
     }
+
+    private fun gone(places: List<Box>) { now?.within(places)?.let { for (i in it.indices) if (it[i]) unread[i] = true } }
 
     /** The reading ended without an answer: its places wait for the next one, or are given up. */
     fun failed(retry: Boolean) {

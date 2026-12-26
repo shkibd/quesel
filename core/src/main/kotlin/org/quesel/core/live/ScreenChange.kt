@@ -124,6 +124,22 @@ class ScreenChange private constructor(
         }
     }
 
+    /** The cells inside [boxes]. */
+    fun within(boxes: List<Box>): BooleanArray = BooleanArray(inked.size).also { out -> for (b in boxes) cells(b) { i -> out[i] = true } }
+
+    /**
+     * Opens in [open] what is to be seen in [cells] outside of [known], when it is as high as a line
+     * of text: the edges of letters and what is left of a line under a bar are not worth reading.
+     */
+    fun reopen(open: BooleanArray, cells: BooleanArray, known: List<Box>) {
+        val left = BooleanArray(inked.size) { cells[it] && inked[it] }
+        for (b in known) cells(b.wider()) { i -> left[i] = false }
+        for (i in left.indices) if (left[i] && (left.getOrElse(i - cols) { false } || left.getOrElse(i + cols) { false })) open[i] = true
+    }
+
+    /** A letter's edge reaches into the next cell. */
+    private fun Box.wider() = Box(left - CELL, top - CELL / 2, right + CELL, bottom + CELL / 2)
+
     /** Takes the cells in [areas] out of [open]. */
     fun take(open: BooleanArray, areas: List<Box>): BooleanArray {
         val out = BooleanArray(open.size)
@@ -138,8 +154,7 @@ class ScreenChange private constructor(
     fun inkIn(areas: List<Box>, known: List<Box>, plain: Boolean): List<Box> {
         val open = BooleanArray(inked.size)
         for (b in areas) cells(b) { i -> open[i] = inked[i] }
-        // A letter's edge reaches into the next cell.
-        for (b in known) cells(Box(b.left - CELL, b.top - CELL / 2, b.right + CELL, b.bottom + CELL / 2)) { i -> open[i] = false }
+        for (b in known) cells(b.wider()) { i -> open[i] = false }
         return Areas.joined(clusters(open).filter { it.size >= FEW && !(plain && it.mark) }.map { it.box })
     }
 

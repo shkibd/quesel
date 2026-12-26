@@ -289,4 +289,28 @@ class LiveScreenTest {
         assertEquals(1, ScreenChange.first(long.sight()).bands(all, 200f).size)
         assertEquals(1, c.bands(Box(0f, 30f, width.toFloat(), 300f), 200f).size)
     }
+
+    @Test fun aBarReadInOneWithThePageIsReadAgainWhenThePageScrolls() {
+        val s = LiveScreen<String>()
+        s.changed(ScreenChange.first(page(0).sight()))
+        assertNotNull(s.next(0))
+        s.add((2 until 9).map { paragraph(it, 0) } + LiveScreen.Block(Box(16f, 8f, 256f, 132f), 14f, "bar and page")); s.done()
+        s.changed(ScreenChange.between(page(0).sight(), page(66).sight()))
+        val areas = s.next(5000).sure().areas
+        assertTrue("$areas", areas.any { it.contains(100f, 17f) })
+        s.add(listOf(LiveScreen.Block(Box(16f, 8f, 256f, 26f), 14f, "bar"), paragraph(9, 66), paragraph(1, 66))); s.done()
+        assertNull("once is enough", s.next(9000))
+    }
+
+    @Test fun whatWasNotThereWhenATextWasReadAgainIsReadLater() {
+        val s = known()
+        // Only the first line of a paragraph is found again in the new reading's place.
+        s.changed(ScreenChange.between(page(0).sight(), page(14).sight()))
+        val job = s.next(5000).sure()
+        assertTrue("${job.areas}", job.areas.any { it.contains(100f, 48f) })
+        s.add(listOf(LiveScreen.Block(Box(16f, 44f, 256f, 60f), 14f, "second line"))); s.done()
+        // Back at the top all of the paragraph is there again.
+        s.changed(ScreenChange.between(page(14).sight(), page(0).sight()))
+        assertTrue(s.next(9000).sure().areas.any { it.contains(100f, 48f) })
+    }
 }
