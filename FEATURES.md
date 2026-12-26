@@ -105,6 +105,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Read the screen in advance** | on, off | on |
 | **Words ready to tap** | on, off | on |
 | **Smart selection on tap** | on, off | on |
+| **Smart selection on circles** | on, off | on |
 | **Glow objects when the overlay opens** | on, off | on |
 | **Search objects without their background** | on, off | off |
 | **Find QR codes and barcodes** | on, off | on |
@@ -112,7 +113,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 
 - **Use the apps' own text**: exact accessibility text at capture, on device; text in pictures is still read with OCR. **Read the screen in advance**: whole-screen OCR on open, using extra battery.
 - **Words ready to tap**: once read, words can be selected on the frozen screen without opening **Text**: tap one, or hold it and drag for more. Nothing is highlighted; **Text** still highlights every word, at once because the reading is done. A drag still circles, and a tap beside the words still selects the object there. Needs **Read the screen in advance**.
-- **Smart selection on tap**: object under the finger instead of a square, with fallback; the object model is a one-time download. **Glow objects when the overlay opens** needs the same model and works after the screen has been read; on a screen without pictures it does nothing. **Search objects without their background** is the starting choice for **Object only**. **Find QR codes and barcodes**: scans and outlines codes on open.
+- **Smart selection on tap**: object under the finger instead of a square, with fallback; the object model is a one-time download. **Smart selection on circles**: a circle drawn around one object selects exactly that object; around several things, a scene or text it stays as drawn. **Glow objects when the overlay opens** needs the same model and works after the screen has been read; on a screen without pictures it does nothing. **Search objects without their background** is the starting choice for **Object only**. **Find QR codes and barcodes**: scans and outlines codes on open.
 - **Use Android's text classifier**: selected text goes to the platform classifier (Android System Intelligence on phones with Google services, otherwise the maker's service) for extra date and address chips; off keeps text inside Quesel, with only its own patterns. Language identification never uses it.
 ### Codes and detected details
 - Formats: QR Code, Data Matrix, Aztec, PDF417, EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39 and ITF.
@@ -211,17 +212,15 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Show result pages** | In the overlay, In the browser (Custom Tab; half height in Chrome-based browsers) | In the overlay |
 | **Strict in-app site allowlist** | on, off | off |
 | **Block ads and trackers** | on, off | on |
-| **Add a preset list** | opens the preset list page | — |
-| **Your blocklist URLs** | one URL per line | empty |
+| **Blocklists** | opens the list page: four known lists and your own, each on or off | none on |
 | **Extra hosts to block** | one host or rule per line | empty |
-| **Update lists** | action | — |
 | **Remember search site choices** | on, off | on |
 | **Clear search site data** | action | — |
 
 - **Strict in-app site allowlist** keeps only the explicit search/result hosts (www/lens/translate/consent.google, www.bing.com, Yandex, DuckDuckGo, Brave, Startpage, Ecosia, Qwant, TinEye, Duck.ai, AHA Music and Shazam) and the configured SearXNG/custom endpoints (matched by scheme, host and port) in the in-app WebView; other result links open in the default browser.
 - **Block ads and trackers** applies to in-app result pages only and adds a built-in ad, analytics and tracking host list to the user's lists.
-- **Add a preset list** offers StevenBlack unified hosts (ads, trackers, malware, hosts format, about 80,000 entries), HaGeZi Light (ads, trackers, telemetry, `||host^`), HaGeZi Multi Pro (extended ads, trackers, malware, scams, `||host^`) and OISD small (plain domains), adding its URL and downloading the list.
-- **Your blocklist URLs** accepts hosts files (`0.0.0.0 host`), one host per line and `||host^` rules, and downloads lists only with **Update lists** or a preset, under the Model downloads rule; **Extra hosts to block** takes the same formats, keeps the entries in the settings and blocks the host and subdomains.
+- **Blocklists** offers StevenBlack unified hosts (ads, trackers, malware, hosts format, about 80,000 entries), HaGeZi Light (ads, trackers, telemetry, `||host^`), HaGeZi Multi Pro (extended ads, trackers, malware, scams, `||host^`) and OISD small (plain domains), and takes the addresses of your own lists; ticking a list downloads it, unticking stops using it and deletes its file, and your own lists can also be removed; every row says how many hosts it holds or why its download failed.
+- Lists can be hosts files (`0.0.0.0 host`), one host per line and `||host^` rules; they download only when ticked or with **Update lists** on that page, under the Model downloads rule, and a download that is not allowed says which network setting stops it; **Extra hosts to block** takes the same formats, keeps the entries in the settings and blocks the host and subdomains.
 - **Remember search site choices** keeps first-party cookies and site storage of in-app result pages, cleared when the overlay closes when off; **Clear search site data** deletes them immediately; privacy: the query goes to the chosen provider (SearXNG: the configured instance), in-app pages load provider content and blocked hosts are not requested, and links to other sites open in the default browser.
 
 ## Image search
@@ -355,7 +354,7 @@ In **Overlay**:
 - **Sound search**: a fingerprint of the recording goes to Shazam; the recording itself goes to AHA Music only with **Send clip to AHA**.
 - **Online translation**: the text goes to DeepL, Google Cloud Translation, Microsoft Translator, LibreTranslate or the AI endpoint; the fallback can also send it; Google Translate (web) puts the text in the page URL.
 - **AI assistant**: the selected image or images and the question go to Duck.ai, Ask Brave or the custom endpoint; AI chat pages are third-party pages in the app's WebView.
-- **Blocklists**: the configured list URLs are fetched only with **Update lists** or when a preset is added.
+- **Blocklists**: the configured list URLs are fetched only when a list is ticked or added, or with **Update lists**.
 
 - Network access uses HTTPS, or plain HTTP only for local-network hosts; it sends no cookies of its own and uses a generic browser User-Agent.
 - The in-app WebView disables file and content access, geolocation, camera and microphone grants, pop-up windows, third-party cookies and mixed content; it opts out of WebView metrics and Safe Browsing URL checks; first-party cookies are kept only when **Remember search site choices** is on; page dialogs (alert, confirm, prompt, "Leave this page?") are dismissed unseen unless **Allow page dialogs** is on.

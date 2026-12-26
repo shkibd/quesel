@@ -51,6 +51,9 @@
         <SwitchPreferenceCompat app:key="smart_select" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="@string/set_smart_select"
             app:summary="@string/set_smart_select_summary" />
+        <SwitchPreferenceCompat app:key="circle_objects" app:defaultValue="true" app:iconSpaceReserved="false"
+            app:title="@string/set_circle_objects"
+            app:summary="@string/set_circle_objects_summary" />
         <SwitchPreferenceCompat app:key="mark_objects" app:defaultValue="true" app:iconSpaceReserved="false"
             app:title="@string/set_mark_objects"
             app:summary="@string/set_mark_objects_summary" />

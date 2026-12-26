@@ -24,6 +24,7 @@ import org.quesel.ui.dp
  * A tap: the square is already on screen, and this narrows it to what is under the finger. In
  * order: an object already glowing there, a small picture the app reported, the object the outline
  * networks find, the app's larger picture, a rectangle with straight edges, the square itself.
+ * A circle is narrowed the same way when it was drawn around one object ([circled]).
  */
 internal class TapSelection(private val activity: LensActivity, private val selection: SelectionController) {
     private val lens get() = activity.lens
@@ -48,20 +49,13 @@ internal class TapSelection(private val activity: LensActivity, private val sele
             if (hit >= 0) { areas.areas[hit].on = true; selection.switchArea(hit); return }
         }
         activity.objects.pause()
-        val my = activity.smartGen.next()
         val add = selection.takeAddMode(); lens.addMode = false
-        if (!Prefs.smartSelect) { selection.newSelection(square, add = add); return }
+        if (!Prefs.smartSelect) { activity.smartGen.next(); selection.newSelection(square, add = add); return }
         val f = frames.frame ?: return
         val width = f.width; val height = f.height
-        // The first answer makes the area; a better one replaces its rectangle and runs again.
-        var placed = false
-        fun deliver(t: Target, after: (() -> Unit)? = null) {
-            if (t.rect != square) lens.refineSelection(t.rect)
-            if (placed) selection.editSelection(t.rect, t.outline) else selection.newSelection(t.rect, after, add, t.outline)
-            placed = true
-        }
+        val area = Area(square, add)
         val marked = if (Prefs.markObjects) lens.objectMarks.hit(tapX, tapY) else null
-        if (marked != null) { deliver(around(marked, width, height)); return }
+        if (marked != null) { activity.smartGen.next(); area.place(around(marked, width, height)); return }
 
         // Pictures from this overlay's own capture only; a read that has not arrived yet gives none.
         // A picture covering most of the screen is a window or a container, not the object tapped.
@@ -71,27 +65,61 @@ internal class TapSelection(private val activity: LensActivity, private val sele
         val offer = { Outlines.missing().let { if (it.isNotEmpty()) activity.downloadPrompt(it, activity.getString(R.string.ov_smart_select_model)) { } } }
         // A small picture or icon is exactly the object; no need to spend a model run on it.
         if (picture != null && (!ready || picture.width() * picture.height() < width.toFloat() * height * SMALL_PICTURE)) {
-            deliver(Target(picture), offer); return
+            activity.smartGen.next(); area.place(Target(picture), offer); return
         }
+        search(area, ready, offer) { stopped -> find(tapX, tapY, picture, width, height, stopped) }
+    }
+
+    /**
+     * Selects the circled [region]. It becomes the object it was drawn around, edges included; a
+     * circle around several things, a scene or text stays as it was drawn.
+     */
+    fun circled(region: RectF) {
+        val f = frames.frame
+        if (!Prefs.smartSelect || !Prefs.circleObjects || f == null || !Outlines.ready) { selection.newSelection(region); return }
+        activity.objects.pause()
+        val add = selection.takeAddMode(); lens.addMode = false
+        val circle = Box(region.left, region.top, region.right, region.bottom)
+        search(Area(region, add), wait = true, offer = null) { stopped ->
+            activity.objects.inside(circle, stopped)?.let { around(it, f.width, f.height) }
+        }
+    }
+
+    /** One gesture's area: the first answer makes it, a better one replaces its rectangle and runs again. */
+    private inner class Area(val drawn: RectF, val add: Boolean) {
+        private var placed = false
+        fun place(t: Target, after: (() -> Unit)? = null) {
+            if (t.rect != drawn) lens.refineSelection(t.rect)
+            if (placed) selection.editSelection(t.rect, t.outline) else selection.newSelection(t.rect, after, add, t.outline)
+            placed = true
+        }
+    }
+
+    /**
+     * Runs [find] on a worker and selects what it says. [area] is selected as drawn when it takes
+     * long (never without [wait]) or finds nothing; [offer] runs after the selection was answered.
+     */
+    private fun search(area: Area, wait: Boolean, offer: (() -> Unit)?, find: (stopped: () -> Boolean) -> Target?) {
+        val my = activity.smartGen.next()
         val uploads = uploads()
         var started = false
         // The timeout belongs to the tap's generation: the next tap or the overlay closing
         // removes it, and the worker removes it when the object arrives first.
-        val timeout = if (!ready) null else my.postDelayed(if (uploads) UPLOAD_WAIT_MS else LOCAL_WAIT_MS) {
-            if (!activity.isDestroyed && lens.selection == square) { started = true; deliver(Target(square)) }
+        val timeout = if (!wait) null else my.postDelayed(if (uploads) UPLOAD_WAIT_MS else LOCAL_WAIT_MS) {
+            if (!activity.isDestroyed && lens.selection == area.drawn) { started = true; area.place(Target(area.drawn)) }
         }
         frames.onWork {
             // Of ten rapid taps only the last one runs: the others stop here.
             if (my.isCancelled) return@onWork
-            val result = runSafely { find(tapX, tapY, picture, width, height) { my.isCancelled } }
-            if (BuildConfig.DEBUG && result.isFailure) android.util.Log.w("Quesel", "tap selection failed", result.exceptionOrNull())
+            val result = runSafely { find { my.isCancelled } }
+            if (BuildConfig.DEBUG && result.isFailure) android.util.Log.w("Quesel", "object selection failed", result.exceptionOrNull())
             App.ui {
                 if (my.isCancelled || activity.isDestroyed) return@ui
                 timeout?.let { my.remove(it) }
-                if (lens.selection != square) return@ui
+                if (lens.selection != area.drawn) return@ui
                 val target = result.getOrNull()
-                if (target != null && !(started && uploads)) deliver(target, offer)
-                else if (!started) deliver(Target(square), offer)
+                if (target != null && !(started && uploads)) area.place(target, offer)
+                else if (!started) area.place(Target(area.drawn), offer)
             }
         }
     }

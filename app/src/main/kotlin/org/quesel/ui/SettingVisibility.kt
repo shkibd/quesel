@@ -21,7 +21,7 @@ internal object SettingVisibility {
         for (key in listOf("capture_strength", "capture_grain")) put(key) { Prefs.captureFilter != CaptureFilter.NONE }
         for ((filter, color) in Theming.FILTER_COLORS) put(color.first) { Prefs.captureFilter == filter }
         // These stand or fall with smart selection: without a tap that uses them they are noise.
-        for (key in listOf("mark_objects", "object_alone")) put(key) { Prefs.smartSelect }
+        for (key in listOf("circle_objects", "mark_objects", "object_alone")) put(key) { Prefs.smartSelect }
         put("text_ready") { Prefs.preRead } // there are no words to offer without the read
         put("pull_action") { Prefs.floatingBar } // only the floating bar has the arrow
         put("bubble_system_settings") { Prefs.bubbleStyle == BubbleStyle.SYSTEM }

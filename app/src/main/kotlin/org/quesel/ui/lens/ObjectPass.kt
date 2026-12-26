@@ -7,7 +7,9 @@ import org.quesel.BuildConfig
 import org.quesel.Prefs
 import org.quesel.Work
 import org.quesel.core.capture.CaptureKind
+import org.quesel.core.geom.Box
 import org.quesel.core.geom.Region
+import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.vision.ObjectOutline
 import org.quesel.core.vision.ScreenOutlines
 import org.quesel.ml.Outlines
@@ -131,12 +133,25 @@ internal class ObjectPass(private val activity: LensActivity) {
         return Outlines.onFastCores { ask(x, y) { !stopped() } }
     }
 
-    private fun ask(x: Float, y: Float, wanted: () -> Boolean): ObjectOutline? {
-        screen?.let { s -> return frames.withPixels { img -> Runtime.use { s.at(Outlines.net(), img, x, y, wanted) } } }
+    /** The object that [circle] (frame pixels) was drawn around, or null as for [at]. Worker threads only. */
+    fun inside(circle: Box, stopped: () -> Boolean): ObjectOutline? {
+        if (width == 0 || !Outlines.ready || stopped()) return null
+        return Outlines.onFastCores {
+            around(circle.centerX, circle.centerY) { s, img, left, top ->
+                s.inside(Outlines.net(), img, Box(circle.left - left, circle.top - top, circle.right - left, circle.bottom - top)) { !stopped() }
+            }
+        }
+    }
+
+    private fun ask(x: Float, y: Float, wanted: () -> Boolean): ObjectOutline? =
+        around(x, y) { s, img, left, top -> s.at(Outlines.net(), img, x - left, y - top, wanted) }
+
+    /** Runs [find] on the whole screen, or on the part around ([x], [y]) of an image too long or too wide for the networks. */
+    private fun around(x: Float, y: Float, find: (ScreenOutlines, ArgbImage, Int, Int) -> ObjectOutline?): ObjectOutline? {
+        screen?.let { s -> return frames.withPixels { img -> Runtime.use { find(s, img, 0, 0) } } }
         val part = ScreenOutlines.window(width, height, x, y)
         val img = frames.pixelsFast(Rect(part.left, part.top, part.left + part.width, part.top + part.height))
-        return Runtime.use { ScreenOutlines(img.width, img.height).at(Outlines.net(), img, x - part.left, y - part.top, wanted) }
-            ?.movedBy(part.left, part.top)
+        return Runtime.use { find(ScreenOutlines(img.width, img.height), img, part.left, part.top) }?.movedBy(part.left, part.top)
     }
 
     private fun isWhole(r: Region) = r.width == width && r.height == height

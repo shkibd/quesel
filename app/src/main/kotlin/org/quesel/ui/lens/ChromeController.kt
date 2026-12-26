@@ -298,6 +298,7 @@ class ChromeController(private val activity: LensActivity) {
         }
         search.setOnClickListener { openSearch() }
         search.setNavigationOnClickListener { openSearch() }
+        search.hideHintWithoutRoom()
         search.menu.findItem(R.id.float_search_image)?.setIcon(org.quesel.ui.ScreenButton.icon())
             ?.setTitle(org.quesel.ui.ScreenButton.label())
         search.menu.findItem(R.id.float_search_sound)?.isVisible = Prefs.policy(org.quesel.core.net.Feature.SOUND) != org.quesel.core.net.Policy.OFF
@@ -338,7 +339,7 @@ class ChromeController(private val activity: LensActivity) {
         activity.findViewById<View>(R.id.float_live).setOnClickListener { activity.actions.startLiveTranslate() }
         activity.findViewById<View>(R.id.float_transcribe).setOnClickListener { activity.selection.transcribeScreen() }
 
-        activity.lens.onSelect = { activity.panel.consent.clear(); activity.selection.newSelection(it) }
+        activity.lens.onSelect = { activity.panel.consent.clear(); activity.taps.circled(it) }
         activity.lens.onEdit = { activity.panel.consent.clear(); activity.selection.editSelection(it) }
         activity.lens.onTapSelect = { square, x, y -> activity.panel.consent.clear(); activity.taps.select(square, x, y) }
         // Selected words stay above the panel: the screen moves up with it, as for a circled area.

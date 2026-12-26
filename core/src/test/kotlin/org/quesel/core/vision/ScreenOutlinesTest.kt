@@ -147,6 +147,28 @@ class ScreenOutlinesTest {
     }
 
     @Test
+    fun aCircleTakesTheObjectItWasDrawnAround() {
+        val net = Scripted(listOf(find(thing = 1f, inside = disc(140f, 400f, 60f)), find(thing = 1f, inside = disc(330f, 400f, 60f))))
+        val img = screen()
+        val s = ScreenOutlines(w, h)
+        assertEquals(200f, checkNotNull(s.inside(net, img, Box(60f, 320f, 220f, 480f)) { true }).box.right, 5f)
+        assertNull("both of them", s.inside(net, img, Box(60f, 320f, 410f, 480f)) { true })
+        assertEquals("nothing more to ask", 0, net.encodes)
+    }
+
+    @Test
+    fun aCircleAroundWhatWasNotFoundAsksTheSecondNetworkInPicturesOnly() {
+        val net = Scripted(discs = listOf(floatArrayOf(200f, 500f, 80f)))
+        val around = Box(100f, 400f, 300f, 600f)
+        assertEquals(280f, checkNotNull(ScreenOutlines(w, h).inside(net, screen(), around) { true }).box.right, 5f)
+        assertNull("the circle is over", ScreenOutlines(w, h).inside(net, screen(), around) { false })
+        assertNull("much more than the thing", ScreenOutlines(w, h).inside(net, screen(), Box(0f, 220f, 448f, 780f)) { true })
+        val asked = net.asked
+        assertNull(ScreenOutlines(w, h).inside(net, screen(photo = false), around) { true })
+        assertEquals("text is not a picture", asked, net.asked)
+    }
+
+    @Test
     fun aTapOnAPlainAreaTakesASeparateShapeOnly() {
         val img = screen(photo = false)
         val icon = Scripted(discs = listOf(floatArrayOf(200f, 850f, 40f)))

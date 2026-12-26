@@ -119,6 +119,28 @@ class ScreenOutlines(private val frameW: Int, private val frameH: Int) {
         return found?.let { outline(it, img, net.workers) }
     }
 
+    /**
+     * The object that [circle] (frame pixels) was drawn around, or null when it holds none or
+     * several. The second network is only asked about a picture: a circle around text is common,
+     * and waiting for it there would find nothing.
+     */
+    fun inside(net: OutlineNet, img: ArgbImage, circle: Box, wanted: () -> Boolean): ObjectOutline? {
+        prepare(net, img)
+        val sure = finds.orEmpty().filter { it.share <= MAX_SHARE && it.value >= TAP_VALUE }
+        val pick = CircledObject.pick(circle, sure.map { it.box() })
+        val found = when {
+            pick.index >= 0 -> sure[pick.index]
+            pick.several || !wanted() || !photo(img).pictureAt(circle.centerX / frameW, circle.centerY / frameH) -> null
+            else -> ask(net, img, circle.centerX, circle.centerY)?.takeIf { CircledObject.pick(circle, listOf(it.box())).index == 0 }
+        }
+        return found?.let { outline(it, img, net.workers) }
+    }
+
+    private fun Found.box(): Box {
+        val x = frameW.toFloat() / mask.width; val y = frameH.toFloat() / mask.height
+        return Box(mask.left * x, mask.top * y, mask.right * x, mask.bottom * y)
+    }
+
     private fun Found.covers(x: Float, y: Float) = mask[(x * mask.width / frameW).toInt(), (y * mask.height / frameH).toInt()]
 
     private fun ask(net: OutlineNet, img: ArgbImage, x: Float, y: Float): Found? {
