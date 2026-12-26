@@ -2,7 +2,7 @@
 <!-- AI Mode is at work: below the answer it is writing, or in the place of one that has not begun. -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/google_working_text"
+    android:id="@+id/found_working_text"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginHorizontal="4dp"

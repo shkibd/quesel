@@ -16,11 +16,11 @@ import org.quesel.net.Net
 import org.quesel.runSafely
 
 /**
- * Thumbnails of a result list. Most arrive inside the page; the others are fetched from Google's
- * picture servers when their row comes into view, without cookies and under the image search's
- * network rules. Kept in memory only. Main thread, except for the reads themselves.
+ * Thumbnails of a result list. Some arrive inside the page; the others are fetched from the search
+ * site's own picture servers when their row comes into view, without cookies and under the network
+ * rules of the [feature] that searches. Kept in memory only. Main thread, except for the reads themselves.
  */
-internal class ResultPictures(context: Context) {
+internal class ResultPictures(context: Context, private val feature: () -> Feature) {
     private val cache = object : LruCache<String, Bitmap>(CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
@@ -30,27 +30,28 @@ internal class ResultPictures(context: Context) {
 
     /** Puts the picture at [url] into [view], unless the row shows something else by then; "" clears it. */
     fun show(view: ImageView, url: String) {
-        view.setTag(R.id.google_image, url)
+        view.setTag(R.id.found_image, url)
         view.setImageBitmap(cache.get(url))
         if (url.isEmpty() || cache.get(url) != null) return
         waiting[url]?.let { it += view; return }
         waiting[url] = arrayListOf(view)
         val inPage = url.startsWith("data:")
+        val feature = feature()
         (if (inPage) App.work else App.io).execute {
             // Without the picture the row still has its title: an unreadable one stays empty.
-            val picture = runSafely { decode(if (inPage) Base64.decode(url.substringAfter(','), Base64.DEFAULT) else fetch(url)) }.getOrNull()
+            val picture = runSafely { decode(if (inPage) Base64.decode(url.substringAfter(','), Base64.DEFAULT) else fetch(url, feature)) }.getOrNull()
             App.ui {
                 val views = waiting.remove(url) ?: return@ui // cleared meanwhile
                 if (picture == null) return@ui
                 cache.put(url, picture)
-                for (v in views) if (v.getTag(R.id.google_image) == url) v.setImageBitmap(picture)
+                for (v in views) if (v.getTag(R.id.found_image) == url) v.setImageBitmap(picture)
             }
         }
     }
 
     fun clear() { waiting.clear(); cache.evictAll() }
 
-    private fun fetch(url: String): ByteArray = Net.request(Feature.IMAGE, url, maxBytes = MAX_BYTES).let { if (it.code == 200) it.body else ByteArray(0) }
+    private fun fetch(url: String, feature: Feature): ByteArray = Net.request(feature, url, maxBytes = MAX_BYTES).let { if (it.code == 200) it.body else ByteArray(0) }
 
     private fun decode(bytes: ByteArray): Bitmap? {
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }

@@ -16,7 +16,7 @@
         android:paddingVertical="16dp">
 
         <TextView
-            android:id="@+id/google_overview_title"
+            android:id="@+id/found_overview_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:accessibilityHeading="true"
@@ -29,7 +29,7 @@
             app:drawableTint="?attr/colorPrimary" />
 
         <TextView
-            android:id="@+id/google_overview_text"
+            android:id="@+id/found_overview_text"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -39,12 +39,12 @@
             android:textColor="?attr/colorOnSurface" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/google_overview_more"
+            android:id="@+id/found_overview_more"
             style="?attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:text="@string/ov_google_more"
+            android:text="@string/ov_found_more"
             android:visibility="gone" />
 
         <HorizontalScrollView
@@ -56,14 +56,14 @@
             android:scrollbars="none">
 
             <LinearLayout
-                android:id="@+id/google_sources"
+                android:id="@+id/found_sources"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal" />
         </HorizontalScrollView>
 
         <TextView
-            android:id="@+id/google_overview_note"
+            android:id="@+id/found_overview_note"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"

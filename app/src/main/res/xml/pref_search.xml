@@ -21,9 +21,6 @@
         <SwitchPreferenceCompat app:key="image_fallback_on" app:defaultValue="false" app:iconSpaceReserved="false"
             app:title="@string/set_image_fallback"
             app:summary="@string/set_image_fallback_summary" />
-        <SwitchPreferenceCompat app:key="google_native" app:defaultValue="false" app:iconSpaceReserved="false"
-            app:title="@string/set_google_native"
-            app:summary="@string/set_google_native_summary" />
         <EditTextPreference app:key="image_custom_url" app:iconSpaceReserved="false" app:title="@string/set_custom_image_url"
             app:summary="@string/set_custom_image_url_summary" />
         <EditTextPreference app:key="image_custom_field" app:defaultValue="image" app:iconSpaceReserved="false"
@@ -38,6 +35,9 @@
     <PreferenceCategory app:title="@string/set_result_pages" app:iconSpaceReserved="false">
         <ListPreference app:key="results_in" app:defaultValue="app" app:entries="@array/results_in_names" app:entryValues="@array/results_in_values"
             app:iconSpaceReserved="false" app:title="@string/set_show_result_pages" app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat app:key="google_native" app:defaultValue="false" app:iconSpaceReserved="false"
+            app:title="@string/set_native_results"
+            app:summary="@string/set_native_results_summary" />
         <SwitchPreferenceCompat app:key="strict_web_hosts" app:defaultValue="false" app:iconSpaceReserved="false"
             app:title="@string/set_strict_web_hosts" app:summary="@string/set_strict_web_hosts_summary" />
         <SwitchPreferenceCompat app:key="web_block" app:defaultValue="true" app:iconSpaceReserved="false"

@@ -1,39 +1,15 @@
 package org.quesel.ui.lens
 
-/** Marks the page being left, so a read that comes before the next page does not take it for the new one. */
-internal const val GOOGLE_PAGE_OLD = "window.__queselOld = true"
-
 /**
- * Reads a Google result page into the object [org.quesel.core.net.PageResults] parses. It changes
- * nothing on the page and sends nothing. Google's class names change all the time, so it goes by
- * what has a meaning: roles, headings, and the addresses of links (`/imgres` for a picture and its
- * source page, `udm=` for a tab, the help page of AI Overviews).
+ * Reads a Google result page, after the picture reading and text helpers of [PAGE_HELPERS]. Google's
+ * class names change all the time, so it goes by what has a meaning: roles, headings, and the
+ * addresses of links (`/imgres` for a picture and its source page, `udm=` for a tab, the help page
+ * of AI Overviews).
  */
-internal val GOOGLE_PAGE_JS = """
-    (function () {
-      if (window.__queselOld) return { old: true };
-      var out = { ready: document.readyState === 'complete', page: location.pathname === '/search', tabs: [], items: [], overview: null };
+internal val GOOGLE_READER = """
+      out.page = location.pathname === '/search';
       if (!out.page || !document.body) return out;
       var IMAGE = 'a[href*="/imgres?"]';
-      function lines(e) {
-        return (e.innerText || '').split('\n').map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
-      }
-      function param(a, name) {
-        try { return new URL(a.href).searchParams.get(name) || ''; } catch (e) { return ''; }
-      }
-      // A picture the page has yet to load shows a blank dot, with its address beside it, or nothing.
-      function picture(e) {
-        if (!e) return '';
-        var src = e.getAttribute('data-src') || e.currentSrc || e.src || '';
-        return /^data:image\/gif/.test(src) && src.length < 200 ? '' : src;
-      }
-      function shown(e) { return e.getClientRects().length > 0; }
-      // The smallest block around [e] that still belongs to it alone: the last one before a second [sel].
-      function block(e, sel) {
-        var b = e;
-        while (b.parentElement && b.parentElement !== document.body && b.parentElement.querySelectorAll(sel).length < 2) b = b.parentElement;
-        return b;
-      }
 
       // The tabs: links to the same search with another result type.
       var tab = document.querySelector('[role=list] a[href*="/search?"][href*="udm="]');
@@ -42,46 +18,6 @@ internal val GOOGLE_PAGE_JS = """
         var current = a.getAttribute('aria-disabled') === 'true' || a.querySelector('[aria-current=page]') !== null;
         if (label && (current || /\/search\?/.test(a.getAttribute('href')))) out.tabs.push({ label: label, url: current ? '' : a.href, current: current });
       });
-
-      // What Google wrote inside [root], as Markdown, and the source cards in it; [skip] has parts to leave out.
-      function written(root, skip) {
-        var md = '';
-        var sources = [];
-        (function walk(n) {
-          if (n.nodeType === 3) { md += n.textContent.replace(/\s+/g, ' '); return; }
-          if (n.nodeType !== 1 || skip.indexOf(n) >= 0 || /^(SCRIPT|STYLE|SVG|BUTTON|IMG|TEMPLATE|NOSCRIPT)$/i.test(n.tagName) ||
-              n.getAttribute('aria-hidden') === 'true') return;
-          var css = getComputedStyle(n);
-          // A term that opens an explanation is a word of its sentence; every other button is not text.
-          if (n.getAttribute('role') === 'button' && (css.display !== 'inline' || n.querySelector('img, svg'))) return;
-          if (css.display === 'none' || css.visibility === 'hidden') return;
-          // A source card whose link lies over its text instead of around it: the same source is linked elsewhere.
-          var bare = n.querySelector('a[href]');
-          if (bare && n !== root && !lines(bare).length && !lines(n).some(function (x) { return x.length > 600; }) && n.querySelectorAll('a[href]').length === 1) return;
-          if (n.tagName === 'A' && lines(n).length > 1) {
-            var l = lines(n);
-            sources.push({ site: l[0], title: l[1], url: n.href, icon: picture(n.querySelector('img')) });
-            return;
-          }
-          if (n.tagName === 'TABLE') {
-            md += '\n' + Array.prototype.map.call(n.rows, function (r) {
-              return '| ' + Array.prototype.map.call(r.cells, function (c) { return lines(c).join(' ').replace(/\|/g, '/'); }).join(' | ') + ' |';
-            }).join('\n') + '\n';
-            return;
-          }
-          var line = !/^(inline|contents)/.test(css.display);
-          if (line) md += '\n';
-          if (n.tagName === 'LI') md += n.parentElement.tagName === 'OL' ? (Array.prototype.indexOf.call(n.parentElement.children, n) + 1) + '. ' : '- ';
-          else if (n.getAttribute('role') === 'heading' || /^H[1-6]$/.test(n.tagName)) md += '### ';
-          var strong = /^(B|STRONG|MARK)$/.test(n.tagName) && (n.textContent || '').trim();
-          if (strong) md += '**';
-          n.childNodes.forEach(walk);
-          if (strong) md += '**';
-          if (line) md += '\n';
-        })(root);
-        md = md.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l && !/^(-|###|\d+\.)$/.test(l); }).join('\n');
-        return { text: md, sources: sources };
-      }
 
       // AI Mode is a conversation: one answer per turn, empty while it is awaited.
       out.chat = /[?&]udm=50(&|$)/.test(location.search);
@@ -117,6 +53,17 @@ internal val GOOGLE_PAGE_JS = """
           note: lines(note).join(' ').replace(lines(help).join(' '), '').trim() };
       }
 
+      // The picture view of a word search has one block per picture, which names its source page.
+      if (param(location, 'udm') === '2') document.querySelectorAll('[data-lpage]').forEach(function (b) {
+        var img = b.querySelector('img');
+        if (!img || !shown(b)) return;
+        var link = Array.prototype.find.call(b.querySelectorAll('a[href]'), function (x) { return lines(x).length; });
+        var l = link ? lines(link) : [];
+        var ratio = (b.querySelector('[style*="aspect-ratio"]') || b).style.aspectRatio.split('/');
+        out.items.push({ kind: 'image', url: b.getAttribute('data-lpage'), image: picture(img), w: +ratio[0] || 0, h: +ratio[1] || 0,
+          site: l.length > 1 ? l[l.length - 1] : '', title: l[0] || img.alt, extra: '', icon: '' });
+      });
+
       // Results in page order: pictures with their source page, and links with a heading.
       document.querySelectorAll('a[href]').forEach(function (a) {
         if (over && over.contains(a)) return;
@@ -141,15 +88,18 @@ internal val GOOGLE_PAGE_JS = """
         if (label) own = own.concat(lines(label));
         var title = lines(h).join(' ');
         if (!title) return;
+        // Results name their site first, videos after their title.
         out.items.push({
-          kind: 'link', url: a.href, site: own[0] === title ? '' : own[0], title: title, icon: picture(a.querySelector('img')),
+          kind: 'link', url: a.href, site: (own[0] === title ? own[1] : own[0]) || '', title: title, icon: picture(a.querySelector('img')),
           extra: all.filter(function (x) { return own.indexOf(x) < 0; }).join(' ').slice(0, 400)
         });
       });
-      return out;
-    })()
-""".trimIndent()
 
+      // Its page numbers count results: the link to a later one than this is the next page.
+      var at = +param(location, 'start') || 0;
+      var further = Array.prototype.find.call(document.querySelectorAll('a[href*="/search?"][href*="start="]'), function (a) { return +param(a, 'start') > at; });
+      if (further) out.next = further.href;
+"""
 
 /**
  * Asks [question], a quoted JavaScript string, in the open AI Mode conversation, as typing it into

@@ -17,7 +17,7 @@
         app:shapeAppearance="?attr/shapeAppearanceCornerLarge">
 
         <TextView
-            android:id="@+id/google_question"
+            android:id="@+id/found_question"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:accessibilityHeading="true"

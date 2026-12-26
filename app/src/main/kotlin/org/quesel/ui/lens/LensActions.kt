@@ -240,7 +240,7 @@ class LensActions(private val activity: LensActivity) {
         activity.syncSearchHint()
         val q = query.text?.toString()?.trim().orEmpty()
         (activity.getSystemService(InputMethodManager::class.java)).hideSoftInputFromWindow(query.windowToken, 0)
-        if (panel.google.ask(q)) return
+        if (panel.native.ask(q)) return
         // The search field searches the web; AI actions take the selection from their own chips.
         when (val plan = activity.searchPlan(q)) {
             is SearchPlan.Image -> activity.selRect?.let { searchImage(ImageSearchRequest.Region(it), plan.provider, q) }

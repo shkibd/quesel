@@ -12,7 +12,7 @@
     tools:ignore="Overdraw">
 
     <com.google.android.material.tabs.TabLayout
-        android:id="@+id/google_tabs"
+        android:id="@+id/found_tabs"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:background="@android:color/transparent"
@@ -22,7 +22,7 @@
 
     <!-- AI Mode is writing. It keeps its place while hidden, so the list below does not jump. -->
     <com.google.android.material.progressindicator.LinearProgressIndicator
-        android:id="@+id/google_working"
+        android:id="@+id/found_working"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"
@@ -34,7 +34,7 @@
         app:trackCornerRadius="4dp" />
 
     <com.google.android.material.progressindicator.CircularProgressIndicator
-        android:id="@+id/google_progress"
+        android:id="@+id/found_progress"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
@@ -42,7 +42,7 @@
         android:indeterminate="true" />
 
     <TextView
-        android:id="@+id/google_message"
+        android:id="@+id/found_message"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
@@ -52,7 +52,7 @@
         android:visibility="gone" />
 
     <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/google_list"
+        android:id="@+id/found_list"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"

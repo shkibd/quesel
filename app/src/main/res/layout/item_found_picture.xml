@@ -17,7 +17,7 @@
         android:orientation="vertical">
 
         <org.quesel.ui.lens.RatioImageView
-            android:id="@+id/google_image"
+            android:id="@+id/found_image"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="?attr/colorSurfaceContainerHighest"
@@ -42,14 +42,14 @@
                 tools:ignore="UseCompoundDrawables">
 
                 <ImageView
-                    android:id="@+id/google_icon"
+                    android:id="@+id/found_icon"
                     android:layout_width="16dp"
                     android:layout_height="16dp"
                     android:layout_marginEnd="8dp"
                     android:importantForAccessibility="no" />
 
                 <TextView
-                    android:id="@+id/google_site"
+                    android:id="@+id/found_site"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
@@ -59,7 +59,7 @@
             </LinearLayout>
 
             <TextView
-                android:id="@+id/google_title"
+                android:id="@+id/found_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
@@ -69,7 +69,7 @@
                 android:textColor="?attr/colorOnSurface" />
 
             <TextView
-                android:id="@+id/google_extra"
+                android:id="@+id/found_extra"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"

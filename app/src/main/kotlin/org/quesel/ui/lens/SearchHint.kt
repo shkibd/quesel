@@ -94,7 +94,7 @@ internal fun LensActivity.syncSearchHint() {
     syncImageActions()
     val line = findViewById<TextView>(R.id.query_hint) ?: return
     // On Google's AI Mode the field asks a follow-up question there.
-    val asks = panel.google.asking
+    val asks = panel.native.asking
     queryField.hint = getString(if (asks) R.string.ov_google_ask else R.string.search_hint)
     // Without a selection the field behaves as before: no hint, whatever is typed.
     val text = if (asks || selRect == null) null else searchHintText(this, searchPlan())

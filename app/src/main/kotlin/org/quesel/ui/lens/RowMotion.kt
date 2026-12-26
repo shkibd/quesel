@@ -13,7 +13,7 @@ import org.quesel.ui.Motion
  * one also fades in. [width] is the row's width, which a new row does not know yet.
  */
 internal fun View.growRow(from: Int, width: Int) {
-    (getTag(R.id.google_list) as? android.animation.Animator)?.cancel()
+    (getTag(R.id.found_list) as? android.animation.Animator)?.cancel()
     val params = layoutParams
     params.height = ViewGroup.LayoutParams.WRAP_CONTENT
     if (width <= 0 || !Prefs.animations) return
@@ -26,8 +26,8 @@ internal fun View.growRow(from: Int, width: Int) {
     growing.interpolator = Motion.standard(context) // the emphasized curve does most of the way at once
     growing.addUpdateListener { params.height = it.animatedValue as Int; requestLayout() }
     // Also when it is cut short: the content decides the height again.
-    growing.doOnEnd { params.height = ViewGroup.LayoutParams.WRAP_CONTENT; requestLayout(); setTag(R.id.google_list, null) }
-    setTag(R.id.google_list, growing)
+    growing.doOnEnd { params.height = ViewGroup.LayoutParams.WRAP_CONTENT; requestLayout(); setTag(R.id.found_list, null) }
+    setTag(R.id.found_list, growing)
     growing.start()
 }
 
@@ -39,8 +39,8 @@ internal fun View.heightAt(width: Int): Int {
 
 /** Lets this view fade out and in again and again, for something that is at work; off: it is fully there. */
 internal fun View.pulse(on: Boolean) {
-    (getTag(R.id.google_working) as? android.animation.Animator)?.cancel()
-    setTag(R.id.google_working, null)
+    (getTag(R.id.found_working) as? android.animation.Animator)?.cancel()
+    setTag(R.id.found_working, null)
     alpha = 1f
     if (!on || !Prefs.animations) return
     val pulsing = android.animation.ObjectAnimator.ofFloat(this, View.ALPHA, 1f, PULSE_ALPHA)
@@ -48,7 +48,7 @@ internal fun View.pulse(on: Boolean) {
     pulsing.interpolator = Motion.standard(context)
     pulsing.repeatMode = android.animation.ValueAnimator.REVERSE
     pulsing.repeatCount = android.animation.ValueAnimator.INFINITE
-    setTag(R.id.google_working, pulsing)
+    setTag(R.id.found_working, pulsing)
     pulsing.start()
 }
 

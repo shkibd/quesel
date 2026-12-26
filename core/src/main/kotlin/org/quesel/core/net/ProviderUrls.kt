@@ -31,7 +31,7 @@ object ProviderUrls {
      * The lower-case host of an absolute HTTPS URL without user info, else null. A redirect that
      * names a user ("https://bing.com@evil.example") or another scheme is never a provider page.
      */
-    private fun httpsHost(url: String): String? {
+    internal fun httpsHost(url: String): String? {
         val u = try { java.net.URI(url) } catch (_: java.net.URISyntaxException) { return null } // malformed: no host
         if (!u.scheme.equals("https", ignoreCase = true) || u.rawUserInfo != null) return null
         return u.host?.lowercase()?.takeIf { it.isNotEmpty() }

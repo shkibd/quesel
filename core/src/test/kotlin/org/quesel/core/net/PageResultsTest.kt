@@ -12,8 +12,8 @@ class PageResultsTest {
     private fun item(kind: String = "image", url: String = "https://example.org/a", image: String = thumb, title: String = "A horse") =
         """{"kind":"$kind","url":"$url","image":"$image","w":600,"h":900,"site":"Example","title":"$title","extra":"","icon":"data:image/png;base64,iVBORw0="}"""
 
-    private fun page(items: String = "", tabs: String = "", overview: String = "null") =
-        PageResults.parse("""{"ready":true,"page":true,"tabs":[$tabs],"items":[$items],"overview":$overview}""") ?: error("not read")
+    private fun page(items: String = "", tabs: String = "", overview: String = "null", site: ResultSite = ResultSite.GOOGLE) =
+        PageResults.parse("""{"ready":true,"page":true,"tabs":[$tabs],"items":[$items],"overview":$overview}""", site) ?: error("not read")
 
     @Test
     fun readsPicturesAndLinksInPageOrder() {
@@ -51,7 +51,7 @@ class PageResultsTest {
     fun readsAConversation() {
         val p = PageResults.parse("""{"ready":true,"page":true,"chat":true,"tabs":[],"items":[],"overview":null,"answers":[
             {"title":"Reply","text":"A **tower**","note":"","sources":[{"site":"Wiki","title":"Tower","url":"https://example.org/t","icon":""},
-            {"site":"Bad","title":"Bad","url":"intent://x","icon":""}]},{"title":"","text":"","note":"","sources":[]}]}""") ?: error("not read")
+            {"site":"Bad","title":"Bad","url":"intent://x","icon":""}]},{"title":"","text":"","note":"","sources":[]}]}""", ResultSite.GOOGLE) ?: error("not read")
         assertTrue(p.isChat)
         assertEquals(listOf("A **tower**", ""), p.answers.map { it.text }) // a turn without its answer keeps its place
         assertEquals(listOf("https://example.org/t"), p.answers[0].sources.map { it.url })
@@ -79,8 +79,49 @@ class PageResultsTest {
 
     @Test
     fun otherPagesAndBrokenAnswersAreNotResults() {
-        assertFalse(PageResults.parse("""{"ready":true,"page":false,"tabs":[],"items":[],"overview":null}""")?.isResults ?: true)
-        for (json in listOf("null", "", "[1]", "{\"ready\":")) assertNull(json, PageResults.parse(json))
-        assertEquals(emptyList<PageResult>(), PageResults.parse("""{"items":"x","tabs":3,"overview":[]}""")?.results)
+        assertFalse(PageResults.parse("""{"ready":true,"page":false,"tabs":[],"items":[],"overview":null}""", ResultSite.GOOGLE)?.isResults ?: true)
+        for (json in listOf("null", "", "[1]", "{\"ready\":")) assertNull(json, PageResults.parse(json, ResultSite.GOOGLE))
+        assertEquals(emptyList<PageResult>(), PageResults.parse("""{"items":"x","tabs":3,"overview":[]}""", ResultSite.GOOGLE)?.results)
+    }
+
+    /** Every site has its own picture servers and result pages: another site's do not count. */
+    @Test
+    fun eachSiteHasItsOwnPicturesAndTabs() {
+        val bing = "https://www.bing.com/th/id/OIP.abc?w=400"
+        assertEquals(1, page(item(image = bing), site = ResultSite.BING).results.size)
+        assertEquals(0, page(item(image = bing)).results.size)
+        assertEquals(0, page(item(), site = ResultSite.BING).results.size)
+        val tab = """{"label":"Pages","url":"https://www.bing.com/images/search?q=imgurl:x&vsa=2","current":false}"""
+        assertEquals(1, page(tabs = tab, site = ResultSite.BING).tabs.size)
+        assertEquals(0, page(tabs = tab, site = ResultSite.YANDEX).tabs.size)
+    }
+
+    private fun following(next: String, site: ResultSite) =
+        PageResults.parse("""{"ready":true,"page":true,"tabs":[],"items":[],"overview":null,"next":"$next"}""", site)?.next
+
+    @Test
+    fun theNextPageIsOneOfTheSameSite() {
+        val next = "https://www.google.com/search?q=boat&start=10"
+        assertEquals(next, following(next, ResultSite.GOOGLE))
+        assertEquals("", following(next, ResultSite.BRAVE))
+        assertEquals("", following("https://www.google.com/url?q=https://example.org", ResultSite.GOOGLE))
+        assertEquals("", following("", ResultSite.GOOGLE))
+    }
+
+    @Test
+    fun aFurtherPageIsAddedAtTheEnd() {
+        val first = page(item() + "," + item(title = "B"), tabs = """{"label":"All","url":"","current":true}""",
+            overview = """{"title":"","text":"Boats","note":"","sources":[]}""").copy(next = "https://www.google.com/search?start=10")
+        val both = first + page(item(title = "B") + "," + item(title = "C"))
+        assertEquals(listOf("A horse", "B", "C"), both.results.map { it.title })
+        assertEquals(first.tabs, both.tabs)
+        assertEquals(first.overview, both.overview)
+        assertEquals("", both.next) // the last page names no further one
+    }
+
+    @Test
+    fun aSiteCanSayThatItFoundNothing() {
+        assertFalse(page().nothing)
+        assertTrue(PageResults.parse("""{"ready":true,"page":true,"tabs":[],"items":[],"nothing":true}""", ResultSite.TINEYE)?.nothing ?: false)
     }
 }

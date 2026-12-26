@@ -3,20 +3,19 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     style="?attr/materialCardViewFilledStyle"
-    android:layout_width="match_parent"
+    android:layout_width="208dp"
     android:layout_height="wrap_content"
     android:layout_marginHorizontal="4dp"
-    android:layout_marginVertical="4dp"
     android:clickable="true"
     android:focusable="true"
-    app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
+    app:cardBackgroundColor="?attr/colorSurfaceContainerHighest"
     app:shapeAppearance="?attr/shapeAppearanceCornerMedium">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="12dp">
 
         <!-- No compound drawable: the icon loads after the text and is cached as a picture. -->
         <LinearLayout
@@ -27,14 +26,14 @@
             tools:ignore="UseCompoundDrawables">
 
             <ImageView
-                android:id="@+id/google_icon"
+                android:id="@+id/found_icon"
                 android:layout_width="16dp"
                 android:layout_height="16dp"
                 android:layout_marginEnd="8dp"
                 android:importantForAccessibility="no" />
 
             <TextView
-                android:id="@+id/google_site"
+                android:id="@+id/found_site"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
@@ -44,23 +43,14 @@
         </LinearLayout>
 
         <TextView
-            android:id="@+id/google_title"
+            android:id="@+id/found_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:ellipsize="end"
             android:maxLines="2"
-            android:textAppearance="?attr/textAppearanceTitleSmall"
+            android:minLines="2"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurface" />
-
-        <TextView
-            android:id="@+id/google_extra"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:ellipsize="end"
-            android:maxLines="3"
-            android:textAppearance="?attr/textAppearanceBodySmall"
-            android:textColor="?attr/colorOnSurfaceVariant" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>
