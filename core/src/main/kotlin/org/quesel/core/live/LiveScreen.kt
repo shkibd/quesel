@@ -125,8 +125,8 @@ class LiveScreen<T> {
                 if (now.box.height - t.shown.height > b.line * A_LINE) now.cut(t.shown).wanted()
                 else if (stale) now.wanted() else now
             }
-            // Its text or only what is behind it changed: nothing says yet that it is gone.
-            (t == null || t.motion.still) && !c.left(b.box) && (c.share < OTHER_PAGE || restless.hot(b.box)) -> b.wanted()
+            // Its text or only what is behind it changed: nothing says yet that it is gone, unless the page scrolled.
+            (t == null || t.motion.still) && !c.left(b.box) && (!c.moved && c.turned < OTHER_PAGE || restless.hot(b.box)) -> b.wanted()
             // Part of it left the screen or went under a bar.
             t != null && !t.motion.still && t.share > PART -> b.to(t.motion).cut(t.shown).wanted()
             else -> null
@@ -150,7 +150,7 @@ class LiveScreen<T> {
         const val MOST = 0.6f
         const val PART = 0.2f
         const val NEXT_LINE = 0.8f
-        const val OTHER_PAGE = 0.25f
+        const val OTHER_PAGE = 0.5f
         const val OTHER = 0.35f
         const val HALF = 0.5f
         const val A_LINE = 0.75f

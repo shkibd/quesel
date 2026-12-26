@@ -12,6 +12,8 @@ class ScreenChange private constructor(
     private val fits: IntArray,
     /** Cells with anything on them; a plain area holds no text. */
     private val inked: BooleanArray,
+    /** The same for the last frame. */
+    private val before: BooleanArray,
 ) {
     val cols = width / CELL
     val rows = height / CELL
@@ -20,6 +22,31 @@ class ScreenChange private constructor(
 
     /** The share of cells that hold something new. */
     val share: Float get() = inked.indices.count { inked[it] && fits[it] == 0 } / inked.size.toFloat()
+
+    /** The share of what there is to see that is new: a list with few words on it is another one long before [share] says so. */
+    val turned: Float get() = inked.indices.count { inked[it] && fits[it] == 0 } / inked.count { it }.coerceAtLeast(1).toFloat()
+
+    /** A good part of what there is to see came from elsewhere: a scroll or a zoom, not a change in place. */
+    val moved get() = steps.isNotEmpty()
+
+    /** The movements that explain a good part of the screen. */
+    private val steps: List<Motion> by lazy(LazyThreadSafetyMode.NONE) {
+        val all = inked.count { it }
+        motions.filterIndexed { k, m -> !m.still && inked.indices.count { inked[it] && fits[it] and (1 shl k) != 0 } > all * MOVED }
+    }
+
+    /**
+     * The share of what can be seen beside [veils] that is new, without what came in from the edge
+     * when the content went on by [step], or by what the two pictures tell: much of it means that
+     * the page itself is another one, and nothing under the veils is what it was.
+     */
+    fun shareBeside(veils: List<Veil>, step: Motion): Float {
+        val veiled = BooleanArray(inked.size)
+        for (v in veils) cells(v.box) { veiled[it] = true }
+        var all = 0; var new = 0
+        for (i in inked.indices) if (inked[i] && !veiled[i] && wasSeen(i, step) && steps.all { wasSeen(i, it) }) { all++; if (fits[i] == 0) new++ }
+        return if (all < FEW) 0f else new / all.toFloat()
+    }
 
     /**
      * Where the content of a box went, which share of it is still the same, and the part of its new
@@ -34,6 +61,8 @@ class ScreenChange private constructor(
     /** What became of [box] (a place in the last frame); null when nothing of it is on the screen any more. */
     fun follow(box: Box): Track? {
         var best: Track? = null
+        var had = 0
+        cells(box) { i -> if (before[i]) had++ }
         for ((k, m) in motions.withIndex()) {
             val to = m.of(box)
             var all = 0; var same = 0
@@ -47,7 +76,8 @@ class ScreenChange private constructor(
                     l = minOf(l, x); t = minOf(t, y); r = maxOf(r, x + 1); b = maxOf(b, y + 1)
                 }
             }
-            if (same == 0) continue
+            // A cell or two that look alike by chance, where a whole word was, do not make it the same.
+            if (same == 0 || same < had * LEAST) continue
             // What went over the edge counts as lost.
             val seen = Areas.cut(to, Box(0f, 0f, width.toFloat(), height.toFloat()))
             val inside = seen.area
@@ -161,16 +191,18 @@ class ScreenChange private constructor(
         /** The share of a box's cells that have to be the same as before. */
         private const val SAME = 0.8f
         private const val SLACK = 2f
+        /** The least part of a text's cells that has to be found again. */
+        private const val LEAST = 0.15f
         private const val GAP = 2
         private const val FEW = 3
         /** Icons are at most so many cells high. */
         private const val MARK = 5
+        private const val MOVED = 0.25f
         private const val LITTLE = 0.004f
         /** Brightness that varies less than this within a cell is a plain area. */
         private const val PLAIN = 12f
         /** The part of a cell's detail that may differ: finer than a pixel, letters look different after every scroll. */
         private const val DIFFERENT = 0.5f
-
 
         fun between(from: Sight, to: Sight): ScreenChange {
             // Most frames show what the last one did: no need to look for movement then.
@@ -183,19 +215,25 @@ class ScreenChange private constructor(
 
         private fun between(a: Luma, b: Luma, motions: List<Motion>): ScreenChange {
             val cols = b.width / CELL; val rows = b.height / CELL
-            val fits = IntArray(cols * rows); val inked = BooleanArray(cols * rows)
+            val fits = IntArray(cols * rows); val inked = BooleanArray(cols * rows); val before = BooleanArray(cols * rows)
+            val alike = a.width == b.width && a.height == b.height
             for (row in 0 until rows) for (col in 0 until cols) {
                 val x0 = col * CELL; val y0 = row * CELL
-                var sum = 0; var squares = 0L
-                for (y in y0 until y0 + CELL) for (x in x0 until x0 + CELL) { val v = b.at(x, y); sum += v; squares += v * v }
-                val n = CELL * CELL
-                val variance = squares / n.toFloat() - (sum / n.toFloat()).let { it * it }
+                val variance = variance(b, x0, y0)
                 val i = row * cols + col
                 inked[i] = variance > PLAIN
-                if (a.width != b.width || a.height != b.height) continue
+                if (!alike) continue
+                before[i] = if (a === b) inked[i] else variance(a, x0, y0) > PLAIN
                 for ((k, m) in motions.withIndex()) if (same(a, b, m, x0, y0, variance)) fits[i] = fits[i] or (1 shl k)
             }
-            return ScreenChange(b.width, b.height, motions, fits, inked)
+            return ScreenChange(b.width, b.height, motions, fits, inked, before)
+        }
+
+        private fun variance(l: Luma, x0: Int, y0: Int): Float {
+            var sum = 0; var squares = 0L
+            for (y in y0 until y0 + CELL) for (x in x0 until x0 + CELL) { val v = l.at(x, y); sum += v; squares += v * v }
+            val n = CELL * CELL
+            return squares / n.toFloat() - (sum / n.toFloat()).let { it * it }
         }
 
         private fun same(a: Luma, b: Luma, m: Motion, x0: Int, y0: Int, variance: Float): Boolean {

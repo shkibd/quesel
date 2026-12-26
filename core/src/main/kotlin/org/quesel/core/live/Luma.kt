@@ -50,6 +50,8 @@ data class Motion(val scale: Float, val dx: Float, val dy: Float) {
     fun x(x: Float) = x * scale + dx
     fun y(y: Float) = y * scale + dy
     val still get() = this == STILL
+    /** Less than a letter's width: a layout that settled, or a page that is measured a hair differently. */
+    val little get() = scale in 0.99f..1.01f && kotlin.math.abs(dx) < 2f && kotlin.math.abs(dy) < 2f
     fun of(b: Box) = Box(x(b.left), y(b.top), x(b.right), y(b.bottom))
     /** This movement and then [next]. */
     fun then(next: Motion) = Motion(scale * next.scale, next.x(dx), next.y(dy))

@@ -64,6 +64,8 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
     private var language: MaterialButton? = null
     private var ghostLanguage: MaterialButton? = null
     private var morph: ValueAnimator? = null
+    /** The pill is still growing: a window over the whole screen, which no picture must show. */
+    val morphing: Boolean get() = ghost != null
 
     /** Shows the pill; false when the window could not be added, so the mode must not run. */
     fun show(label: String, from: Origin? = null): Boolean {
@@ -228,11 +230,6 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
         language?.apply { text = label; contentDescription = context.getString(R.string.ov_translation_language_desc, label) }
         ghostLanguage?.text = label
     }
-
-    /** For a screenshot that must not contain the control (Android 13 and older). */
-    fun hide() { view?.visibility = View.INVISIBLE; ghost?.visibility = View.INVISIBLE }
-
-    fun showAgain() { view?.visibility = View.VISIBLE; ghost?.visibility = View.VISIBLE }
 
     fun destroy() {
         val v = view

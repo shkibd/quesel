@@ -22,8 +22,16 @@ import org.quesel.net.Translation
 import org.quesel.ui.LensView
 import org.quesel.ui.OverlayStyle
 
-/** A text of the live screen: how it is drawn ([look], in the pixels of the picture it was read in), and its translation, if it needs one. */
-internal class LiveText(val look: LensView.Overlay, val source: String, val text: String?)
+/**
+ * A text of the live screen: how it is drawn ([look], in the pixels of the picture it was read in),
+ * and its translation, if it needs one. [page] is that picture, small: what the translation covers.
+ */
+internal class LiveText(val look: LensView.Overlay, val source: String, val text: String?, val page: Luma) {
+    /** [look] at the size it was last drawn at, with its layout; main thread only ([LiveFrame.item]). */
+    var placed: LensView.Overlay? = null
+    var scaleX = 0f
+    var scaleY = 0f
+}
 
 /**
  * Reads and translates the new parts of one frame on the device: first the text the app itself
@@ -54,7 +62,10 @@ internal class LiveReader(private val svc: EdgeService) {
         fun show(lines: List<TextLine>) {
             try { translate(p, lines.filter { worthwhile(it) }, texts, cancelled, found) } catch (e: NeedsModelException) { missing = e }
         }
-        show(app.filter(::new))
+        val fresh = app.filter(::new)
+        // A title bar alone says little about its language: it waits for the rest of the page.
+        val early = letters(fresh.map { it.text }) >= ENOUGH
+        if (early) show(fresh)
         val seen = (app.map { it.quad.box() } + known).map { Box(it.left / Luma.SCALE, it.top / Luma.SCALE, it.right / Luma.SCALE, it.bottom / Luma.SCALE) }
         val t1 = SystemClock.elapsedRealtime()
         val left = Areas.packed(p.change.inkIn(p.job.areas, seen, plain = app.isNotEmpty()))
@@ -70,7 +81,7 @@ internal class LiveReader(private val svc: EdgeService) {
         }
         if (BuildConfig.DEBUG) Log.d("Quesel", "live: app text ${app.size} lines ${t2 - t0} ms, translated ${t1 - t2} ms; OCR of ${left.size} places ${SystemClock.elapsedRealtime() - t1} ms, ${read.size} lines")
         if (cancelled()) return true
-        show(ScreenText.merge(app, read).drop(app.size))
+        show((if (early) emptyList() else fresh) + ScreenText.merge(app, read).drop(app.size))
         missing?.let { throw it }
         return true
     }
@@ -99,7 +110,7 @@ internal class LiveReader(private val svc: EdgeService) {
         fun block(i: Int, text: String?): LiveScreen.Block<LiveText> {
             val r = looks[i].rect
             return LiveScreen.Block(Box(r.left / Luma.SCALE, r.top / Luma.SCALE, r.right / Luma.SCALE, r.bottom / Luma.SCALE),
-                looks[i].lineH / Luma.SCALE, LiveText(looks[i], texts[i], text?.takeIf { it != texts[i] }))
+                looks[i].lineH / Luma.SCALE, LiveText(looks[i], texts[i], text?.takeIf { it != texts[i] }, p.frame.sight.luma))
         }
         val told = BooleanArray(texts.size)
         val ready = ArrayList<LiveScreen.Block<LiveText>>()
@@ -111,12 +122,17 @@ internal class LiveReader(private val svc: EdgeService) {
         try {
             Translation.translate(texts, engine = "local", source = p.source, context = context.toList(), cancelled = cancelled,
                 each = { i, t -> told[i] = true; tell(block(i, t)) })
+        } catch (e: NeedsModelException) {
+            // A name or two taken for another language is no reason to ask for its model.
+            if (letters(texts.filterIndexed { i, _ -> !told[i] }) > letters(texts) * SOME) throw e
         } finally {
             // Text that is in the right language already, or cannot be translated, need not be read again either.
             if (!cancelled()) for (i in texts.indices) if (!told[i]) tell(block(i, null))
             context += texts
         }
     }
+
+    private fun letters(texts: List<String>) = texts.sumOf { t -> t.count { it.isLetter() } }
 
     private fun cut(img: ArgbImage, r: Rect): ArgbImage {
         if (r.width() == img.width && r.height() == img.height) return img
@@ -134,5 +150,9 @@ internal class LiveReader(private val svc: EdgeService) {
         /** Letters need some of their background around them to be found. */
         const val PAD = 10f
         const val LEAST = 16
+        /** So many letters tell the language of a page. */
+        const val ENOUGH = 80
+        /** The share of a page's letters in a language without a model that is worth a word. */
+        const val SOME = 0.3f
     }
 }

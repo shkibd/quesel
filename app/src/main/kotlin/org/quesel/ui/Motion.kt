@@ -11,6 +11,9 @@ import com.google.android.material.motion.MotionUtils
  * durations and easing come from the Material theme attributes the rest of the app uses.
  */
 object Motion {
+    fun short1(c: Context): Int = MotionUtils.resolveThemeDuration(c,
+        com.google.android.material.R.attr.motionDurationShort1, 50)
+
     fun short2(c: Context): Int = MotionUtils.resolveThemeDuration(c,
         com.google.android.material.R.attr.motionDurationShort2, 100)
 

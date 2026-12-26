@@ -48,34 +48,34 @@ private fun wrap(s: AccessibilityService.ScreenshotResult): Bitmap? =
     s.hardwareBuffer.use { hb -> runSafely { Bitmap.wrapHardwareBuffer(hb, s.colorSpace) }.getOrNull() }
 
 /**
- * The full-screen screenshot path for triggers and long capture (live translation on Android
- * 14+ uses [takeAppWindowShot]): rate-limited by elapsed real time, with the strips and any mode
+ * The full-screen screenshot path (live translation on Android 14+ uses [takeAppWindowShot]): rate-limited by elapsed real time, with the strips and any mode
  * overlays hidden for the shot, and the capture re-checked for excluded windows (with the
- * caller's [seen], see [excludedOnScreen]) right before the platform call.
+ * caller's [seen], see [excludedOnScreen]) right before the platform call. Without [hide] Quesel's
+ * windows stay, and are in the picture: live translation knows where they are.
  */
-fun EdgeService.takeShot(seen: MutableMap<Int, String>? = null, gap: Long = 1000, after: (Bitmap?, Int) -> Unit) {
+fun EdgeService.takeShot(seen: MutableMap<Int, String>? = null, gap: Long = 1000, hide: Boolean = true, after: (Bitmap?, Int) -> Unit) {
     // A rebound service is the live one; the old instance's connection no longer exists.
-    EdgeService.instance?.let { if (it !== this) { it.takeShot(seen, gap, after); return } }
+    EdgeService.instance?.let { if (it !== this) { it.takeShot(seen, gap, hide, after); return } }
     // The service was disabled: no retry chain may keep the destroyed instance alive.
     if (EdgeService.instance == null) { after(null, Shots.FAILED); return }
-    if (shotInFlight) { App.main.postDelayed({ takeShot(seen, gap, after) }, 100); return }
+    if (shotInFlight) { App.main.postDelayed({ takeShot(seen, gap, hide, after) }, 100); return }
     val wait = gap - (SystemClock.elapsedRealtime() - lastShot)
-    if (wait > 0) { App.main.postDelayed({ takeShot(seen, gap, after) }, wait); return }
+    if (wait > 0) { App.main.postDelayed({ takeShot(seen, gap, hide, after) }, wait); return }
     // Claimed from the start of the hide delay, so a second request cannot slip in while the first
     // one's overlays are leaving, nor shoot after they came back.
     shotInFlight = true
     val token = shotToken
     // Wait for hidden overlays to leave the display only when something was visible.
-    val delay = if (hideForShot()) Shots.HIDE_MS else 0L
+    val delay = if (hide && hideForShot()) Shots.HIDE_MS else 0L
     App.main.postDelayed({
         // Rebound or stopped while the overlays left: the new instance (or the teardown) owns them now.
         if (EdgeService.instance !== this) { endShot(token); after(null, Shots.FAILED); return@postDelayed }
         // Re-check right before the platform call: the screen may have changed while hidden.
         // A running mode can outlive an unlock (a lock without the screen going off).
-        if (keyguardLocked()) { if (endShot(token)) showAfterShot(); after(null, Shots.LOCKED); return@postDelayed }
-        if (excludedOnScreen(seen)) { if (endShot(token)) showAfterShot(); after(null, Shots.EXCLUDED); return@postDelayed }
+        if (keyguardLocked()) { if (endShot(token) && hide) showAfterShot(); after(null, Shots.LOCKED); return@postDelayed }
+        if (excludedOnScreen(seen)) { if (endShot(token) && hide) showAfterShot(); after(null, Shots.EXCLUDED); return@postDelayed }
         lastShot = SystemClock.elapsedRealtime()
-        val answer = answerOnce(token, restore = true, after)
+        val answer = answerOnce(token, restore = hide, after)
         takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
             override fun onSuccess(s: AccessibilityService.ScreenshotResult) {
                 val bmp = wrap(s)

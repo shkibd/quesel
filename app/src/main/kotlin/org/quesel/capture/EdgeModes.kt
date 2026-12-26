@@ -72,16 +72,14 @@ object EdgeModes {
     }
 
     /** The app's content changed (live translation on Android 13 and older takes shots only then). */
-    fun onContentChanged() { live?.onChanged(settled = false) }
+    fun onContentChanged() { live?.onChanged() }
 
-    /** The modes hide their overlay windows and Stop pills for a screenshot. */
+    /** The modes hide their Stop pills for a screenshot (live translation takes its own with everything on it). */
     fun hideForShot() {
-        live?.hideForShot()
         longShot?.hideForShot(); LiveSound.hideForShot(true)
     }
 
     fun showAfterShot() {
-        live?.showAfterShot()
         longShot?.showAfterShot(); LiveSound.hideForShot(false)
     }
 
