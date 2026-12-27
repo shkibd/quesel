@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.RectF
 import android.os.Looper
 import android.os.SystemClock
-import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.ViewGroup
 import org.junit.Assert.assertEquals
@@ -27,7 +26,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
-/** What a finger on the frozen screen does: words ready to tap in Select, circling, and the pull from the top edge. */
+/** What a finger on the frozen screen does: words ready to tap in Select, and circling. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -44,7 +43,6 @@ class LensTouchTest {
         activity.setup().get().setContentView(lens, ViewGroup.LayoutParams(1000, 2000))
         shadowOf(Looper.getMainLooper()).idle()
         lens.layout(0, 0, 1000, 2000)
-        lens.topStrip.run { bar = 60; pull = 80 }
         lens.readyWords = true
         val tilt = Math.toRadians(30.0).toFloat()
         fun slanted(cx: Float, cy: Float, text: String, line: Int) = TurnedBox(cx, cy, 200f, 40f, tilt).let { t ->
@@ -65,23 +63,18 @@ class LensTouchTest {
 
     private var downAt = 0L
 
-    private fun send(action: Int, x: Float, y: Float, age: Long = 0, flags: Int = 0) {
-        if (action == MotionEvent.ACTION_DOWN) downAt = SystemClock.uptimeMillis() - age
-        val finger = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER }
-        val at = MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 1f; size = 1f }
-        val e = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, 1, arrayOf(finger), arrayOf(at), 0, 0, 1f, 1f, 0, 0,
-            InputDevice.SOURCE_TOUCHSCREEN, flags)
+    private fun send(action: Int, x: Float, y: Float) {
+        if (action == MotionEvent.ACTION_DOWN) downAt = SystemClock.uptimeMillis()
+        val e = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, x, y, 0)
         lens.onTouchEvent(e)
         e.recycle()
     }
 
-    /** [age]: how long the touch had been on another window before it came here. */
-    private fun drag(vararg path: Pair<Float, Float>, hold: Boolean = false, age: Long = 0, service: Boolean = false) {
-        val flags = if (service) 0x800 else 0 // FLAG_IS_ACCESSIBILITY_EVENT
-        send(MotionEvent.ACTION_DOWN, path[0].first, path[0].second, age, flags)
+    private fun drag(vararg path: Pair<Float, Float>, hold: Boolean = false) {
+        send(MotionEvent.ACTION_DOWN, path[0].first, path[0].second)
         if (hold) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
-        for ((x, y) in path.drop(1)) send(MotionEvent.ACTION_MOVE, x, y, flags = flags)
-        send(MotionEvent.ACTION_UP, path.last().first, path.last().second, flags = flags)
+        for ((x, y) in path.drop(1)) send(MotionEvent.ACTION_MOVE, x, y)
+        send(MotionEvent.ACTION_UP, path.last().first, path.last().second)
     }
 
     @Test fun aTapTakesTheWordAndATapBesideItTheObject() {
@@ -121,33 +114,6 @@ class LensTouchTest {
         lens.areas = listOf(RectF(0f, 0f, 10f, 10f), RectF(20f, 0f, 30f, 10f))
         drag(260f to 320f)
         assertEquals(listOf("object 260 320", "object 260 320"), events)
-    }
-
-    @Test fun theSwipeForTheStatusBarSelectsNothing() {
-        drag(540f to 3f, 545f to 200f, 560f to 700f)
-        assertEquals(emptyList<String>(), events)
-        drag(545f to 160f, 560f to 700f, age = 24) // a quick one, handed over by the status bar's window
-        assertEquals(emptyList<String>(), events)
-        assertNull(lens.selection)
-        drag(545f to 160f, 560f to 700f) // the same stroke begun on the picture
-        assertEquals(listOf("circle"), events)
-        events.clear()
-        drag(540f to 40f, 800f to 200f, 540f to 500f, 300f to 200f, 530f to 50f) // a circle that starts up there
-        assertEquals(listOf("circle"), events)
-    }
-
-    /** Another app's trigger on the status bar repeats what it took there, by itself or for the finger. */
-    @Test fun touchesOnTheStatusBarSelectNothing() {
-        drag(270f to 40f)
-        drag(270f to 40f, 280f to 66f) // a tap that slid off it
-        drag(200f to 40f, 450f to 45f, 700f to 70f) // along the bar
-        assertEquals(emptyList<String>(), events)
-        assertNull(lens.selection)
-        drag(200f to 40f, 450f to 150f, 700f to 300f, service = true) // repeated by an accessibility service
-        assertEquals(emptyList<String>(), events)
-        drag(200f to 40f, 450f to 150f, 700f to 300f) // the same by hand marks an area
-        drag(270f to 700f, service = true) // Switch Access and Voice Access tap like this
-        assertEquals(listOf("circle", "object 270 700"), events)
     }
 
     @Test fun withoutTheSettingOrInTranslateWordsAreNotOffered() {

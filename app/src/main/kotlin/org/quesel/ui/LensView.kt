@@ -28,7 +28,6 @@ import org.quesel.ui.lens.LensOverlays
 import org.quesel.ui.lens.ObjectMarks
 import org.quesel.ui.lens.OverlayModes
 import org.quesel.ui.lens.TextSelection
-import org.quesel.ui.lens.TopStrip
 import org.quesel.ui.lens.WordTaps
 import kotlin.math.hypot
 import kotlin.math.max
@@ -179,7 +178,6 @@ class LensView(c: Context) : View(c) {
     )
 
     private val wordTaps = WordTaps(this, textSelection)
-    internal val topStrip = TopStrip()
 
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = 5 * d; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = Color.WHITE
@@ -191,7 +189,6 @@ class LensView(c: Context) : View(c) {
     private val lasso = Lasso(this, primary, tertiary)
     private val cornerPath = Path()
     private var drawing = false
-    private var pulling = false // so far the stroke is the system's swipe from its own edge
     private val corner = CornerDrag()
     private var shapesFrom: List<AreaShape?> = emptyList() // what a cancelled corner drag goes back to
     private var downX = 0f; private var downY = 0f
@@ -398,7 +395,7 @@ class LensView(c: Context) : View(c) {
 
     /** The circling stroke while the finger is down (Select, Text's circle and Translate). */
     private fun drawLasso(c: Canvas) {
-        if (!pulling) lasso.draw(c, drawing)
+        lasso.draw(c, drawing)
     }
 
     private fun drawCorners(c: Canvas, r: RectF) {
@@ -423,7 +420,6 @@ class LensView(c: Context) : View(c) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (frame == null) return false
-        if (topStrip.touch(e)) return true
         val m = modes
         return when {
             m.circleDrag -> touchSelect(e, compareTap = m.translate) // a drag circles; with Translate a tap compares
@@ -452,7 +448,7 @@ class LensView(c: Context) : View(c) {
         if (wordTaps.touch(e)) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = x; downY = y; pulling = false
+                downX = x; downY = y
                 val p = toImage(x, y)
                 // Checked in frame coordinates: 36 dp on screen around the nearest corner.
                 if (!addMode && selection?.let { corner.grab(it, p[0], p[1], 36 * d / frameScale) } == true) {
@@ -484,9 +480,8 @@ class LensView(c: Context) : View(c) {
                         Haptics.tick(this, HapticFeedbackConstants.CLOCK_TICK)
                     }
                 } else if (drawing) {
-                    pulling = isPull(x, y)
                     // The lasso starts once the finger travels; a tap gets only its snap tick.
-                    if (!lassoTicked && !pulling && hypot(x - downX, y - downY) > touchSlop) {
+                    if (!lassoTicked && hypot(x - downX, y - downY) > touchSlop) {
                         lassoTicked = true; Haptics.tick(this, HapticFeedbackConstants.GESTURE_START)
                     }
                     for (i in 0 until e.historySize) lasso.add(e.getHistoricalX(i), e.getHistoricalY(i), e.getHistoricalEventTime(i))
@@ -500,11 +495,8 @@ class LensView(c: Context) : View(c) {
                     drawing = false
                     val drawn = lasso.bounds
                     val tap = drawn.width() < 24 * d && drawn.height() < 24 * d
-                    val forBar = topStrip.keeps(tap, drawn.bottom)
-                    if (tap || forBar || isPull(x, y)) lasso.clear()
-                    // A pull opens the status bar; taken for a circle, it searched the top of the screen.
-                    if (forBar || hypot(x - downX, y - downY) > touchSlop && isPull(x, y)) Unit
-                    else if (tap && !addMode && areas.size < 2 && wordTaps.tap()) Unit
+                    if (tap) lasso.clear()
+                    if (tap && !addMode && areas.size < 2 && wordTaps.tap()) Unit
                     // Translate alone: a tap compares, or clears a selection the user already made.
                     else if (compareTap && tap) {
                         Haptics.tick(this, HapticFeedbackConstants.CONTEXT_CLICK)
@@ -537,8 +529,6 @@ class LensView(c: Context) : View(c) {
         }
         return true
     }
-
-    private fun isPull(x: Float, y: Float) = topStrip.isPull(x, y, lasso.bounds.width(), lasso.bounds.height())
 
     /** [WordTaps] took the gesture or a tap: nothing is circled. */
     internal fun wordsTaken() { drawing = false; lasso.clear(); invalidate(); onWordsTaken() }

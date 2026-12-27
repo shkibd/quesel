@@ -214,8 +214,6 @@ class ChromeController(private val activity: LensActivity) {
             val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
             // Status bar is hidden over the frozen frame; keep the layout where it would be with it shown.
             activity.statusBarH = maxOf(activity.statusBarH, insets.getInsetsIgnoringVisibility(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top)
-            // Without the bars on screen the system still opens them from this strip.
-            activity.lens.topStrip.run { bar = activity.statusBarH; pull = maxOf(bar, insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemGestures()).top) }
             top.updatePadding(top = maxOf(bars.top, activity.statusBarH) + activity.dp(4))
             activity.bottomInset = maxOf(bars.bottom, ime.bottom)
             if (activity.sheetReady) activity.sheetContent.updatePadding(bottom = activity.bottomInset)
