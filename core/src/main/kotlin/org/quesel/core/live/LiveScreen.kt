@@ -92,7 +92,7 @@ class LiveScreen<T> {
     fun add(found: List<Block<T>>) {
         if (job == null) return
         var here = found
-        for (c in since) here = carried(here, c)
+        for (c in since) here = carried(here, c, fresh = true)
         val new = here.filter { b -> blocks.none { it.state == State.KNOWN && Areas.covered(b.box, it.box) > HALF } }
         val (replaced, stay) = blocks.partition { old -> old.state != State.KNOWN && new.any { Areas.covered(old.box, it.box) > HALF || Areas.covered(it.box, old.box) > HALF } }
         blocks = stay + new
@@ -128,8 +128,11 @@ class LiveScreen<T> {
 
     fun clear() { blocks = emptyList(); todo = BooleanArray(0); now = null; job = null; since.clear(); restless.clear() }
 
-    /** [list] after [c]; those that could not be followed as a whole are wanted again or gone. */
-    private fun carried(list: List<Block<T>>, c: ScreenChange): List<Block<T>> = list.mapNotNull { b ->
+    /**
+     * [list] after [c]; those that could not be followed as a whole are wanted again or gone. A
+     * [fresh] one was never shown: when something else is in its place by now it need not be.
+     */
+    private fun carried(list: List<Block<T>>, c: ScreenChange, fresh: Boolean = false): List<Block<T>> = list.mapNotNull { b ->
         val t = c.follow(b.box)
         when {
             // Zoomed in, half of each line is outside: reading the rest again would only be worse.
@@ -142,6 +145,7 @@ class LiveScreen<T> {
                 if (now.box.height - t.shown.height > b.line * A_LINE) now.cut(t.shown).wanted()
                 else if (stale) now.wanted() else now
             }
+            fresh && t == null && !restless.hot(b.box) -> null
             // Its text or only what is behind it changed: nothing says yet that it is gone, unless the page scrolled.
             (t == null || t.motion.still) && !c.left(b.box) && (!c.moved && c.turned < OTHER_PAGE || restless.hot(b.box)) -> b.wanted()
             // Part of it left the screen or went under a bar.

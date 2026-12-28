@@ -89,6 +89,20 @@ class LiveScreenTest {
         assertNotNull("the bottom came in meanwhile", s.next(800))
     }
 
+    @Test fun whatWasCoveredWhileItWasReadIsNotShown() {
+        val s = LiveScreen<String>()
+        s.changed(ScreenChange.first(page(0).sight()))
+        assertNotNull(s.next(0))
+        // A banner slides in over the last paragraph.
+        val y = 40 + 8 * 60
+        val covered = page(0).also { p -> p.px.fill(90, (y - 10) * width, height * width); p.line(777, y + 3); p.line(778, y + 30) }
+        s.changed(ScreenChange.between(page(0).sight(), covered.sight()))
+        s.add(listOf(paragraph(3, 0), paragraph(8, 0))); s.done()
+        assertNotNull(s.at("p3"))
+        assertNull("the banner is there", s.at("p8"))
+        assertTrue("the banner is read", s.next(800).sure().areas.any { it.bottom > y })
+    }
+
     /** The page as [z] shows it. */
     private fun zoomed(z: Motion): Page {
         val b = Page(width, height)
