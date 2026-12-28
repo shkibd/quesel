@@ -24,6 +24,26 @@ internal class Ink private constructor(private val at: BooleanArray, val left: I
     }
 
     /**
+     * The pixel rows that can hold the letters of a line whose box this is. Inked from side to
+     * side is an underline or the bar the box lies under; a little at the edge is what the box
+     * cuts off its neighbours.
+     */
+    fun letters(): List<IntRange> {
+        val out = ArrayList<IntRange>()
+        var from = -1
+        for (y in 0..height) {
+            val n = if (y < height) (0 until width).count { at[y * width + it] } else 0
+            val written = n > 0 && n < width * SIDE_TO_SIDE
+            if (written && from < 0) from = y
+            if (!written && from >= 0) {
+                if (from > 0 && y < height || y - from >= height * CUT_OFF) out += top + from until top + y
+                from = -1
+            }
+        }
+        return out
+    }
+
+    /**
      * The rows of text in the box. A dot, an accent or an underline that stands apart belongs to
      * the row it is nearest to; a line drawn between things is none.
      */
@@ -89,6 +109,9 @@ internal class Ink private constructor(private val at: BooleanArray, val left: I
     companion object {
         /** A piece this much lower than the rows is a part of one. */
         private const val PART = 0.35f
+        private const val SIDE_TO_SIDE = 0.95f
+        /** In the box's height. */
+        private const val CUT_OFF = 0.35f
         /** In row heights. */
         private const val RULE = 1.5f
         /** A channel this far from the background's is ink; the edges of letters mostly are not. */

@@ -148,6 +148,8 @@ object TextFit {
         val b = line.quad.bounds()
         val ink = Ink.of(img, b[0], b[1], b[2], b[3]) ?: return false
         if (!ink.plain) return true // a photo behind it: no telling
+        val rows = ink.letters()
+        if (rows.isEmpty()) return false
         if (line.charPos.size != line.text.length) return true
         var words = 0; var inked = 0; var gaps = 0; var blank = 0
         val half = 0.5f / line.text.length
@@ -157,18 +159,20 @@ object TextFit {
             if (!space && from < 0) from = i
             if (space && from >= 0) {
                 val a = minOf(line.charPos[from], line.charPos[i - 1]) - half; val z = maxOf(line.charPos[from], line.charPos[i - 1]) + half
-                words++; if (columns(ink, b, a, z)) inked++
+                words++; if (columns(ink, rows, b, a, z)) inked++
                 from = -1
-                if (i < line.text.lastIndex) { gaps++; if (!ink.column((b[0] + line.charPos[i] * (b[2] - b[0])).toInt())) blank++ }
+                if (i < line.text.lastIndex) { gaps++; if (!inked(ink, rows, (b[0] + line.charPos[i] * (b[2] - b[0])).toInt())) blank++ }
             }
         }
-        return inked * 2 >= words && (gaps < 3 || blank * 3 >= gaps)
+        return inked * 2 >= words && blank * 3 >= gaps
     }
 
-    private fun columns(ink: Ink, b: FloatArray, a: Float, z: Float): Boolean {
+    private fun columns(ink: Ink, rows: List<IntRange>, b: FloatArray, a: Float, z: Float): Boolean {
         val w = b[2] - b[0]
-        return ((b[0] + a * w).toInt()..(b[0] + z * w).toInt()).any { ink.column(it) }
+        return ((b[0] + a * w).toInt()..(b[0] + z * w).toInt()).any { inked(ink, rows, it) }
     }
+
+    private fun inked(ink: Ink, rows: List<IntRange>, x: Int) = rows.any { ink.column(x, it.first, it.last + 1) }
 
     /** What is not broken between two rows. [width] is up to its last letter, [full] with the space after it. */
     private class Piece(val text: String, val width: Float, val full: Float, val ends: Boolean)

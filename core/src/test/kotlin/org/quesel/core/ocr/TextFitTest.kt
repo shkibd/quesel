@@ -131,4 +131,17 @@ class TextFitTest {
         assertFalse("under a bar of one colour", TextFit.shows(line("Joplin has three main columns", 32f, 240f, end, 280f), img))
         assertFalse("mostly beside the text", TextFit.shows(line("Joplin has three main columns", end - 40, 40f, end + 180, 80f), img))
     }
+
+    @Test fun aLineUnderABannerIsNotThere() {
+        val s = Screen()
+        s.write("Free on the app store, get it now", 60, 262)
+        s.g.color = Color.BLACK; s.g.fillRect(0, 292, 700, 208) // the bar below the banner
+        assertFalse(TextFit.shows(line("CURRENT VIDEOS", 60f, 256f, 340f, 301f), s.image()))
+    }
+
+    @Test fun anUnderlinedLinkIsThere() {
+        val s = Screen()
+        val end = s.write("privacy policy", 32, 70); s.g.fillRect(32, 75, end - 32, 2)
+        assertTrue(TextFit.shows(line("privacy policy", 32f, 40f, end.toFloat(), 80f), s.image()))
+    }
 }
