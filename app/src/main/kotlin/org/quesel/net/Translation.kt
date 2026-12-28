@@ -3,11 +3,11 @@ package org.quesel.net
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.net.ScreenLanguages
 import org.quesel.core.net.Translator
 import org.quesel.core.net.TranslationAttempt
 import org.quesel.core.net.TranslationGroups
 import org.quesel.core.net.TranslationLanguages
-import org.quesel.core.ocr.Script
 import org.quesel.core.ocr.ScriptMerge
 import org.quesel.core.text.Untranslatable
 import org.quesel.ml.LangId
@@ -22,29 +22,24 @@ object Translation {
     class Out(val texts: List<String>, val engine: String, val source: String?)
 
     /**
-     * Language of each text. Screens mix languages (an English app bar over a German page), so
-     * each text is identified on its own. A short label follows the screen's main language (the
-     * commonest one among the longer texts, or that of all the text together) unless it is in
-     * another script than the screen: one or two words are not enough to tell languages of one
-     * script apart (see [TranslationLanguages]).
+     * Language of each text, and the one most of the foreign text is in. Screens mix languages (an
+     * English app bar over a German page), so the texts are weighed together (see [ScreenLanguages]).
      */
     fun languages(texts: List<String>, target: String): Pair<List<String?>, String?> {
-        // An address says nothing about the page's language.
-        val letters = texts.map { t -> if (Untranslatable.keep(t)) 0 else t.count { it.isLetter() } }
-        val own = texts.indices.map { i -> TranslationLanguages.own(letters[i], LangId.answer(texts[i])) }
-        val identified = TranslationLanguages.main(letters, own, target)
-        val joined = if (identified == null) texts.joinToString(" ") else null
-        val main = identified ?: joined?.let(LangId::detect)
-        // A line of Polish on a Polish page read as Czech (or as the target language, and then
-        // left untranslated) goes with the page when the page's language is a fair reading of it.
-        val page = main?.let(Script::forLanguage) ?: ScriptMerge.dominant(joined ?: texts.joinToString(" "))
-        val langs = TranslationLanguages.assign(letters, own, main,
-            plausible = { i -> main != null && LangId.plausible(texts[i], main) },
-            otherScript = { i -> ScriptMerge.dominant(texts[i]).let { it != null && page != null && it != page } })
+        val known = LocalMt.languages + target
+        val blocks = texts.map { t ->
+            // An address says nothing about the page's language.
+            val letters = if (Untranslatable.keep(t)) 0 else t.count { it.isLetter() }
+            ScreenLanguages.Block(letters, TranslationLanguages.own(letters, LangId.answer(t)), ScriptMerge.dominant(t), LangId.chances(t))
+        }
+        // A page in a language without a model is not one of those, but an online translator may know it.
+        val whole = LangId.detect(texts.joinToString(" "))?.takeIf { it !in known }
+        val page = whole ?: ScreenLanguages.page(blocks, known) ?: return texts.map { null } to null
+        val result = ScreenLanguages.of(blocks, page, target, known)
         if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel",
-            "languages: main $main, ${own.count { it != null }}/${own.size} texts identified, " +
-                "${langs.indices.count { own[it] != null && langs[it] != own[it] }} moved to main")
-        return langs to main
+            "languages: page $page, main ${result.main}, ${blocks.count { it.own != null }}/${blocks.size} texts identified, " +
+                "${blocks.indices.count { blocks[it].own != null && result.languages[it] != blocks[it].own }} moved")
+        return result.languages to result.main
     }
 
     /**

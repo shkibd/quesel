@@ -2,6 +2,7 @@ package org.quesel.ml
 
 import android.os.SystemClock
 import org.quesel.core.ml.LruCache
+import org.quesel.core.ml.PackKind
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
@@ -10,6 +11,7 @@ import org.quesel.core.mt.MarianCancellation
 import org.quesel.core.mt.MarianConfig
 import org.quesel.core.mt.MarianTranslator
 import org.quesel.core.mt.MarianVocab
+import org.quesel.core.mt.MtLanguages
 import org.quesel.core.mt.SentencePiece
 import org.quesel.core.text.Untranslatable
 import java.util.concurrent.CancellationException
@@ -21,6 +23,8 @@ object LocalMt {
     fun route(src: String?, tgt: String) = routes.route(src, tgt)
     fun sources(tgt: String) = routes.sources(tgt)
     fun suggest(src: String?, tgt: String) = routes.suggest(src, tgt)
+    /** Every language there is a model for, downloaded or not. */
+    val languages: Set<String> by lazy { MtLanguages.sources(Models.packs.filter { it.kindType == PackKind.MT }.map { MtLanguages.Pack(it.src, it.tgt) }).toSet() }
 
     /** Whether [route] needs the downloadable ONNX Runtime (Opus-MT packs do, Bergamot does not). */
     fun needsRuntime(route: List<String>) = route.any { Models.pack(it)?.bergamot != true }

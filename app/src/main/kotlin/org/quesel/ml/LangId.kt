@@ -96,16 +96,12 @@ object LangId {
     /** The language of [text] under the same length-aware rule the screen translation uses. */
     fun detect(text: String): String? = TranslationLanguages.own(text.count { it.isLetter() }, answer(text))
 
-    /**
-     * Whether [language] is a fair reading of [text] beside the classifier's own first answer:
-     * its confidence at least [share] of the first one's. Close languages (Polish, Czech,
-     * Slovak) score near each other on a single line of text.
-     */
-    fun plausible(text: String, language: String, share: Float = 0.3f): Boolean {
+    /** How likely the classifier finds each language for [text]; empty when it has no answer. */
+    fun chances(text: String): Map<String, Float> {
         val key = text.take(MAX_TEXT)
-        val guesses = ranking(key) ?: return false
-        val top = guesses.firstOrNull()?.probability ?: return false
-        return guesses.any { code(it.language, key) == language && it.probability >= share * top }
+        val out = HashMap<String, Float>()
+        ranking(key)?.forEach { g -> code(g.language, key)?.let { out[it] = (out[it] ?: 0f) + g.probability } }
+        return out
     }
 
     /**

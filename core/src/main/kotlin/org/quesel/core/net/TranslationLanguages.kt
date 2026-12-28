@@ -9,8 +9,8 @@ package org.quesel.core.net
  * Malay at 0.90, "Edit" Ukrainian at 0.98, "Guten Morgen" Dutch), and no threshold separates a
  * real foreign phrase from an English button. So a short block follows the page,
  * unless it is written in another script than the page: "Настройки" or "設定" on an English page
- * is foreign whatever word it is, and keeps its own answer. A short block never votes for the
- * page's language either: what the page is written in comes from its sentences.
+ * is foreign whatever word it is, and keeps its own answer. What the page is written in is
+ * decided by all of its texts together ([ScreenLanguages]).
  */
 object TranslationLanguages {
     /** Blocks with fewer letters than this are short: one or two words. */
@@ -38,16 +38,6 @@ object TranslationLanguages {
             if (answer.reliable && answer.probability >= LONG_CONFIDENCE) answer.language else null
         }
     }
-
-    /**
-     * The page's language: the commonest own language of its long blocks other than [target], or
-     * null when no long block has one (the caller then reads all the text together). A short
-     * label before the first sentence must not decide the page.
-     */
-    fun main(letters: List<Int>, own: List<String?>, target: String): String? =
-        own.indices
-            .filter { letters[it] >= SHORT_LETTERS && own[it] != null && own[it] != target }
-            .groupingBy { own[it] }.eachCount().maxByOrNull { it.value }?.key
 
     /**
      * The language of each block. A block without an own answer takes the page's [main]; so does a
