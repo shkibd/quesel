@@ -9,6 +9,7 @@ import java.util.zip.ZipFile
 import org.quesel.App
 import org.quesel.R
 import org.quesel.Sha256
+import org.quesel.core.ml.ModelState
 import org.quesel.core.queselocr.QueselOcrArchive
 import org.quesel.core.queselocr.QueselOcrManifest
 import org.quesel.core.queselocr.QueselOcrManifestEntry
@@ -71,6 +72,14 @@ internal object QueselOcrDownload {
             ModelStamps.current(f, entry.sha256)
         }
     }
+
+    /** Whether the files here are of another release than the one this app downloads. */
+    fun outdated(): Boolean = ModelState.outdated(
+        ModelUpdates.stamps(QueselOcr.modelRoot).filterKeys { !it.startsWith("$INCOMING/") },
+        release.files.associate { it.path to it.sha256 })
+
+    /** The bytes a download would fetch now: archives whose files are all here are left out. */
+    fun missingSize(): Long = release.archives.filter { a -> a.files.any { !ModelStamps.current(target(QueselOcr.modelRoot, it), it.sha256) } }.sumOf { it.size }
 
     /** Downloads the model set for [job]'s registered Quesel OCR job; the caller has registered it. */
     fun download(job: ModelInstaller.Job) {

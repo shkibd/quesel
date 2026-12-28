@@ -694,6 +694,24 @@
     <string name="set_setup_after_select">After selecting</string>
     <string name="set_setup_image_search">Search circled areas with Google Lens right away</string>
     <string name="set_setup_image_search_summary">Off reads the text in the circled area; on searches its image instead.</string>
+    <string name="set_setup_overlay">Overlay and results</string>
+    <string name="set_quick_setup_summary">Service, models, their updates and the first choices</string>
+    <string name="set_updates">Model updates</string>
+    <string name="set_updates_detail">Models an older version of Quesel left on this phone.</string>
+    <plurals name="set_n_updates">
+        <item quantity="one">%1$d model update</item>
+        <item quantity="other">%1$d model updates</item>
+    </plurals>
+    <string name="set_updates_hint">Newer models are ready to download. Tap to update them or remove the old ones.</string>
+    <string name="set_update">Update</string>
+    <string name="set_update_of">Update %1$s</string>
+    <string name="set_not_now">Not now</string>
+    <string name="set_update_newer">A newer version takes the place of the one on this phone. Download: %1$s</string>
+    <string name="set_update_objects">Outlines whole objects. It takes the place of the older model, which is no longer used. Download: %1$s</string>
+    <string name="set_update_ocr">The new text recognition. It takes the place of Classic, whose models can be removed afterwards. Download: %1$s</string>
+    <string name="set_update_classic">Classic text recognition</string>
+    <string name="set_update_unused_ocr">Not used while Quesel OCR reads the text. Removing it frees %1$s</string>
+    <string name="set_update_unused_runtime">No model on this phone needs it. Removing it frees %1$s</string>
     <string name="set_setup_done">Done</string>
     <string name="set_setup_download">Download %1$s</string>
     <string name="set_setup_nothing">Nothing selected to download.</string>

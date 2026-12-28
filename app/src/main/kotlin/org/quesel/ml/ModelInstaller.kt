@@ -126,6 +126,7 @@ object ModelInstaller {
                         // otherwise a fast main thread sees "Starting download…" with no event after.
                         // A cancelled-before-start job may already be gone; never remove a newer one.
                         val current = synchronized(jobs) { if (jobs[id] === job) { jobs.remove(id); true } else false }
+                        if (failure == null) ModelUpdates.installed(id)
                         if (current && !job.silent) Models.notifyChanged(id, err = failure)
                     } finally {
                         // A delete waiting on this job may now delete the files.

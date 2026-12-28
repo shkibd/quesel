@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import org.quesel.App
+import org.quesel.ml.ModelUpdates
 import org.quesel.ml.Models
 import org.quesel.ml.LocalOcr
 import org.quesel.Prefs
@@ -44,6 +45,8 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
     private var rechecked = false
     /** Whether text recognition is still missing, from the last background look (none yet: assume not). */
     private var ocrMissing = false
+    /** Models with a newer version, see [ModelUpdates]. */
+    private var updates = 0
     private val recheck = Runnable { if (isAdded) refresh() }
 
     /**
@@ -160,6 +163,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         val assistant = c.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
         val state = accessibilityState(c)
         val setup = state != A11yState.STOPPED && (ocrMissing || (state == A11yState.OFF && !assistant))
+        val newer = !setup && state != A11yState.STOPPED && updates > 0
         // The instruction follows the strips that can actually fire, not a fixed bottom edge.
         val ready = if (state == A11yState.RUNNING) ReadyHint.of(
             Triggers.all.map { ReadyTrigger(it.enabled, it.edgeSide, it.gestureKind) },
@@ -168,6 +172,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         pref.title = when {
             state == A11yState.STOPPED -> getString(R.string.set_a11y_stopped)
             setup -> getString(R.string.set_setup_needed)
+            newer -> resources.getQuantityString(R.plurals.set_n_updates, updates, updates)
             else -> getString(R.string.set_ready)
         }
         pref.summary = buildString {
@@ -175,6 +180,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
                 state == A11yState.STOPPED -> getString(R.string.set_a11y_stopped_hint)
                 setup && state == A11yState.OFF -> getString(R.string.set_setup_needed_hint)
                 setup -> getString(R.string.set_setup_models_hint)
+                newer -> getString(R.string.set_updates_hint)
                 state == A11yState.RUNNING -> readyHint(c, ready ?: ReadyHint.None)
                 else -> getString(R.string.set_a11y_off_hint)
             })
@@ -184,7 +190,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         // moment it needs to connect, so the row does not keep a stale warning.
         if (state == A11yState.STOPPED && !rechecked) { rechecked = true; view?.postDelayed(recheck, STOPPED_RECHECK_MS) }
         pref.setOnPreferenceClickListener {
-            if (setup) (activity as? SettingsActivity)?.open(QuickSetupFragment())
+            if (setup || newer) (activity as? SettingsActivity)?.open(QuickSetupFragment())
             else startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             true
         }
@@ -235,6 +241,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
             val packs = snap?.installed?.size ?: 0
             val used = snap?.usedBytes ?: 0L
             val ready = models == null || LocalOcr.ready
+            val newer = if (models != null) ModelUpdates.count() else 0
             val summary = if (lists != null) blocklistSummary(app) else null
             App.ui {
                 if (!isAdded || my != refreshGen) return@ui
@@ -242,7 +249,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
                     Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_sent", 0)),
                     Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_received", 0)))
                 if (models != null) {
-                    ocrMissing = !ready
+                    ocrMissing = !ready; updates = newer
                     showStatus(c, ocrMissing)
                     models.summary = getString(R.string.set_models_summary, packs, Formatter.formatShortFileSize(c, used))
                 }

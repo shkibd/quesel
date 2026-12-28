@@ -30,11 +30,13 @@ import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.QuickSetup
 import org.quesel.ml.BergamotModel
 import org.quesel.ml.LocalOcr
+import org.quesel.ml.ModelUpdates
 import org.quesel.ml.Models
 import org.quesel.ml.QueselOcrDownload
 import org.quesel.ml.QueselOcr
 import org.quesel.ml.Outlines
 import org.quesel.net.Net
+import org.quesel.ui.lens.nativeResults
 
 /**
  * The page the top settings row opens until Quesel can work: the accessibility service, and the
@@ -53,14 +55,20 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
     /** Packs started from this page that have not finished yet, with the bytes each has done. */
     private val tracking = LinkedHashMap<String, Long>()
     private val failed = HashMap<String, String>()
+    private var updates: ModelUpdatesCard? = null
     /** Guards a background load against an older one finishing later. */
     private var loadGen = 0
 
-    private val listener = Models.Listener { id, done, _, err ->
-        if (id !in tracking || view == null) return@Listener
+    private val listener = Models.Listener { id, done, total, err ->
+        if (view == null) return@Listener
+        if (id !in tracking) { if (done == 0L && !Models.running(id)) reload(); return@Listener } // removed
         when {
             err != null -> { failed[id] = err; tracking -= id; reload() }
-            Models.running(id) -> { tracking[id] = done; showProgress() }
+            Models.running(id) -> {
+                tracking[id] = done
+                updates?.progress(id, if (total > 0) (done * 100 / total).toInt() else null, total)
+                showProgress()
+            }
             else -> { tracking -= id; reload() } // finished: the snapshot says whether it installed
         }
     }
@@ -87,18 +95,29 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         view.findViewById<MaterialButton>(R.id.mt_more).setOnClickListener { (activity as? SettingsActivity)?.open(ModelsTranslationFragment()) }
         view.findViewById<MaterialButton>(R.id.setup_done).setOnClickListener { parentFragmentManager.popBackStack() }
         view.findViewById<MaterialButton>(R.id.setup_download).setOnClickListener { download() }
-        bindAfterSelect(view)
+        updates = ModelUpdatesCard(this, view, ::start, ::reload)
+        // Whether a circled area is searched as an image right away; off reads its text first.
+        bindSwitch(view, R.id.after_select_row, R.string.set_setup_image_search, R.string.set_setup_image_search_summary, Prefs.afterSelection == AfterSelection.IMAGE) {
+            Prefs.put("after_select", if (it) AfterSelection.IMAGE.wire else AfterSelection.TEXT.wire)
+        }
+        bindSwitch(view, R.id.pre_read_row, R.string.set_pre_read, R.string.set_pre_read_summary, Prefs.preRead) { Prefs.put("pre_read", it) }
+        bindSwitch(view, R.id.native_row, R.string.set_native_results, R.string.set_native_results_summary, Prefs.nativeResults) { Prefs.put("google_native", it) }
     }
 
-    /** Whether a circled area is searched as an image right away; off reads its text first. */
-    private fun bindAfterSelect(view: View) {
-        val row = view.findViewById<View>(R.id.after_select_row)
-        val toggle = view.findViewById<MaterialSwitch>(R.id.after_select_switch)
-        toggle.isChecked = Prefs.afterSelection == AfterSelection.IMAGE
-        toggle.setOnCheckedChangeListener { _, checked ->
-            Prefs.put("after_select", if (checked) AfterSelection.IMAGE.wire else AfterSelection.TEXT.wire)
-        }
-        row.setOnClickListener { toggle.toggle() }
+    override fun onDestroyView() { super.onDestroyView(); updates = null }
+
+    /** A setting on this page: the row [row] and its switch, as a tap on either. */
+    private fun bindSwitch(view: View, row: Int, title: Int, summary: Int, on: Boolean, change: (Boolean) -> Unit) {
+        val at = view.findViewById<View>(row)
+        val toggle = at.findViewById<MaterialSwitch>(R.id.switch_toggle)
+        // The rows share their views' ids: the state saved by id would be that of the last one.
+        toggle.isSaveEnabled = false
+        at.findViewById<TextView>(R.id.switch_title).setText(title)
+        at.findViewById<TextView>(R.id.switch_summary).setText(summary)
+        toggle.contentDescription = getString(title)
+        toggle.isChecked = on
+        toggle.setOnCheckedChangeListener { _, checked -> change(checked) }
+        at.setOnClickListener { toggle.toggle() }
     }
 
     override fun onResume() {
@@ -127,11 +146,12 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         val my = ++loadGen
         App.io.execute {
             val ids = Models.snapshotBlocking().installed
-            App.ui { if (isAdded && view != null && my == loadGen) build(ids) }
+            val items = ModelUpdates.find()
+            App.ui { if (isAdded && view != null && my == loadGen) build(ids, items) }
         }
     }
 
-    private fun build(ids: Set<String>) {
+    private fun build(ids: Set<String>, items: List<ModelUpdates.Item>) {
         installed = ids
         val locales = LocaleList.getDefault()
         val languages = (0 until locales.size()).map { locales[it].let { l -> MtLanguages.code(l.language, l.script, l.country) } }
@@ -158,7 +178,7 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         // Events are missed while the page is paused: a download that ended meanwhile is let go,
         // and one still running (the page was left and opened again) is followed again.
         tracking.keys.retainAll { Models.running(it) }
-        for (id in wanted()) if (id !in tracking && Models.running(id)) tracking[id] = 0L
+        for (id in wanted() + items.flatMap { it.ids }) if (id !in tracking && Models.running(id)) tracking[id] = 0L
 
         val root = view ?: return
         root.findViewById<TextView>(R.id.ocr_detail).text =
@@ -170,6 +190,7 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
             mt.isNotEmpty() -> getString(R.string.set_setup_translation_others)
             else -> getString(R.string.set_setup_translation_none)
         }
+        updates?.show(items)
         rows()
     }
 
@@ -255,7 +276,7 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         button.isEnabled = true
         button.visibility = if (missing.isEmpty()) View.GONE else View.VISIBLE
         button.text = if (bytes > 0) getString(R.string.set_setup_download, size(bytes)) else getString(R.string.set_download)
-        val lastFailure = failed.entries.lastOrNull { it.key in missing }
+        val lastFailure = failed.entries.lastOrNull { it.key !in installed }
         state.text = when {
             lastFailure != null -> getString(R.string.set_setup_failed, if (lastFailure.key == QueselOcr.MODEL_DIR) getString(R.string.set_quesel_ocr_model_title) else Models.pack(lastFailure.key)?.title ?: lastFailure.key, lastFailure.value)
             missing.isNotEmpty() -> if (Net.allowed(Feature.MODELS)) "" else getString(R.string.set_download_prompt_blocked).trim()
@@ -269,8 +290,12 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         val scripts = offers.filter { it.script != null && checked(it) }.mapNotNull { it.script }
         // The ticked scripts become the ones OCR reads; with none ticked the setting stays as it was.
         if (scripts.isNotEmpty()) Prefs.put("ocr_scripts", scripts.map { it.id }.toSet())
+        start(wanted().filter { it !in installed })
+    }
+
+    private fun start(ids: List<String>) {
         failed.clear()
-        for (id in wanted().filter { it !in installed }) {
+        for (id in ids) {
             tracking[id] = 0L
             Models.download(id) // a pack already downloading is left to its running job
         }

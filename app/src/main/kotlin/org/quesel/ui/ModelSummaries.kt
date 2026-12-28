@@ -10,6 +10,7 @@ import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.OcrSpeed
 import org.quesel.ml.BergamotModel
 import org.quesel.ml.LocalOcr
+import org.quesel.ml.ModelUpdates
 import org.quesel.ml.Models
 import org.quesel.ml.QueselOcrDownload
 import org.quesel.ml.QueselOcr
@@ -41,6 +42,9 @@ internal fun modelPageSummaries(ctx: Context, s: Models.Snapshot): List<Pair<Str
     }
     return listOf(
         "header" to ctx.getString(R.string.set_models_header, s.installed.size, fmt(s.usedBytes), Runtime.loadedCount),
+        "quick_setup" to ModelUpdates.count().let { n ->
+            if (n > 0) ctx.resources.getQuantityString(R.plurals.set_n_updates, n, n) else ctx.getString(R.string.set_quick_setup_summary)
+        },
         "models_text" to textSummary,
         "models_translation" to ctx.getString(
             if (BergamotModel.available) R.string.set_models_translation_summary else R.string.set_models_translation_summary_cpu,

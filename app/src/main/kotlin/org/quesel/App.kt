@@ -17,7 +17,7 @@ class App : Application() {
         DebugStrict.install()
         // Release builds must not pay for the OCR timing counters; core cannot see BuildConfig.
         OcrTiming.enabled = BuildConfig.DEBUG
-        Prefs.migrate()
+        Prefs.sp.all.isEmpty().let { fresh -> Prefs.migrate(fresh); org.quesel.ml.ModelUpdates.appStarted(fresh) }
         org.quesel.ui.SettingsVault.submit(ApiKeys::bindLegacy) // queued before any address edit or import
         // Screen text, answers and the history key leave memory when the screen goes off, also
         // while the accessibility service is not bound (share and text-selection use the caches).

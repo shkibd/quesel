@@ -24,6 +24,33 @@
             android:textColor="?attr/colorOnSurfaceVariant" />
 
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/updates_card"
+            style="?attr/materialCardViewFilledStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:visibility="gone">
+
+            <LinearLayout style="@style/Widget.Quesel.SetupCardBody">
+
+                <TextView
+                    style="@style/Widget.Quesel.SetupCardTitle"
+                    app:drawableStartCompat="@drawable/ic_download"
+                    android:text="@string/set_updates" />
+
+                <TextView
+                    style="@style/Widget.Quesel.SetupCardDetail"
+                    android:text="@string/set_updates_detail" />
+
+                <LinearLayout
+                    android:id="@+id/updates_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
             style="?attr/materialCardViewFilledStyle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -159,46 +186,32 @@
                     app:drawableStartCompat="@drawable/ic_image_search"
                     android:text="@string/set_setup_after_select" />
 
-                <LinearLayout
+                <include
                     android:id="@+id/after_select_row"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:minHeight="56dp"
-                    android:orientation="horizontal">
+                    layout="@layout/item_setup_switch" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
+        <com.google.android.material.card.MaterialCardView
+            style="?attr/materialCardViewFilledStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp">
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="@string/set_setup_image_search"
-                            android:textAppearance="?attr/textAppearanceBodyLarge"
-                            android:textColor="?attr/colorOnSurface" />
+            <LinearLayout style="@style/Widget.Quesel.SetupCardBody">
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="@string/set_setup_image_search_summary"
-                            android:textAppearance="?attr/textAppearanceBodySmall"
-                            android:textColor="?attr/colorOnSurfaceVariant" />
-                    </LinearLayout>
+                <TextView
+                    style="@style/Widget.Quesel.SetupCardTitle"
+                    app:drawableStartCompat="@drawable/ic_bolt"
+                    android:text="@string/set_setup_overlay" />
 
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/after_select_switch"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:contentDescription="@string/set_setup_image_search" />
-                </LinearLayout>
+                <include
+                    android:id="@+id/pre_read_row"
+                    layout="@layout/item_setup_switch" />
+
+                <include
+                    android:id="@+id/native_row"
+                    layout="@layout/item_setup_switch" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

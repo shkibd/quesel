@@ -6,6 +6,9 @@ package org.quesel
  */
 internal fun verifyInstalledModelsOnStart() {
     org.quesel.ml.QueselOcrDownload.adoptOldFolder(java.io.File(App.instance.noBackupFilesDir, "models"))
+    // Models no version uses any more go at once; what they were for is offered anew.
+    org.quesel.ml.ModelUpdates.noteOldModels()
+    org.quesel.ml.Models.prune()
     // A failed verification only leaves files unstamped; their next use hashes and checks them,
     // so this is not user-visible: log it in debug builds and carry on.
     runSafely { org.quesel.ml.Models.verifyInstalled() }.onFailure {
