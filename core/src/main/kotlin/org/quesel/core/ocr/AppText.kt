@@ -30,6 +30,28 @@ object AppText {
     }
 
     /**
+     * The [rows] of one text without those the app squeezed: of a row half scrolled away only a
+     * strip is left, and one that is gone may come with letters many times as high as wide.
+     */
+    fun whole(rows: List<TextLine>): List<TextLine> {
+        if (rows.isEmpty()) return rows
+        val high = rows.map { l -> l.quad.bounds().let { it[3] - it[1] } }
+        val usual = high.sorted()[rows.size / 2]
+        return rows.filterIndexed { i, l ->
+            val b = l.quad.bounds(); val letter = (b[2] - b[0]) / l.text.length
+            val cut = (i == 0 || i == rows.lastIndex) && high[i] < usual * CUT
+            !cut && (l.text.length < FEW || high[i] in letter * LOWEST..letter * HIGHEST)
+        }
+    }
+
+    private const val CUT = 0.6f
+    /** Fewer letters than this may all be narrow. */
+    private const val FEW = 3
+    /** How high a row is, in the widths of its letters: Chinese in a tight row, and "ill" in a wide one. */
+    private const val LOWEST = 0.8f
+    private const val HIGHEST = 6.5f
+
+    /**
      * [lines] without the paragraphs the app told only parts of: [unplaced] are boxes of texts whose
      * letters it did not place (a browser may place the links of a sentence and not the words
      * between them). Such a paragraph has to be read as a whole, or its pieces make no sense.

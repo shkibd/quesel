@@ -6,11 +6,13 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Path
+import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityWindowInfo
 import org.quesel.App
 import org.quesel.runSafely
 import org.quesel.ui.dp
@@ -32,6 +34,8 @@ object LauncherHold {
     /** One frame after the window's first frame is committed, so input knows the window. */
     private const val FRAME_MS = 16L
     private const val GIVE_UP_MS = 1000L
+    private const val APP_BACK_MS = 700L
+    private const val APP_LOOK_MS = 30L
 
     /**
      * Ends the launcher's gesture before an overlay opens at the threshold. A touch injected on a
@@ -41,6 +45,7 @@ object LauncherHold {
      * until the window's frame is on screen: otherwise it would reach whatever is under it.
      */
     fun endLauncherGesture(svc: EdgeService) {
+        endedAt = SystemClock.elapsedRealtime()
         val v = View(svc)
         val lp = OverlayWindow.params(svc.dp(48), svc.dp(16), gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         if (runSafely { svc.wm.addView(v, lp) }.isFailure) return
@@ -59,6 +64,40 @@ object LauncherHold {
             }, FRAME_MS)
         }
         v.postDelayed({ remove() }, GIVE_UP_MS) // whatever happens, the window goes
+    }
+
+    @Volatile private var endedAt = 0L
+
+    /**
+     * Before Android 14 the launcher's window stands for the app's from the touch until its
+     * gesture has ended, a quarter to half a second after the threshold. True in that time.
+     */
+    fun settling() = Build.VERSION.SDK_INT < 34 && SystemClock.elapsedRealtime() < endedAt + APP_BACK_MS
+
+    /**
+     * Waits for the app's window, whose text is to be read, while the launcher is [settling].
+     * False when it did not come back in time: what the launcher says is not on the picture.
+     * Off the main thread.
+     */
+    fun awaitApp(svc: AccessibilityService): Boolean {
+        if (!settling()) return true
+        val first = appWindow(svc)
+        while (settling()) {
+            Thread.sleep(APP_LOOK_MS)
+            val now = appWindow(svc)
+            if (now != null && first != null && now != first) return true
+        }
+        return false
+    }
+
+    /** The top app window that can be read, and its app; the overlay is not one. */
+    private fun appWindow(svc: AccessibilityService): Pair<Int, String>? {
+        val windows = runSafely { svc.windows }.getOrNull().orEmpty()
+        val own = if (LensActivity.current != null) svc.packageName else null
+        val app = windows.asSequence().filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.firstNotNullOfOrNull { w ->
+            w.root?.let { root -> root.packageName?.toString().also { recycle(root) } }?.takeIf { it != own }?.let { w.id to it }
+        }
+        return app.also { windows.forEach(::recycle) }
     }
 
     /** Gesture navigation: no tappable navigation bar, and a gesture area along the bottom. */

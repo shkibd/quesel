@@ -60,4 +60,24 @@ class AppTextTest {
         assertEquals(listOf(heading, other), AppText.solid(lines, listOf(floatArrayOf(40f, 120f, 900f, 240f))))
         assertEquals(lines, AppText.solid(lines, emptyList()))
     }
+
+    @Test
+    fun rowsScrolledAwayAreDropped() {
+        // As Settings on Android 16 reported them once their list had moved on.
+        val gone = listOf(line("Apps", 168f, 77f, 246f, 232f), line("Recent apps, default apps", 168f, 117f, 496f, 232f),
+            line("Notifications", 168f, 231f, 366f, 232f))
+        for (l in gone) assertEquals(l.text, 0, AppText.whole(listOf(l)).size)
+        val there = listOf(line("Security and privacy", 168f, 1592f, 477f, 1627f), line("•", 32f, 154f, 44f, 202f), line("100%", 168f, 1184f, 237f, 1224f),
+            line("ill", 0f, 0f, 24f, 46f), line("設定を開く", 0f, 0f, 200f, 46f))
+        for (l in there) assertEquals(l.text, 1, AppText.whole(listOf(l)).size)
+    }
+
+    @Test
+    fun aRowCutByTheEdgeOfItsListIsDroppedAndASmallOneInsideIsNot() {
+        val cut = line("as unread on reader screen", 61f, 56f, 600f, 74f)
+        val next = line("@spacecowboy in #1284", 61f, 74f, 447f, 122f)
+        assertEquals(listOf(next), AppText.whole(listOf(cut, next)))
+        val rows = listOf(line("A large heading", 0f, 0f, 400f, 60f), line("small print", 0f, 60f, 120f, 84f), line("Another heading", 0f, 84f, 400f, 144f))
+        assertEquals(rows, AppText.whole(rows))
+    }
 }

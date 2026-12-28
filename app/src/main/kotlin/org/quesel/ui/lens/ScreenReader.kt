@@ -82,7 +82,7 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
     /** Starts reading the whole screen on device in the background as soon as the overlay opens. */
     fun preRead() {
         preReadWork?.cancel()
-        appRead = ScreenText.take()?.thenApplyAsync({ r -> shownText(r) }, App.io)
+        appRead = ScreenText.take()?.also(activity::keepAppListed)?.thenApplyAsync({ r -> shownText(r) }, App.io)
         // A long capture, or a screen the network rules keep local, will be read locally even
         // when Online is on and a key is set, so it is worth the pre-read; a screen that may go
         // to Cloud Vision is not, unless its words are to be ready for a tap.
@@ -115,9 +115,10 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
      * [r] without the windows the screenshot shows blacked out: in split screen or picture-in-
      * picture a FLAG_SECURE app is captured black, yet its accessibility text would still be read.
      * When the check cannot run, no app text is used; OCR still reads what the screenshot shows.
+     * The rest is checked against the picture, and gets its places there ([ScreenText.Read.on]).
      */
     private fun shownText(r: ScreenText.Read): ScreenText.Read {
-        if (r.lines.isEmpty() && r.images.isEmpty()) return r
+        if (r.isEmpty) return r
         val drop = runSafely {
             frames.useFrame { f ->
                 // A small software copy is enough to tell a black pane, and cheap from a hardware frame.
@@ -130,7 +131,9 @@ class ScreenReader(private val activity: LensActivity, private val frames: Frame
             }
         }.getOrNull() ?: return ScreenText.Read.EMPTY
         if (org.quesel.BuildConfig.DEBUG && drop.isNotEmpty()) android.util.Log.d("Quesel", "app text dropped from ${drop.size} blacked-out windows")
-        return r.without(drop)
+        val shown = r.without(drop)
+        // Without the pixels (the overlay was closed meanwhile) nobody asks for it either.
+        return runSafely { frames.withPixels { shown.on(it) } }.getOrDefault(shown)
     }
 
     /** Whether the pre-read future finished successfully. */

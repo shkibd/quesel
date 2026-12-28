@@ -1,13 +1,17 @@
 package org.quesel.capture
 
 import android.accessibilityservice.AccessibilityService
+import android.graphics.Paint
 import android.graphics.RectF
 import android.os.SystemClock
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.core.ocr.AppText
+import org.quesel.core.ocr.ArgbImage
+import org.quesel.core.ocr.LooseText
 import org.quesel.core.ocr.Quad
 import org.quesel.core.ocr.SecurePane
+import org.quesel.core.ocr.TextFit
 import org.quesel.core.ocr.TextLine
 import org.quesel.core.ocr.TextRows
 import java.util.concurrent.CancellationException
@@ -44,12 +48,13 @@ object ScreenText {
     class Read private constructor(private val walk: Walk) {
         /** The raw walk: [lineWindow] and [imageWindow] index [windows], which is top window first. */
         internal class Walk(val lines: List<TextLine>, val lineWindow: IntArray, val images: List<RectF>,
-                            val imageWindow: IntArray, val windows: List<SecurePane.Bounds>, val unplaced: List<FloatArray>)
+                            val imageWindow: IntArray, val windows: List<SecurePane.Bounds>, val loose: List<LooseText>)
 
         val lines: List<TextLine> = TextRows.join(AppText.dedupe(walk.lines))
         /** [lines] without paragraphs that are only partly there: those are for OCR. */
-        val solid: List<TextLine> by lazy { AppText.solid(lines, walk.unplaced) }
+        val solid: List<TextLine> by lazy { AppText.solid(lines, walk.loose.map { it.box }) }
         val images: List<RectF> get() = walk.images
+        val isEmpty: Boolean get() = lines.isEmpty() && images.isEmpty() && walk.loose.isEmpty()
         /** Every window the walk saw, top first, including those it read nothing from. */
         val windows: List<SecurePane.Bounds> get() = walk.windows
 
@@ -67,10 +72,30 @@ object ScreenText {
             val keepLines = walk.lines.indices.filter { walk.lineWindow[it] !in drop }
             val keepImages = walk.images.indices.filter { walk.imageWindow[it] !in drop }
             return Read(Walk(keepLines.map { walk.lines[it] }, IntArray(keepLines.size) { walk.lineWindow[keepLines[it]] },
-                keepImages.map { walk.images[it] }, IntArray(keepImages.size) { walk.imageWindow[keepImages[it]] }, walk.windows, walk.unplaced))
+                keepImages.map { walk.images[it] }, IntArray(keepImages.size) { walk.imageWindow[keepImages[it]] }, walk.windows, walk.loose.filter { it.window !in drop }))
+        }
+
+        /**
+         * This read checked against the picture [img] of the same moment: without the lines that
+         * are not on it, and with the texts the app gave no places for, where they are found.
+         * Screen x is at x * [kx] + [dx] in the picture, and y alike. Off the main thread.
+         */
+        fun on(img: ArgbImage, kx: Float = 1f, ky: Float = 1f, dx: Float = 0f, dy: Float = 0f): Read {
+            fun moved(l: TextLine, kx: Float, ky: Float, dx: Float, dy: Float) =
+                TextLine(l.text, Quad(FloatArray(4) { l.quad.xs[it] * kx + dx }, FloatArray(4) { l.quad.ys[it] * ky + dy }), l.confidence, l.charPos, l.paragraph)
+            val there = walk.lines.indices.filter { TextFit.shows(moved(walk.lines[it], kx, ky, dx, dy), img) }
+            val paint = Paint().apply { textSize = MEASURED }
+            val loose = walk.loose.map { t -> LooseText(t.text, t.box.let { floatArrayOf(it[0] * kx + dx, it[1] * ky + dy, it[2] * kx + dx, it[3] * ky + dy) }, t.window) }
+            val placed = TextFit.placeAll(loose, img) { paint.measureText(it) / MEASURED }
+            val left = walk.loose.indices.filter { loose[it].box in placed.left }.map { walk.loose[it] }
+            return Read(Walk(there.map { walk.lines[it] } + placed.lines.map { moved(it, 1 / kx, 1 / ky, -dx / kx, -dy / ky) },
+                IntArray(there.size + placed.lines.size) { if (it < there.size) walk.lineWindow[there[it]] else placed.windows[it - there.size] },
+                walk.images, walk.imageWindow, walk.windows, left))
         }
 
         companion object {
+            /** Text is measured in this size, where the font's own rounding does not show. */
+            private const val MEASURED = 100f
             internal fun of(walk: Walk) = Read(walk)
             val EMPTY = Read(Walk(emptyList(), IntArray(0), emptyList(), IntArray(0), emptyList(), emptyList()))
         }
@@ -92,7 +117,9 @@ object ScreenText {
         // The whole walk is binder calls: never on the main thread.
         App.io.execute {
             val t0 = SystemClock.elapsedRealtime()
-            val r = runCatching { ScreenTextReader.read(svc, width, height, topBar, bottomBar) { !p.cancelled } }
+            // Before the wait: the overlay opens meanwhile, and once it covers the app Android no longer lists it.
+            ScreenTextReader.forgetOldTree(svc)
+            val r = if (!LauncherHold.awaitApp(svc)) Read.EMPTY else runCatching { ScreenTextReader.read(svc, width, height, topBar, bottomBar) { !p.cancelled } }
                 .getOrElse { Read.EMPTY } // a failed read only means OCR runs
             Shot.mark("app text ${r.lines.size} lines, ${r.images.size} images in ${SystemClock.elapsedRealtime() - t0} ms")
             if (p.cancelled) p.future.completeExceptionally(CancellationException("screen text read superseded"))

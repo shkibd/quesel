@@ -198,7 +198,7 @@ private fun EdgeService.capture(mode: CaptureMode?, done: (() -> Unit)?, id: Int
         val sourceNow = appOnScreen()
         if (excludedOnScreen(seen) || sourceNow in org.quesel.Prefs.excludedApps) { ScreenText.clear(); bmp.recycle(); done?.invoke(); return@takeShot }
         if ((window.isNotEmpty() && windowNow.isNotEmpty() && windowNow != window) || sourceNow != source) {
-            ScreenText.clear(); source = sourceNow
+            source = sourceNow; if (!LauncherHold.settling()) ScreenText.clear() // settling: the app is back, and only then read
         }
         if (holding) { held = bmp; heldSource = source; heldMode = mode } else Shot.open(this, bmp, mode, source)
         done?.invoke()
