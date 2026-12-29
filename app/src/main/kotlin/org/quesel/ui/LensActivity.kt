@@ -193,7 +193,14 @@ class LensActivity : AppCompatActivity() {
     override fun finish() { if (listedInRecents) finishAndRemoveTask() else super.finish() }
 
     override fun onResume() { super.onResume(); resumedNow = true }
-    override fun onPause() { super.onPause(); resumedNow = false }
+    override fun onPause() {
+        super.onPause()
+        resumedNow = false
+        // Android 16 may hide an overlay that was covered while it opened without ever stopping it.
+        // Later on a pause is a dialog over the overlay, such as the share sheet: that one stays.
+        coveredEarly = SystemClock.elapsedRealtime() - Shot.graceUntil < 0
+        if (coveredEarly && !isChangingConfigurations) closeIfCovered()
+    }
 
     override fun onStop() {
         super.onStop()
@@ -204,12 +211,13 @@ class LensActivity : AppCompatActivity() {
         if (!isChangingConfigurations) closeIfCovered()
     }
 
+    private var coveredEarly = false
     private val coveredCheck = Runnable { closeIfCovered() }
     private fun closeIfCovered() {
-        if (isFinishing || lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
+        if (isFinishing || resumedNow || !coveredEarly && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
         // The margin lets a re-front started at the end of the grace arrive.
         if (SystemClock.elapsedRealtime() - Shot.graceUntil > COVERED_MARGIN_MS) finish() // a difference: graceUntil may be Long.MAX_VALUE
-        else window.decorView.postDelayed(coveredCheck, COVERED_MARGIN_MS)
+        else window.decorView.run { removeCallbacks(coveredCheck); postDelayed(coveredCheck, COVERED_MARGIN_MS) }
     }
 
     override fun onDestroy() {
