@@ -140,6 +140,7 @@ val buildBergamot = tasks.register("buildBergamot") {
     inputs.dir(File(bergamotTools, "api"))
     inputs.dir(rootProject.file("tools/jni")) // the shared JNI string helpers both shims include
     inputs.dir(File(bergamotTools, "scripts"))
+    inputs.dir(File(bergamotTools, "patches"))
     inputs.property("abis", ncnnAbis)
     inputs.property("ndkRevision", ncnnNdkRevision)
     outputs.dir(out)
