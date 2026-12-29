@@ -9,7 +9,8 @@ import org.quesel.core.ocr.NcnnNet
 import org.quesel.runSafely
 import java.io.File
 
-class NeedsModelException(val packIds: List<String>, msg: String) : java.io.IOException(msg)
+/** [language]: the one there is no translation model for. */
+class NeedsModelException(val packIds: List<String>, msg: String, val language: String? = null) : java.io.IOException(msg)
 
 /**
  * ONNX Runtime and ncnn host: the native engine loads on demand, sessions and networks are

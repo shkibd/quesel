@@ -208,6 +208,10 @@
     <string name="ov_live_stopped_excluded">Live translation stopped: excluded app</string>
     <string name="ov_live_stopped_locked">Live translation stopped: the phone locked</string>
     <string name="ov_live_stopped_secure">Live translation stopped: this app blocks screenshots</string>
+    <!-- In the bar: a language and the size of its model, e.g. "Russian, 37 MB". -->
+    <string name="ov_live_get">%1$s, %2$s</string>
+    <string name="ov_live_get_desc">Download the translation model for %1$s, %2$s</string>
+    <string name="ov_live_getting">%1$s, %2$d %%</string>
     <string name="ov_no_offline_mt">No offline translation model for this language</string>
 
     <!-- Bubble, tiles and triggers. -->

@@ -64,7 +64,8 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     @Volatile private var reading = 0
 
     private val frames = LiveFrames()
-    private val reader = LiveReader(svc)
+    private val offer = LiveOffer(svc, { control }, ::say) { if (run) { forget(); pace.dirty = true; pace.next(0) } }
+    private val reader = LiveReader(svc, offer::found)
     private val scroll = LiveScroll()
     private val anchor = LiveAnchor(svc, moved = ::followed, rested = ::atRest, lost = ::goesOn)
     /** Everything known about the screen, and the frame it was last compared with; main thread only. */
@@ -285,7 +286,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
                     // texts untranslated, say so once, and wait for the screen to change.
                     if (e is NeedsModelException) {
                         if (e.message != null && screen.reading) screen.done()
-                        if (!warnedMissing) { warnedMissing = true; Toast.makeText(svc, e.message ?: svc.getString(R.string.ov_no_offline_mt), Toast.LENGTH_LONG).show() }
+                        if (!warnedMissing) { warnedMissing = true; say(e.message ?: svc.getString(R.string.ov_no_offline_mt)) }
                     } else { screen.failed(retry = false); warn("live translation", e) }
                 }
                 draw()
@@ -335,7 +336,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     }
 
     /** Nothing of the screen is known any more. */
-    private fun forget() { gen++; screen.clear(); last = null; scroll.clear(); anchor.clear(); overlay?.show(emptyList()) }
+    private fun forget() { gen++; screen.clear(); last = null; scroll.clear(); anchor.clear(); offer.clear(); overlay?.show(emptyList()) }
 
     /** The app's content changed. */
     fun onChanged() { if (run) pace.changed(settled = false) }
@@ -370,6 +371,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     fun onRotated() { if (run) { forget(); anchor.find(); pace.changed(settled = true) } }
 
     private var warnedMissing = false
+    private fun say(text: String) = Toast.makeText(svc, text, Toast.LENGTH_LONG).show()
 
     fun stop(reason: String? = null) {
         if (!run) return
@@ -378,19 +380,17 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
         App.bg.execute { Ncnn.purge(); QueselOcr.trimNow() }
         // Drop the cached translations with the windows: nothing of the old screen may show again.
         forget()
-        anchor.close()
-        wait.cancel()
+        anchor.close(); wait.cancel()
         handler.removeCallbacks(timeout); handler.removeCallbacks(rest)
         pace.cancel()
         overlay?.let { runSafely { wm.removeViewImmediate(it) } } // already gone: harmless
         overlay = null
-        control?.destroy()
-        control = null
+        offer.close(); control?.destroy(); control = null
         picker?.let { runSafely { it.dismiss() } } // a window of its own; already dismissed: harmless
         picker = null
         if (screenOffOn) { runSafely { svc.unregisterReceiver(screenOff) } ; screenOffOn = false }
         if (!processing) frames.release() // a frame in flight frees the buffers when it ends
-        if (reason != null) Toast.makeText(svc, reason, Toast.LENGTH_SHORT).show()
+        if (reason != null) say(reason)
         EdgeModes.liveFinished(svc, this)
     }
 

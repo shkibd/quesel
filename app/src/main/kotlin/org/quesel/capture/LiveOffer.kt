@@ -1,0 +1,86 @@
+package org.quesel.capture
+
+import android.content.Context
+import android.text.format.Formatter
+import org.quesel.App
+import org.quesel.R
+import org.quesel.ml.Models
+import org.quesel.ml.NeedsModelException
+import org.quesel.ui.DownloadBlock
+import org.quesel.ui.downloadSize
+import java.util.Locale
+
+/**
+ * The model of a language that is on the screen and cannot be translated yet, offered in live
+ * translation's bar: one tap downloads it, and [ready] has the screen translated again. Until
+ * then the texts stay as they are, so somebody who reads several languages sees why. Main thread,
+ * except for [found].
+ */
+class LiveOffer(private val svc: Context, private val control: () -> LiveControl?, private val say: (String) -> Unit, private val ready: () -> Unit) : Models.Listener {
+    private class Wanted(val language: String, val packs: List<String>)
+
+    private var wanted: Wanted? = null
+    /** What is being downloaded, with the bytes there are; [open] is what is not finished. */
+    private val under = HashMap<String, Long>()
+    private val open = HashSet<String>()
+
+    /** From the pools: [e] tells what is missing for a text on the screen. */
+    fun found(e: NeedsModelException) {
+        val language = e.language ?: return
+        val packs = e.packIds.filterNot(Models::installed) // reads the disk
+        if (packs.isNotEmpty()) App.ui { if (control() != null) show(Wanted(language, packs)) }
+    }
+
+    /** The screen has nothing of the kind any more. */
+    fun clear() = show(null)
+
+    private fun show(w: Wanted?) {
+        if (open.isNotEmpty()) return // the bar tells how far that is
+        wanted = w
+        draw()
+    }
+
+    private fun draw() {
+        val w = wanted ?: run { control()?.offer(null); return }
+        val name = Locale.forLanguageTag(w.language).displayLanguage
+        val size = downloadSize(w.packs)
+        if (open.isEmpty()) {
+            val mb = Formatter.formatShortFileSize(svc, size)
+            control()?.offer(svc.getString(R.string.ov_live_get, name, mb), svc.getString(R.string.ov_live_get_desc, name, mb), ::download)
+        } else {
+            val text = svc.getString(R.string.ov_live_getting, name, if (size > 0) (under.values.sum() * 100 / size).toInt().coerceIn(0, 99) else 0)
+            control()?.offer(text, text, null)
+        }
+    }
+
+    private fun download() {
+        val w = wanted ?: return
+        DownloadBlock.now()?.let { say(svc.getString(it.text)); return }
+        open += w.packs
+        Models.listeners += this
+        draw()
+        w.packs.forEach(Models::download)
+    }
+
+    override fun onChange(id: String, done: Long, total: Long, error: String?) {
+        if (id !in open) return
+        if (error != null) {
+            // Another one may go on; the next tap asks only for what is missing then.
+            val left = wanted?.let { w -> Wanted(w.language, w.packs.filter { it in open }) }
+            stop(); wanted = left
+            say(error)
+            draw()
+        } else if (total > 0) { under[id] = done; draw() }
+        else {
+            open -= id; under[id] = downloadSize(listOf(id))
+            if (open.isNotEmpty()) { draw(); return }
+            close(); draw()
+            ready()
+        }
+    }
+
+    private fun stop() { under.clear(); open.clear(); Models.listeners -= this }
+
+    /** A download that was started goes on without the bar. */
+    fun close() { stop(); wanted = null }
+}

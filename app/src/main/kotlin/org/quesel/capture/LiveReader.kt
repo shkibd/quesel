@@ -42,7 +42,7 @@ internal class LiveText(val look: LensView.Overlay, val source: String, val text
  * Reads and translates the new parts of one frame on the device: first the text the app itself
  * reports there, which takes a moment, then with OCR what is left. Off the main thread.
  */
-internal class LiveReader(private val svc: EdgeService) {
+internal class LiveReader(private val svc: EdgeService, private val lacks: (NeedsModelException) -> Unit) {
     class Page(val frame: LiveFrame, val change: ScreenChange, val job: LiveScreen.Job, val context: List<String>, val source: String?)
 
     /**
@@ -71,7 +71,7 @@ internal class LiveReader(private val svc: EdgeService) {
             if (good.isEmpty()) return
             val context = texts.toList()
             texts += good.map { it.text }
-            translating.add { try { translate(p, good, context, cancelled, found) } catch (e: NeedsModelException) { missing = e } }
+            translating.add { try { translate(p, good, context, cancelled, found) } catch (e: NeedsModelException) { if (e.language != null) lacks(e) else missing = e } }
         }
         val fresh = app.filter(::new)
         // A title bar alone says little about its language: it waits for the rest of the page.
@@ -155,7 +155,7 @@ internal class LiveReader(private val svc: EdgeService) {
         }
         try {
             Translation.translate(texts, engine = "local", source = p.source, context = context, cancelled = cancelled,
-                each = { i, t -> told[i] = true; tell(block(i, t)) })
+                each = { i, t -> told[i] = true; tell(block(i, t)) }, lacks = { e, left -> if (letters(left.map { texts[it] }) >= WORTH) lacks(e) })
         } catch (e: NeedsModelException) {
             // A name or two taken for another language is no reason to ask for its model.
             if (letters(texts.filterIndexed { i, _ -> !told[i] }) > letters(texts) * SOME) throw e
@@ -192,6 +192,8 @@ internal class LiveReader(private val svc: EdgeService) {
         const val NEAR = 1.5f
         /** So many letters tell the language of a page. */
         const val ENOUGH = 80
+        /** A sentence in a language without a model is worth a word; a name or a caption may be misread. */
+        const val WORTH = 40
         /** The share of a page's letters in a language without a model that is worth a word. */
         const val SOME = 0.3f
     }

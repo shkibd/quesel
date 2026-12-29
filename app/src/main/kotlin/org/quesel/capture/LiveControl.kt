@@ -62,6 +62,7 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
     private var view: View? = null
     private var ghost: View? = null
     private var language: MaterialButton? = null
+    private var download: LiveOfferButton? = null
     private var ghostLanguage: MaterialButton? = null
     private var morph: ValueAnimator? = null
     /** The pill is still growing: a window over the whole screen, which no picture must show. */
@@ -74,13 +75,7 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
         val card = card().apply { addView(row, FrameLayout.LayoutParams(-2, context.dp(56))) }
         language = lang
         // The card's shadow needs room inside the window.
-        val frame = object : FrameLayout(context) {
-            // Only that the app under it was touched; Android does not say where.
-            override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-                if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) { onOutside(); return true }
-                return super.dispatchTouchEvent(e)
-            }
-        }.apply {
+        val frame = LivePill(context) { onOutside() }.apply {
             setPadding(context.dp(8), context.dp(8), context.dp(8), context.dp(8)); clipToPadding = false
             addView(card)
         }
@@ -181,9 +176,16 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
             gravity = Gravity.CENTER_VERTICAL
             setPadding(context.dp(8), 0, context.dp(4), 0)
             addView(lang, LinearLayout.LayoutParams(-2, -2))
+            if (interactive) addView(LiveOfferButton(context).also { download = it }, LinearLayout.LayoutParams(-2, -2))
             addView(close, LinearLayout.LayoutParams(-2, -2))
         }
         return row to lang
+    }
+
+    /** A model to download, beside the language; null takes it away, and without [onTap] it only tells how far it is. */
+    fun offer(text: String?, description: String? = text, onTap: (() -> Unit)? = null) {
+        // The button to stop must stay whole however long the language's name is.
+        download?.offer(text, description, wm.currentWindowMetrics.bounds.width() - context.dp(32) - (language?.width ?: 0) - context.dp(60), onTap)
     }
 
     private fun card() = MaterialCardView(context).apply {
@@ -233,7 +235,7 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
 
     fun destroy() {
         val v = view
-        view = null; language = null
+        view = null; language = null; download = null
         morph?.cancel(); morph = null
         ghost?.let { runSafely { wm.removeViewImmediate(it) } } // already gone: harmless
         ghost = null; ghostLanguage = null

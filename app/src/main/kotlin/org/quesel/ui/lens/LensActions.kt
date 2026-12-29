@@ -142,6 +142,7 @@ class LensActions(private val activity: LensActivity) {
             if (lines.isEmpty()) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_found)); panel.raise(); return@withScreenText }
             val f = frames.frame ?: return@withScreenText
             val t0 = android.os.SystemClock.elapsedRealtime()
+            val lacking = java.util.concurrent.ConcurrentHashMap<org.quesel.ml.NeedsModelException, Int>()
             val sentBytes = java.util.concurrent.atomic.AtomicLong() // this translation's own uploads
             activity.work(activity.getString(R.string.ov_translating), { w -> Net.countSent(sentBytes) {
                 val (blocks, ov) = frames.withPixels { img ->
@@ -161,11 +162,15 @@ class LensActions(private val activity: LensActivity) {
                         if (org.quesel.BuildConfig.DEBUG) android.util.Log.d("Quesel", "block $i translated: ${texts[i].length} to ${text.length} chars")
                         shown.publish(i, ov[i].withText(text))
                         Shot.mark("block ${i + 1}/${blocks.size}")
-                    })
+                    }, lacks = { e, left -> lacking[e] = left.sumOf { texts[it].length } })
                 } finally { shown.finishAndShow() }
                 out
             } }) { r ->
                 r.onSuccess { out ->
+                    // Part of the screen is in a language without a model; the rest is translated.
+                    lacking.maxByOrNull { it.value }?.takeIf { it.value >= WORTH }?.key?.let { e ->
+                        activity.notify(e.message.orEmpty(), activity.getString(R.string.set_download)) { activity.fail(e) { enterTranslate(activity.translationRoute.picked) } }
+                    }
                     val to = Locale(Prefs.targetLang).displayLanguage
                     activity.results.removeAllViews()
                     if (out.engine == "none") {
@@ -310,5 +315,10 @@ class LensActions(private val activity: LensActivity) {
         panel.showWeb(ResultKind.TRANSLATE, listOf("gt" to activity.getString(R.string.ov_google_translate)), "gt") {}
         panel.setPage(ResultKind.TRANSLATE, listOf("gt" to activity.getString(R.string.ov_google_translate)), "gt", url) {}
         panel.loadWeb(url)
+    }
+
+    private companion object {
+        /** So many characters in a language without a model are a sentence rather than a name. */
+        const val WORTH = 40
     }
 }

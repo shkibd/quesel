@@ -309,7 +309,8 @@ class LensActivity : AppCompatActivity() {
                 sheetView.top > resources.displayMetrics.heightPixels / 3 -> sheetView
             else -> null
         }
-        val duration = if (action == null) snackTime(message) else Snackbar.LENGTH_LONG
+        // Something to tap needs time to be read and reached.
+        val duration = if (action == null) snackTime(message) else maxOf(snackTime(message), 6_000)
         Snackbar.make(findViewById(R.id.root), message, duration).apply {
             anchor?.let { setAnchorView(it) }
             if (action != null && onAction != null) setAction(action) { onAction() }
