@@ -42,9 +42,8 @@ internal class LiveOfferButton(context: Context) : MaterialButton(context, null,
         visibility = View.GONE
     }
 
-    fun offer(text: String?, description: String?, room: Int, onTap: (() -> Unit)?) {
+    fun offer(text: String?, description: String?, onTap: (() -> Unit)?) {
         visibility = if (text == null) View.GONE else View.VISIBLE
-        maxWidth = room
         this.text = text; contentDescription = description
         isEnabled = onTap != null
         setOnClickListener { onTap?.invoke() }

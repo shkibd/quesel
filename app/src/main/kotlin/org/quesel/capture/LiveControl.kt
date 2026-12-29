@@ -62,6 +62,7 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
     private var view: View? = null
     private var ghost: View? = null
     private var language: MaterialButton? = null
+    private var label = ""
     private var download: LiveOfferButton? = null
     private var ghostLanguage: MaterialButton? = null
     private var morph: ValueAnimator? = null
@@ -159,6 +160,7 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
     private fun buttons(interactive: Boolean): Pair<LinearLayout, MaterialButton> {
         val lang = MaterialButton(context, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
             setIconResource(R.drawable.ic_translate)
+            minWidth = context.dp(48); minimumWidth = context.dp(48) // without its text it is an icon
             iconPadding = context.dp(8)
             maxLines = 1
             if (interactive) setOnClickListener { onLanguage() } else importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -184,8 +186,17 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
 
     /** A model to download, beside the language; null takes it away, and without [onTap] it only tells how far it is. */
     fun offer(text: String?, description: String? = text, onTap: (() -> Unit)? = null) {
-        // The button to stop must stay whole however long the language's name is.
-        download?.offer(text, description, wm.currentWindowMetrics.bounds.width() - context.dp(32) - (language?.width ?: 0) - context.dp(60), onTap)
+        val lang = language ?: return
+        val b = download ?: return
+        lang.text = label
+        b.offer(text, description, onTap)
+        if (text == null) return
+        // On a narrow screen the language gives way first, so that the size can be read and the button to stop stays whole.
+        fun width(v: View): Int { v.measure(0, 0); return v.measuredWidth }
+        val room = wm.currentWindowMetrics.bounds.width() - context.dp(16) - context.dp(60)
+        b.maxWidth = Int.MAX_VALUE
+        if (width(lang) + width(b) > room) lang.text = null
+        b.maxWidth = room - width(lang)
     }
 
     private fun card() = MaterialCardView(context).apply {
@@ -229,7 +240,8 @@ class LiveControl(svc: Context, private val onLanguage: () -> Unit, private val 
     )
 
     fun setLabel(label: String) {
-        language?.apply { text = label; contentDescription = context.getString(R.string.ov_translation_language_desc, label) }
+        this.label = label
+        language?.apply { if (download?.visibility != View.VISIBLE) text = label; contentDescription = context.getString(R.string.ov_translation_language_desc, label) }
         ghostLanguage?.text = label
     }
 
