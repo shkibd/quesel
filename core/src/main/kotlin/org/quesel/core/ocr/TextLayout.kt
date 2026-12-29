@@ -44,9 +44,10 @@ object TextLayout {
             } else {
                 // The next line's keys do not depend on the candidate block: compute them once.
                 val nextAngle = line.quad.angle(); val nextBounds0 = line.quad.bounds()
+                val nextNoted = NOTE.containsMatchIn(line.text)
                 blocks.lastOrNull {
                     it.paragraph == TextLine.NO_PARAGRAPH && !it.closedQuote() &&
-                        canFollow(it.lastAngle, it.lastBounds, it.lastBulleted, line.quad, nextAngle, nextBounds0)
+                        canFollow(it.lastAngle, it.lastBounds, it.lastBulleted, it.lastLong && (nextNoted || it.lastNoted), it.lastPitch, it.goesOnIn(line), line.quad, nextAngle, nextBounds0)
                 }
             } ?: MutableBlock(line.paragraph).also { blocks.add(it) }
             target.append(line, index)
@@ -60,10 +61,13 @@ object TextLayout {
      * paragraph close enough to join it by spacing alone. [ink] is each of the block's lines' ink
      * colour, in order; [same] tells whether two inks are one colour. Pieces of one row stay
      * together, so a row is never split. A sentence that runs on from one row to the next is not
-     * cut either when [shared] finds a colour both rows have: one is only mostly link.
+     * cut either when [shared] finds a colour in it that a row before it has too: rows can be
+     * link from end to end. [marked] tells that the second ink stands out as a link's does: a
+     * sentence that is not finished goes on in it.
      */
     fun splitByInk(block: TextBlock, ink: List<Int>, same: (Int, Int) -> Boolean,
-                   shared: (Int, Int) -> Boolean = { _, _ -> false }): List<TextBlock> {
+                   shared: (Int, Int) -> Boolean = { _, _ -> false },
+                   marked: (Int, Int) -> Boolean = { _, _ -> false }): List<TextBlock> {
         require(ink.size == block.lines.size) { "one ink per line" }
         if (block.lines.size < 2) return listOf(block)
         val out = ArrayList<TextBlock>()
@@ -74,7 +78,8 @@ object TextLayout {
             val prev = all[i - 1]; val next = all[i]
             val newRow = (next[1] + next[3]) / 2 > prev[3]
             if (newRow && !same(ink[i - 1], ink[i]) &&
-                !(runsOn(block.lines[i - 1], prev, block.lines[i], next, width) && shared(i - 1, i))) { out += TextBlock(block.lines.subList(start, i)); start = i }
+                !(runsOn(block.lines[i - 1], prev, block.lines[i], next, width) &&
+                    (unfinished(block.lines[i - 1], block.lines[i], marked(ink[i - 1], ink[i])) || (i - 1 downTo start).any { shared(it, i) }))) { out += TextBlock(block.lines.subList(start, i)); start = i }
         }
         out += TextBlock(block.lines.subList(start, block.lines.size))
         return out
@@ -84,6 +89,15 @@ object TextLayout {
     private fun runsOn(prev: TextLine, pb: FloatArray, next: TextLine, nb: FloatArray, width: Float) =
         !Paragraphs.hadRoom(prev, pb, next, nb, width) &&
             (next.text.firstOrNull { it.isLetterOrDigit() }?.isLowerCase() == true || prev.text.length >= SENTENCE)
+
+    /** Whether the sentence in [prev] is still open, and [next] looks like the rest of it. */
+    private fun unfinished(prev: TextLine, next: TextLine, marked: Boolean): Boolean {
+        if (prev.text.trimEnd().lastOrNull()?.let { it.isLetterOrDigit() || it in ",-(" } != true) return false
+        // The address of a search result is followed by its title.
+        if (ADDRESS.containsMatchIn(prev.text) || ADDRESS.containsMatchIn(next.text)) return false
+        // A title and its description, small letter or not, are shorter than that.
+        return if (marked) prev.text.length >= SENTENCE else prev.text.length >= LONG && next.text.trimStart().firstOrNull()?.isLowerCase() == true
+    }
 
     private class MutableBlock(val paragraph: Int) {
         val lines = ArrayList<TextLine>()
@@ -97,14 +111,33 @@ object TextLayout {
         /** The last line starts with a bullet or a number: its wrap is indented to the item's text. */
         var lastBulleted = false; private set
 
+        private var pitch = 0f
+        /** From the middle of the last but one row to that of the last; 0 for a single row and after a short one. */
+        var lastPitch = 0f; private set
+        /** The last line has a footnote mark. */
+        var lastNoted = false; private set
+        /** The last line is part of a sentence rather than a label or a figure in a table. */
+        val lastLong get() = lines[lines.size - 1].text.length >= SENTENCE
+
         fun append(line: TextLine, ordinal: Int) {
             lines.add(line); lastOrdinal = ordinal; closed = computeClosedQuote()
-            lastBulleted = BULLET.containsMatchIn(line.text)
+            lastBulleted = BULLET.containsMatchIn(line.text); lastNoted = NOTE.containsMatchIn(line.text)
             val quad = line.quad; lastAngle = quad.angle()
+            val before = lastBounds
             lastBounds = quad.boundsIn(if (abs(lastAngle) < TextBlock.UPRIGHT) 0f else lastAngle)
+            // Pieces of one row say nothing about the distance.
+            if (before.isNotEmpty() && lastBounds[1] + lastBounds[3] > 2 * before[3]) pitch = (lastBounds[1] + lastBounds[3] - before[1] - before[3]) / 2
+            // The entries of a menu or a form are set evenly too.
+            lastPitch = if (line.text.length >= LONG) pitch else 0f
         }
 
         fun closedQuote(): Boolean = closed
+
+        /** Whether the last line is a long one in the middle of a sentence, and [next] starts like the rest of it. */
+        fun goesOnIn(next: TextLine): Boolean {
+            val last = lines[lines.size - 1].text.trimEnd()
+            return last.length >= LONG && (last.last() in ",-" || last.last().isLetterOrDigit() && next.text.trimStart().firstOrNull()?.isLowerCase() == true)
+        }
 
         /** A quotation that opened on the first line and closed on the last: the next line is its reply. */
         private fun computeClosedQuote(): Boolean {
@@ -117,10 +150,14 @@ object TextLayout {
     /**
      * Whether [nextQuad] continues the paragraph that the last line of a block ends. Compared in
      * that line's frame ([lastAngle]/[lastBounds]); [nextBounds0] is the next line's upright bounds.
-     * [bulleted]: the last line starts a list item, whose wrap may start further right.
+     * [bulleted]: the last line starts a list item, whose wrap may start further right. [noted]:
+     * one of the two has a footnote mark, which stands above the line and makes its box higher.
+     * [pitch] is the distance of the last two rows, or 0. [goesOn]: the words tell that a sentence
+     * goes on from one to the other.
      */
     private fun canFollow(
-        lastAngle: Float, lastBounds: FloatArray, bulleted: Boolean, nextQuad: Quad, nextAngle: Float, nextBounds0: FloatArray,
+        lastAngle: Float, lastBounds: FloatArray, bulleted: Boolean, noted: Boolean, pitch: Float, goesOn: Boolean,
+        nextQuad: Quad, nextAngle: Float, nextBounds0: FloatArray,
     ): Boolean {
         if (abs(lastAngle - nextAngle) > MAX_ANGLE_DIFFERENCE) return false
         val theta = if (abs(lastAngle) < TextBlock.UPRIGHT) 0f else lastAngle
@@ -131,7 +168,7 @@ object TextLayout {
         if (lastHeight <= 0.0f || nextHeight <= 0.0f) return false
         val maxHeight = max(lastHeight, nextHeight)
         val minHeight = min(lastHeight, nextHeight)
-        if (maxHeight / minHeight > MAX_HEIGHT_RATIO) return false
+        if (maxHeight / minHeight > if (noted) MAX_NOTED_RATIO else MAX_HEIGHT_RATIO) return false
         // Another piece of the same slanted row (LineMerge joins upright pieces only, and keeps
         // columns apart): within a word gap.
         if (theta != 0f && abs((next[1] + next[3]) / 2 - (last[1] + last[3]) / 2) < 0.5f * minHeight) {
@@ -139,7 +176,10 @@ object TextLayout {
             return hGap < maxHeight * MAX_WORD_GAP
         }
         val gap = next[1] - last[3]
-        if (gap > maxHeight * MAX_LINE_GAP) return false
+        // A row without tall letters or tails is lower, and further from its neighbours: an even
+        // distance tells better than the space between.
+        val even = pitch > 0f && abs((next[1] + next[3] - last[1] - last[3]) / 2 - pitch) < pitch * EVEN
+        if (gap > maxHeight * if (even || goesOn && abs(next[0] - last[0]) < maxHeight / 2) MAX_EVEN_GAP else MAX_LINE_GAP) return false
         val overlap = min(last[2], next[2]) - max(last[0], next[0])
         if (overlap > 0.0f) {
             if ((next[1] + next[3]) / 2 <= last[3]) return true // another piece of the same row
@@ -180,8 +220,16 @@ object TextLayout {
 
     /** A row of so many letters is part of a sentence rather than a label. */
     private const val SENTENCE = 20
+    /** Titles in lists are rarely as long. */
+    private const val LONG = 35
+    private val ADDRESS = Regex("""://|\bwww\.|›|^\S+\.\S+$""")
     private const val MAX_HEIGHT_RATIO = 1.45f
+    private const val MAX_NOTED_RATIO = 1.8f
+    private val NOTE = Regex("""\S\[\w{1,3}]""")
     private const val MAX_LINE_GAP = 0.75f
+    private const val MAX_EVEN_GAP = 1.1f
+    /** Rows whose distances differ by less than this share are set evenly. */
+    private const val EVEN = 0.1f
     private const val LEFT_EDGE_TOLERANCE = 0.15f
     private val BULLET = Regex("""^\s*([•·▪◦‣*–—-]|\d{1,2}[.)])\s""")
     /** Largest space between pieces of one row, in text heights. */

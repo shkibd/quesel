@@ -4,9 +4,8 @@ import android.graphics.RectF
 import org.quesel.core.geom.Box
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.TextBlock
-import org.quesel.core.ocr.TextLayout
 import org.quesel.core.ocr.TextLine
-import org.quesel.core.ocr.TextRows
+import org.quesel.core.ui.InkBlocks
 import org.quesel.core.ui.InkedLines
 import org.quesel.core.ui.StrokeEnds
 import org.quesel.core.ui.TextColors
@@ -20,19 +19,8 @@ object OverlayStyle {
     /** Radians: a text turned by less has its rows along the picture's. */
     private const val LEVEL = 0.01f
 
-    /**
-     * [lines] grouped into the blocks to translate: paragraphs by spacing, then cut where the ink
-     * changes (a heading, a link), so each block is translated as its own text and drawn in its
-     * own colour. A sentence with links in it stays whole. The per-line inks travel with the
-     * block for [overlayFor].
-     */
-    fun blocks(img: ArgbImage, lines: List<TextLine>): List<TextBlock> = TextLayout.groupBlocks(lines).flatMap { b ->
-        val inks = b.lines.map { TextColors.of(img, TextBlock(listOf(it)).box()).ink }
-        val words = arrayOfNulls<List<Int>>(b.lines.size)
-        fun of(i: Int) = words[i] ?: TextRows.words(b.lines[i]).map { TextColors.of(img, TextBlock(listOf(it)).box()).ink }.also { words[i] = it }
-        TextLayout.splitByInk(TextBlock(InkedLines(img, b.lines, inks)), inks, TextColors::sameInk,
-            shared = { i, j -> of(i).any { x -> of(j).any { TextColors.sameInk(x, it) } } })
-    }
+    /** The blocks to translate; their per-line inks travel with them for [overlayFor]. */
+    fun blocks(img: ArgbImage, lines: List<TextLine>): List<TextBlock> = InkBlocks.of(img, lines)
 
     /**
      * Covers a text block with its translation in the block's own background and ink colours
