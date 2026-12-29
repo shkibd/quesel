@@ -28,15 +28,18 @@ class QueselOcrBridgeTest {
     @Test
     fun aPartOfAScreenIsPaddedUntilItIsNoPhoto() {
         // Long enough as it is, wide or tall.
-        assertEquals(586 to 300, QueselOcrBridge.asScreen(586, 300))
-        assertEquals(500 to 1200, QueselOcrBridge.asScreen(500, 1200))
-        for ((w, h) in listOf(586 to 404, 400 to 586, 80 to 60, 300 to 300)) {
-            val (pw, ph) = QueselOcrBridge.asScreen(w, h)
-            assertTrue("$w x $h: $pw x $ph", pw >= w && ph >= h && (pw == w || ph == h))
-            assertTrue("$w x $h: $pw x $ph", maxOf(pw, ph) >= 1.6 * minOf(pw, ph) && maxOf(pw, ph) <= 960)
+        assertEquals(586 to 300, QueselOcrBridge.asScreen(586, 300, OcrSpeed.BALANCED))
+        assertEquals(500 to 1200, QueselOcrBridge.asScreen(500, 1200, OcrSpeed.BALANCED))
+        for ((speed, limit) in listOf(OcrSpeed.FAST to 1.6, OcrSpeed.BALANCED to 1.8, OcrSpeed.ACCURATE to 1.8)) {
+            for ((w, h) in listOf(586 to 404, 400 to 586, 80 to 60, 300 to 300, 500 to 294)) {
+                val (pw, ph) = QueselOcrBridge.asScreen(w, h, speed)
+                assertTrue("$w x $h: $pw x $ph", pw >= w && ph >= h && (pw == w || ph == h))
+                assertTrue("$w x $h: $pw x $ph", maxOf(pw, ph) >= limit * minOf(pw, ph) && maxOf(pw, ph) <= 960)
+            }
+            // The engine would make this one smaller.
+            assertEquals(800 to 700, QueselOcrBridge.asScreen(800, 700, speed))
         }
-        // The engine would make this one smaller.
-        assertEquals(800 to 700, QueselOcrBridge.asScreen(800, 700))
+        assertEquals(500 to 294, QueselOcrBridge.asScreen(500, 294, OcrSpeed.FAST))
     }
 
     @Test

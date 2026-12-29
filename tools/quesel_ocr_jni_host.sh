@@ -169,7 +169,7 @@ cmake -S "$ROOT/third_party/quesel-ocr" -B "$WORK/engine-build" "${common_flags[
 cmake --build "$WORK/engine-build" -j "$JOBS" \
     --target quesel_ocr test_ctc_align test_options test_ar_space test_bounded_pool test_collapse_map \
     test_rtl_text test_lang_route test_number_merge test_resize_guard \
-    test_word_space test_missed_text \
+    test_word_space test_missed_text test_side_text \
     > "$WORK/engine-build.log" 2>&1 || { tail -60 "$WORK/engine-build.log" >&2; fail "host Quesel OCR build"; }
 LD_LIBRARY_PATH="$NCNN_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     ctest --test-dir "$WORK/engine-build" -V --output-on-failure | tee "$WORK/quesel-ocr-cpp-tests.log"

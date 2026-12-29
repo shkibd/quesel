@@ -43,6 +43,7 @@ against their SHA-256 before use.
 | Quesel OCR models: Tesseract readers (tessdata_fast, tessdata_best) | Apache-2.0 | github.com/tesseract-ocr |
 | Quesel OCR models: Kurdish and Arabic-script readers (`ckb28_rec`, `arx113_rec`) | Apache-2.0 | Trained by us from the PaddleOCR Arabic reader on Wikipedia text (CC BY-SA 4.0) drawn with OFL-1.1 fonts |
 | Quesel OCR models: Cyrillic and Latin readers (`cyrd_rec`, `latd_rec`) | Apache-2.0 | Trained by us from the PaddleOCR Cyrillic and Latin readers on words from HPLT 2.0 (CC0 1.0), drawn with OFL-1.1 and Apache-2.0 fonts over Open Images photos (CC BY 2.0) |
+| Quesel OCR models: reader for text seen from the side (`v6_small_rec_side`) | Apache-2.0 | Trained by us from PP-OCRv6 small on rendered lettering with OFL-1.1 and Apache-2.0 fonts and Poly Haven surroundings (CC0 1.0), HPLT 2.0 words (CC0 1.0), Tatoeba sentences (CC BY 2.0 FR) and Open Images photos (CC BY 2.0) |
 | Quesel OCR models: script and page language classifiers (`script_cls_*`, `lang_route_v3`) | Apache-2.0 | Trained by us on Tatoeba (CC BY 2.0 FR) and HPLT 2.0 (CC0 1.0) text drawn with OFL-1.1 and Apache-2.0 fonts over Open Images photos (CC BY 2.0), and Wikipedia word counts |
 | Quesel OCR models: word tables (`lex_*`, `word_table_v1`) | CC0-1.0 | Word counts from HPLT 2.0 (CC0 1.0) |
 | Firefox Translations models (Mozilla) | MPL-2.0 | Firefox's own model CDN |

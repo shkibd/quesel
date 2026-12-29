@@ -24,8 +24,8 @@ object QueselOcrBridge {
         "v6_tiny_det_fg", "v6_tiny_rec_fg", "script_cls_v5", "script_cls_v6",
     )
 
-    /** Just over the engine's own limit (`det_max_aspect`, 1.6). */
-    private const val SCREEN_ASPECT = 1.62
+    /** Just over the engine's own limits for small pictures: `det_max_aspect` (1.6), and the `--small-max-aspect` (1.8) of the other profiles. */
+    private fun screenAspect(speed: OcrSpeed) = if (speed == OcrSpeed.FAST) 1.62 else 1.82
     /** The profiles' `--long-cap`. */
     private const val LONG_CAP = 960
 
@@ -58,11 +58,11 @@ object QueselOcrBridge {
 
     /**
      * The size to pad a part of a screen to, so that the engine looks for its lines at the size it
-     * has. Anything squarer than [SCREEN_ASPECT] is a photo to the engine, whose short side it
+     * has. Anything squarer than [screenAspect] is a photo to the engine, whose short side it
      * enlarges to 960 px: up to six times the pixels, for the same words on a screen.
      */
-    fun asScreen(width: Int, height: Int): Pair<Int, Int> {
-        val long = ceil(min(width, height) * SCREEN_ASPECT).toInt()
+    fun asScreen(width: Int, height: Int, speed: OcrSpeed): Pair<Int, Int> {
+        val long = ceil(min(width, height) * screenAspect(speed)).toInt()
         // A longer page is made smaller, which costs more words than enlarging it costs time.
         if (long <= max(width, height) || long > LONG_CAP) return width to height
         return if (width >= height) long to height else width to long

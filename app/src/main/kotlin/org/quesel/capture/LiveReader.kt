@@ -170,7 +170,7 @@ internal class LiveReader(private val svc: EdgeService, private val lacks: (Need
     /** [r] of [img], with plain space to its right or below where that keeps the reader from enlarging it. */
     private fun cut(img: ArgbImage, r: Rect): ArgbImage {
         if (r.width() == img.width && r.height() == img.height) return img
-        val (w, h) = if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) QueselOcrBridge.asScreen(r.width(), r.height()) else r.width() to r.height()
+        val (w, h) = if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) QueselOcrBridge.asScreen(r.width(), r.height(), Prefs.ocrSpeed) else r.width() to r.height()
         val out = IntArray(w * h)
         if (w > r.width() || h > r.height()) out.fill(img.pixels[r.top * img.width + r.right - 1])
         for (y in 0 until r.height()) System.arraycopy(img.pixels, (r.top + y) * img.width + r.left, out, y * w, r.width())
