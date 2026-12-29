@@ -7,3 +7,4 @@
 -keep class org.quesel.core.ocr.NcnnJni { *; }
 -keep class org.quesel.core.queselocr.QueselOcrJni { *; }
 -keep class org.quesel.ml.BergamotJni { *; }
+-keep interface org.quesel.ml.BergamotJni$Each { *; }

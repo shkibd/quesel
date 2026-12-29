@@ -1,6 +1,7 @@
 package org.quesel.core.queselocr
 
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -22,6 +23,11 @@ object QueselOcrBridge {
     val REQUIRED_MODEL_DIRS: List<String> = listOf(
         "v6_tiny_det_fg", "v6_tiny_rec_fg", "script_cls_v5", "script_cls_v6",
     )
+
+    /** Just over the engine's own limit (`det_max_aspect`, 1.6). */
+    private const val SCREEN_ASPECT = 1.62
+    /** The profiles' `--long-cap`. */
+    private const val LONG_CAP = 960
 
     /** OCR speed to profile name: FAST=fast, BALANCED=best, ACCURATE=accurate. */
     fun profileFor(speed: OcrSpeed): String = when (speed) {
@@ -48,6 +54,18 @@ object QueselOcrBridge {
         val w = max(1, (width * factor).roundToInt())
         val h = max(1, (height * factor).roundToInt())
         return Scaled(w, h, width.toFloat() / w, height.toFloat() / h)
+    }
+
+    /**
+     * The size to pad a part of a screen to, so that the engine looks for its lines at the size it
+     * has. Anything squarer than [SCREEN_ASPECT] is a photo to the engine, whose short side it
+     * enlarges to 960 px: up to six times the pixels, for the same words on a screen.
+     */
+    fun asScreen(width: Int, height: Int): Pair<Int, Int> {
+        val long = ceil(min(width, height) * SCREEN_ASPECT).toInt()
+        // A longer page is made smaller, which costs more words than enlarging it costs time.
+        if (long <= max(width, height) || long > LONG_CAP) return width to height
+        return if (width >= height) long to height else width to long
     }
 
     /** Bilinear resize to [target]'s size; returns [img] itself when no scaling is needed. */

@@ -19,6 +19,13 @@ void *bt_create(const char *model_dir_or_config_yaml, int threads, char **error)
 int bt_translate_ex(void *handle, const char **texts, int n, char ***out, char **error);
 int bt_translate(void *handle, const char **texts, int n, char ***out);
 
+/* The same, but hands out each text as soon as it is translated, in any order, on the calling
+ * thread: [each] gets [user], the index and the text, which is only valid during the call.  It
+ * must not throw; anything but 0 stops the delivery.  Returns 0, 1 when it was stopped, or a
+ * negative code with *error as above.  All texts are finished when it returns. */
+typedef int (*bt_each)(void *user, int index, const char *text);
+int bt_translate_each(void *handle, const char **texts, int n, bt_each each, void *user, char **error);
+
 void bt_free_strings(char **out, int n);
 void bt_destroy(void *handle);
 const char *bt_version(void);

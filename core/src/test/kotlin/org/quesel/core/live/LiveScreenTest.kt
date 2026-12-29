@@ -301,6 +301,9 @@ class LiveScreenTest {
         // Lines without a gap, and what is low, stay whole.
         val long = Page(width, height).apply { for (y in 40 until 580 step 18) line(y, y) }
         assertEquals(1, ScreenChange.first(long.sight()).bands(all, 200f).size)
+        // One empty row between lines is enough when there is no wider space.
+        val set = Page(width, height).apply { for (y in 40 until 580 step 24) line(y, y) }
+        assertTrue(ScreenChange.first(set.sight()).bands(all, 200f).size in 2..4)
         assertEquals(1, c.bands(Box(0f, 30f, width.toFloat(), 300f), 200f).size)
     }
 

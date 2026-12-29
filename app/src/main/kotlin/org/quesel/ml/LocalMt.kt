@@ -4,8 +4,10 @@ import android.os.SystemClock
 import org.quesel.core.ml.LruCache
 import org.quesel.core.ml.PackKind
 import org.quesel.App
+import org.quesel.BuildConfig
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.runSafely
 import org.quesel.core.mt.Casing
 import org.quesel.core.mt.MarianCancellation
 import org.quesel.core.mt.MarianConfig
@@ -29,13 +31,14 @@ object LocalMt {
     /** Whether [route] needs the downloadable ONNX Runtime (Opus-MT packs do, Bergamot does not). */
     fun needsRuntime(route: List<String>) = route.any { Models.pack(it)?.bergamot != true }
 
-    private interface Translator { fun translate(texts: List<String>, cancelled: () -> Boolean): List<String> }
+    /** [each] gets every translation when it is finished, in any order. */
+    private interface Translator { fun translate(texts: List<String>, cancelled: () -> Boolean, each: (Int, String) -> Unit) }
 
     private fun translator(id: String): Translator = Runtime.extra("mt:$id") {
         if (Models.pack(id)?.bergamot == true) {
             val m = BergamotModel(Models.dir(id))
             object : Translator, java.io.Closeable {
-                override fun translate(texts: List<String>, cancelled: () -> Boolean) = m.translate(texts, cancelled)
+                override fun translate(texts: List<String>, cancelled: () -> Boolean, each: (Int, String) -> Unit) = m.translate(texts, cancelled, each)
                 override fun close() = m.close()
             }
         } else {
@@ -47,14 +50,30 @@ object LocalMt {
                 MarianConfig.parse(f("config.json").readText(), f("generation_config.json").takeIf { it.exists() }?.readText()),
             )
             object : Translator {
-                override fun translate(texts: List<String>, cancelled: () -> Boolean) = texts.map {
+                override fun translate(texts: List<String>, cancelled: () -> Boolean, each: (Int, String) -> Unit) = texts.forEachIndexed { i, text ->
                     if (cancelled()) throw CancellationException("translation cancelled")
                     // The translator's sentence loop has no cancellation parameter; the scope
                     // carries the predicate to the decode loop on this thread.
-                    MarianCancellation.scope(cancelled) { m.translate(it) }
+                    each(i, MarianCancellation.scope(cancelled) { m.translate(text) })
                 }
             }
         }
+    }
+
+    /** The way the last text took, and the language it went to. */
+    @Volatile private var last: Pair<String, List<String>>? = null
+
+    /**
+     * Loads what texts in [source] will need, so that the first one does not wait for it. Null is
+     * "any language": then the last one used is likely, or the only one there is a model for.
+     */
+    fun warm(source: String?, target: String) = App.bg.execute {
+        runSafely {
+            val route = if (source != null) route(source, target)
+                else last?.takeIf { it.first == target }?.second ?: sources(target).singleOrNull()?.let { route(it, target) }
+            // Models can be deleted meanwhile; the first text reports what is missing.
+            if (route != null && route.all(Models::installed) && (!needsRuntime(route) || Models.runtimeInstalled)) Runtime.use { route.forEach(::translator) }
+        }.onFailure { if (BuildConfig.DEBUG) android.util.Log.w("Quesel", "translation warm-up: ${it.javaClass.simpleName}") }
     }
 
     /**
@@ -91,11 +110,18 @@ object LocalMt {
         null
     }
 
+    /** Keeps [text] unless the cache was cleared since [gen]. */
+    private fun store(k: String, text: String, gen: Int) {
+        if (Prefs.cacheMinutes <= 0) return
+        val now = SystemClock.elapsedRealtime()
+        synchronized(cacheLock) { if (cacheGen.get() == gen) cache.put(k, Hit(now, text)) }
+        sweep.arm(now + Prefs.cacheMinutes * 60_000L)
+    }
+
     /**
-     * Translates each text in order; [each] receives results as they finish (progressive
-     * overlays). Texts are sent in small batches (one model call each), in the given order, so
-     * the first lines show early and the batch still amortises the call. [cancelled] stops a
-     * superseded job between batches, texts and pivot hops, and inside the decode loops.
+     * Translates the texts; [each] receives each result as soon as it is finished (progressive
+     * overlays), in any order. [cancelled] stops a superseded job between the engine's chunks,
+     * texts and pivot hops, and inside the decode loops.
      */
     fun translate(texts: List<String>, route: List<String>, cancelled: () -> Boolean = { false },
                   each: ((Int, String) -> Unit)? = null): List<String> {
@@ -113,28 +139,23 @@ object LocalMt {
                 if (cancelled()) throw CancellationException("translation cancelled")
                 translator(pack)
             }
+            Models.pack(route.last())?.tgt?.let { last = it to route }
             val targetLocale = Models.pack(route.last())?.tgt?.let { java.util.Locale.forLanguageTag(it) } ?: java.util.Locale.ROOT
-            var n = 4
-            var k = 0
-            while (k < todo.size) {
-                if (cancelled()) throw CancellationException("translation cancelled")
-                val part = todo.subList(k, minOf(todo.size, k + n))
-                val prepared = part.map { Casing.prepare(texts[it]) }
-                var cur = prepared.map { it.text }
-                for (t in ts) {
-                    if (cancelled()) throw CancellationException("translation cancelled")
-                    cur = t.translate(cur, cancelled)
-                }
-                cur = cur.mapIndexed { j, t -> prepared[j].restore(t, targetLocale) }
-                val now = SystemClock.elapsedRealtime()
-                if (Prefs.cacheMinutes > 0) {
-                    synchronized(cacheLock) {
-                        if (cacheGen.get() == gen) part.forEachIndexed { j, i -> cache.put(key + texts[i], Hit(now, cur[j])) }
-                    }
-                    sweep.arm(now + Prefs.cacheMinutes * 60_000L)
-                }
-                part.forEachIndexed { j, i -> out[i] = cur[j]; each?.invoke(i, cur[j]) }
-                k += part.size; n = 16 // first lines early, then bigger batches
+            val prepared = todo.map { Casing.prepare(texts[it]) }
+            var cur = prepared.map { it.text }
+            // The hops of a pivot route before the last one have nothing to show yet.
+            for (t in ts.dropLast(1)) {
+                val next = arrayOfNulls<String>(cur.size)
+                t.translate(cur, cancelled) { j, text -> next[j] = text }
+                cur = next.map { requireNotNull(it) { App.instance.getString(R.string.ml_untranslated_text) } }
+            }
+            if (cancelled()) throw CancellationException("translation cancelled")
+            ts.last().translate(cur, cancelled) { j, text ->
+                val i = todo[j]
+                val done = prepared[j].restore(text, targetLocale)
+                store(key + texts[i], done, gen)
+                out[i] = done
+                each?.invoke(i, done)
             }
             out.map { requireNotNull(it) { App.instance.getString(R.string.ml_untranslated_text) } }
         }

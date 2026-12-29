@@ -3,6 +3,7 @@ package org.quesel.ml
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.atNormalPriority
 import org.quesel.runSafely
 import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.OcrSpeed
@@ -242,11 +243,8 @@ object LocalOcr {
         if (required(speed, enabled).isNotEmpty())
             throw NeedsModelException(missing(speed, enabled), App.instance.getString(R.string.ml_ocr_needs_download))
         // The user waits for this, but sub-tasks such as a pre-read or Live Translate run it on a
-        // background-priority thread. The priority is advisory: a ROM that refuses the change
-        // still reads correctly.
-        val tid = android.os.Process.myTid(); val priority = android.os.Process.getThreadPriority(tid)
-        if (priority > 0) runSafely { android.os.Process.setThreadPriority(0) }
-        try { return runAtPriority(img, maxSide, skip, cancelled, speed, enabled, counts, purge) } finally { if (priority > 0) runSafely { android.os.Process.setThreadPriority(priority) } }
+        // background-priority thread.
+        return atNormalPriority { runAtPriority(img, maxSide, skip, cancelled, speed, enabled, counts, purge) }
     }
 
     private fun runAtPriority(img: ArgbImage, maxSide: Int, skip: ((Quad) -> Boolean)?,

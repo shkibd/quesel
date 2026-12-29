@@ -40,7 +40,10 @@ internal object BergamotJni {
     }
 
     @JvmStatic external fun create(config: String, threads: Int): Long
-    @JvmStatic external fun translate(handle: Long, texts: Array<String>): Array<String>
+    /** Gets the translations of one call as they are finished, in any order; [done] returns false to get no more. */
+    fun interface Each { fun done(index: Int, text: String): Boolean }
+    /** Returns when every text is finished; [each] runs on the calling thread. */
+    @JvmStatic external fun translate(handle: Long, texts: Array<String>, each: Each)
     @JvmStatic external fun destroy(handle: Long)
     @JvmStatic external fun version(): String
 }

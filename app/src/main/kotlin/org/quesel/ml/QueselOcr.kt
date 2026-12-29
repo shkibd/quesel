@@ -9,6 +9,7 @@ import org.quesel.App
 import org.quesel.BuildConfig
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.atNormalPriority
 import org.quesel.runSafely
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.LineMerge
@@ -134,7 +135,7 @@ object QueselOcr {
                 val input = QueselOcrBridge.scaleImage(img, scaled)
                 if (cancelled()) return@locked emptyList()
                 val raw = try {
-                    active.run(input)
+                    atNormalPriority { active.run(input) }
                 } catch (e: IOException) {
                     val missing = missing(speed)
                     if (missing.isNotEmpty()) throw NeedsModelException(LocalOcr.missing(), App.instance.getString(R.string.ml_ocr_needs_download))
@@ -235,7 +236,7 @@ object QueselOcr {
         }
         engine?.let { return it }
         val opened = try {
-            QueselOcrEngine.open(profileFile, modelsDir)
+            atNormalPriority { QueselOcrEngine.open(profileFile, modelsDir) }
         } catch (e: UnsatisfiedLinkError) {
             // A missing or broken libquesel_ocr.so is an engine that cannot run, not a crash.
             throw IOException("Quesel OCR native library unavailable", e)

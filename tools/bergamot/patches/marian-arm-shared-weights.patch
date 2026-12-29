@@ -1,0 +1,318 @@
+diff --git a/src/common/binary.cpp b/src/common/binary.cpp
+index 472f5a2..caa58f3 100644
+--- a/src/common/binary.cpp
++++ b/src/common/binary.cpp
+@@ -5,6 +5,8 @@
+ #include "common/types.h"
+ #include "tensors/cpu/integer_common.h"
+ 
++#include <cstring>
++#include <memory>
+ #include <string>
+ 
+ namespace marian {
+@@ -61,6 +63,25 @@ void loadItems(const void* current, std::vector<io::Item>& items, bool mapped) {
+     //if(items[i].mapped && !isIntgemm(items[i].type)) { // memory-mapped, hence only set pointer. At the moment it intgemm matrices can't be used without processing
+     //  items[i].ptr = get<char>(current, headers[i].dataLength);
+     //} else { // reading into item data
++#ifdef ARM
++    // On Arm the file already has the layout the engine works with, so mapped items point into the
++    // caller's buffer. Every graph then shares one copy of the weights. The int8 embedding stays int8:
++    // see RowsUnquantizeRuyNodeOp and SelectColumnsBRuyNodeOp.
++    if(mapped) {
++      items[i].ptr = get<char>(current, headers[i].dataLength);
++      if(matchType<intgemm8>(items[i].type) && items[i].shape.elements() == 1) {
++        // Wemb_QuantMultA is a float that was stored as if it were an int8 matrix
++        items[i].owned = std::make_shared<std::vector<char>>(256);
++        float scale;
++        std::memcpy(&scale, items[i].ptr + 1, sizeof(float));
++        float value = reinterpret_cast<const int8_t*>(items[i].ptr)[0] * (1 / scale);
++        std::memcpy(items[i].owned->data(), &value, sizeof(float));
++        items[i].ptr  = items[i].owned->data();
++        items[i].type = Type::float32;
++      }
++      continue;
++    }
++#endif
+     items[i].mapped = false;  // Completely disable MMAP support for any models. We do not use it in bergamot and we hijack this codepath for binary model loading.
+                               // If this is not set, we trigger node_initializers.cpp:186. This one just assigns the memory ptr to the tensor if set to true, but at the moment
+                               // We are preparing some things on demand (the bottom portion of this code). Once we stop doing that, we can use the full mmap codepath
+diff --git a/src/common/io_item.h b/src/common/io_item.h
+index d86c01a..fd7108e 100755
+--- a/src/common/io_item.h
++++ b/src/common/io_item.h
+@@ -3,6 +3,7 @@
+ #include "common/shape.h"
+ #include "common/types.h"
+ 
++#include <memory>
+ #include <string>
+ 
+ namespace marian {
+@@ -12,6 +13,7 @@ struct Item {
+   std::vector<char> bytes;
+   const char* ptr{0};
+   bool mapped{false};
++  std::shared_ptr<std::vector<char>> owned; // backs ptr when a mapped item had to be converted
+ 
+   std::string name;
+   Shape shape;
+diff --git a/src/graph/expression_graph.h b/src/graph/expression_graph.h
+index 305f639..e9e4a70 100644
+--- a/src/graph/expression_graph.h
++++ b/src/graph/expression_graph.h
+@@ -506,6 +506,16 @@ public:
+   // loading from array of io::Items
+   void load(const std::vector<io::Item>& ioItems, bool markReloaded = true) {
+     setReloaded(false);
++    // Mapped items bring their own memory: use parameter objects that do not allocate any.
++    for(auto& item : ioItems) {
++      if(!item.mapped)
++        continue;
++      auto& params = paramsByElementType_[item.type];
++      if(!params || (params->size() == 0 && !std::dynamic_pointer_cast<MappedParameters>(params))) {
++        params = New<MappedParameters>(item.type);
++        params->init(backend_);
++      }
++    }
+     for(auto& item : ioItems) {
+       std::string pName = item.name;
+       // skip over special parameters starting with "special:"
+diff --git a/src/layers/generic.cpp b/src/layers/generic.cpp
+index 0c22967..53d9377 100755
+--- a/src/layers/generic.cpp
++++ b/src/layers/generic.cpp
+@@ -1,3 +1,4 @@
++#include <numeric>
+ #include "marian.h"
+ 
+ #include "layers/generic.h"
+@@ -494,6 +495,16 @@ namespace marian {
+       } else if (shortlist_) {
+         return Logits(affineOrLSH(input, cachedShortWt_, cachedShortb_, false, /*transB=*/isLegacyUntransposedW ? false : true));
+       } else {
++#ifdef ARM
++        if(matchType<intgemm8>(Wt_->value_type())) { // int8 embedding without a shortlist: take all words
++          if(!cachedShortWt_) {
++            std::vector<uint_least32_t> all(Wt_->shape()[0]);
++            std::iota(all.begin(), all.end(), 0);
++            cachedShortWt_ = Expression<marian::cpu::integer::SelectColumnsBRuyNodeOp>(Wt_, all);
++          }
++          return Logits(affineOrLSH(input, cachedShortWt_, b_, false, true));
++        }
++#endif
+         return Logits(affineOrLSH(input, Wt_, b_, false, /*transB=*/isLegacyUntransposedW ? false : true));
+       }
+     }
+@@ -610,7 +621,13 @@ namespace marian {
+     ABORT_IF(factoredVocab_, "Embedding: applyIndices must not be used with a factored vocabulary");
+     auto embIdxExpr = E_->graph()->indices(embIdx);
+     embIdxExpr->set_name("data_" + std::to_string(/*batchIndex_=*/0));  // @TODO: how to know the batch index?
++#ifdef ARM
++    auto selectedEmbs = matchType<intgemm8>(E_->value_type())
++                            ? Expression<marian::cpu::integer::RowsUnquantizeRuyNodeOp>(E_, embIdxExpr)
++                            : rows(E_, embIdxExpr);  // [(B*W) x E]
++#else
+     auto selectedEmbs = rows(E_, embIdxExpr);     // [(B*W) x E]
++#endif
+     selectedEmbs = reshape(selectedEmbs, shape);  // [W, B, E]
+     // @BUGBUG: We should not broadcast along dimBatch=[-2]. Then we can also dropout before reshape() (test that separately)
+     selectedEmbs = dropout(selectedEmbs, options_->get<float>("dropout", 0.0f), { selectedEmbs->shape()[-3], 1, 1 });
+diff --git a/src/tensors/cpu/backend.h b/src/tensors/cpu/backend.h
+index a571cbc..17c7ba7 100644
+--- a/src/tensors/cpu/backend.h
++++ b/src/tensors/cpu/backend.h
+@@ -60,6 +60,10 @@ protected:
+ public:
+   Backend(DeviceId deviceId, size_t seed) : marian::Backend(deviceId, seed) {}
+ 
++  // Integer multiplication context of this graph (a ruy::Context, see ruy_interface.h). It owns the
++  // packed copies of the constant weights, so it must live and die with the graph that holds them.
++  std::shared_ptr<void> integerContext;
++
+   void setDevice() override {}
+ 
+   // Set the gemm precision
+diff --git a/src/tensors/cpu/prod_blas.h b/src/tensors/cpu/prod_blas.h
+index 4738c5e..a6a818d 100644
+--- a/src/tensors/cpu/prod_blas.h
++++ b/src/tensors/cpu/prod_blas.h
+@@ -53,7 +53,8 @@ inline void GemmRuy(const bool transA,
+                     const float beta,
+                     float *C,
+                     const int ldc) {
+-  ruy::Context context;
++  // One per thread: a new context per call allocates and probes the CPU again. Nothing is cached here.
++  static thread_local ruy::Context context;
+ 
+   // If we need to transpose, we can swap dimensions in layout claim the matrix
+   // is just column-major. Set ordering so transpose.
+diff --git a/src/tensors/cpu/ruy_interface.h b/src/tensors/cpu/ruy_interface.h
+index e9d1c99..a158ce8 100644
+--- a/src/tensors/cpu/ruy_interface.h
++++ b/src/tensors/cpu/ruy_interface.h
+@@ -10,6 +10,7 @@
+ #include <cmath>
+ #include <cstdint>
+ #include "integer_common.h"
++#include "tensors/cpu/backend.h"
+ #pragma GCC diagnostic push
+ #pragma GCC diagnostic ignored "-Wcomment"
+ #include "ruy/platform.h"
+@@ -196,7 +197,9 @@ inline void transpose(const int8_t *input, Index rows, Index cols, int8_t *outpu
+                          Index width,
+                          Index cols_B,
+                          float unquant_multiplier,
+-                         float * bias=nullptr) {
++                         float * bias,
++                         ruy::Context& context,
++                         bool constantB) {
+       // It is expected that somehow we have managed to call all prepare by the time
+       // we are here, with inputs (prepared) in int8_t. All that's left to do is use
+       // ruy for multiply and then start with the reverse ops to get to fp32.
+@@ -205,17 +208,22 @@ inline void transpose(const int8_t *input, Index rows, Index cols, int8_t *outpu
+       // The following is adapted from
+       // https://github.com/google/ruy/blob/878283640de7946a43053e8ebf4f15114fbc9156/example/example.cc#L129-L152
+ 
+-      ruy::Context context;
++      // Computes (A B)' = B' A' instead of A B. The bytes in memory are the same, but ruy then
++      // has a fast kernel for a single row of A, which is every decoder step of a lone sentence.
++      // Constant weights are packed once and kept in the context; a shortlisted output matrix
++      // changes with every batch at the same address and must never be kept.
+       ruy::Matrix<std::int8_t> lhs;
+-      ruy::MakeSimpleLayout(rows_A, width, ruy::Order::kRowMajor, lhs.mutable_layout());
+-      lhs.set_data(input_A_prepared);
++      ruy::MakeSimpleLayout(cols_B, width, ruy::Order::kRowMajor, lhs.mutable_layout());
++      lhs.set_data(input_B_prepared);
++      if(constantB)
++        lhs.set_cache_policy(ruy::CachePolicy::kAlwaysCache);
+ 
+       ruy::Matrix<std::int8_t> rhs;
+-      ruy::MakeSimpleLayout(width, cols_B, ruy::Order::kColMajor, rhs.mutable_layout());
+-      rhs.set_data(input_B_prepared);
++      ruy::MakeSimpleLayout(width, rows_A, ruy::Order::kColMajor, rhs.mutable_layout());
++      rhs.set_data(input_A_prepared);
+ 
+       ruy::Matrix<std::int32_t> dst;
+-      ruy::MakeSimpleLayout(rows_A, cols_B, ruy::Order::kRowMajor, dst.mutable_layout());
++      ruy::MakeSimpleLayout(cols_B, rows_A, ruy::Order::kColMajor, dst.mutable_layout());
+ 
+       std::int32_t *dest_ptr = reinterpret_cast<std::int32_t *>(output);
+       dst.set_data(dest_ptr);
+@@ -325,8 +333,10 @@ bool transpose_;
+ struct SelectColumnsBRuyNodeOp : public UnaryNodeOp {
+ public:
+   float quantMult_;
++  bool rowsOfParam_; // input is the int8 embedding as stored: one row per word
+   SelectColumnsBRuyNodeOp(Expr input, const std::vector<uint_least32_t>  &indices)
+-      : UnaryNodeOp(input, newShape(input, indices), input->value_type()),  indices_(indices) {
++      : UnaryNodeOp(input, newShape(input, indices), input->value_type()),
++        rowsOfParam_(input->type() == "param"), indices_(indices) {
+ 
+     set_name(input->name());
+     setMemoize(false); // Enabling memoization leads to a massive memory leak.
+@@ -342,12 +352,14 @@ public:
+         auto bPreppedNode = std::static_pointer_cast<PrepareNode>(child(0));
+         quantMult_ = bPreppedNode->quantMult_;
+       } else {
+-        ABORT("We should not be here");
++        ABORT_IF(!rowsOfParam_, "Selecting columns needs a prepared matrix or an int8 parameter");
++        auto stored = child(0)->val();
++        quantMult_ = *reinterpret_cast<const float *>(stored->data<int8_t>() + stored->shape().elements());
+       }
+       auto input = child(0)->val();
+       SelectColumnsB(reinterpret_cast<int8_t *>(input->data()),
+                     val_->data<int8_t>(),
+-                    rows(input),
++                    rowsOfParam_ ? cols(input) : rows(input),
+                     indices_.data(),
+                     indices_.data()+indices_.size());
+     }};
+@@ -374,6 +386,8 @@ public:
+ private:
+   static Shape newShape(Expr a, const std::vector<uint_least32_t>& indices) {
+     Shape ret = a->shape();
++    if(a->type() == "param")
++      ret.set(0, a->shape()[-1]);
+     ret.set(1, indices.size());
+     return ret;
+   }
+@@ -381,6 +395,40 @@ private:
+   std::vector<uint_least32_t> indices_;
+ };
+ 
++// Looks up rows of the int8 embedding and turns only those into floats.
++struct RowsUnquantizeRuyNodeOp : public NaryNodeOp {
++  RowsUnquantizeRuyNodeOp(Expr embedding, Expr indices)
++      : NaryNodeOp({embedding, indices},
++                   Shape({(int)indices->shape().elements(), embedding->shape()[-1]}),
++                   Type::float32) {
++    setMemoize(false);
++  }
++
++  NodeOps forwardOps() override {
++    return { [=]() {
++      auto embedding = child(0)->val();
++      const int8_t *input = embedding->data<int8_t>();
++      const float unquant = 1 / *reinterpret_cast<const float *>(input + embedding->shape().elements());
++      const size_t width = embedding->shape()[-1];
++      const IndexType *index = child(1)->val()->data<IndexType>();
++      const size_t n = child(1)->val()->shape().elements();
++      float *output = val_->data();
++      for(size_t i = 0; i < n; ++i) {
++        const int8_t *row = input + index[i] * width;
++        for(size_t j = 0; j < width; ++j)
++          *output++ = row[j] * unquant;
++      }
++    }};
++  }
++
++  NodeOps backwardOps() override {
++    ABORT("Only used for inference");
++    return {NodeOp(0)};
++  }
++
++  const std::string type() override { return "RuyRowsUnquantize"; }
++};
++
+ struct QuantMultRuyNodeOp : public UnaryNodeOp {
+   bool isB_;
+   QuantMultRuyNodeOp(Expr input, bool isB, std::string bname) : UnaryNodeOp(input, Shape({1}), Type::float32), isB_(isB) {
+@@ -471,6 +519,10 @@ public:
+           if (children().size() == 3) {
+             bias = child(2)->val()->data();
+           }
++          auto backend = std::static_pointer_cast<cpu::Backend>(graph()->getBackend());
++          if(!backend->integerContext)
++            backend->integerContext = std::make_shared<ruy::Context>();
++          const std::string typeB = child(1)->type();
+           Multiply8Rui(reinterpret_cast<const int8_t *>(child(0)->val()->data()), /*A*/
+                                       reinterpret_cast<const int8_t *>(child(1)->val()->data()), /*B*/
+                                       val_->data(), /*output*/
+@@ -478,7 +530,9 @@ public:
+                                       cols(child(0)->val()),
+                                       cols(child(1)->val()),
+                                       unquant_mult,
+-                                      bias);
++                                      bias,
++                                      *std::static_pointer_cast<ruy::Context>(backend->integerContext),
++                                      typeB == "param" || typeB == "RuyPrepareB");
+     }};
+   }
+ 
+diff --git a/src/translator/scorers.cpp b/src/translator/scorers.cpp
+index 8423e2f..cb58526 100644
+--- a/src/translator/scorers.cpp
++++ b/src/translator/scorers.cpp
+@@ -112,7 +112,11 @@ std::vector<Ptr<Scorer>> createScorers(Ptr<Options> options, const std::vector<c
+ 
+   size_t i = 0;
+   for(auto ptr : ptrs) {
++#ifdef ARM
++    auto items = io::mmapItems(ptr); // no copy: the caller keeps the buffer alive
++#else
+     auto items = io::loadItems(ptr);
++#endif
+     std::string fname = "F" + std::to_string(i);
+ 
+     // load options specific for the scorer

@@ -23,6 +23,7 @@ import org.quesel.core.live.Areas
 import org.quesel.core.live.LiveScreen
 import org.quesel.core.live.ScreenChange
 import org.quesel.core.ocr.Ncnn
+import org.quesel.ml.LocalMt
 import org.quesel.ml.NeedsModelException
 import org.quesel.ml.QueselOcr
 import org.quesel.runSafely
@@ -106,6 +107,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
             return false
         }
         run = true
+        LocalMt.warm(source, Prefs.targetLang)
         // A receiver that cannot be registered costs the screen-off stop, so it is logged.
         screenOffOn = logged("live translation screen-off receiver") {
             // The system still delivers its own protected broadcasts to a receiver that is not

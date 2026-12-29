@@ -26,6 +26,20 @@ class QueselOcrBridgeTest {
     }
 
     @Test
+    fun aPartOfAScreenIsPaddedUntilItIsNoPhoto() {
+        // Long enough as it is, wide or tall.
+        assertEquals(586 to 300, QueselOcrBridge.asScreen(586, 300))
+        assertEquals(500 to 1200, QueselOcrBridge.asScreen(500, 1200))
+        for ((w, h) in listOf(586 to 404, 400 to 586, 80 to 60, 300 to 300)) {
+            val (pw, ph) = QueselOcrBridge.asScreen(w, h)
+            assertTrue("$w x $h: $pw x $ph", pw >= w && ph >= h && (pw == w || ph == h))
+            assertTrue("$w x $h: $pw x $ph", maxOf(pw, ph) >= 1.6 * minOf(pw, ph) && maxOf(pw, ph) <= 960)
+        }
+        // The engine would make this one smaller.
+        assertEquals(800 to 700, QueselOcrBridge.asScreen(800, 700))
+    }
+
+    @Test
     fun maxSideScalesTheImageAndQuadsMapBack() {
         val same = QueselOcrBridge.scaled(800, 600, 1600)
         assertEquals(800, same.width)

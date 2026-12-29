@@ -14,6 +14,7 @@ The patches do not change translation behaviour:
 
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -112,6 +113,12 @@ def main():
         "#endif",
         "defined(__SSE__)",
     )
+    # One copy of the weights for all worker threads, packed once (patches/README.md).
+    marian = os.path.join(SRC, "3rd_party", "marian-dev")
+    diff = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "patches", "marian-arm-shared-weights.patch")
+    git = ["git", "-C", marian, "apply"]
+    if subprocess.run(git + ["--reverse", "--check", diff], stderr=subprocess.DEVNULL).returncode != 0:
+        subprocess.run(git + [diff], check=True)
 
 
 if __name__ == "__main__":

@@ -29,3 +29,15 @@ fun idlePool(name: String, threads: Int, idleSeconds: Long = 30, background: Boo
             r.run()
         }, name).apply { isDaemon = true }
     }.apply { allowCoreThreadTimeOut(true) }
+
+/**
+ * Runs [block] at the normal priority when the thread has a lower one: a result somebody waits for
+ * that is worked on in a background pool. Threads that [block] starts keep the normal priority.
+ * It is advisory: a ROM that refuses the change still gives the same result.
+ */
+inline fun <T> atNormalPriority(block: () -> T): T {
+    val tid = Process.myTid()
+    val before = Process.getThreadPriority(tid)
+    if (before > 0) runSafely { Process.setThreadPriority(0) }
+    try { return block() } finally { if (before > 0) runSafely { Process.setThreadPriority(before) } }
+}

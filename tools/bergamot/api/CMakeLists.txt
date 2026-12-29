@@ -1,4 +1,4 @@
-add_library(btapi SHARED bergamot_c.cpp bergamot_jni.cpp)
+add_library(btapi SHARED bergamot_c.cpp bergamot_translate.cpp bergamot_jni.cpp)
 target_include_directories(btapi PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # Quesel's shared JNI text/exception helpers (tools/jni).
 target_include_directories(btapi PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../jni)

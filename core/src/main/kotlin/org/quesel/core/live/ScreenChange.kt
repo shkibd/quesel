@@ -160,8 +160,9 @@ class ScreenChange private constructor(
 
     /**
      * [area] in parts about [tall] high, from the top, so that the first can be shown before the last
-     * is read. It is only cut where nothing is written over more than the space between two lines;
-     * a picture or a long paragraph stays whole.
+     * is read. It is only cut where nothing is written, preferably over more than the space between
+     * two lines; a picture or a closely set text stays whole. Two lines of one paragraph can still
+     * end up on both sides of a cut.
      */
     fun bands(area: Box, tall: Float): List<Box> {
         val left = (area.left / CELL).toInt().coerceIn(0, cols); val right = kotlin.math.ceil(area.right / CELL).toInt().coerceIn(left, cols)
@@ -178,7 +179,7 @@ class ScreenChange private constructor(
                 if (y - start > size) { size = y - start; best = start }
                 y++
             }
-            if (size < BREAK) break
+            if (size == 0) break
             val cut = (best + size / 2f) * CELL
             out += Box(area.left, top, area.right, cut); top = cut
         }
@@ -237,8 +238,6 @@ class ScreenChange private constructor(
         private const val LEAST = 0.15f
         private const val GAP = 2
         private const val FEW = 3
-        /** So many empty rows are more than the space between two lines. */
-        private const val BREAK = 2
         /** Icons are at most so many cells high. */
         private const val MARK = 5
         private const val MOVED = 0.25f
