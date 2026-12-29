@@ -13,6 +13,7 @@ import org.quesel.atNormalPriority
 import org.quesel.runSafely
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.LineMerge
+import org.quesel.core.ocr.Ncnn
 import org.quesel.core.ocr.Quad
 import org.quesel.core.ocr.ReadFilter
 import org.quesel.core.ocr.Script
@@ -184,7 +185,7 @@ object QueselOcr {
 
     private fun closeWorker() {
         requireWorker()
-        runSafely { locked { closeLocked() } }.onFailure {
+        runSafely { if (locked { closeLocked() }) Ncnn.purge() }.onFailure {
             if (BuildConfig.DEBUG) android.util.Log.w("Quesel", "Quesel OCR close failed: ${it.message}")
         }
     }
@@ -256,7 +257,8 @@ object QueselOcr {
         return opened
     }
 
-    private fun closeLocked() {
+    /** Whether there was an engine to close. */
+    private fun closeLocked(): Boolean {
         val current = engine
         engine = null
         engineProfile = null
@@ -264,7 +266,8 @@ object QueselOcr {
         engineProfileStamp = ""
         engineHadMissing = false
         loaded = false
-        if (current != null) current.close()
+        current?.close()
+        return current != null
     }
 
     private fun profileStamp(file: File): String =
