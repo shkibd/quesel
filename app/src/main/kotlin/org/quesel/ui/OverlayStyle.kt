@@ -1,19 +1,24 @@
 package org.quesel.ui
 
 import android.graphics.RectF
+import org.quesel.core.geom.Box
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.TextBlock
 import org.quesel.core.ocr.TextLayout
 import org.quesel.core.ocr.TextLine
 import org.quesel.core.ocr.TextRows
 import org.quesel.core.ui.InkedLines
+import org.quesel.core.ui.StrokeEnds
 import org.quesel.core.ui.TextColors
 import org.quesel.core.ui.TextMetrics
+import kotlin.math.abs
 
 /** Placement of translated blocks shared by the overlay's Translate mode and live screen translation. */
 object OverlayStyle {
     /** WCAG contrast an ink needs on the block's background, as [TextColors] asks of its own. */
     private const val MIN_CONTRAST = 3.0
+    /** Radians: a text turned by less has its rows along the picture's. */
+    private const val LEVEL = 0.01f
 
     /**
      * [lines] grouped into the blocks to translate: paragraphs by spacing, then cut where the ink
@@ -48,7 +53,9 @@ object OverlayStyle {
         val lineInk = inks.maxBy { ink -> inks.indices.filter { TextColors.sameInk(ink, inks[it]) }.map { widths[it] }.sum() }
         val ink = lineInk.takeIf { TextColors.contrast(it, background) >= MIN_CONTRAST }
             ?: TextColors.readableOn(background)
-        val rect = RectF(box.cx - box.width / 2, box.cy - box.height / 2, box.cx + box.width / 2, box.cy + box.height / 2)
+        val upright = Box(box.cx - box.width / 2, box.cy - box.height / 2, box.cx + box.width / 2, box.cy + box.height / 2)
+        val whole = if (abs(box.angle) < LEVEL) StrokeEnds.of(img, upright, lineH, background) else upright
+        val rect = RectF(whole.left, whole.top, whole.right, whole.bottom)
         return LensView.Overlay(rect, text, background, ink, lineH, Math.toDegrees(box.angle.toDouble()).toFloat(), TextMetrics.pitch(block))
     }
 }
