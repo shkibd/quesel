@@ -361,7 +361,8 @@ JNIEXPORT jint JNICALL Java_org_quesel_core_ocr_NcnnJni_classify(JNIEnv* env, jc
 
 JNIEXPORT void JNICALL Java_org_quesel_core_ocr_NcnnJni_powersave(JNIEnv* env, jclass, jint mode) {
     QN_TRY
-    if (a._ZN4ncnn17set_cpu_powersaveEi != nullptr) a._ZN4ncnn17set_cpu_powersaveEi(mode);
+    if (a._ZN4ncnn28get_cpu_thread_affinity_maskEi != nullptr && a._ZN4ncnn23set_cpu_thread_affinityERKNS_6CpuSetE != nullptr)
+        a._ZN4ncnn23set_cpu_thread_affinityERKNS_6CpuSetE(a._ZN4ncnn28get_cpu_thread_affinity_maskEi(mode));
     QN_CATCH_VOID(env)
 }
 

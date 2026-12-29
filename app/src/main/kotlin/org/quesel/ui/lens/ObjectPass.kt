@@ -71,8 +71,8 @@ internal class ObjectPass(private val activity: LensActivity) {
         tapped = false
         val early = !textRead
         val minSide = activity.dp(48).toFloat()
-        frames.onWork {
-            val result = runSafely { Outlines.onFastCores { look(outlines, work, minSide) } }
+        frames.onPool(Outlines.fastCores, {
+            val result = runSafely { look(outlines, work, minSide) }
             startRead() // also after a failure
             if (BuildConfig.DEBUG && result.isFailure) android.util.Log.w("Quesel", "object outlines failed", result.exceptionOrNull())
             work.post {
@@ -81,7 +81,7 @@ internal class ObjectPass(private val activity: LensActivity) {
                 done = result.getOrDefault(true)
                 if (early && textRead) mark() // the read ended meanwhile
             }
-        }
+        })
     }
 
     /** Leaves the processor to a tap; [mark] goes on later. What the tap needs too is still finished. */
@@ -152,9 +152,8 @@ internal class ObjectPass(private val activity: LensActivity) {
     fun parts(region: Box, chosen: Box?, work: Work) {
         if (width == 0 || !Prefs.markObjects || !Outlines.ready) return
         val minSide = activity.dp(12).toFloat()
-        frames.onWork {
-            if (work.isCancelled) return@onWork
-            runSafely {
+        frames.onPool(Outlines.fastCores, {
+            if (!work.isCancelled) runSafely {
                 Outlines.onFastCores {
                     fun show(found: List<ObjectOutline>) = work.post { if (!activity.isDestroyed) activity.lens.objectMarks.inside(region, found) }
                     val far = screen?.let { s -> frames.withPixels { img -> Runtime.use { s.parts(Outlines.net(), img, region, chosen, minSide) } } }.orEmpty()
@@ -171,7 +170,7 @@ internal class ObjectPass(private val activity: LensActivity) {
                     if (all.isNotEmpty()) show(all)
                 }
             }.onFailure { if (BuildConfig.DEBUG) android.util.Log.w("Quesel", "objects in the circle failed", it) }
-        }
+        })
     }
 
     /** The part of the frame to look at for [region]: with some of what is around it, in a shape the network sees undistorted. */

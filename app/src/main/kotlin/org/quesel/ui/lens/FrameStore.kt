@@ -66,7 +66,7 @@ class FrameStore(initial: Bitmap?, val kind: CaptureKind = CaptureKind.SCREEN, p
     /** Like [onWork], but [always] runs even when the overlay was released before the task started. */
     fun onWork(task: () -> Unit, always: () -> Unit) = onPool(App.work, task, always)
 
-    private fun onPool(pool: java.util.concurrent.ExecutorService, task: () -> Unit, always: () -> Unit) {
+    fun onPool(pool: java.util.concurrent.Executor, task: () -> Unit, always: () -> Unit = {}) {
         users.incrementAndGet()
         pool.execute {
             try {

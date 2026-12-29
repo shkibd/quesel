@@ -101,7 +101,8 @@ bool loadApi(JNIEnv* env, const char* path) {
     NEED(ncnn_mat_get_c);
     NEED(ncnn_mat_get_cstep);
     NEED(ncnn_mat_get_data);
-    OPTIONAL(_ZN4ncnn17set_cpu_powersaveEi);
+    OPTIONAL(_ZN4ncnn28get_cpu_thread_affinity_maskEi);
+    OPTIONAL(_ZN4ncnn23set_cpu_thread_affinityERKNS_6CpuSetE);
     OPTIONAL(_ZN4ncnn17get_big_cpu_countEv);
 #undef NEED
 #undef OPTIONAL

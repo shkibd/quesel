@@ -11,6 +11,7 @@ import org.quesel.runSafely
 import java.io.File
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 
 /**
@@ -51,14 +52,15 @@ object Outlines {
      * a tap took three times as long. The threads of [pool] and the networks' own ones are
      * started from here and so stay on the same cores; the caller's thread stays as it is.
      */
-    fun <T> onFastCores(block: () -> T): T = try {
-        runs.submit(Callable {
-            if (pinned.get() != true) { NcnnNet.powersave(FAST_CORES); pinned.set(true) }
-            block()
-        }).get()
-    } catch (e: ExecutionException) {
-        throw e.cause ?: e
+    fun <T> onFastCores(block: () -> T): T {
+        if (pinned.get() == true) return block()
+        return try { runs.submit(Callable { pin(); block() }).get() } catch (e: ExecutionException) { throw e.cause ?: e }
     }
+
+    /** For work nobody waits for: a pool whose threads are those of [onFastCores], so no other thread is held up meanwhile. */
+    val fastCores = Executor { task -> runs.execute { pin(); task.run() } }
+
+    private fun pin() { if (pinned.get() != true) { NcnnNet.powersave(FAST_CORES); pinned.set(true) } }
 
     /**
      * Loads the networks a screen needs, or does nothing when they are loaded; with [taps] also those
@@ -71,7 +73,7 @@ object Outlines {
 
     /** Loads the networks ahead of use, while the finger is still holding the edge. */
     fun warm() {
-        if (Prefs.smartSelect) App.work.execute { runSafely { if (ready) onFastCores { Runtime.use { load() } } } }
+        if (Prefs.smartSelect) fastCores.execute { runSafely { if (ready) Runtime.use { load() } } }
     }
 
     /** Only inside [Runtime.use] and [onFastCores]. */

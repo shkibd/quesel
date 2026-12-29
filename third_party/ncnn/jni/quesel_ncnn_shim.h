@@ -73,8 +73,11 @@ struct Api {
     int (*ncnn_mat_get_c)(const ncnn_mat_t);
     size_t (*ncnn_mat_get_cstep)(const ncnn_mat_t);
     void* (*ncnn_mat_get_data)(const ncnn_mat_t);
-    // Optional: absent from stripped builds; powersave/big cores then report unavailable.
-    void (*_ZN4ncnn17set_cpu_powersaveEi)(int);
+    // Optional: absent from stripped builds; powersave/big cores then report unavailable. The two
+    // halves of ncnn::set_cpu_powersave, which would also change the mode for the whole process:
+    // Quesel OCR shares this library, and its threads on slow cores then got the fast cores' kernels.
+    const void* (*_ZN4ncnn28get_cpu_thread_affinity_maskEi)(int);  // a CpuSet of ncnn's own
+    int (*_ZN4ncnn23set_cpu_thread_affinityERKNS_6CpuSetE)(const void*);
     int (*_ZN4ncnn17get_big_cpu_countEv)();
 };
 

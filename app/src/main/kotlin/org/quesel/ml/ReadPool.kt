@@ -34,7 +34,7 @@ object ReadPool {
         val found = arrayOfNulls<TextLine>(quads.size)
         val futures = (0 until n).map { WorkerPool.pool.submit {
             val tb = ReadTiming.start()
-            // Only a real mode needs the affinity change: ncnn's set_cpu_powersave also starts an
+            // Only a real mode needs the affinity change: ncnn's own call also starts an
             // OpenMP team per call, so 0 in each worker left four idle teams behind after every read.
             if (powersave != 0) NcnnNet.powersave(powersave)
             val reader = r.copy() // one pipeline object per worker: it keeps its own buffers
