@@ -4,6 +4,9 @@
 if(NOT "$ENV{HOME}" STREQUAL "")
   add_compile_options("-ffile-prefix-map=$ENV{HOME}=/build")
 endif()
+# The project itself may lie outside the home directory, under a path that names somebody too.
+get_filename_component(quesel_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+add_compile_options("-ffile-prefix-map=${quesel_root}=/build/quesel")
 # Marian compiles its whole CMake cache into the library, tool paths included; nothing reads it.
 if(PROJECT_NAME STREQUAL "marian")
   set(info "${CMAKE_CURRENT_SOURCE_DIR}/src/common/build_info.cpp.in")
