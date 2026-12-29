@@ -77,7 +77,7 @@ build_tree() {
     -DUSE_RUY=ON
     -DUSE_RUY_SGEMM=ON
     -DSSPLIT_USE_INTERNAL_PCRE2=ON
-    -DBT_API_DIR="$ROOT/api")
+    -DBT_API_DIR="$ROOT/api" -DCMAKE_PROJECT_INCLUDE="$ROOT/../jni/neutral-paths.cmake")
   # A tree configured with other options keeps stale toolchain settings in its cache (a changed
   # toolchain mode compiled arm64 code for x86): such a tree starts fresh.
   local stamp; stamp=$(printf '%s\n' "${args[@]}" | sha256sum)

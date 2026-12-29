@@ -106,8 +106,10 @@ shopt -u nullglob
 # opencv-mobile's own CMake options (build script release) with the overrides for this build.
 mapfile -t OCV_OPTIONS < "$OCV_SRC/options.txt"
 
+NEUTRAL_PATHS="$ROOT/tools/jni/neutral-paths.cmake"
 common_cmake_flags=(
     -G Ninja
+    -DCMAKE_PROJECT_INCLUDE="$NEUTRAL_PATHS"
     -DCMAKE_BUILD_TYPE=Release
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON
     -DCMAKE_C_FLAGS="-ffunction-sections -fdata-sections -fvisibility=hidden"
@@ -168,6 +170,8 @@ for abi in "${ABIS[@]}"; do
         -DOPENCV_SKIP_PYTHON_LOADER=ON \
         -DPARALLEL_ENABLE_PLUGINS=OFF -DVIDEOIO_ENABLE_PLUGINS=OFF -DHIGHGUI_ENABLE_PLUGINS=OFF \
         > "$b/opencv-cfg.log" 2>&1 || { tail -40 "$b/opencv-cfg.log" >&2; fail "opencv configure"; }
+    # OpenCV compiles a report of its configuration in, with the paths of the tools.
+    sed -i "s|$HOME/|/build/|g" "$b/opencv/modules/core/version_string.inc"
     cmake --build "$b/opencv" -j "$JOBS" > "$b/opencv-build.log" 2>&1 ||
         { tail -40 "$b/opencv-build.log" >&2; fail "opencv build"; }
     cmake --install "$b/opencv" > "$b/opencv-install.log" 2>&1 || fail "opencv install"
@@ -232,7 +236,7 @@ EOF
         -DCMAKE_CXX_FLAGS="-ffunction-sections -fdata-sections -fvisibility=hidden -fvisibility-inlines-hidden -fno-rtti" \
         -DQUESEL_OCR_ANDROID=ON -DQUESEL_OCR_TESS=ON -DQUESEL_OCR_TESS_ROOT="$tess_prefix" \
         -DQUESEL_OCR_MNN=OFF -DQUESEL_OCR_OCV_ROOT="$ocv_prefix/sdk/native" \
-        -Dncnn_DIR="$b/ncnn-cmake" \
+        -Dncnn_DIR="$b/ncnn-cmake" -DCMAKE_PROJECT_INCLUDE="$NEUTRAL_PATHS" \
         > "$b/engine-cfg.log" 2>&1 || { tail -60 "$b/engine-cfg.log" >&2; fail "Quesel OCR configure"; }
     cmake --build "$b/engine" --target quesel_ocr -j "$JOBS" > "$b/engine-build.log" 2>&1 ||
         { tail -60 "$b/engine-build.log" >&2; fail "Quesel OCR build"; }
@@ -250,7 +254,7 @@ EOF
             -name '*.a' -print0 2>/dev/null | sort -z)
     "$BIN/clang++" --target="$CLANG_TARGET" -std=c++17 -O2 -fPIC -shared \
         -fvisibility=hidden -fvisibility-inlines-hidden -static-libstdc++ \
-        -ffunction-sections -fdata-sections \
+        -ffunction-sections -fdata-sections -ffile-prefix-map="$HOME"=/build \
         -I"$ROOT/tools/jni" -I"$ROOT/third_party/quesel-ocr/include" \
         -I"$ocv_prefix/sdk/native/jni/include" -I"$tess_prefix/include" \
         -Wl,--gc-sections -Wl,--icf=safe -Wl,--exclude-libs,ALL \
@@ -262,6 +266,7 @@ EOF
         -llog -landroid -ldl -lm
     "$BIN/llvm-strip" --strip-unneeded "$b/libquesel_ocr.so"
 
+    ! grep -aqF "$HOME/" "$b/libquesel_ocr.so" || fail "$abi libquesel_ocr.so names the home directory it was built in"
     # The only non-system dependency may be libncnn.so, which the APK ships. No libomp,
     # libc++_shared, libstdc++ or other OpenMP runtime.
     needed="$("$BIN/llvm-readelf" -d "$b/libquesel_ocr.so" | awk '/\(NEEDED\)/ { gsub(/[\[\]]/, "", $NF); print $NF }')"

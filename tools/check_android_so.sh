@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Fails when a shared library we build needs a library the APK does not ship.
+# Fails when a shared library we build needs a library the APK does not ship, or names the home
+# directory it was built in (and with it the user).
 #
 #   check_android_so.sh <llvm-readelf> <lib.so>...
 #
@@ -13,6 +14,7 @@ shift
 allowed="libc.so libm.so libdl.so liblog.so libandroid.so libjnigraphics.so"
 fail=0
 for so in "$@"; do
+  if grep -aqF "${HOME:?}/" "$so"; then echo "ERROR: $so contains paths of $HOME (tools/jni/neutral-paths.cmake)" >&2; fail=1; fi
   while read -r lib; do
     [ -n "$lib" ] || continue
     case " $allowed " in
