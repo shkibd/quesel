@@ -53,7 +53,7 @@ class LiveOffer(private val svc: Context, private val control: () -> LiveControl
         }
     }
 
-    private fun download() {
+    internal fun download() {
         val w = wanted ?: return
         DownloadBlock.now()?.let { say(svc.getString(it.text)); return }
         open += w.packs
@@ -71,7 +71,7 @@ class LiveOffer(private val svc: Context, private val control: () -> LiveControl
             say(error)
             draw()
         } else if (total > 0) { under[id] = done; draw() }
-        else {
+        else if (!Models.running(id)) { // the same event also tells that a download starts
             open -= id; under[id] = downloadSize(listOf(id))
             if (open.isNotEmpty()) { draw(); return }
             close(); draw()
