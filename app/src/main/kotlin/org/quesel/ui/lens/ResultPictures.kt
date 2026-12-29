@@ -27,6 +27,8 @@ internal class ResultPictures(context: Context, private val feature: () -> Featu
     /** The views waiting for each running read, so a rebound row does not fetch it again. */
     private val waiting = HashMap<String, ArrayList<ImageView>>()
     private val maxWidth = context.resources.displayMetrics.widthPixels
+    /** Counts the lists shown so far: a read still queued for an earlier one is not made any more. */
+    @Volatile private var list = 0
 
     /** Puts the picture at [url] into [view], unless the row shows something else by then; "" clears it. */
     fun show(view: ImageView, url: String) {
@@ -36,12 +38,13 @@ internal class ResultPictures(context: Context, private val feature: () -> Featu
         waiting[url]?.let { it += view; return }
         waiting[url] = arrayListOf(view)
         val inPage = url.startsWith("data:")
-        val feature = feature()
+        val feature = feature(); val now = list
         (if (inPage) App.work else App.io).execute {
             // Without the picture the row still has its title: an unreadable one stays empty.
-            val picture = runSafely { decode(if (inPage) Base64.decode(url.substringAfter(','), Base64.DEFAULT) else fetch(url, feature)) }.getOrNull()
+            val picture = if (list != now) null else runSafely { decode(if (inPage) Base64.decode(url.substringAfter(','), Base64.DEFAULT) else fetch(url, feature)) }.getOrNull()
             App.ui {
-                val views = waiting.remove(url) ?: return@ui // cleared meanwhile
+                if (list != now) return@ui
+                val views = waiting.remove(url) ?: return@ui
                 if (picture == null) return@ui
                 cache.put(url, picture)
                 for (v in views) if (v.getTag(R.id.found_image) == url) v.setImageBitmap(picture)
@@ -49,7 +52,7 @@ internal class ResultPictures(context: Context, private val feature: () -> Featu
         }
     }
 
-    fun clear() { waiting.clear(); cache.evictAll() }
+    fun clear() { list++; waiting.clear(); cache.evictAll() }
 
     private fun fetch(url: String, feature: Feature): ByteArray = Net.request(feature, url, maxBytes = MAX_BYTES).let { if (it.code == 200) it.body else ByteArray(0) }
 

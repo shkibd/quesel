@@ -37,12 +37,13 @@ class BergamotModel(dir: File) : Closeable {
             val chunk = texts.subList(start, minOf(texts.size, start + CHUNK))
             var told = 0
             try {
-                BergamotJni.translate(h, chunk.toTypedArray()) { i, t -> told++; each(start + i, t.trim()); true }
+                BergamotJni.translate(h, chunk.toTypedArray()) { i, t -> told++; each(start + i, t.trim()); !cancelled() }
             } catch (e: IOException) {
                 // The engine's reason is English and technical and may quote the input (screen
                 // text), so it is neither shown nor logged; it stays as the cause.
                 throw IOException(App.instance.getString(R.string.ml_translation_failed), e)
             }
+            if (cancelled()) throw CancellationException("translation cancelled") // also what stops the delivery early
             if (told != chunk.size) throw IOException(App.instance.getString(R.string.ml_translation_failed))
         }
     }

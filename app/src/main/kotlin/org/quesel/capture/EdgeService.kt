@@ -355,7 +355,7 @@ class EdgeService : AccessibilityService(), SharedPreferences.OnSharedPreference
         val path = Path().apply { moveTo(x, y) }
         val restore = {
             App.main.postDelayed({
-                if (v.parent != null && !suspended) (v.layoutParams as WindowManager.LayoutParams).let { p ->
+                if (v.parent != null && !suspended && !shotHidden) (v.layoutParams as WindowManager.LayoutParams).let { p ->
                     p.flags = p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv(); runSafely { wm.updateViewLayout(v, p) } }
             }, 50)
         }
