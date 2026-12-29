@@ -64,9 +64,11 @@ internal object WebClear {
 
     private fun startAttempt(myToken: Int, retry: Boolean) {
         if (myToken != token) return
-        state = if (retry) State.RETRYING else State.CLEARING
         val latch = CountDownLatch(1)
+        val before = clearing
         clearing = latch
+        state = if (retry) State.RETRYING else State.CLEARING
+        before?.countDown() // who waits for the attempt before goes on waiting for this one
         val issued = runSafely { CookieManager.getInstance().removeAllCookies { onRemoved(myToken, latch) } }
         if (issued.isFailure) {
             fail(myToken, issued.exceptionOrNull() ?: IllegalStateException())
@@ -100,6 +102,7 @@ internal object WebClear {
     private fun fail(myToken: Int, error: Throwable) {
         if (myToken != token) return
         state = State.FAILED
+        clearing?.countDown()
         App.ui {
             if (myToken != token || state != State.FAILED) return@ui
             waiting.toList().also { waiting.clear() }.forEach { it.fail(error) }
@@ -130,12 +133,15 @@ internal object WebClear {
      * milliseconds.
      */
     fun await(): Boolean {
-        if (state == State.IDLE) return true
-        if (state == State.FAILED) return false
-        val l = clearing ?: return false
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return l.count == 0L
-        val ok = runSafely { l.await(WAIT_MS, TimeUnit.MILLISECONDS) }.getOrDefault(false)
-        if (!ok && BuildConfig.DEBUG) android.util.Log.w("Quesel", "cookie removal did not report back")
-        return ok && state == State.IDLE
+        val main = android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+        val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_MS)
+        while (state != State.IDLE && state != State.FAILED) {
+            val l = clearing
+            if (l == null || main || !runSafely { l.await(end - System.nanoTime(), TimeUnit.NANOSECONDS) }.getOrDefault(false)) {
+                if (BuildConfig.DEBUG) android.util.Log.w("Quesel", "cookie removal did not report back")
+                return false
+            }
+        }
+        return state == State.IDLE
     }
 }
