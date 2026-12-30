@@ -61,6 +61,8 @@ class SelectionRetryTest {
     @Test
     fun anImageSearchIsNotRepeatedByItself() {
         assertEquals(RetryDecision.RUN_AGAIN, decide(AfterSelection.IMAGE, current = null))
+        assertEquals(RetryDecision.RUN_AGAIN, decide(AfterSelection.SEARCH, current = null))
+        assertEquals(RetryDecision.RUN_AGAIN, decide(AfterSelection.CHAT, current = null))
     }
 
     @Test

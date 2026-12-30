@@ -36,14 +36,15 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
     private val renderer get() = activity.renderer
     private val reader get() = activity.reader
 
-    /** The automatic translation of this selection: at most one remote action, on settled text. */
+    /** The automatic translation or web search of this selection: at most one remote action, on settled text. */
     private val automatic = AutomaticTranslation()
 
     /**
      * A region was selected (or re-selected). [action] is what to do with it right away:
      * [SelectionAction.TEXT] reads it, [SelectionAction.TRANSLATE] reads and translates it,
-     * [SelectionAction.IMAGE] searches it, [SelectionAction.NONE] only offers the actions.
-     * QR codes are looked for in every case except [SelectionAction.NONE]. [plan] is the route
+     * [SelectionAction.SEARCH] reads it and searches the web for the text, [SelectionAction.IMAGE]
+     * searches its picture, [SelectionAction.CHAT] gives that to the AI chat and
+     * [SelectionAction.NONE] only offers the actions. QR codes are looked for where the text is read. [plan] is the route
      * the caller already resolved: an automatic retry carries its stored plan, a resize its
      * re-derived one. Without one, a fresh translation resolves the current route.
      */
@@ -75,13 +76,14 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
         when (action) {
             SelectionAction.NONE -> { activity.results.removeAllViews(); renderer.note(activity.getString(R.string.ov_choose_selection)); after?.invoke(); return }
             SelectionAction.IMAGE -> { activity.results.removeAllViews(); activity.actions.searchImage(ImageSearchRequest.Region(rect)); after?.invoke(); return }
-            SelectionAction.TEXT, SelectionAction.TRANSLATE -> Unit
+            SelectionAction.CHAT -> { activity.results.removeAllViews(); activity.chat(); after?.invoke(); return }
+            SelectionAction.TEXT, SelectionAction.TRANSLATE, SelectionAction.SEARCH -> Unit
         }
         // A long capture is always read on device, whatever its height (FEATURES.md).
         val long = !OcrUploadPolicy.cloudEligible(frames.kind)
         val cloud = activity.online && CloudOcr.ready && Net.allowed(Feature.OCR) && !long
         reader.noteCloudBlocked(long)
-        val wantText = action == SelectionAction.TEXT || action == SelectionAction.TRANSLATE
+        val wantText = action.reads
         val full = Rect(0, 0, f.width, f.height)
         // Text already read for the whole screen (Text mode, or read in advance) answers at once,
         // and so does the apps' own text where it covers the selection.
@@ -181,12 +183,12 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
             }
             if (lines != null && !cloud && readCounts?.mostlyUnreadable == true) activity.scriptHint()
             else if (codes.isEmpty() && lines.isNullOrEmpty() && lines != null) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_or_codes)) }
-            if (action == SelectionAction.TRANSLATE) {
+            if (action.reads && action != SelectionAction.TEXT) {
                 val text = activity.selText
                 // Early app text is shown now, but the screen read may still replace it: the
                 // automatic translation belongs to the settled answer and runs once (the gate).
                 val pendingRead = appHit != null && (reader.isReading || reader.preReadDone())
-                if (text != null && automatic.take(settled = !pendingRead)) activity.actions.translateText(text, route?.engine)
+                if (text != null && automatic.take(settled = !pendingRead)) goOn(action, text, route)
             }
             // Answered from the apps' own text: when the screen read ends before one absolute
             // deadline and finds more in the selection (text in a picture), answer again with it;
@@ -202,15 +204,23 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
                         val all = read?.lines
                         if (all != null && reader.inside(all, full, rect).size > appHit.size) {
                             answer(r, action, null, null, again = true)
-                        } else if (action == SelectionAction.TRANSLATE) {
+                        } else if (action.reads && action != SelectionAction.TEXT) {
                             // The early text is final: commit the automatic action on it.
                             val text = activity.selText
-                            if (text != null && automatic.take(settled = true)) activity.actions.translateText(text, route?.engine)
+                            if (text != null && automatic.take(settled = true)) goOn(action, text, route)
                         }
                     }
                 }
             }
             after?.invoke()
         }
+    }
+
+    /** What [action] does with the [text] it read. */
+    private fun goOn(action: SelectionAction, text: String, route: TranslationPlan?) =
+        if (action == SelectionAction.SEARCH) activity.actions.textSearch(text.take(LONGEST_QUERY)) else activity.actions.translateText(text, route?.engine)
+
+    private companion object {
+        const val LONGEST_QUERY = 200
     }
 }

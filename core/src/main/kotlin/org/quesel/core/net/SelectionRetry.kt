@@ -54,7 +54,7 @@ object SelectionRetry {
         current: TranslationPlan?,
         cloudOcr: Boolean,
     ): RetryDecision = when (action) {
-        AfterSelection.IMAGE -> RetryDecision.RUN_AGAIN
+        AfterSelection.IMAGE, AfterSelection.SEARCH, AfterSelection.CHAT -> RetryDecision.RUN_AGAIN
         AfterSelection.NONE -> RetryDecision.AUTOMATIC
         AfterSelection.TEXT -> if (cloudOcr) RetryDecision.RUN_AGAIN else RetryDecision.AUTOMATIC
         AfterSelection.TRANSLATE -> when {
@@ -66,6 +66,5 @@ object SelectionRetry {
     }
 
     /** Whether changing the On device / Online source changes [action]'s answer. */
-    fun usesSource(action: AfterSelection): Boolean =
-        action == AfterSelection.TEXT || action == AfterSelection.TRANSLATE
+    fun usesSource(action: AfterSelection): Boolean = action.reads
 }

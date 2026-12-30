@@ -10,7 +10,7 @@ class OverlayActionTest {
         for (a in ScreenAction.entries) assertEquals(a, ScreenAction.of(a.id))
         for (a in AfterSelection.entries) assertEquals(a, AfterSelection.of(a.wire))
         assertEquals(listOf("image", "transcribe", "translate", "chat"), ScreenAction.entries.map { it.id })
-        assertEquals(listOf("text", "translate", "image", "none"), AfterSelection.entries.map { it.wire })
+        assertEquals(listOf("text", "translate", "search_text", "image", "chat", "none"), AfterSelection.entries.map { it.wire })
     }
 
     @Test

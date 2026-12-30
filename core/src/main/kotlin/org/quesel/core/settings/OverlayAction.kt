@@ -23,9 +23,14 @@ enum class ScreenAction(val id: String) {
 enum class AfterSelection(val wire: String) {
     TEXT("text"),
     TRANSLATE("translate"),
+    SEARCH("search_text"),
     IMAGE("image"),
+    CHAT("chat"),
     NONE("none"),
     ;
+
+    /** Whether it starts with the text of the region; the others take its picture, or nothing. */
+    val reads get() = this == TEXT || this == TRANSLATE || this == SEARCH
 
     companion object {
         fun of(wire: String?): AfterSelection? = entries.firstOrNull { it.wire == wire }

@@ -35,6 +35,8 @@
     <string name="ov_add_area_hint">Circle, scribble or tap the next area</string>
     <string name="ov_interrupted_image_search">The image search was interrupted when you switched areas.</string>
     <string name="ov_interrupted_translation">The translation was interrupted when you switched areas.</string>
+    <string name="ov_interrupted_web_search">The web search was interrupted when you switched areas.</string>
+    <string name="ov_interrupted_chat">The AI chat was interrupted when you switched areas.</string>
     <string name="ov_interrupted_text_read">The text read was interrupted when you switched areas.</string>
     <string name="ov_all_areas_interrupted">The action on all areas was interrupted when an area was removed.</string>
 

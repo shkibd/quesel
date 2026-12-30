@@ -96,7 +96,7 @@ class StoredEnumCompatVerifyTest {
             CapturePalette.entries, { v -> CapturePalette.of(v) })
         assertRoundTrips(listOf("overlay", "system"), BubbleStyle.entries, { v -> BubbleStyle.of(v) })
         assertRoundTrips(listOf("image", "transcribe", "translate", "chat"), ScreenAction.entries, { v -> ScreenAction.of(v) })
-        assertRoundTrips(listOf("text", "translate", "image", "none"), AfterSelection.entries, { v -> AfterSelection.of(v) })
+        assertRoundTrips(listOf("text", "translate", "search_text", "image", "chat", "none"), AfterSelection.entries, { v -> AfterSelection.of(v) })
     }
 
     // Engines

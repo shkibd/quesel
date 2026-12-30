@@ -41,6 +41,8 @@ private fun SelectionController.section(container: ViewGroup, i: Int, area: Sele
     val message = when (area.action) {
         SelectionAction.IMAGE -> R.string.ov_interrupted_image_search
         SelectionAction.TRANSLATE -> R.string.ov_interrupted_translation
+        SelectionAction.SEARCH -> R.string.ov_interrupted_web_search
+        SelectionAction.CHAT -> R.string.ov_interrupted_chat
         else -> R.string.ov_interrupted_text_read
     }
     activity.renderer.cardIn(container, activity.getString(message), activity.getString(R.string.ov_run_again)) {

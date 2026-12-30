@@ -153,7 +153,7 @@ internal class TapSelection(private val activity: LensActivity, private val sele
     }
 
     /** Whether what happens after a selection sends it somewhere. A long capture never uploads its frame for reading. */
-    private fun uploads(): Boolean = Prefs.afterSelection == SelectionAction.IMAGE ||
+    private fun uploads(): Boolean = Prefs.afterSelection.let { it == SelectionAction.IMAGE || it == SelectionAction.CHAT || it == SelectionAction.SEARCH } ||
         (OcrUploadPolicy.cloudEligible(frames.kind) && activity.online && CloudOcr.ready && Net.allowed(Feature.OCR)) ||
         (Prefs.afterSelection == SelectionAction.TRANSLATE && activity.actions.translationMayUpload())
 

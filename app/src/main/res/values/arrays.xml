@@ -9,8 +9,8 @@
     <string-array name="edge_open_values"><item>hold</item><item>release</item></string-array>
     <string-array name="bubble_style_names"><item>Quesel overlay (no extra permission)</item><item>Android bubble</item></string-array>
     <string-array name="bubble_style_values"><item>overlay</item><item>system</item></string-array>
-    <string-array name="after_select_names"><item>Read the text</item><item>Read and translate the text</item><item>Search the image</item><item>Nothing (choose an action)</item></string-array>
-    <string-array name="after_select_values"><item>text</item><item>translate</item><item>image</item><item>none</item></string-array>
+    <string-array name="after_select_names"><item>Read the text</item><item>Read and translate the text</item><item>Search the web for the text</item><item>Search the image</item><item>Ask AI about the image</item><item>Nothing (choose an action)</item></string-array>
+    <string-array name="after_select_values"><item>text</item><item>translate</item><item>search_text</item><item>image</item><item>chat</item><item>none</item></string-array>
     <string-array name="screen_button_names"><item>Search the screen image</item><item>Transcribe the screen</item><item>Translate the screen</item><item>Ask an AI chat about the screen</item></string-array>
     <string-array name="screen_button_values"><item>image</item><item>transcribe</item><item>translate</item><item>chat</item></string-array>
     <string-array name="theme_mode_names"><item>Follow the system</item><item>Light</item><item>Dark</item></string-array>
