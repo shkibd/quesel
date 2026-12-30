@@ -148,12 +148,18 @@
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/object_card"
             style="?attr/materialCardViewFilledStyle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp">
 
             <LinearLayout style="@style/Widget.Quesel.SetupCardBody">
+
+                <TextView
+                    android:id="@+id/object_new"
+                    style="@style/Widget.Quesel.SetupNew"
+                    android:text="@string/set_new" />
 
                 <TextView
                     style="@style/Widget.Quesel.SetupCardTitle"
@@ -174,25 +180,57 @@
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/after_card"
             style="?attr/materialCardViewFilledStyle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp">
 
             <LinearLayout style="@style/Widget.Quesel.SetupCardBody">
+
+                <TextView
+                    android:id="@+id/after_new"
+                    style="@style/Widget.Quesel.SetupNew"
+                    android:text="@string/set_new" />
 
                 <TextView
                     style="@style/Widget.Quesel.SetupCardTitle"
                     app:drawableStartCompat="@drawable/ic_image_search"
                     android:text="@string/set_setup_after_select" />
 
-                <include
-                    android:id="@+id/after_select_row"
-                    layout="@layout/item_setup_switch" />
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/after_action_layout"
+                    style="?attr/textInputOutlinedExposedDropdownMenuStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:hint="@string/set_setup_after_action">
+
+                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                        android:id="@+id/after_action"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="none" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/after_provider_layout"
+                    style="?attr/textInputOutlinedExposedDropdownMenuStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp">
+
+                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                        android:id="@+id/after_provider"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="none" />
+                </com.google.android.material.textfield.TextInputLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/overlay_card"
             style="?attr/materialCardViewFilledStyle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -201,8 +239,13 @@
             <LinearLayout style="@style/Widget.Quesel.SetupCardBody">
 
                 <TextView
+                    android:id="@+id/overlay_new"
+                    style="@style/Widget.Quesel.SetupNew"
+                    android:text="@string/set_new" />
+
+                <TextView
                     style="@style/Widget.Quesel.SetupCardTitle"
-                    app:drawableStartCompat="@drawable/ic_bolt"
+                    app:drawableStartCompat="@drawable/ic_layers"
                     android:text="@string/set_setup_overlay" />
 
                 <include

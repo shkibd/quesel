@@ -154,9 +154,10 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
     }
 
     /**
-     * The top row: while Quesel cannot work yet (the service off, or no text recognition) it
-     * opens the quick setup; once it can, the accessibility settings. A service Android stopped
-     * always goes to those settings, where turning it off and on restarts it.
+     * The two top rows. The first opens the quick setup: it asks for it while Quesel cannot work yet
+     * (the service off, or no text recognition), and has a dot while the page holds choices the
+     * user has not seen. The second tells the state of the service and opens the accessibility
+     * settings, where turning a service Android stopped off and on restarts it.
      */
     private fun showStatus(c: Context, ocrMissing: Boolean) {
         val pref = findPreference<Preference>("status") ?: return
@@ -169,18 +170,22 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
             Triggers.all.map { ReadyTrigger(it.enabled, it.edgeSide, it.gestureKind) },
             bubble = Prefs.bubbleOn, assistant = assistant,
         ) else null
-        pref.title = when {
-            state == A11yState.STOPPED -> getString(R.string.set_a11y_stopped)
-            setup -> getString(R.string.set_setup_needed)
-            newer -> resources.getQuantityString(R.plurals.set_n_updates, updates, updates)
-            else -> getString(R.string.set_ready)
+        findPreference<DotPreference>("quick_setup")?.run {
+            title = getString(if (setup) R.string.set_setup_needed else R.string.set_quick_setup)
+            summary = when {
+                setup && state == A11yState.OFF -> getString(R.string.set_setup_needed_hint)
+                setup -> getString(R.string.set_setup_models_hint)
+                newer -> resources.getQuantityString(R.plurals.set_n_updates, updates, updates)
+                else -> getString(R.string.set_quick_setup_summary)
+            }
+            dot = SetupNews.pending
         }
+        // While something is to be set up, the row above says what the service needs.
+        pref.isVisible = !setup
+        pref.title = getString(if (state == A11yState.STOPPED) R.string.set_a11y_stopped else R.string.set_ready)
         pref.summary = buildString {
             append(when {
                 state == A11yState.STOPPED -> getString(R.string.set_a11y_stopped_hint)
-                setup && state == A11yState.OFF -> getString(R.string.set_setup_needed_hint)
-                setup -> getString(R.string.set_setup_models_hint)
-                newer -> getString(R.string.set_updates_hint)
                 state == A11yState.RUNNING -> readyHint(c, ready ?: ReadyHint.None)
                 else -> getString(R.string.set_a11y_off_hint)
             })
@@ -190,8 +195,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         // moment it needs to connect, so the row does not keep a stale warning.
         if (state == A11yState.STOPPED && !rechecked) { rechecked = true; view?.postDelayed(recheck, STOPPED_RECHECK_MS) }
         pref.setOnPreferenceClickListener {
-            if (setup || newer) (activity as? SettingsActivity)?.open(QuickSetupFragment())
-            else startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             true
         }
     }
@@ -238,7 +242,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
             if (models == null && lists == null && traffic == null) return@execute
             // The same snapshot as the models page header, so both count the Quesel OCR set and the runtime.
             val snap = if (models != null) Models.snapshotBlocking() else null
-            val packs = snap?.installed?.size ?: 0
+            val packs = snap?.count ?: 0
             val used = snap?.usedBytes ?: 0L
             val ready = models == null || LocalOcr.ready
             val newer = if (models != null) ModelUpdates.count() else 0

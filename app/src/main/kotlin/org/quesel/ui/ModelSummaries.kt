@@ -41,7 +41,7 @@ internal fun modelPageSummaries(ctx: Context, s: Models.Snapshot): List<Pair<Str
             speed, ocr.size, fmt(ocr.sumOf { it.size }))
     }
     return listOf(
-        "header" to ctx.getString(R.string.set_models_header, s.installed.size, fmt(s.usedBytes), Runtime.loadedCount),
+        "header" to modelsHeader(ctx, s) + " " + ctx.getString(R.string.set_models_header),
         "quick_setup" to ModelUpdates.count().let { n ->
             if (n > 0) ctx.resources.getQuantityString(R.plurals.set_n_updates, n, n) else ctx.getString(R.string.set_quick_setup_summary)
         },
@@ -61,20 +61,23 @@ internal fun modelPageSummaries(ctx: Context, s: Models.Snapshot): List<Pair<Str
 }
 
 internal fun generalSummary(ctx: Context, s: Models.Snapshot): String =
-    ctx.getString(R.string.set_general_summary, s.installed.size,
-        Formatter.formatShortFileSize(ctx, s.usedBytes), Runtime.loadedCount)
+    modelsHeader(ctx, s) + " " + ctx.getString(R.string.set_general_summary)
+
+/** How many models there are, their size on disk and how many are loaded: the same line wherever it is shown. */
+private fun modelsHeader(ctx: Context, s: Models.Snapshot): String =
+    listOfNotNull(ctx.resources.getQuantityString(R.plurals.set_models_installed, s.count, s.count, Formatter.formatShortFileSize(ctx, s.usedBytes)),
+        Runtime.loadedCount.takeIf { it > 0 }?.let { ctx.resources.getQuantityString(R.plurals.set_models_in_memory, it, it) }).joinToString(" ")
 
 internal fun translationHeader(ctx: Context, packs: List<Pack>, installed: List<Pack>): String =
     ctx.getString(R.string.set_translation_header, installed.size, packs.size,
         Formatter.formatShortFileSize(ctx, installed.sumOf { it.size }))
 
 internal fun describeModel(ctx: Context, id: String, installed: Boolean): String {
-    val requested = when (id) {
+    val here = when (id) {
         Models.RUNTIME -> Models.runtimeSize
-        QueselOcr.MODEL_DIR -> QueselOcrDownload.cachedSize()
+        QueselOcr.MODEL_DIR -> QueselOcrDownload.size()
         else -> Models.pack(id)?.size ?: 0
     }
-    val downloadBytes = if (id == Models.RUNTIME) Models.runtimeDownloadSize else requested
-    if (installed) return ctx.getString(R.string.set_model_installed, Formatter.formatShortFileSize(ctx, requested))
-    return ctx.getString(R.string.set_model_download, Formatter.formatShortFileSize(ctx, downloadBytes))
+    if (installed) return ctx.getString(R.string.set_model_installed, Formatter.formatShortFileSize(ctx, here))
+    return ctx.getString(R.string.set_model_download, Formatter.formatShortFileSize(ctx, downloadSize(listOf(id))))
 }

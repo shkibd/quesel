@@ -25,6 +25,7 @@ import org.quesel.ml.TallOcr
 import org.quesel.net.CloudOcr
 import org.quesel.net.Net
 import org.quesel.ui.LensActivity
+import org.quesel.ui.scriptHint
 import org.quesel.ui.toPixelRect
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture

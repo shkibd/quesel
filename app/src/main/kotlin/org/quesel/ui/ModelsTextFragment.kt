@@ -8,11 +8,13 @@ import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.queselocr.QueselOcrBridge
+import org.quesel.core.queselocr.QueselOcrPart
 import org.quesel.core.settings.OcrEngine
 import org.quesel.core.settings.OcrSpeed
 import org.quesel.ml.LocalOcr
 import org.quesel.ml.Models
 import org.quesel.ml.QueselOcr
+import org.quesel.ml.QueselOcrDownload
 import org.quesel.ml.Pack
 import org.quesel.ml.Runtime
 
@@ -63,6 +65,10 @@ class ModelsTextFragment : ModelPackFragment() {
 
         category(screen, getString(R.string.set_quesel_ocr_models)) {
             addPreference(item(QueselOcr.MODEL_DIR, getString(R.string.set_quesel_ocr_model_title), getString(R.string.set_quesel_ocr_model_extra)))
+            addPreference(Preference(ctx).apply {
+                key = "ocr_parts"; title = getString(R.string.set_ocr_parts); isIconSpaceReserved = false; isPersistent = false; isVisible = false
+                setOnPreferenceClickListener { OcrPartsDialog.show(this@ModelsTextFragment, ::snack); true }
+            })
         }
 
         category(screen, getString(R.string.set_scripts)) {
@@ -132,8 +138,15 @@ class ModelsTextFragment : ModelPackFragment() {
                     else -> app.getString(R.string.set_engine_quesel_ocr_summary_missing_optional, names, optionalNames)
                 }
             }
+            // The parts come with the set, so there is nothing to choose without it.
+            val parts = if (Models.installed(QueselOcr.MODEL_DIR)) QueselOcrDownload.installedParts() else null
             App.ui {
                 if (isAdded && my == modelGen) {
+                    findPreference<Preference>("ocr_parts")?.run {
+                        isVisible = parts != null
+                        summary = if (parts?.size == QueselOcrPart.entries.size) getString(R.string.set_ocr_parts_all)
+                            else (listOf(null) + parts.orEmpty()).joinToString { OcrParts.title(context, it) }
+                    }
                     findPreference<Preference>("header")?.summary = header
                     findPreference<Preference>("ocr_engine")?.summary = engineSummary
                 }

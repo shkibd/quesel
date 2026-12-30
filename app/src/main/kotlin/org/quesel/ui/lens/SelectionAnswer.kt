@@ -19,6 +19,7 @@ import org.quesel.ml.LocalOcr
 import org.quesel.ml.Qr
 import org.quesel.net.Net
 import org.quesel.ui.LensActivity
+import org.quesel.ui.scriptHint
 import org.quesel.ui.downloadPrompt
 import org.quesel.ui.dp
 import java.util.concurrent.CancellationException
@@ -181,9 +182,16 @@ class SelectionAnswer(private val activity: LensActivity, private val selection:
                 if (activity.online && !CloudOcr.ready) activity.onlineSetupHint(activity.getString(R.string.ov_online_ocr_hint))
                 else activity.downloadPrompt(LocalOcr.missing(), activity.getString(R.string.ov_recognize_text_on_device)) { onSelection(r, action) }
             }
-            if (lines != null && !cloud && readCounts?.mostlyUnreadable == true) activity.scriptHint()
+            val lacking = if (lines == null || cloud) emptyList() else readCounts?.missingParts.orEmpty()
+            if (lacking.isNotEmpty()) activity.downloadPrompt(lacking, activity.getString(R.string.ov_script_missing)) {
+                // What was read in advance was read without it.
+                reader.reset(); reader.preRead(); onSelection(r, action)
+            }
+            else if (lines != null && !cloud && readCounts?.mostlyUnreadable == true) activity.scriptHint()
             else if (codes.isEmpty() && lines.isNullOrEmpty() && lines != null) { activity.reject(); renderer.note(activity.getString(R.string.ov_no_text_or_codes)) }
-            if (action.reads && action != SelectionAction.TEXT) {
+            // Text read without its script is no good to translate or search: the offer comes first,
+            // and the action goes on after the download, or with a tap on it.
+            if (lacking.isEmpty() && action.reads && action != SelectionAction.TEXT) {
                 val text = activity.selText
                 // Early app text is shown now, but the screen read may still replace it: the
                 // automatic translation belongs to the settled answer and runs once (the gate).

@@ -202,6 +202,7 @@ object Prefs {
     private fun ocrScriptIds() = runSafely { sp.getStringSet("ocr_scripts", null) }.getOrNull() ?: setOf("latin")
     /** Scripts to read; unknown stored ids are dropped, and none left falls back to Latin. */
     val ocrScriptSet: Set<Script> get() = Script.known(ocrScriptIds()).ifEmpty { setOf(Script.LATIN) }
+    val ocrParts: Set<String>? get() = runSafely { sp.getStringSet("ocr_parts", null) }.getOrNull()
     val idleUnloadSec get() = i("idle_unload", 60)
     val threads get() = i("threads", 0) // 0 = auto
     /** ONNX Runtime acceleration; an unknown stored value uses CPU inference. */

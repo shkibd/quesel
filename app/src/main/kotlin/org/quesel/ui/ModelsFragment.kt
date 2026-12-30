@@ -10,8 +10,6 @@ import org.quesel.App
 import org.quesel.R
 import org.quesel.core.net.Feature
 import org.quesel.ml.Models
-import org.quesel.ml.QueselOcrDownload
-import org.quesel.ml.QueselOcr
 import org.quesel.net.Net
 
 /**
@@ -21,6 +19,8 @@ import org.quesel.net.Net
  * tap here or in the overlay.
  */
 class ModelsFragment : M3PreferenceFragment() {
+    /** A slow look at the folders, begun before a download ended, must not replace the later one. */
+    private var headerGen = 0
     override val pageTitle get() = getString(R.string.set_on_device_models)
     private val listener = Models.Listener { _, done, total, _ -> if (done == 0L && total == 0L) refreshHeader() }
 
@@ -49,10 +49,11 @@ class ModelsFragment : M3PreferenceFragment() {
     /** Model stamps and the tree walk are disk work: build the summaries on the IO pool. */
     private fun refreshHeader() {
         val c = requireContext().applicationContext
+        val my = ++headerGen
         App.io.execute {
             val values = modelPageSummaries(c, Models.snapshotBlocking())
             App.ui {
-                if (!isAdded) return@ui
+                if (!isAdded || my != headerGen) return@ui
                 for ((key, summary) in values) findPreference<Preference>(key)?.summary = summary
             }
         }
@@ -117,11 +118,7 @@ abstract class ModelPackFragment : M3PreferenceFragment() {
                 .setPositiveButton(R.string.set_remove) { _, _ -> items[id]?.summary = rowHead(id) + getString(R.string.set_removing); Models.delete(id) }
                 .setNegativeButton(R.string.set_cancel, null).show()
             else -> {
-                val size = when (id) {
-                    Models.RUNTIME -> Models.runtimeDownloadSize
-                    QueselOcr.MODEL_DIR -> QueselOcrDownload.cachedSize()
-                    else -> Models.pack(id)?.size ?: 0
-                }
+                val size = downloadSize(listOf(id))
                 val blocked = !Net.allowed(Feature.MODELS)
                 MaterialAlertDialogBuilder(ctx).setTitle(title)
                     .setMessage(getString(R.string.set_download_now, if (size > 0) fmt(size) else title) + if (blocked) getString(R.string.set_download_blocked_message) else "")

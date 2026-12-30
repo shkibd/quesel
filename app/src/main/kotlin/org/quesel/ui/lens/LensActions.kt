@@ -31,6 +31,7 @@ import org.quesel.net.Net
 import org.quesel.net.SearchList
 import org.quesel.net.Translation
 import org.quesel.ui.LensActivity
+import org.quesel.ui.scriptHint
 import org.quesel.ui.LensView
 import org.quesel.ui.Opt
 import org.quesel.ui.OverlayStyle

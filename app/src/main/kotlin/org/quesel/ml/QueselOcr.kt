@@ -22,6 +22,7 @@ import org.quesel.core.queselocr.QueselOcrBridge
 import org.quesel.core.queselocr.QueselOcrEngine
 import org.quesel.core.queselocr.QueselOcrManifest
 import org.quesel.core.queselocr.QueselOcrManifestEntry
+import org.quesel.core.queselocr.QueselOcrPart
 import org.quesel.core.queselocr.QueselOcrStageTimes
 import org.quesel.core.settings.OcrSpeed
 
@@ -154,6 +155,7 @@ object QueselOcr {
                         line.text.count { it.isLetterOrDigit() } < 2
                 }
                 counts?.put(unread, converted.size)
+                counts?.missingParts = QueselOcrPart.needed(missing, raw.lines.map { it.confidence }).map(QueselOcrDownload::id)
                 val s = raw.stages
                 val detMs = (s.decodeMs + s.detPreMs + s.detInferMs + s.detPostMs).toLong()
                 val readMs = (s.cropMs + s.clsMs + s.loadMs + s.recMs).toLong()
@@ -163,7 +165,8 @@ object QueselOcr {
                 )
                 if (BuildConfig.DEBUG) {
                     android.util.Log.d("Quesel", "Quesel OCR ${img.width}x${img.height} profile ${QueselOcrBridge.profileFor(speed)}: " +
-                        "${converted.size} lines, total $detMs/$readMs/${s.totalMs.toLong()} ms")
+                        "${converted.size} lines, total $detMs/$readMs/${s.totalMs.toLong()} ms, missing $missing, " +
+                        "confidence ${raw.lines.joinToString(" ") { "%.2f".format(it.confidence) }}")
                 }
                 // Same post-processing as Classic so callers see the same line contract; the
                 // engine profiles already filter low-confidence lines, ReadFilter is harmless

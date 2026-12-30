@@ -12,14 +12,21 @@ class QueselOcrArchive(val name: String, val size: Long, val sha256: String, val
  */
 class QueselOcrRelease private constructor(val baseUrl: String, val archives: List<QueselOcrArchive>) {
     val files: List<QueselOcrManifestEntry> = archives.flatMap { it.files }
-    val downloadSize: Long = archives.sumOf { it.size }
+
+    /** The archives of the set itself and of [parts]. */
+    fun archives(parts: Set<QueselOcrPart>): List<QueselOcrArchive> =
+        archives.filter { a -> QueselOcrPart.entries.none { it.owns(a.folder) && it !in parts } }
+
+    /** The archives of [part] alone, or of the set without its parts for null. */
+    fun archivesOf(part: QueselOcrPart?): List<QueselOcrArchive> =
+        archives.filter { a -> QueselOcrPart.entries.firstOrNull { it.owns(a.folder) } == part }
 
     fun url(archive: QueselOcrArchive): String = QueselOcrManifest.downloadUrl(baseUrl, archive.name)
 
-    /** The text of the MANIFEST.tsv that describes the installed files. */
-    fun manifest(): String = files.joinToString("") { "${it.size}\t${it.sha256}\t${it.path}\n" }
-
     companion object {
+        /** The text of the MANIFEST.tsv that describes the installed [files]. */
+        fun manifest(files: List<QueselOcrManifestEntry>): String = files.joinToString("") { "${it.size}\t${it.sha256}\t${it.path}\n" }
+
         /** Rejects anything malformed, like [QueselOcrManifest.parse], which reads the file lines. */
         fun parse(text: String): QueselOcrRelease {
             val lines = text.lines().filter { it.isNotBlank() }

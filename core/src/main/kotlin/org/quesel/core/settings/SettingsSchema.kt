@@ -59,6 +59,7 @@ object SettingsSchema {
         "image_hidden" to SettingType.STRING,
         "image_order" to SettingType.STRING,
         "ocr_engine" to SettingType.STRING,
+        "ocr_parts" to SettingType.STRING_SET,
         "ocr_scripts" to SettingType.STRING_SET,
         "ocr_speed" to SettingType.STRING,
         "own_searches" to SettingType.STRING,

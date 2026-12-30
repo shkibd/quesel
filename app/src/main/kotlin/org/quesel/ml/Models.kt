@@ -33,6 +33,7 @@ object Models {
     fun installed(id: String): Boolean {
         if (id == RUNTIME) return runtimeInstalled
         if (id == QueselOcr.MODEL_DIR) return QueselOcrDownload.installed()
+        QueselOcrDownload.part(id)?.let { return QueselOcrDownload.installed(it) }
         val pack = pack(id) ?: return false
         val folder = dir(id)
         return pack.files.all { current(File(folder, it.name), it.sha256) }
@@ -45,7 +46,10 @@ object Models {
      * only reads the last value (null until the warm-up finishes) and [snapshotBlocking] is for
      * IO threads. Never read model files on the UI thread to build it.
      */
-    class Snapshot(val installed: Set<String>, val usedBytes: Long)
+    class Snapshot(val installed: Set<String>, val usedBytes: Long) {
+        /** The models among them; a part of the Quesel OCR set is none of its own. */
+        val count get() = installed.count { ':' !in it }
+    }
     @Volatile private var snapshot: Snapshot? = null
     private val snapshotLock = Any()
     private var generation = 0L
@@ -68,6 +72,7 @@ object Models {
         for (p in packs) if (installed(p.id)) ids += p.id
         if (runtimeInstalled) ids += RUNTIME
         if (QueselOcrDownload.installed()) ids += QueselOcr.MODEL_DIR
+        QueselOcrDownload.installedParts().mapTo(ids) { QueselOcrDownload.id(it) }
         return Snapshot(ids, usedBytes())
     }
 
@@ -181,7 +186,13 @@ object Models {
         App.ui { listeners.forEach { it.onChange(id, done, total, err) } }
     }
 
-    fun running(id: String) = ModelInstaller.running(id)
-    fun cancel(id: String) = ModelInstaller.cancel(id)
-    fun download(id: String) = ModelInstaller.download(id)
+    /** The job that fetches [id]: a part of the Quesel OCR set comes with the set's own. */
+    fun job(id: String): String = if (QueselOcrDownload.part(id) != null) QueselOcr.MODEL_DIR else id
+
+    fun running(id: String) = ModelInstaller.running(job(id))
+    fun cancel(id: String) = ModelInstaller.cancel(job(id))
+    fun download(id: String) {
+        QueselOcrDownload.part(id)?.let { QueselOcrDownload.want(QueselOcrDownload.wanted + it) }
+        ModelInstaller.download(job(id))
+    }
 }

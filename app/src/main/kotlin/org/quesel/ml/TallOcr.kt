@@ -44,7 +44,7 @@ object TallOcr {
             if (bottom >= img.height) break
             top = bottom - overlap
         }
-        counts?.put(total.unread, total.readable)
+        counts?.add(total)
         return out
     }
 

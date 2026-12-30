@@ -7,22 +7,28 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 import org.quesel.App
+import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.Sha256
 import org.quesel.core.ml.ModelState
 import org.quesel.core.queselocr.QueselOcrArchive
 import org.quesel.core.queselocr.QueselOcrManifest
 import org.quesel.core.queselocr.QueselOcrManifestEntry
+import org.quesel.core.queselocr.QueselOcrPart
 import org.quesel.core.queselocr.QueselOcrRelease
 import org.quesel.core.settings.OcrEngine
 import org.quesel.runSafely
 
 /**
- * Downloads the Quesel OCR model set as one job. The app carries the list of the release's archives
- * and their files ([release]), so nothing the server sends decides what is stored: each archive
- * with a file that is not current is fetched, checked, and unpacked file by file against the
- * list. The installed manifest is written only after every file verified, so a cancelled or
- * failed download never points the engine at partial files.
+ * Downloads the Quesel OCR model set as one job: the set itself and the parts the user wants
+ * ([QueselOcrPart]). The app carries the list of the release's archives and their files ([release]),
+ * so nothing the server sends decides what is stored: each archive with a file that is not
+ * current is fetched, checked, and unpacked file by file against the list. The installed manifest
+ * is written only after every file verified, so a cancelled or failed download never points the
+ * engine at partial files, and what was there before keeps reading until then.
+ *
+ * A part has an id of its own, `quesel-ocr:korean`: asking for it adds it to the wanted ones and runs
+ * the one job.
  */
 internal object QueselOcrDownload {
     /** Holds the archive being fetched, inside the model root so that a delete takes it along. */
@@ -38,6 +44,7 @@ internal object QueselOcrDownload {
      * installed until the next download has completed it.
      */
     fun adoptOldFolder(modelsRoot: File) {
+        takeOver(modelsRoot)
         val old = File(modelsRoot, OcrEngine.OLD_QUESEL_OCR)
         if (!old.isDirectory) return
         File(old, QueselOcrManifest.MANIFEST).let { it.setWritable(true); it.delete() }
@@ -45,20 +52,40 @@ internal object QueselOcrDownload {
         old.renameTo(File(modelsRoot, QueselOcr.MODEL_DIR))
     }
 
+    /** The set came whole before it had parts: a phone that has it keeps all of them. */
+    private fun takeOver(modelsRoot: File) {
+        if (Prefs.ocrParts == null && listOf(QueselOcr.MODEL_DIR, OcrEngine.OLD_QUESEL_OCR).any { File(modelsRoot, it).isDirectory })
+            want(QueselOcrPart.entries.toSet())
+    }
+
+    /** The parts to have: the user's choice, and before one was made what the phone's languages suggest. */
+    val wanted: Set<QueselOcrPart> get() = Prefs.ocrParts?.let(QueselOcrPart::known) ?: QueselOcrPart.suggested(phoneLanguages())
+
+    /** Takes effect with the next download. */
+    fun want(parts: Set<QueselOcrPart>) = Prefs.put("ocr_parts", parts.mapTo(HashSet()) { it.id })
+
+    fun id(part: QueselOcrPart?): String = if (part == null) QueselOcr.MODEL_DIR else "${QueselOcr.MODEL_DIR}:${part.id}"
+
+    /** The part [id] stands for, or null when it is another model or the set itself. */
+    fun part(id: String): QueselOcrPart? =
+        if (id.startsWith("${QueselOcr.MODEL_DIR}:")) QueselOcrPart.of(id.substringAfter(':')) else null
+
     @Volatile private var installedSize: Long? = null
 
-    /** Total bytes of the installed set, or of the download while none has been read. */
-    fun cachedSize(): Long = installedSize ?: release.downloadSize
+    /** Total bytes of the installed set, or of the download while none is there. */
+    fun size(): Long = installedSize ?: downloadSize()
 
-    /** The model root is gone or about to be replaced: the size shown is the download's again. */
+    /** The bytes to download on a phone that has nothing yet: the set with the [parts]. */
+    fun downloadSize(parts: Set<QueselOcrPart> = wanted): Long = release.archives(parts).sumOf { it.size }
+
+    /** The model root is gone: the size shown is the download's again. */
     fun forgetSize() { installedSize = null }
 
-    /** The parsed manifest of [root], or null when absent or malformed; updates [cachedSize]. */
+    /** The parsed manifest of [root], or null when absent or malformed; updates [size]. */
     fun manifestEntries(root: File = QueselOcr.modelRoot): List<QueselOcrManifestEntry>? {
         val file = File(root, QueselOcrManifest.MANIFEST)
-        if (!file.isFile) return null
-        val entries = runSafely { QueselOcrManifest.parse(file.readText()) }.getOrNull() ?: return null
-        installedSize = entries.sumOf { it.size }
+        val entries = if (file.isFile) runSafely { QueselOcrManifest.parse(file.readText()) }.getOrNull() else null
+        installedSize = entries?.sumOf { it.size }?.takeIf { it > 0 }
         return entries
     }
 
@@ -78,8 +105,19 @@ internal object QueselOcrDownload {
         ModelUpdates.stamps(QueselOcr.modelRoot).filterKeys { !it.startsWith("$INCOMING/") },
         release.files.associate { it.path to it.sha256 })
 
+    private fun missing(archives: List<QueselOcrArchive>, root: File = QueselOcr.modelRoot) =
+        archives.filter { a -> a.files.any { !ModelStamps.current(target(root, it), it.sha256) } }
+
     /** The bytes a download would fetch now: archives whose files are all here are left out. */
-    fun missingSize(): Long = release.archives.filter { a -> a.files.any { !ModelStamps.current(target(QueselOcr.modelRoot, it), it.sha256) } }.sumOf { it.size }
+    fun missingSize(parts: Set<QueselOcrPart> = wanted): Long = missing(release.archives(parts)).sumOf { it.size }
+
+    /** The bytes still to fetch for [part] alone, or for the set without parts. */
+    fun missingSize(part: QueselOcrPart?): Long = missing(release.archivesOf(part)).sumOf { it.size }
+
+    /** Whether every file of [part] is here. */
+    fun installed(part: QueselOcrPart): Boolean = missing(release.archivesOf(part)).isEmpty()
+
+    fun installedParts(): Set<QueselOcrPart> = QueselOcrPart.entries.filterTo(LinkedHashSet(), ::installed)
 
     /** Downloads the model set for [job]'s registered Quesel OCR job; the caller has registered it. */
     fun download(job: ModelInstaller.Job) {
@@ -88,27 +126,32 @@ internal object QueselOcrDownload {
         if (!incoming.mkdirs() && !incoming.isDirectory) {
             throw IOException(App.instance.getString(R.string.set_quesel_ocr_folder_failed))
         }
-        val total = release.downloadSize
-        forgetSize()
-        Models.notifyChanged(job.id, 0L, total)
+        if (Prefs.ocrParts == null) want(wanted) // a later change of the phone's language is no wish to download
         removeStale(root, release.files)
-        var base = 0L
-        for (archive in release.archives) {
-            if (archive.files.any { !ModelStamps.current(target(root, it), it.sha256) }) {
-                val zip = File(incoming, archive.name)
-                val file = ModelFile(archive.name, release.url(archive), archive.sha256, archive.size)
-                ModelInstaller.fetchFile(job, file, zip) { n -> Models.notifyChanged(job.id, base + n, total) }
-                unpack(archive, zip, root)
-                ModelStamps.forget(zip)
-                zip.delete()
-            }
-            base += archive.size
+        var done = 0L
+        val fetched = HashSet<String>()
+        while (true) {
+            // Looked at anew each time: another part may be asked for while this one is coming in.
+            val todo = missing(release.archives(wanted), root)
+            val total = done + todo.sumOf { it.size }
+            if (total > 0) Models.notifyChanged(job.id, done, total)
+            val archive = todo.firstOrNull() ?: break
+            val zip = File(incoming, archive.name)
+            if (!fetched.add(archive.name)) throw IOException(App.instance.getString(R.string.set_quesel_ocr_bad_archive, archive.name))
+            val file = ModelFile(archive.name, release.url(archive), archive.sha256, archive.size)
+            ModelInstaller.fetchFile(job, file, zip) { n -> Models.notifyChanged(job.id, done + n, total) }
+            unpack(archive, zip, root)
+            ModelStamps.forget(zip)
+            zip.delete()
+            done += archive.size
         }
         incoming.deleteRecursively()
         // Publish the manifest last: it names every file the ready check looks for.
+        val files = release.archives(wanted).flatMap { it.files }
         val manifest = File(root, QueselOcrManifest.MANIFEST + ".part")
-        manifest.writeText(release.manifest())
+        manifest.writeText(QueselOcrRelease.manifest(files))
         replaceModelFile(manifest, File(root, QueselOcrManifest.MANIFEST))
+        removeStale(root, files) // the parts that are not wanted any more
         QueselOcr.onModelsChanged()
         LocalOcr.invalidate()
     }

@@ -143,6 +143,8 @@
     <string name="ov_reading_text_device">Reading text on device…</string>
     <string name="ov_reading_selection_online">Reading the selection online…</string>
     <string name="ov_looking_selection_device">Looking at the selection on device…</string>
+    <string name="ov_script_missing">The text here looks like a script Quesel cannot read yet</string>
+    <string name="ov_script_hint_more">Some text here could not be read. If it is in another script, you can add it.</string>
     <string name="ov_script_hint">Some text here is in a script that is not enabled (on: %1$s). Add Cyrillic, CJK, Arabic, … under On-device models.</string>
 
     <!-- Pinning, saving and sharing. -->

@@ -16,12 +16,12 @@ class QueselOcrReleaseTest {
     fun listsArchivesWithTheirFiles() {
         val r = QueselOcrRelease.parse("$head\n$profiles\n$tess\n")
         assertEquals(listOf(1, 2), r.archives.map { it.files.size })
-        assertEquals(30L, r.downloadSize)
+        assertEquals(30L, r.archives.sumOf { it.size })
         val thai = r.archives[1]
         assertEquals("https://host.example/v1/tess__thai.zip", r.url(thai))
         assertEquals("a.bin", thai.entryName(thai.files[0]))
         assertEquals("the installed manifest lists the same files",
-            r.files.map { it.path }, QueselOcrManifest.parse(r.manifest()).map { it.path })
+            r.files.map { it.path }, QueselOcrManifest.parse(QueselOcrRelease.manifest(r.files)).map { it.path })
     }
 
     @Test
@@ -42,5 +42,35 @@ class QueselOcrReleaseTest {
         for (p in listOf("fast", "best", "accurate")) assertTrue(p, "profiles/$p.txt" in paths)
         for (d in QueselOcrBridge.REQUIRED_MODEL_DIRS) assertTrue(d, paths.any { it.startsWith("models/$d/") })
         assertTrue("a release's files never change: ${r.baseUrl}", Regex("https://github\\.com/.+/releases/download/[^/]+/").matches(r.baseUrl))
+    }
+
+    @Test
+    fun everyPartIsInTheListAndNothingIsInTwo() {
+        val r = QueselOcrRelease.parse(File("../app/src/main/assets/quesel-ocr-models.tsv").readText())
+        for (p in QueselOcrPart.entries) assertEquals(p.id, p.folders.map { "models/$it" }.toSet(), r.archivesOf(p).map { it.folder }.toSet())
+        assertEquals(r.archives.size, (listOf(null) + QueselOcrPart.entries).sumOf { r.archivesOf(it).size })
+        assertEquals(r.archives, r.archives(QueselOcrPart.entries.toSet()))
+        val base = r.archives(emptySet())
+        assertEquals(base, r.archivesOf(null))
+        for (d in QueselOcrBridge.REQUIRED_MODEL_DIRS + "v5_packs_ip/ocr-latin" + "v6_small_rec_fg") assertTrue(d, base.any { it.folder == "models/$d" })
+        assertTrue("a phone set to English needs well under half of it", r.archives(QueselOcrPart.suggested(listOf("en"))).sumOf { it.size } * 2 < r.archives.sumOf { it.size })
+    }
+
+    @Test
+    fun thePartsFollowTheLanguagesOfThePhone() {
+        assertEquals(setOf(QueselOcrPart.PHOTOS), QueselOcrPart.suggested(listOf("en", "ja", "zh-Hant")))
+        assertEquals(setOf(QueselOcrPart.PHOTOS, QueselOcrPart.CYRILLIC, QueselOcrPart.HEBREW), QueselOcrPart.suggested(listOf("uk", "he")))
+        assertEquals(setOf(QueselOcrPart.KOREAN), QueselOcrPart.scriptsOf(listOf("v5_packs_ip/ocr-korean", "lex_ar_v1", "ckb28_rec", "v6_small_rec_side")))
+        assertEquals(setOf(QueselOcrPart.GREEK), QueselOcrPart.known(listOf("greek", "gone")))
+    }
+
+    @Test
+    fun aScriptIsOfferedOnlyWhenTheReadingCameOutPoor() {
+        val greek = listOf("v5_packs_ip/ocr-greek", "lex_ar_v1"); val thai = "v5_packs_ip/ocr-thai"
+        assertEquals(setOf(QueselOcrPart.GREEK), QueselOcrPart.needed(greek, listOf(.88f, .92f, .87f)))
+        assertEquals("one odd line on an English screen", emptySet<Any>(), QueselOcrPart.needed(greek, listOf(1f, .99f, .86f, .99f, 1f)))
+        assertEquals("a page that looks like several scripts at once", emptySet<Any>(), QueselOcrPart.needed(greek + thai, listOf(.8f, .85f)))
+        assertEquals("nothing read", setOf(QueselOcrPart.GREEK, QueselOcrPart.THAI), QueselOcrPart.needed(greek + thai, emptyList()))
+        assertEquals(emptySet<Any>(), QueselOcrPart.needed(listOf("lex_ar_v1", "v6_small_rec_side"), emptyList()))
     }
 }

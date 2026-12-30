@@ -330,12 +330,6 @@ class LensActivity : AppCompatActivity() {
 
     internal fun onlineSetupHint(text: String) = renderer.card(text, getString(R.string.ov_settings)) { openSettings() }
 
-    /** Many boxes looked like text but no enabled script model could read them. */
-    internal fun scriptHint() = renderer.card(
-        getString(R.string.ov_script_hint, Prefs.ocrScriptSet.joinToString { it.id }),
-        getString(R.string.ov_models),
-    ) { openSettings("models") }
-
     internal fun afterWebClosed(settled: Int?) = selection.afterWebClosed(settled)
     internal fun selectionThumbRect(): Rect? = selection.selectionThumbRect()
     internal fun reject() = share.reject()

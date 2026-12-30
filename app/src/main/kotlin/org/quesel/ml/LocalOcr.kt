@@ -158,6 +158,9 @@ object LocalOcr {
         var readable = 0
             private set
         val mostlyUnreadable get() = unread >= 3 && unread * 4 >= readable
+        /** The parts of the Quesel OCR set the text most likely needs, by their ids; empty when it was read. */
+        var missingParts: List<String> = emptyList()
+            internal set
 
         internal fun put(unread: Int, readable: Int) {
             this.unread = unread
@@ -168,6 +171,7 @@ object LocalOcr {
         internal fun add(other: Counts) {
             unread += other.unread
             readable += other.readable
+            missingParts = (missingParts + other.missingParts).distinct()
         }
     }
 

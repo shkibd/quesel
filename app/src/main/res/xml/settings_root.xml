@@ -2,6 +2,8 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <org.quesel.ui.DotPreference app:key="quick_setup" app:iconSpaceReserved="false" app:title="@string/set_quick_setup"
+        app:summary="@string/set_quick_setup_summary" app:fragment="org.quesel.ui.QuickSetupFragment" />
     <Preference app:key="status" app:iconSpaceReserved="false" app:title="@string/set_setup" />
 
     <PreferenceCategory app:iconSpaceReserved="true">

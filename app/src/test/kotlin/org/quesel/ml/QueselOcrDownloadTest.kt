@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -12,6 +13,8 @@ import org.quesel.Prefs
 import org.quesel.Sha256
 import org.quesel.core.queselocr.QueselOcrArchive
 import org.quesel.core.queselocr.QueselOcrManifestEntry
+import org.quesel.core.queselocr.QueselOcrPart
+import org.quesel.core.queselocr.QueselOcrRelease
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
@@ -24,6 +27,8 @@ import java.util.zip.ZipOutputStream
 class QueselOcrDownloadTest {
     @get:Rule val folder = TemporaryFolder()
     private val root get() = File(folder.root, "quesel-ocr")
+
+    @Before fun setUp() { Prefs.sp.edit().clear().commit(); QueselOcr.modelRoot.deleteRecursively(); QueselOcrDownload.forgetSize() }
 
     private fun entry(path: String, text: String): QueselOcrManifestEntry {
         val f = folder.newFile().apply { writeText(text) }
@@ -81,6 +86,56 @@ class QueselOcrDownloadTest {
 
     @Test fun theSizeShownBeforeADownloadIsTheDownloads() {
         QueselOcrDownload.forgetSize()
-        assertEquals(QueselOcrDownload.release.archives.sumOf { it.size }, QueselOcrDownload.cachedSize())
+        QueselOcrDownload.want(setOf(QueselOcrPart.KOREAN))
+        val korean = QueselOcrDownload.release.archivesOf(QueselOcrPart.KOREAN).sumOf { it.size }
+        assertEquals(QueselOcrDownload.downloadSize(emptySet()) + korean, QueselOcrDownload.size())
+        // An empty manifest, as an interrupted copy leaves it, is no installed set of 0 bytes.
+        QueselOcr.modelRoot.mkdirs(); File(QueselOcr.modelRoot, "MANIFEST.tsv").writeText("")
+        assertFalse(QueselOcrDownload.installed())
+        assertEquals(QueselOcrDownload.downloadSize(), QueselOcrDownload.size())
+    }
+
+    private fun store(parts: Set<QueselOcrPart>) {
+        val files = QueselOcrDownload.release.archives(parts).flatMap { it.files }
+        for (f in files) File(QueselOcr.modelRoot, f.path).let {
+            it.parentFile?.mkdirs(); it.writeText("x"); File(it.path + ".sha256").writeText(f.sha256)
+        }
+        File(QueselOcr.modelRoot, "MANIFEST.tsv").writeText(QueselOcrRelease.manifest(files))
+    }
+
+    @Test fun aSetFromBeforeThePartsKeepsAllOfThem() {
+        store(QueselOcrPart.entries.toSet())
+        QueselOcrDownload.adoptOldFolder(checkNotNull(QueselOcr.modelRoot.parentFile))
+        assertEquals(QueselOcrPart.entries.toSet(), QueselOcrDownload.wanted)
+        QueselOcrDownload.want(setOf(QueselOcrPart.GREEK))
+        QueselOcrDownload.adoptOldFolder(checkNotNull(QueselOcr.modelRoot.parentFile))
+        assertEquals("a choice made since stays", setOf(QueselOcrPart.GREEK), QueselOcrDownload.wanted)
+    }
+
+    @Test fun aNewPhoneStartsWithThePartsOfItsLanguages() {
+        QueselOcrDownload.adoptOldFolder(folder.root)
+        assertEquals(QueselOcrPart.suggested(phoneLanguages()), QueselOcrDownload.wanted)
+    }
+
+    @Test fun droppingAPartRemovesItsFilesWithoutADownload() {
+        store(setOf(QueselOcrPart.GREEK, QueselOcrPart.THAI))
+        QueselOcrDownload.want(setOf(QueselOcrPart.GREEK))
+        assertEquals(0L, QueselOcrDownload.missingSize())
+        QueselOcrDownload.download(ModelInstaller.Job(QueselOcr.MODEL_DIR))
+        assertEquals(setOf(QueselOcrPart.GREEK), QueselOcrDownload.installedParts())
+        assertFalse(File(QueselOcr.modelRoot, "models/v5_packs_ip/ocr-thai").exists())
+        assertTrue(QueselOcrDownload.installed())
+        assertFalse("what is left out is no older release", QueselOcrDownload.outdated())
+    }
+
+    @Test fun aPartHasAnIdOfItsOwnAndComesWithTheSetsJob() {
+        assertEquals(QueselOcrPart.THAI, QueselOcrDownload.part(QueselOcrDownload.id(QueselOcrPart.THAI)))
+        assertEquals(QueselOcr.MODEL_DIR, Models.job("quesel-ocr:thai"))
+        assertEquals("ocr-latin", Models.job("ocr-latin"))
+        store(setOf(QueselOcrPart.THAI))
+        assertTrue(Models.installed("quesel-ocr:thai"))
+        assertFalse(Models.installed("quesel-ocr:greek"))
+        Models.invalidate()
+        assertEquals("the set counts once", 1, Models.snapshotBlocking().count)
     }
 }

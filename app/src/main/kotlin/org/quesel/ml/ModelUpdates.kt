@@ -6,6 +6,7 @@ import org.quesel.Prefs
 import org.quesel.core.ml.ModelState
 import org.quesel.core.ml.PackKind
 import org.quesel.core.settings.OcrEngine
+import org.quesel.ui.SetupNews
 
 /**
  * What to do about the models an older version of the app left on the phone. Files no version can
@@ -36,11 +37,9 @@ internal object ModelUpdates {
     fun appStarted(fresh: Boolean) {
         val before = Prefs.sp.all[VERSION] as? Int ?: 0
         if (before == BuildConfig.VERSION_CODE) return
-        if (!fresh && before == 0) {
-            // The words of the screen being ready at once is what the overlay is now built around.
-            Prefs.put("pre_read", true)
-            if (Prefs.ocrEngine == OcrEngine.CLASSIC) offer(QueselOcr.MODEL_DIR, true)
-        }
+        if (fresh) SetupNews.seen()
+        // An update keeps every setting: what is new is offered on the quick setup page.
+        else if (before == 0 && Prefs.ocrEngine == OcrEngine.CLASSIC) offer(QueselOcr.MODEL_DIR, true)
         Prefs.put(VERSION, BuildConfig.VERSION_CODE)
     }
 

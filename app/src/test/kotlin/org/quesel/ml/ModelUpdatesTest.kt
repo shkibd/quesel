@@ -9,7 +9,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.quesel.Prefs
+import org.quesel.core.queselocr.QueselOcrRelease
 import org.quesel.core.settings.OcrEngine
+import org.quesel.ui.SetupNews
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -32,19 +34,22 @@ class ModelUpdatesTest {
 
     private fun found(): List<Pair<String, ModelUpdates.Kind>> { Models.invalidate(); return ModelUpdates.find().map { it.ids.joinToString() to it.kind } }
 
-    @Test fun anUpdateTurnsReadingInAdvanceOnOnceAndOffersTheNewTextRecognition() {
+    @Test fun anUpdateKeepsTheSettingsPointsToQuickSetupAndOffersTheNewTextRecognition() {
         Prefs.sp.edit().putBoolean("pre_read", false).putString("ocr_engine", OcrEngine.CLASSIC.wire).commit()
         ModelUpdates.appStarted(fresh = false)
-        assertTrue(Prefs.preRead)
+        assertFalse("the user's choice stays", Prefs.preRead)
+        assertEquals(OcrEngine.CLASSIC, Prefs.ocrEngine)
         assertEquals(listOf(QueselOcr.MODEL_DIR to ModelUpdates.Kind.SUCCESSOR), found())
-        Prefs.put("pre_read", false)
+        assertTrue("the start page marks the quick setup", SetupNews.pending)
+        SetupNews.seen()
         ModelUpdates.appStarted(fresh = false)
-        assertFalse("the user's choice stays from then on", Prefs.preRead)
+        assertFalse(SetupNews.pending)
     }
 
     @Test fun aNewInstallIsLeftAsItIs() {
         ModelUpdates.appStarted(fresh = true)
         assertFalse(Prefs.sp.contains("pre_read"))
+        assertFalse("everything is new to a new user", SetupNews.pending)
         assertEquals(emptyList<Any>(), found())
     }
 
@@ -72,7 +77,7 @@ class ModelUpdatesTest {
         ModelUpdates.appStarted(fresh = false)
         install("ocr-det"); install("ocr-latin")
         for (f in QueselOcrDownload.release.files) store(QueselOcr.MODEL_DIR, f.path, f.sha256)
-        File(Models.dir(QueselOcr.MODEL_DIR), "MANIFEST.tsv").writeText(QueselOcrDownload.release.manifest())
+        File(Models.dir(QueselOcr.MODEL_DIR), "MANIFEST.tsv").writeText(QueselOcrRelease.manifest(QueselOcrDownload.release.files))
         ModelUpdates.installed(QueselOcr.MODEL_DIR)
         assertEquals(OcrEngine.QUESEL_OCR, Prefs.ocrEngine)
         assertEquals(listOf("ocr-det, ocr-latin" to ModelUpdates.Kind.UNUSED), found())

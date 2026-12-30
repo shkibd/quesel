@@ -359,6 +359,36 @@
     <string name="set_quesel_ocr_models">Quesel OCR models</string>
     <string name="set_quesel_ocr_model_title">Quesel OCR model set</string>
     <string name="set_quesel_ocr_model_extra">Detector, readers, classifiers and profiles for the Quesel OCR engine.</string>
+    <string name="set_ocr_part_base">Latin, Chinese and Japanese</string>
+    <string name="set_ocr_part_photos">Text in photos</string>
+    <string name="set_ocr_part_sideways">Text seen at an angle</string>
+    <string name="set_ocr_part_arabic">Arabic, Persian, Urdu and Kurdish</string>
+    <string name="set_ocr_part_armenian">Armenian</string>
+    <string name="set_ocr_part_bengali">Bengali and Assamese</string>
+    <string name="set_ocr_part_cyrillic">Cyrillic</string>
+    <string name="set_ocr_part_devanagari">Hindi, Marathi and Nepali</string>
+    <string name="set_ocr_part_ethiopic">Amharic and Tigrinya</string>
+    <string name="set_ocr_part_georgian">Georgian</string>
+    <string name="set_ocr_part_greek">Greek</string>
+    <string name="set_ocr_part_gujarati">Gujarati</string>
+    <string name="set_ocr_part_gurmukhi">Punjabi</string>
+    <string name="set_ocr_part_hebrew">Hebrew</string>
+    <string name="set_ocr_part_kannada">Kannada</string>
+    <string name="set_ocr_part_khmer">Khmer</string>
+    <string name="set_ocr_part_korean">Korean</string>
+    <string name="set_ocr_part_lao">Lao</string>
+    <string name="set_ocr_part_malayalam">Malayalam</string>
+    <string name="set_ocr_part_myanmar">Burmese</string>
+    <string name="set_ocr_part_odia">Odia</string>
+    <string name="set_ocr_part_sinhala">Sinhala</string>
+    <string name="set_ocr_part_tamil">Tamil</string>
+    <string name="set_ocr_part_telugu">Telugu</string>
+    <string name="set_ocr_part_thai">Thai</string>
+    <string name="set_ocr_part_tibetan">Tibetan</string>
+    <string name="set_ocr_parts">Scripts and extras</string>
+    <string name="set_ocr_parts_with_size">%1$s\u00a0· %2$s</string>
+    <string name="set_ocr_parts_all">All scripts and extras are installed</string>
+    <string name="set_ocr_parts_apply">Apply</string>
     <string name="set_quesel_ocr_folder_failed">Could not create the Quesel OCR model folder.</string>
     <string name="set_quesel_ocr_bad_archive">A file is missing in the Quesel OCR download %1$s.</string>
     <string name="set_quesel_ocr_bad_path">Unsafe path in the Quesel OCR model manifest: %1$s</string>
@@ -422,6 +452,11 @@
     <string name="set_translation_search_summary">Offline language packs</string>
     <string name="set_trigger_settings">Trigger settings</string>
     <string name="set_trigger_search_summary">Edge, gesture, hold time, size and start mode</string>
+    <string name="set_search_all_settings">Search all settings</string>
+    <string name="set_no_language_match">No language matches “%1$s”</string>
+    <!-- Words people search the settings with; never shown. -->
+    <string name="set_find_setup">start first run onboarding download install models new options</string>
+    <string name="set_find_text">OCR read reader scan recognizer script Latin Chinese Japanese Classic Tesseract PaddleOCR</string>
     <string name="set_no_settings_match">No settings match “%1$s”</string>
     <string name="set_failed">Failed: %1$s</string>
     <string name="set_downloading_progress">Downloading… %1$d%% of %2$s</string>
@@ -437,7 +472,15 @@
     <string name="set_installed">Installed</string>
 
     <!-- Models summaries -->
-    <string name="set_models_header">%1$d installed · %2$s on device · %3$d model(s) in memory now. Models load when used and are freed after the idle time.</string>
+    <plurals name="set_models_installed">
+        <item quantity="one">%1$d model installed, %2$s on this phone.</item>
+        <item quantity="other">%1$d models installed, %2$s on this phone.</item>
+    </plurals>
+    <plurals name="set_models_in_memory">
+        <item quantity="one">%1$d is in memory now.</item>
+        <item quantity="other">%1$d are in memory now.</item>
+    </plurals>
+    <string name="set_models_header">Models load when used and are freed after the idle time.</string>
     <string name="set_models_text_summary">%1$s · %2$d pack(s) installed · %3$s</string>
     <string name="set_models_text_summary_need">%1$s · %2$d pack(s) installed · %3$s · needs a download</string>
     <string name="set_models_text_summary_quesel_ocr">Quesel OCR (%1$s) · installed</string>
@@ -447,7 +490,7 @@
     <string name="set_models_engine_summary">ONNX Runtime %1$s: %2$s · the multilingual model: %3$s</string>
     <string name="set_models_general_summary">Threads: %1$s · free model memory after %2$d s</string>
     <string name="set_models_general_summary_benchmark">Threads: %1$s · free model memory after %2$d s · benchmark</string>
-    <string name="set_general_summary">%1$d packs installed · %2$s on device · %3$d model(s) in memory now. Text recognition and translation settings are on their own pages.</string>
+    <string name="set_general_summary">Text recognition and translation settings are on their own pages.</string>
     <string name="set_translation_header">%1$d of %2$d language pairs installed · %3$s (Firefox Translations, MPL-2.0). Pairs to and from English; other pairs pivot through English.</string>
     <string name="set_model_installed">Installed · %1$s · tap to remove</string>
     <string name="set_model_download">%1$s download · tap to get</string>
@@ -541,6 +584,11 @@
     <string name="set_blocked_downloads_off">Not downloaded: downloads are turned off in the network settings</string>
     <string name="set_blocked_metered">Not downloaded: downloads wait for Wi-Fi, and this network is metered</string>
     <string name="set_blocked_no_network">Not downloaded: no internet connection</string>
+    <string name="set_waiting_offline_mode">Offline mode is on, so nothing can be downloaded.</string>
+    <string name="set_waiting_downloads_off">Model downloads are turned off in the network settings.</string>
+    <string name="set_waiting_metered">Model downloads wait for Wi-Fi, and this network is metered.</string>
+    <string name="set_waiting_no_network">There is no internet connection.</string>
+    <string name="set_downloading_one">Downloading · %1$s</string>
     <string name="set_blocked_change">Change</string>
     <string name="set_downloading">Downloading…</string>
     <string name="set_blocklists_updated">Blocklists updated</string>
@@ -615,7 +663,6 @@
     <string name="set_detect_language">Detect language (Auto)</string>
     <string name="set_ai_engine">AI engine (ONNX Runtime %1$s)</string>
     <string name="set_download_prompt_detail">One-time download, then it works offline: %1$s · %2$s</string>
-    <string name="set_download_prompt_blocked">\nModel downloads are currently blocked by your network settings.</string>
     <string name="set_language_picker_title">Translation language</string>
     <string name="set_language_picker_note">The target is remembered; the source applies to this overlay.</string>
     <string name="set_from">From</string>
@@ -678,11 +725,11 @@
     <string name="set_setup_needed">Set up Quesel</string>
     <string name="set_setup_needed_hint">Turn on the accessibility service and download text recognition.</string>
     <string name="set_setup_models_hint">Download text recognition so Quesel can read the screen.</string>
-    <string name="set_setup_intro">Everything Quesel reads and translates is done on your phone. Turn on its service, then download the models for the text and languages you read. You can change these later under On-device models.</string>
+    <string name="set_setup_intro">Everything Quesel reads and translates is done on your phone. Turn on its service, then download the models for the text and languages you read. You can come back here at any time.</string>
     <string name="set_setup_service">Accessibility service</string>
     <string name="set_setup_service_off">Quesel needs it to capture the screen when you ask. Open the settings, pick Quesel and turn it on.</string>
     <string name="set_setup_open_a11y">Open settings</string>
-    <string name="set_setup_text_detail_quesel_ocr">Reads the text on screen. One set of models for all its scripts; it finds out by itself which one a line is in.</string>
+    <string name="set_setup_text_detail_quesel_ocr">Reads the text on screen, and finds out by itself which script a line is in. Pick the scripts you meet; the rest can be added at any time.</string>
     <string name="set_setup_text_detail">Reads the text on screen. Pick the scripts you read; text detection (%1$s) comes with them.</string>
     <string name="set_setup_more_scripts">More scripts</string>
     <string name="set_setup_translation">Translation</string>
@@ -694,17 +741,27 @@
     <string name="set_setup_selection_detail">Tapping a picture selects the object under your finger instead of a square.</string>
     <string name="set_setup_object_model">Object selection</string>
     <string name="set_setup_after_select">After selecting</string>
-    <string name="set_setup_image_search">Search circled areas with Google Lens right away</string>
-    <string name="set_setup_image_search_summary">Off reads the text in the circled area; on searches its image instead.</string>
+    <string name="set_setup_after_action">When you circle something</string>
+    <string name="set_setup_search_with">Search with</string>
+    <string name="set_setup_translate_with">Translate with</string>
+    <string name="set_setup_ask">Ask</string>
+    <string name="set_setup_add_service">Add a service…</string>
+    <string name="set_setup_add_translator">Set up another translator…</string>
+    <string name="set_setup_add_chat">Add an AI endpoint…</string>
+    <string name="set_setup_after_text">Shows the text in the area. Nothing is searched until you choose it.</string>
+    <string name="set_setup_after_translate_local">Reads the area and translates it on your phone.</string>
+    <string name="set_setup_after_send_text">Reads the area and sends its text to %1$s right away.</string>
+    <string name="set_setup_after_send_image">Sends the picture of the area to %1$s right away.</string>
+    <string name="set_setup_after_send_image_fallback">Sends the picture of the area to %1$s right away, and to the next service when that one fails.</string>
+    <string name="set_setup_after_none">Shows the actions and waits for your choice.</string>
     <string name="set_setup_overlay">Overlay and results</string>
-    <string name="set_quick_setup_summary">Service, models, their updates and the first choices</string>
+    <string name="set_quick_setup_summary">The service, more models and scripts, and the main choices</string>
     <string name="set_updates">Model updates</string>
     <string name="set_updates_detail">Models an older version of Quesel left on this phone.</string>
     <plurals name="set_n_updates">
         <item quantity="one">%1$d model update</item>
         <item quantity="other">%1$d model updates</item>
     </plurals>
-    <string name="set_updates_hint">Newer models are ready to download. Tap to update them or remove the old ones.</string>
     <string name="set_update">Update</string>
     <string name="set_update_of">Update %1$s</string>
     <string name="set_not_now">Not now</string>
@@ -718,6 +775,9 @@
     <string name="set_setup_download">Download %1$s</string>
     <string name="set_setup_nothing">Nothing selected to download.</string>
     <string name="set_setup_all_installed">Everything selected is installed.</string>
+    <string name="set_setup_review_network">Review network settings</string>
+    <string name="set_new">New</string>
+    <string name="set_new_options">New options</string>
     <string name="set_setup_downloading">Downloading %1$s of %2$s…</string>
     <string name="set_setup_failed">%1$s failed: %2$s</string>
     <string name="set_provider_icons">Icons of the services</string>
