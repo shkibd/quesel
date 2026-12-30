@@ -170,7 +170,10 @@ class SelectionController(internal val activity: LensActivity) {
         }
         areas.current?.found = found
         syncAreas(); onSelection(r, after = after)
+        if (add && activity.sheetReady) areaReveal.show(areas.current)
     }
+
+    private val areaReveal by lazy { AreaReveal(activity) }
 
     fun editSelection(r: RectF, found: ObjectOutline? = null) {
         val a = areas.current ?: return
