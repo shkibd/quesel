@@ -1,6 +1,7 @@
 package org.quesel.net
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -12,23 +13,28 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
 
-/** On an English page, the missing model is that of its foreign label, not "English → English". */
+/** On an English page, the missing model is that of its foreign text, not "English → English". */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class TranslationMissingModelTest {
     private val page = listOf(
         "The library is open every day of the week, and on Saturdays until late in the evening.",
         "Members can borrow up to ten books at a time and keep them for four weeks.",
-        "おしらせ",
     )
 
-    @Test fun namesTheForeignLabelsLanguage() {
-        // Off the main thread: on it the language is never identified.
-        val missing = App.io.submit(Callable { runSafely { Translation.translate(page, "en", "local") }.exceptionOrNull() })
-            .get(20, TimeUnit.SECONDS)
+    // Off the main thread: on it the language is never identified.
+    private fun failure(texts: List<String>) =
+        App.io.submit(Callable { runSafely { Translation.translate(texts, "en", "local") }.exceptionOrNull() }).get(20, TimeUnit.SECONDS)
+
+    @Test fun namesTheForeignTextsLanguage() {
+        val missing = failure(page + "図書館は毎日開いています。土曜日は夜遅くまで利用できます。" +
+            "一度に十冊まで借りることができ、四週間手元に置いておくことができます。新しい利用者は受付で名前と住所を伝えてください。")
         assertTrue("$missing", missing is NeedsModelException)
         assertEquals("No offline model for Japanese → English", missing?.message)
     }
+
+    /** One label is no reason to ask for a model. */
+    @Test fun aForeignLabelAsksForNothing() = assertNull(failure(page + "おしらせ"))
 
     /** A line taken for Luxembourgish on a German page needs the page's model, not one that does not exist. */
     @Test fun aLineReadWronglyGoesWithItsPage() {
