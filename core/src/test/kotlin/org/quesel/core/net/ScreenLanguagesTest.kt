@@ -6,6 +6,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.quesel.core.langid.Cld3
 import org.quesel.core.langid.Cld3Model
+import org.quesel.core.ocr.Script
 import org.quesel.core.ocr.ScriptMerge
 import java.io.File
 
@@ -24,11 +25,52 @@ class ScreenLanguagesTest {
     private fun read(texts: List<String>, target: String): ScreenLanguages.Result {
         val blocks = texts.map { t ->
             val guesses = cld3.rank(t, 32)
-            val letters = t.count { it.isLetter() }
-            val first = guesses.first().let { TranslationLanguages.Answer(it.language, it.probability, it.reliable) }
-            ScreenLanguages.Block(letters, TranslationLanguages.own(letters, first), ScriptMerge.dominant(t), guesses.associate { it.language to it.probability })
+            val letters = t.count { it.isLetter() }; val script = ScriptMerge.dominant(t)
+            val chances = WrittenLanguages.of(guesses.associate { it.language to it.probability }, script, WrittenLanguages.kana(texts))
+            val first = chances.maxByOrNull { it.value }?.let { TranslationLanguages.Answer(it.key, it.value, guesses.first().reliable) }
+            ScreenLanguages.Block(letters, TranslationLanguages.own(letters, first), script, chances)
         }
-        return ScreenLanguages.of(blocks, requireNotNull(ScreenLanguages.page(blocks, known)), target, known)
+        val likely = setOf(target) + models
+        val r = ScreenLanguages.of(blocks, requireNotNull(ScreenLanguages.page(blocks, known, likely)), target, known, likely)
+        offered = ScreenLanguages.certain(blocks, r.languages, likely)
+        return r
+    }
+
+    /** The languages of the last screen that a model may be offered for. */
+    private var offered = emptySet<String>()
+    private val models = setOf("de")
+
+    @Test
+    fun oneWordAsksForNoModel() {
+        // It was taken for Finnish on an English settings page.
+        assertEquals(listOf("en"), read(listOf("Overlay"), "en").languages)
+        assertEquals("en", read(listOf("Overlay") + menu, "en").main)
+        assertEquals(emptySet<String>(), offered - "en")
+    }
+
+    @Test
+    fun namesAndFiguresAskForNoModel() {
+        read(listOf("JPN: 1 million", "UK: 900,000", "GER: 1.25 million", "FRA: 1 million", "CAN: 1 million", "NLD: 175,000", "SPA: 400,000"), "en")
+        assertEquals(emptySet<String>(), offered - "en")
+        read(listOf("Nothing", "vivo", "Meizu", "Ulefone", "Alcatel", "ZTE", "RugOne", "Umidigi", "ZEED", "Oscal", "Hotwav", "Micromax", "Infinix"), "en")
+        assertEquals(emptySet<String>(), offered - "en")
+    }
+
+    @Test
+    fun aSentenceWithoutAModelIsOfferedOne() {
+        read(listOf("Le chat est sur la table et il regarde par la fenêtre."), "en")
+        assertEquals(setOf("fr"), offered)
+        read(menu + "Le nouveau musée ouvrira ses portes au printemps prochain, a annoncé la ville de Lyon mardi. L'entrée sera gratuite.", "en")
+        assertEquals(setOf("fr"), offered - "en")
+    }
+
+    @Test
+    fun lettersRuleOutLanguagesWrittenInOthers() {
+        val r = WrittenLanguages.of(mapOf("uk" to 0.6f, "zh" to 0.2f, "he" to 0.1f, "pl" to 0.1f), Script.LATIN)
+        assertEquals(mapOf("pl" to 0.1f), r)
+        assertEquals(setOf("ja"), WrittenLanguages.of(mapOf("zh" to 0.9f, "ja" to 0.1f), Script.CJK, kana = true).keys)
+        assertEquals(setOf("hr"), WrittenLanguages.of(mapOf("bs" to 0.6f, "hr" to 0.4f), Script.LATIN).keys)
+        assertEquals(emptyMap<String, Float>(), WrittenLanguages.of(mapOf("ru" to 1f), Script.LATIN))
     }
 
     private val english = ("Settings,Save,Cancel,Edit,My account,Back,Clear,Close,Search,New,File,Home,Login,Copy,Next,Reset,Delete," +

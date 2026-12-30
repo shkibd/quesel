@@ -174,7 +174,12 @@ class LensActions(private val activity: LensActivity) {
                     val to = Locale(Prefs.targetLang).displayLanguage
                     activity.results.removeAllViews()
                     if (out.engine == "none") {
-                        if (activity.reader.mostlyUnreadable()) activity.scriptHint() else renderer.note(activity.getString(R.string.ov_already_in_language, to))
+                        if (activity.reader.mostlyUnreadable()) activity.scriptHint()
+                        else if (out.unsure) {
+                            LanguageSelector.horizontal(activity.results).bind(activity.translateSource, Prefs.targetLang,
+                                onSource = { activity.menu.showLanguagePicker(initialTarget = false) }, onTarget = { activity.menu.showLanguagePicker(initialTarget = true) })
+                            renderer.note(activity.getString(R.string.ov_language_unsure))
+                        } else renderer.note(activity.getString(R.string.ov_already_in_language, to))
                         translatorChoice(null, { e -> enterTranslate(e) }, activity.getString(R.string.ov_google_lens)) { searchImage(ImageSearchRequest.WholeScreen, "google", picked = true) }
                     } else {
                         // The languages are the panel's own selectors (the detected source when on
@@ -266,8 +271,10 @@ class LensActions(private val activity: LensActivity) {
         // Remember the route this run takes, so an interruption can decide whether it may resume.
         areas.current?.translationPlan = currentTranslationPlan()
         val sentBytes = java.util.concurrent.atomic.AtomicLong() // this translation's own uploads
+        // A word alone does not tell its language; the text around it does.
+        val around = (activity.reader.lines ?: activity.reader.appLines()).orEmpty().map { it.text }
         activity.work(activity.getString(R.string.ov_translating), { w ->
-            Net.countSent(sentBytes) { Translation.translate(listOf(t), engine = routeEngine(), source = activity.translateSource, cancelled = { w.isCancelled }) }
+            Net.countSent(sentBytes) { Translation.translate(listOf(t), engine = routeEngine(), source = activity.translateSource, context = around, cancelled = { w.isCancelled }, asked = true) }
         },
             watch = listOfNotNull(areas.current)) { r ->
             r.onSuccess { out ->
@@ -283,7 +290,8 @@ class LensActions(private val activity: LensActivity) {
                     onSource = { activity.menu.showLanguagePicker(initialTarget = false) { translateText(t, activity.translationRoute.picked) } },
                     onTarget = { activity.menu.showLanguagePicker(initialTarget = true) { translateText(t, activity.translationRoute.picked) } },
                 )
-                if (out.engine == "none") renderer.note(activity.getString(R.string.ov_already_in_language, Locale(Prefs.targetLang).displayLanguage))
+                if (out.unsure) renderer.note(activity.getString(R.string.ov_language_unsure))
+                else if (out.engine == "none") renderer.note(activity.getString(R.string.ov_already_in_language, Locale(Prefs.targetLang).displayLanguage))
                 else renderer.answered(activity.getString(R.string.ov_sent_notice,
                     Engines.TRANSLATOR_NAMES[out.engine] ?: out.engine, Formatter.formatShortFileSize(activity, sentBytes.get())))
                 renderer.textCard(out.texts[0])

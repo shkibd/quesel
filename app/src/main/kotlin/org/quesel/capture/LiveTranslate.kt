@@ -298,7 +298,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
 
     /** Puts every translated text where its content was in the last frame, and on by what it went since. */
     private fun draw() {
-        val f = last ?: return
+        offer.seen(screen.blocks); val f = last ?: return
         // In a picture of the whole display a text to be read again has to be uncovered first.
         overlay?.show(screen.blocks.filter { it.readable && (windowShots || it.state != LiveScreen.State.WANTED) }.mapNotNull { b ->
             b.value.text?.let { f.item(b.value, it, b.motion, b.shown?.let(f::place)) }
@@ -336,7 +336,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     }
 
     /** Nothing of the screen is known any more. */
-    private fun forget() { gen++; screen.clear(); last = null; scroll.clear(); anchor.clear(); offer.clear(); overlay?.show(emptyList()) }
+    private fun forget() { gen++; screen.clear(); last = null; scroll.clear(); anchor.clear(); offer.seen(emptyList()); overlay?.show(emptyList()) }
 
     /** The app's content changed. */
     fun onChanged() { if (run) pace.changed(settled = false) }

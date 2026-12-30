@@ -11,6 +11,12 @@
             app:entryValues="@array/tr_fallback_values" app:iconSpaceReserved="false" app:title="@string/set_translator_fallback" app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
+    <PreferenceCategory app:title="@string/set_live_translate" app:iconSpaceReserved="false">
+        <org.quesel.ui.SliderPreference app:sliderMin="2" app:sliderMax="30" app:sliderStep="1" app:unit="@string/set_unit_seconds"
+            app:key="live_offer_seconds" app:defaultValue="8" app:iconSpaceReserved="false" app:title="@string/set_live_offer"
+            app:summary="@string/set_live_offer_summary" />
+    </PreferenceCategory>
+
     <PreferenceCategory app:title="@string/set_online_translators" app:iconSpaceReserved="false">
         <EditTextPreference app:key="libre_url" app:iconSpaceReserved="false" app:title="@string/set_libretranslate_url"
             app:summary="@string/set_libretranslate_summary" />

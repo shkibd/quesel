@@ -212,6 +212,8 @@ object Prefs {
     fun policy(feature: Feature): Policy = Policy.of(runSafely { sp.getString("net_${feature.key}",
         if (feature == Feature.MODELS) Policy.WIFI.wire else Policy.ANY.wire) }.getOrNull()) ?: Policy.OFF
     val cacheMinutes get() = i("cache_minutes", 30)
+    /** How long live translation offers a model after its language has left the screen. */
+    val offerSeconds get() = i("live_offer_seconds", 8)
 
     fun put(k: String, v: Any?) = sp.edit().apply {
         when (v) {

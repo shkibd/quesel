@@ -30,8 +30,9 @@ import org.quesel.ui.OverlayStyle
 /**
  * A text of the live screen: how it is drawn ([look], in the pixels of the picture it was read in),
  * and its translation, if it needs one. [page] is that picture, small: what the translation covers.
+ * [lacks] is its language when the phone has no model for that.
  */
-internal class LiveText(val look: LensView.Overlay, val source: String, val text: String?, val page: Luma) {
+internal class LiveText(val look: LensView.Overlay, val source: String, val text: String?, val page: Luma, val lacks: String? = null) {
     /** [look] at the size it was last drawn at, with its layout; main thread only ([LiveFrame.item]). */
     var placed: LensView.Overlay? = null
     var scaleX = 0f
@@ -141,10 +142,11 @@ internal class LiveReader(private val svc: EdgeService, private val lacks: (Need
         val blocks = OverlayStyle.blocks(img, lines)
         val texts = blocks.map { Paragraphs.paragraph(it.lines) }
         val looks = blocks.map { OverlayStyle.overlayFor(img, it, "") }
+        val lacking = arrayOfNulls<String>(texts.size)
         fun block(i: Int, text: String?): LiveScreen.Block<LiveText> {
             val r = looks[i].rect
             return LiveScreen.Block(Box(r.left / Luma.SCALE, r.top / Luma.SCALE, r.right / Luma.SCALE, r.bottom / Luma.SCALE),
-                looks[i].lineH / Luma.SCALE, LiveText(looks[i], texts[i], text?.takeIf { it != texts[i] }, p.frame.sight.luma))
+                looks[i].lineH / Luma.SCALE, LiveText(looks[i], texts[i], text?.takeIf { it != texts[i] }, p.frame.sight.luma, lacking[i]))
         }
         val told = BooleanArray(texts.size)
         val ready = ArrayList<LiveScreen.Block<LiveText>>()
@@ -155,10 +157,12 @@ internal class LiveReader(private val svc: EdgeService, private val lacks: (Need
         }
         try {
             Translation.translate(texts, engine = "local", source = p.source, context = context, cancelled = cancelled,
-                each = { i, t -> told[i] = true; tell(block(i, t)) }, lacks = { e, left -> if (letters(left.map { texts[it] }) >= WORTH) lacks(e) })
+                each = { i, t -> told[i] = true; tell(block(i, t)) }, lacks = { e, left ->
+                    if (letters(left.map { texts[it] }) >= WORTH) { for (i in left) lacking[i] = e.language; lacks(e) }
+                })
         } catch (e: NeedsModelException) {
-            // A name or two taken for another language is no reason to ask for its model.
-            if (letters(texts.filterIndexed { i, _ -> !told[i] }) > letters(texts) * SOME) throw e
+            lacking.fill(e.language)
+            throw e
         } finally {
             // Text that is in the right language already, or cannot be translated, need not be read again either.
             if (!cancelled()) for (i in texts.indices) if (!told[i]) tell(block(i, null))
@@ -194,7 +198,5 @@ internal class LiveReader(private val svc: EdgeService, private val lacks: (Need
         const val ENOUGH = 80
         /** A sentence in a language without a model is worth a word; a name or a caption may be misread. */
         const val WORTH = 40
-        /** The share of a page's letters in a language without a model that is worth a word. */
-        const val SOME = 0.3f
     }
 }

@@ -602,6 +602,8 @@
     <string name="set_chat_wrong_site">%1$s moved to another site; nothing was filled in</string>
     <string name="set_chat_state">%1$s: %2$s</string>
     <string name="set_live_translate">Live translate</string>
+    <string name="set_live_offer">Offer a missing language for</string>
+    <string name="set_live_offer_summary">How long the download stays in the bar after the language has left the screen</string>
     <string name="set_a11y_off">The accessibility service is off</string>
     <string name="set_long_running">A long screenshot is already running</string>
     <string name="set_order">Order</string>

@@ -3,7 +3,9 @@ package org.quesel.capture
 import android.content.Context
 import android.text.format.Formatter
 import org.quesel.App
+import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.live.LiveScreen
 import org.quesel.ml.Models
 import org.quesel.ml.NeedsModelException
 import org.quesel.ui.DownloadBlock
@@ -20,6 +22,11 @@ class LiveOffer(private val svc: Context, private val control: () -> LiveControl
     private class Wanted(val language: String, val packs: List<String>)
 
     private var wanted: Wanted? = null
+    /** The language that is offered now. */
+    internal val language get() = wanted?.language
+    /** The language has left the screen; the offer follows unless it comes back in time. */
+    private var leaving = false
+    private val gone = Runnable { leaving = false; if (open.isEmpty()) { wanted = null; draw() } }
     /** What is being downloaded, with the bytes there are; [open] is what is not finished. */
     private val under = HashMap<String, Long>()
     private val open = HashSet<String>()
@@ -31,11 +38,20 @@ class LiveOffer(private val svc: Context, private val control: () -> LiveControl
         if (packs.isNotEmpty()) App.ui { if (control() != null) show(Wanted(language, packs)) }
     }
 
-    /** The screen has nothing of the kind any more. */
-    fun clear() = show(null)
+    /** What is on the screen now. A line that scrolls by, or was misread, does not ask for its model for long. */
+    internal fun seen(blocks: List<LiveScreen.Block<LiveText>>) {
+        val language = language ?: return
+        if (blocks.any { it.value.lacks == language }) stay()
+        else if (!leaving) { leaving = true; App.main.postDelayed(gone, Prefs.offerSeconds * 1000L) }
+    }
 
-    private fun show(w: Wanted?) {
+    private fun stay() { leaving = false; App.main.removeCallbacks(gone) }
+
+    private fun show(w: Wanted) {
         if (open.isNotEmpty()) return // the bar tells how far that is
+        // Two languages on one screen take turns otherwise.
+        if (wanted != null && !leaving && wanted?.language != w.language) return
+        stay()
         wanted = w
         draw()
     }
@@ -82,5 +98,5 @@ class LiveOffer(private val svc: Context, private val control: () -> LiveControl
     private fun stop() { under.clear(); open.clear(); Models.listeners -= this }
 
     /** A download that was started goes on without the bar. */
-    fun close() { stop(); wanted = null }
+    fun close() { stop(); stay(); wanted = null }
 }

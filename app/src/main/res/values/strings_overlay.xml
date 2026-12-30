@@ -98,6 +98,7 @@
 
     <!-- Translation and screen reading. -->
     <string name="ov_translating">Translating…</string>
+    <string name="ov_language_unsure">There is too little text to tell its language. Choose it on the left.</string>
     <string name="ov_already_in_language">The text is already in %1$s.</string>
     <string name="ov_translation_screen_status">%1$s · %2$d ms · %3$s sent</string>
     <string name="ov_tap_compare">Tap the screen to compare with the original.</string>

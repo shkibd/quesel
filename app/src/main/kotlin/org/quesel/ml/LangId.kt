@@ -10,6 +10,7 @@ import org.quesel.core.ml.LruCache
 import org.quesel.core.langid.Guess
 import org.quesel.core.mt.MtLanguages
 import org.quesel.core.net.TranslationLanguages
+import org.quesel.core.net.WrittenLanguages
 import org.quesel.core.ocr.Script
 import org.quesel.core.ocr.ScriptMerge
 import java.util.Collections
@@ -82,26 +83,24 @@ object LangId {
     }
 
     /**
-     * The classifier's first answer for [text], however short, or null when it has no answer or
-     * its language has no catalogue code. The probability is not filtered: the length-aware rule
-     * in [TranslationLanguages.own] decides whether an answer is good enough.
+     * The likeliest of [chances] for [text], however short, or null when there is no answer. The
+     * probability is not filtered: the length-aware rule in [TranslationLanguages.own] decides
+     * whether an answer is good enough.
      */
-    fun answer(text: String): TranslationLanguages.Answer? {
-        val key = text.take(MAX_TEXT)
-        val guess = ranking(key)?.firstOrNull() ?: return null
-        val language = code(guess.language, key) ?: return null
-        return TranslationLanguages.Answer(language, guess.probability, guess.reliable)
+    fun answer(text: String, chances: Map<String, Float> = chances(text)): TranslationLanguages.Answer? {
+        val (language, probability) = chances.maxByOrNull { it.value } ?: return null
+        return TranslationLanguages.Answer(language, probability, ranking(text.take(MAX_TEXT))?.firstOrNull()?.reliable == true)
     }
 
-    /** The language of [text] under the same length-aware rule the screen translation uses. */
-    fun detect(text: String): String? = TranslationLanguages.own(text.count { it.isLetter() }, answer(text))
-
-    /** How likely the classifier finds each language for [text]; empty when it has no answer. */
-    fun chances(text: String): Map<String, Float> {
+    /**
+     * How likely the classifier finds each language that uses the letters of [text]; empty when it
+     * has no answer. [kana]: there is some on the screen.
+     */
+    fun chances(text: String, kana: Boolean = WrittenLanguages.kana(listOf(text))): Map<String, Float> {
         val key = text.take(MAX_TEXT)
         val out = HashMap<String, Float>()
         ranking(key)?.forEach { g -> code(g.language, key)?.let { out[it] = (out[it] ?: 0f) + g.probability } }
-        return out
+        return WrittenLanguages.of(out, ScriptMerge.dominant(key), kana)
     }
 
     /**
@@ -112,9 +111,7 @@ object LangId {
     fun likeliest(text: String, candidates: Set<String>): String? {
         if (candidates.isEmpty()) return null
         val key = text.take(MAX_TEXT)
-        ranking(key)
-            ?.firstOrNull { code(it.language, key) in candidates && it.probability > 0.01f }
-            ?.let { return code(it.language, key) }
+        chances(key).filter { it.key in candidates && it.value > 0.01f }.maxByOrNull { it.value }?.let { return it.key }
         val script = ScriptMerge.dominant(key) ?: return null
         return candidates.filter { Script.forLanguage(it) == script }.singleOrNull()
     }

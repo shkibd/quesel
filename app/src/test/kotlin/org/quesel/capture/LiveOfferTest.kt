@@ -1,5 +1,6 @@
 package org.quesel.capture
 
+import android.graphics.RectF
 import android.net.ConnectivityManager
 import android.os.Looper
 import org.junit.After
@@ -10,12 +11,17 @@ import org.junit.runner.RunWith
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
+import org.quesel.core.geom.Box
+import org.quesel.core.live.LiveScreen
+import org.quesel.core.live.Luma
 import org.quesel.ml.Models
 import org.quesel.ml.NeedsModelException
+import org.quesel.ui.LensView
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 
 /** The tap that downloads a missing language: the page is translated again when the model is there, not when it starts. */
@@ -51,6 +57,31 @@ class LiveOfferTest {
         assertEquals(0, ready)
         offer.onChange(packs[0], 10, 100, null)
         assertEquals(0, ready)
+    }
+
+    private fun text(lacks: String?) = LiveScreen.Block(Box(0f, 0f, 9f, 9f), 9f,
+        LiveText(LensView.Overlay(RectF(), "", 0, 0, 9f), "", null, Luma(1, 1, ByteArray(1)), lacks))
+
+    private fun after(seconds: Int) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds.toLong()))
+
+    @Test fun theOfferLeavesAfterItsLanguage() {
+        packs.forEach(Models::cancel)
+        offer.close()
+        offer.found(NeedsModelException(packs, "missing", "de"))
+        after(0)
+        offer.seen(listOf(text(null), text("de")))
+        after(60)
+        assertEquals("de", offer.language)
+        offer.seen(listOf(text(null)))
+        after(Prefs.offerSeconds - 2)
+        offer.seen(listOf(text("de"))) // back in time
+        after(60)
+        assertEquals("de", offer.language)
+        offer.seen(emptyList())
+        after(Prefs.offerSeconds - 2)
+        offer.seen(emptyList()) // still gone: the time goes on
+        after(3)
+        assertEquals(null, offer.language)
     }
 
     @Test fun aFailureIsSaidOnce() {
