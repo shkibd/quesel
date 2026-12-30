@@ -279,9 +279,9 @@
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
 
-        <!-- Height set from the window insets (ChromeController): the chevron sits in the gap
-             under the row, and the touch area reaches down into the gesture area, where taps
-             still reach the app. -->
+        <!-- Height set from the window insets (ChromeController): the flat button with its chevron
+             sits in the gap under the row (placePullArrow), and the touch area reaches down into
+             the gesture area, where taps still reach the app. -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/float_pull"
             style="?attr/materialIconButtonStyle"
@@ -289,12 +289,7 @@
             android:layout_height="64dp"
             android:layout_gravity="center_horizontal"
             android:contentDescription="@string/ov_open_panel"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:paddingTop="0dp"
-            android:paddingBottom="0dp"
             app:icon="@drawable/ic_pull_toggle"
-            app:iconGravity="top"
             app:iconPadding="0dp"
             app:iconSize="24dp"
             app:iconTint="@null" />

@@ -6,12 +6,15 @@ import android.view.ViewGroup
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.button.MaterialButton
 import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.settings.PullAction
 import org.quesel.ui.LensActivity
+import org.quesel.ui.dp
 import org.quesel.ui.emphasizedEasing
 import org.quesel.ui.motionDuration
 import kotlin.math.hypot
@@ -153,6 +156,20 @@ private fun LensActivity.controlsHide(): ControlsHide {
     val root = findViewById<ViewGroup>(R.id.root)
     return root.getTag(R.id.controls_hide) as? ControlsHide
         ?: ControlsHide(this).also { root.setTag(R.id.controls_hide, it) }
+}
+
+/**
+ * Gives the bottom arrow's touch area its [height]. What is seen of the button is a flat strip just
+ * under the bar, with the arrow in the middle of it.
+ */
+internal fun LensActivity.placePullArrow(height: Int) {
+    val top = dp(4); val flat = dp(20)
+    findViewById<MaterialButton>(R.id.float_pull).apply {
+        updateLayoutParams { this.height = height }
+        insetTop = top; insetBottom = height - top - flat
+        // The icon is centred between the paddings.
+        updatePadding(top = 0, bottom = height - 2 * top - flat)
+    }
 }
 
 /**

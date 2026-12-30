@@ -5,7 +5,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -223,7 +222,7 @@ class ChromeController(private val activity: LensActivity) {
             // the bar stays where it was. Taps in the gesture area reach the app; navigation
             // buttons take theirs, so above those the arrow keeps a full 48 dp of its own.
             val tappable = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.tappableElement()).bottom
-            activity.findViewById<View>(R.id.float_pull).updateLayoutParams { height = maxOf(activity.dp(16) + bars.bottom, tappable + activity.dp(48)) }
+            activity.placePullArrow(maxOf(activity.dp(16) + bars.bottom, tappable + activity.dp(48)))
             // Fully expanded, the panel stops below the (captured) status bar and camera cutout.
             activity.sheet.expandedOffset = maxOf(bars.top, activity.statusBarH)
             activity.panel.updatePeek()
