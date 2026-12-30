@@ -74,6 +74,8 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
         when (intent.getStringExtra("open")) {
             "models" -> open(ModelsFragment())
             "setup" -> open(QuickSetupFragment())
+            // The setting a blocked download waits for.
+            "offline", "net_models" -> open(SettingsPage.NETWORK.fragment(getString(R.string.set_network_privacy), intent.getStringExtra("open")))
             "search" -> if (!showingSection(SettingsPage.SEARCH)) open(SettingsPage.SEARCH.fragment(getString(R.string.set_search)))
             "activation" -> if (!showingSection(SettingsPage.ACTIVATION)) open(SettingsPage.ACTIVATION.fragment(getString(R.string.set_activation)))
             "history" -> open(SettingsPage.HISTORY.fragment(getString(R.string.set_history)))
@@ -119,7 +121,9 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
             })
         }
         item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
-            override fun onMenuItemActionExpand(i: MenuItem) = true
+            override fun onMenuItemActionExpand(i: MenuItem) = true.also {
+                (item.actionView as SearchView).queryHint = getString(pageSearch()?.searchHint ?: R.string.set_search_settings)
+            }
             override fun onMenuItemActionCollapse(i: MenuItem) = true.also { clearSearch() }
         })
         return true
@@ -129,11 +133,28 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     private fun clearSearch() {
         pendingQuery = null
         window.decorView.removeCallbacks(applySearch)
+        everything = false
         val fm = supportFragmentManager
         if (fm.findFragmentByTag(SearchFragment.TAG) != null) {
             fm.popBackStack(SearchFragment.TAG, FragmentManager.POP_BACK_STACK_INCLUSIVE)
             fm.executePendingTransactions()
         }
+        pageSearch()?.filter("")
+    }
+
+    /** The search goes through all settings although the page has a list of its own to search. */
+    private var everything = false
+
+    /** The page that searches its own list, unless the user asked for all settings. */
+    private fun pageSearch(): PageSearch? =
+        if (everything) null else supportFragmentManager.findFragmentById(R.id.container) as? PageSearch
+
+    /** Looks for what is typed in all settings instead of on this page. */
+    internal fun searchEverything() {
+        val view = searchItem?.actionView as? SearchView ?: return
+        everything = true
+        view.queryHint = getString(R.string.set_search_settings)
+        search(view.query.toString())
     }
 
     private fun search(q: String) {
@@ -151,6 +172,7 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     }
 
     private fun searchNow(q: String) {
+        pageSearch()?.let { it.filter(q); return }
         val fm = supportFragmentManager
         val shown = fm.findFragmentByTag(SearchFragment.TAG) as? SearchFragment
         when {
