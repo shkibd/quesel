@@ -2,6 +2,7 @@
 Quesel freezes the screen to select, read, translate, scan or search anything on it.
 
 ## Contents
+- [Quick setup](#quick-setup)
 - [Activation](#activation)
 - [Overlay and selection](#overlay-and-selection)
 - [Appearance](#appearance)
@@ -17,8 +18,16 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 - [Backup and reset](#backup-and-reset)
 - [About Quesel](#about-quesel)
 
+## Quick setup
+- The first row of the settings. It is called **Set up Quesel** while the accessibility service is off or no text recognition is installed, and **Quesel stopped** when Android has stopped the service. A dot marks choices that came with an update.
+- **Ready** says how Quesel opens with the present settings; **Open accessibility settings** is always there.
+- **Text recognition**: every script of Quesel OCR is selected on a new phone; **Choose scripts** opens the list to leave some out. **Translation**: the languages of the phone. **Selection**: the object model. One button downloads what is ticked and shows the size first.
+- **After selecting** chooses what a circled area does first, and with which service. **Overlay and results** holds **Read the screen in advance** and **Results in Quesel's own layout**.
+- **Model updates** appears when an older version left models: it downloads newer ones or removes those nothing uses. After an update from 0.1.3 or earlier, the old text recognition (Classic) stays in use until Quesel OCR is downloaded here.
+- The search button of the settings finds settings, their choices, services, languages and models.
+
 ## Activation
-- No launcher screen, with the settings app as the launcher entry; captures start from a screen-edge trigger, floating bubble, Quick Settings tile or assistant gesture; **Setup** shows **Turn on Quesel** or **Ready**; the accessibility service is needed for triggers, bubble, tiles, long screenshots, live translation and pins, while the assistant gesture uses Android's screenshot.
+- No launcher screen, with the settings app as the launcher entry; captures start from a screen-edge trigger, floating bubble, Quick Settings tile or assistant gesture; the accessibility service is needed for triggers, bubble, tiles, long screenshots, live translation and pins, while the assistant gesture uses Android's screenshot.
 ### Screen-edge triggers
 - A strip on any edge; each trigger has its own edge, gesture, size, position and start mode; **Add a trigger** asks for the edge and adds **Trigger 1**, **Trigger 2**, and so on.
 
@@ -83,7 +92,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **When activated** | Select (circle to search), Select text, Translate screen | Select (circle to search) |
 | **Text / Translate switch** | on, off | off |
 | **On device / Online switch** | on, off | off |
-| **After selecting a region** | Read the text, Read and translate the text, Search the image, Nothing (choose an action) | Read the text |
+| **After selecting a region** | Read the text, Read and translate the text, Search the web for the text, Search the image, Ask AI about the image, Nothing (choose an action) | Read the text |
 | **Screen button in the search bar** | Search the screen image, Transcribe the screen, Translate the screen, Ask an AI chat about the screen | Search the screen image |
 | **Action order** | drag to reorder the five actions | Search image, AI chat, Read text, Translate, Search text |
 | **Panel style** | Bottom panel, Floating bar | Floating bar |
@@ -176,7 +185,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 - The filter changes only the frozen screen; text recognition, codes, saving and searches use the original pixels; **Glow colours** shows for Colour glow, the three colour rows for Custom and the single rows for their own filter; **Filter strength** and **Grain** are hidden for None, and **Grain** adds film grain.
 
 ## Text recognition and on-device models
-- Text recognition (experimental): on-device PP-OCRv5 and PP-OCRv6; each enabled script recognizer reads the lines and the most confident reading per line wins; scripts can be mixed without choosing a language.
+- Quesel OCR reads on the device. It finds out which script each line is in, reads slanted text and text in photos, and scripts can be mixed without choosing a language. **Classic**, the earlier engine, can still be chosen.
 - **Use the apps' own text** supplies available text and OCR reads the rest, including text in pictures; long screenshots are always read on device.
 - The online path uses Google Cloud Vision when the **On device / Online switch** is on, visible and a Google Cloud API key with Vision is set; it uploads a JPEG of the whole screen or selection, longest side 1600 px and quality 90, and never a long screenshot.
 
@@ -184,14 +193,19 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 ### Text recognition page
 | Setting | Choices | Default |
 |---|---|---|
+| **On-device text engine** | Quesel OCR, Classic | Quesel OCR (Classic after an update from 0.1.3 or earlier) |
 | **Text recognition speed** | Fast, Balanced, Accurate | Balanced |
-| **Scripts to recognize** | Latin script: English, Polish, German, French, Spanish, Italian, Czech, Turkish, … (32 languages); Chinese, Japanese + English; Cyrillic: Russian, Ukrainian, Belarusian + English; Korean + English; Arabic, Persian, Urdu; Greek + English; Thai + English; Hindi, Marathi, Nepali (Devanagari) (multi-select) | Latin script |
+| **Scripts and extras** (Quesel OCR) | text in photos; text seen at an angle; Arabic, Persian, Urdu and Kurdish; Armenian; Bengali and Assamese; Cyrillic; Hindi, Marathi and Nepali; Amharic and Tigrinya; Georgian; Greek; Gujarati; Punjabi; Hebrew; Kannada; Khmer; Korean; Lao; Malayalam; Burmese; Odia; Sinhala; Tamil; Telugu; Thai; Tibetan | everything but text seen at an angle |
+| **Scripts to recognize** (Classic) | Latin script: English, Polish, German, French, Spanish, Italian, Czech, Turkish, … (32 languages); Chinese, Japanese + English; Cyrillic: Russian, Ukrainian, Belarusian + English; Korean + English; Arabic, Persian, Urdu; Greek + English; Thai + English; Hindi, Marathi, Nepali (Devanagari) (multi-select) | Latin script |
 
-- **Fast**: PP-OCRv6 tiny, about three times faster than Balanced with about twice the errors, no Japanese; **Balanced**: PP-OCRv5 mobile and the script recognizers (default); **Accurate**: PP-OCRv5 detection with the PP-OCRv6 small recognizer, most accurate, 1.2–1.4 times slower than Balanced, covers Japanese.
+- With Quesel OCR, **Fast** reads every line once, **Balanced** uses the larger detector on photos and reads uncertain lines again, and **Accurate** reads every line twice.
+- Latin, Chinese and Japanese belong to the set itself. **Scripts and extras** shows the size of each part; **Apply** downloads what was ticked and deletes what was unticked. When a page needs a script that is missing, the overlay offers it.
+- With Classic, **Fast**: PP-OCRv6 tiny, about three times faster than Balanced with about twice the errors, no Japanese; **Balanced**: PP-OCRv5 mobile and the script recognizers (default); **Accurate**: PP-OCRv5 detection with the PP-OCRv6 small recognizer, most accurate, 1.2–1.4 times slower than Balanced, covers Japanese.
 - **Scripts to recognize** enables the PP-OCRv5 packs; each script needs its pack; offered packs are Latin (32 languages), Chinese, Japanese + English, Cyrillic (Russian, Ukrainian, Belarusian) + English, Korean + English, Arabic, Persian, Urdu, Greek + English, Thai + English, and Hindi, Marathi, Nepali (Devanagari).
 - Rows list each script pack, the PP-OCRv6 speed models (tiny detection, tiny Latin and Chinese, small Latin and Chinese) and the PP-OCRv5 mobile detection model, with installed state, size and download or remove; downloads start only on tap, can be cancelled and resume, and files are checked against pinned SHA-256 hashes in app-private storage.
 ### Translation models
-- **Translation languages** lists the Firefox Translations (Bergamot) packs: 114 pairs covering 57 languages to and from English, other pairs through English, installed first; each row downloads or removes a pair and the page shows installed count and size; **Any language → English (Opus-MT)** adds, for languages without a Firefox Translations model, a downloadable ONNX Runtime engine from Maven Central and a multilingual Opus-MT model, SHA-256 verified and used only for these models.
+- **Translation languages** lists the Firefox Translations (Bergamot) packs: 114 pairs covering 57 languages to and from English, other pairs through English, installed first; each row downloads or removes a pair and the page shows installed count and size; **Any language → English (Opus-MT)** adds a downloadable ONNX Runtime engine from Maven Central and a multilingual Opus-MT model, SHA-256 verified. It is used for languages without a model of their own.
+- When a language on the screen has no model yet, the overlay and Live Translate offer it: the language's own model, or the one for many languages (one download, slower and less accurate; not for Korean, Slovak, Tagalog, Persian and Uyghur, which it does not know well enough).
 
 | Setting | Choices | Default |
 |---|---|---|
@@ -279,6 +293,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 
 - **Translate into** is the settings list; the overlay picker offers installed or catalogued Firefox packs for the local engine and the platform language list for cloud engines; **On device** uses Firefox models plus Opus-MT for uncovered languages.
 - **Translator** is tried first and **Translator fallback** when it fails, with None disabling fallback; picking one under **Translate with** uses that engine for the current text without the configured fallback.
+- **Offer a missing language for** (**Live translate**, 8 seconds by default) is how long the download stays in the live translation bar after the language has left the screen.
 ### Online translators
 | Setting | Choices | Default |
 |---|---|---|

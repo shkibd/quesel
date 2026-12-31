@@ -104,4 +104,32 @@ class ParagraphsTest {
         val lines = listOf(span("UPRAWNIENIA", 0f, 100f, 400f), span("NA WÓZEK WIDŁOWY", 50f, 0f, 500f))
         assertEquals("UPRAWNIENIA NA WÓZEK WIDŁOWY", Paragraphs.paragraph(lines))
     }
+
+    @Test
+    fun aWrappedJapaneseSentenceIsJoinedWithoutSpaces() {
+        val two = listOf(at("画面の上部からクイック設定に「色補正」を追加する", 0f, 480f), at("こともできます", 30f, 140f))
+        assertEquals("画面の上部からクイック設定に「色補正」を追加することもできます", Paragraphs.paragraph(two))
+        val foreign = listOf(at("このアプリは", 0f, 126f), at("Android", 30f, 70f), at("で使えます。", 60f, 120f))
+        assertEquals("このアプリはAndroidで使えます。", Paragraphs.paragraph(foreign))
+    }
+
+    @Test
+    fun aListInJapaneseKeepsOneItemPerLine() {
+        val menu = listOf(at("ネットワークとインターネット", 0f, 280f), at("音", 30f, 20f), at("ディスプレイ", 60f, 120f), at("壁紙", 90f, 40f))
+        assertEquals("ネットワークとインターネット\n音\nディスプレイ\n壁紙", Paragraphs.paragraph(menu))
+        assertEquals("画面\n音", Paragraphs.paragraph(listOf(at("画面", 0f, 40f), at("音", 30f, 20f))))
+    }
+
+    @Test
+    fun aJapaneseSentenceThatEndedEarlyKeepsItsBreak() {
+        val lines = listOf(at("保存しました。", 0f, 140f), at("この操作を取り消すことはできません。", 30f, 360f))
+        assertEquals("保存しました。\nこの操作を取り消すことはできません。", Paragraphs.paragraph(lines))
+    }
+
+    @Test
+    fun koreanKeepsItsSpacesAndThaiHasNone() {
+        assertEquals("화면 설정을 변경합니다", Paragraphs.paragraph(listOf(at("화면 설정을", 0f, 110f), at("변경합니다", 30f, 100f))))
+        assertEquals("การตั้งค่าหน้าจอ", Paragraphs.paragraph(listOf(at("การตั้งค่า", 0f, 100f), at("หน้าจอ", 30f, 100f))))
+        assertEquals("เปิด Android", Paragraphs.paragraph(listOf(at("เปิด", 0f, 80f), at("Android", 30f, 70f))))
+    }
 }

@@ -47,8 +47,8 @@ against their SHA-256 before use.
 | Quesel OCR models: script and page language classifiers (`script_cls_*`, `lang_route_v3`) | Apache-2.0 | Trained by us on Tatoeba (CC BY 2.0 FR) and HPLT 2.0 (CC0 1.0) text drawn with OFL-1.1 and Apache-2.0 fonts over Open Images photos (CC BY 2.0), and Wikipedia word counts |
 | Quesel OCR models: word tables (`lex_*`, `word_table_v1`) | CC0-1.0 | Word counts from HPLT 2.0 (CC0 1.0) |
 | Firefox Translations models (Mozilla) | MPL-2.0 | Firefox's own model CDN |
-| Opus-MT multilingual → English (Helsinki-NLP) | CC-BY 4.0 | ONNX export by Xenova on Hugging Face |
-| ONNX Runtime native library (Microsoft) | MIT | The official Maven Central AAR; only needed for the Opus-MT fallback |
+| Opus-MT multilingual → English (Helsinki-NLP) | Apache-2.0 on its model card (`Helsinki-NLP/opus-mt-mul-en`); the OPUS-MT project states CC-BY 4.0 | ONNX export by Xenova on Hugging Face |
+| ONNX Runtime native library (Microsoft) | MIT | The official Maven Central AAR; only needed for the Opus-MT model |
 
 The `.param` files in `app/src/main/assets/ncnn-lat/` are rewrites of the PP-OCRv5 detector and
 recognizer graphs (Apache-2.0) that use the fused activation from the ncnn patches. The

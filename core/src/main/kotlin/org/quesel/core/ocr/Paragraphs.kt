@@ -6,7 +6,8 @@ import kotlin.math.max
  * Joins wrapped OCR lines into the sentence stream a translator sees. A wrapped line continues
  * its sentence after a space; a line that ended by choice keeps its line break, so a list, a menu
  * or a table column is translated item by item instead of as one run-on sentence ("Silesian
- * Małopolska" for two voivodeships).
+ * Małopolska" for two voivodeships). Scripts written without spaces are joined without one, and
+ * their lines are not counted in words: a whole row would be a single one.
  */
 object Paragraphs {
     fun paragraph(lines: List<TextLine>): String {
@@ -20,7 +21,8 @@ object Paragraphs {
         for (i in 1 until kept.size) {
             val t = kept[i].text.trim()
             if (sb.endsWith("-") && t.firstOrNull()?.isLowerCase() == true) sb.setLength(sb.length - 1)
-            else sb.append(if (list || endedByChoice(kept[i - 1], bounds[i - 1], kept[i], bounds[i], right - left)) '\n' else ' ')
+            else if (list || endedByChoice(kept[i - 1], bounds[i - 1], kept[i], bounds[i], right - left)) sb.append('\n')
+            else if (!Unspaced.between(sb, t)) sb.append(' ')
             sb.append(t)
         }
         return sb.toString()
@@ -37,8 +39,10 @@ object Paragraphs {
         val words = lines.map { l -> l.text.trim().split(SPACE).count { it.isNotEmpty() } }.sorted()
         val height = bounds.map { it[3] - it[1] }.sorted()[bounds.size / 2]
         if (bounds.any { it[0] - left > max(8f, 0.5f * height) }) return false
-        val short = bounds.count { it[2] < left + SHORT_LINE * (right - left) }
-        return words.last() <= 2 && short * 2 >= lines.size
+        // Chinese and Japanese wrap at any character, so every row of a sentence but its last is full.
+        val rows = if (lines.any { l -> l.text.count(Unspaced::cjk) > SHORT_ITEM }) bounds.dropLast(1) else bounds
+        val short = rows.count { it[2] < left + SHORT_LINE * (right - left) }
+        return words.last() <= 2 && short * 2 >= rows.size
     }
 
     /**
@@ -59,13 +63,15 @@ object Paragraphs {
     /** Whether the first word of [next] would have fit after [prev] within [width]: the line did not have to end there. */
     internal fun hadRoom(prev: TextLine, pb: FloatArray, next: TextLine, nb: FloatArray, width: Float): Boolean {
         val n = next.text.trim()
-        val firstWord = n.substringBefore(' ')
+        val firstWord = if (n.firstOrNull()?.let(Unspaced::cjk) == true) n.take(2) else n.substringBefore(' ')
         val wordWidth = (nb[2] - nb[0]) * (firstWord.length + 1) / n.length.coerceAtLeast(1)
         return pb[2] - pb[0] + wordWidth + 0.5f * (pb[3] - pb[1]) < width
     }
 
     private val SPACE = Regex("\\s+")
-    private const val SENTENCE_END = ".!?:;…"
+    private const val SENTENCE_END = ".!?:;…。！？"
     /** A list item's line ends before this share of the block's width. */
     private const val SHORT_LINE = 0.75f
+    /** Up to so many Chinese or Japanese characters a line may be a menu entry however full it is. */
+    private const val SHORT_ITEM = 6
 }
