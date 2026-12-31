@@ -9,6 +9,7 @@ import org.quesel.core.geom.Weights
 import org.quesel.core.geom.bilinear
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.Quad
+import org.quesel.core.ocr.RightToLeft
 import org.quesel.core.ocr.TextLine
 import org.quesel.core.settings.OcrSpeed
 
@@ -112,8 +113,8 @@ object QueselOcrBridge {
     /**
      * Converts an engine result to the app's line type in the caller's coordinates. [skip] is
      * the overlay's "the app already has this text" rule: the Classic pipeline drops detected
-     * boxes before recognition, while Quesel OCR reads the whole image in one native call and cannot
-     * skip boxes beforehand, so the same predicate filters its converted lines afterwards.
+     * boxes before recognition, while Quesel OCR reads the whole image in one native call that has
+     * usually begun before the app's text arrives, so the predicate filters its lines afterwards.
      */
     fun convert(result: QueselOcrResult, scale: Scaled, skip: ((Quad) -> Boolean)? = null): List<TextLine> {
         val out = ArrayList<TextLine>(result.lines.size)
@@ -149,7 +150,9 @@ object QueselOcrBridge {
     fun charPositions(line: QueselOcrLine, quad: Quad): FloatArray {
         val text = line.text
         if (text.isEmpty()) return FloatArray(0)
+        val rtl = RightToLeft.line(text)
         val pos = FloatArray(text.length) { (it + 0.5f) / text.length }
+        if (rtl) pos.reverse()
         if (line.words.isEmpty()) return pos
         // Measured along the text: across the page, the words of a slanted line overlap.
         val slant = quad.turned()?.angle ?: 0f
@@ -157,23 +160,28 @@ object QueselOcrBridge {
         val left = b[0]
         val width = b[2] - b[0]
         if (width <= 0f) return pos
+        // The words come from left to right as on the picture; the first word of a Hebrew or Arabic text is the last one there.
         var search = 0
-        for (word in line.words) {
+        for (word in if (rtl) line.words.asReversed() else line.words) {
             if (word.text.isEmpty()) continue
+            // The words of a foreign phrase keep their own order: each is looked for from the last Hebrew or Arabic one.
             val at = text.indexOf(word.text, search)
             if (at < 0) continue
             val len = word.text.length
-            search = at + len
+            val back = rtl && word.text.any(RightToLeft::letter)
+            if (!rtl || back) search = at + len
             val w = word.quad.boundsIn(slant)
             val a = ((w[0] - left) / width).coerceIn(0f, 1f)
             val c = ((w[2] - left) / width).coerceIn(0f, 1f)
             val lo = min(a, c)
             val hi = max(a, c)
-            for (k in 0 until len) pos[at + k] = lo + (k + 0.5f) / len * (hi - lo)
+            for (k in 0 until len) pos[at + k] = if (back) hi - (k + 0.5f) / len * (hi - lo) else lo + (k + 0.5f) / len * (hi - lo)
+            if (rtl) continue
             // Put a shared space halfway between the adjacent word boxes.
             if (at > 0 && text[at - 1] == ' ') pos[at - 1] = (pos[at - 1] + lo) / 2f
             if (search < text.length && text[search] == ' ') pos[search] = hi
         }
+        if (rtl) for (k in 1 until text.lastIndex) if (text[k] == ' ') pos[k] = (pos[k - 1] + pos[k + 1]) / 2f
         return pos
     }
 }

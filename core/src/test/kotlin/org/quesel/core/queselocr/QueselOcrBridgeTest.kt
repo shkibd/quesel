@@ -7,6 +7,8 @@ import org.junit.Test
 import org.quesel.core.geom.Quad
 import org.quesel.core.ocr.ArgbImage
 import org.quesel.core.ocr.OcrTextWords
+import org.quesel.core.ocr.TextLine
+import org.quesel.core.ocr.TextRows
 import org.quesel.core.settings.OcrSpeed
 
 class QueselOcrBridgeTest {
@@ -135,6 +137,29 @@ class QueselOcrBridgeTest {
         val pos = QueselOcrBridge.charPositions(line, line.quad)
         val want = floatArrayOf(0.1f, 0.3f, 0.5f, 0.7f, 0.9f)
         for (i in want.indices) assertEquals("character $i", want[i], pos[i], 0.001f)
+    }
+
+    /** The words of [text], each found where the engine saw it: [seen] from left to right, as shares of a 1000 px line. */
+    private fun rightToLeft(text: String, vararg seen: Triple<String, Float, Float>) {
+        fun piece(a: Float, b: Float) = quad(a * 1000, 0f, b * 1000, 40f)
+        val line = QueselOcrLine(text, piece(0f, 1f), 0.9f, seen.map { (w, a, b) -> QueselOcrWord(w, piece(a, b), 0.9f) })
+        val read = TextLine(text, line.quad, 0.9f, QueselOcrBridge.charPositions(line, line.quad))
+        for (words in listOf(OcrTextWords.words(listOf(read)).map { Triple(it.text, it.left, it.right) },
+            TextRows.words(read).map { w -> w.quad.bounds().let { Triple(w.text, it[0], it[2]) } })) {
+            assertEquals(text.split(' '), words.map { it.first })
+            for ((word, left, right) in words) {
+                val (_, a, b) = seen.first { it.first == word }
+                assertEquals("$word starts", a * 1000, left, 50f); assertEquals("$word ends", b * 1000, right, 50f)
+            }
+        }
+    }
+
+    @Test
+    fun wordsOfHebrewAndArabicLinesAreWhereTheyWereSeen() {
+        rightToLeft("הגדרות ופרטיות", Triple("ופרטיות", 0f, 0.5f), Triple("הגדרות", 0.55f, 1f))
+        rightToLeft("تنظیمات و حریم خصوصی", Triple("خصوصی", 0f, 0.28f), Triple("حریم", 0.31f, 0.52f), Triple("و", 0.56f, 0.6f), Triple("تنظیمات", 0.64f, 1f))
+        // The foreign name keeps its own order inside the line.
+        rightToLeft("פתח את Google Maps עכשיו", Triple("עכשיו", 0f, 0.2f), Triple("Google", 0.24f, 0.5f), Triple("Maps", 0.53f, 0.7f), Triple("את", 0.74f, 0.82f), Triple("פתח", 0.86f, 1f))
     }
 
     /** A 200 x 40 line with two words, read at [deg] degrees, in a box whose corners start at the page's top left. */

@@ -27,14 +27,15 @@ object OcrTextWords {
             val b = line.quad.bounds(); val l = b[0] + dx; val t = b[1] + dy; val w = b[2] - b[0]; val h = b[3] - b[1]
             val slant = line.quad.turned()?.let { TurnedBox(it.cx + dx, it.cy + dy, it.width, it.height, it.angle) }
             val txt = line.text; var i = 0
+            val rtl = line.charPos.size == txt.length && RightToLeft.line(txt)
             while (i < txt.length) {
                 if (txt[i] == ' ') { i++; continue }
                 var j = i; while (j < txt.length && txt[j] != ' ') j++
                 val pos = line.charPos; val n = txt.length
                 val exact = pos.size == n
                 // Word edges sit at the CTC positions of the surrounding spaces (or line ends).
-                val left = if (i == 0) 0f else if (exact) pos[i - 1] else i / n.toFloat()
-                val right = if (j >= n) 1f else if (exact) pos[j] else j / n.toFloat()
+                val (left, right) = if (rtl && j - i < n) RightToLeft.span(pos, i, j - 1) else
+                    (if (i == 0) 0f else if (exact) pos[i - 1] else i / n.toFloat()) to (if (j >= n) 1f else if (exact) pos[j] else j / n.toFloat())
                 val turned = slant?.part(left, right)
                 // A word that is the whole line keeps the line's own bounds.
                 val box = turned?.takeIf { left > 0f || right < 1f }?.bounds()

@@ -105,9 +105,9 @@ object TextFit {
      */
     fun place(text: String, l: Float, t: Float, r: Float, b: Float, img: ArgbImage, measure: (String) -> Float): List<TextLine>? {
         val clean = text.trim()
-        val rtl = clean.any(::isRtl)
+        val rtl = clean.any(RightToLeft::letter)
         // Which way the words of a row run is only certain when they all run the same way.
-        if (clean.isEmpty() || rtl && clean.any { it.isLetterOrDigit() && !isRtl(it) }) return null
+        if (clean.isEmpty() || rtl && clean.any { it.isLetterOrDigit() && !RightToLeft.letter(it) }) return null
         val ink = Ink.of(img, l, t, r, b)?.takeIf { it.plain } ?: return null
         val bands = ink.bands()
         if (bands.isEmpty()) return null
@@ -266,5 +266,4 @@ object TextFit {
         return TextLine(row.text, Quad(floatArrayOf(l, r, r, l), floatArrayOf(top, top, bottom, bottom)), 1f, pos)
     }
 
-    private fun isRtl(c: Char) = Character.getDirectionality(c).let { it == Character.DIRECTIONALITY_RIGHT_TO_LEFT || it == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC }
 }

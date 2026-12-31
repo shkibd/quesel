@@ -58,7 +58,8 @@ object TextRows {
         fun x(f: Float, a: Int, b: Int) = q.xs[a] + (q.xs[b] - q.xs[a]) * f
         fun y(f: Float, a: Int, b: Int) = q.ys[a] + (q.ys[b] - q.ys[a]) * f
         for (m in WORD.findAll(text)) {
-            val l = (at[m.range.first] - half).coerceIn(0f, 1f); val r = (at[m.range.last] + half).coerceIn(0f, 1f)
+            val a = at[m.range.first]; val z = at[m.range.last] // the other way round in Hebrew or Arabic
+            val l = (min(a, z) - half).coerceIn(0f, 1f); val r = (max(a, z) + half).coerceIn(0f, 1f)
             if (r <= l) continue
             out += TextLine(m.value, Quad(floatArrayOf(x(l, 0, 1), x(r, 0, 1), x(r, 3, 2), x(l, 3, 2)),
                 floatArrayOf(y(l, 0, 1), y(r, 0, 1), y(r, 3, 2), y(l, 3, 2))), line.confidence, FloatArray(0))
