@@ -38,7 +38,7 @@ internal class SetupOffer(val id: String, val title: String, val size: Long, val
             }
             val wanted = QueselOcrDownload.wanted
             // What is here already needs no row, unless it is a script of this phone.
-            val shown = wanted.filterNot { QueselOcrDownload.id(it) in installed } + QueselOcrPart.suggested(phoneLanguages())
+            val shown = wanted.filterNot { QueselOcrDownload.id(it) in installed } + QueselOcrDownload.suggested
             val parts = QueselOcrPart.entries.filter { everyScript || !it.isScript || it in shown }
             return (listOf(null) + parts).map {
                 SetupOffer(QueselOcrDownload.id(it), OcrParts.title(c, it), QueselOcrDownload.missingSize(it), Group.TEXT, it == null || it in wanted)

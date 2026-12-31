@@ -117,6 +117,13 @@ class QueselOcrDownloadTest {
         assertEquals(QueselOcrPart.suggested(phoneLanguages()), QueselOcrDownload.wanted)
     }
 
+    @Test fun theScriptsClassicReadComeAlong() {
+        Prefs.put("ocr_scripts", setOf("latin", "cyrillic", "cjk"))
+        assertEquals(QueselOcrPart.suggested(phoneLanguages()) + QueselOcrPart.CYRILLIC, QueselOcrDownload.wanted)
+        QueselOcrDownload.want(emptySet())
+        assertEquals("a choice made since stays", emptySet<QueselOcrPart>(), QueselOcrDownload.wanted)
+    }
+
     @Test fun droppingAPartRemovesItsFilesWithoutADownload() {
         store(setOf(QueselOcrPart.GREEK, QueselOcrPart.THAI))
         QueselOcrDownload.want(setOf(QueselOcrPart.GREEK))
