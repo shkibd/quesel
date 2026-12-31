@@ -122,7 +122,7 @@ object Prefs {
     fun migrate(fresh: Boolean = sp.all.isEmpty()) {
         // Quesel OCR is the engine new installs start with. An older install that never chose keeps
         // Classic, whose models it has. Written down at once, so that the two stay apart later.
-        if (!sp.contains("ocr_engine")) put("ocr_engine", (if (fresh) org.quesel.core.settings.OcrEngine.QUESEL_OCR else org.quesel.core.settings.OcrEngine.CLASSIC).wire)
+        if (!sp.contains("ocr_engine")) { if (!fresh) org.quesel.capture.Triggers.keepVisible(); put("ocr_engine", (if (fresh) org.quesel.core.settings.OcrEngine.QUESEL_OCR else org.quesel.core.settings.OcrEngine.CLASSIC).wire) }
         // Older imports could copy secret_* keys into the default preferences as plaintext.
         val plaintextSecrets = sp.all.keys.filter { it.startsWith("secret_") }
         if (plaintextSecrets.isNotEmpty()) sp.edit().also { e -> plaintextSecrets.forEach(e::remove) }.apply()

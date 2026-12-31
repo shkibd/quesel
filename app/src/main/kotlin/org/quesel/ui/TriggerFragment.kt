@@ -69,7 +69,7 @@ class TriggerFragment : M3PreferenceFragment() {
         val hold = SliderPreference(ctx, 150, 1500, 50, ctx.getString(R.string.set_unit_ms)).add("hold", ctx.getString(R.string.set_hold_duration), 450)
         val open = list("open", ctx.getString(R.string.set_open_overlay), TriggerOpen.HOLD.wire, resources.getStringArray(R.array.edge_open_names),
             TriggerOpen.entries.map { it.wire }.toTypedArray())
-        androidx.preference.SwitchPreferenceCompat(ctx).add("visible", ctx.getString(R.string.set_show_strip), true, ctx.getString(R.string.set_show_strip_summary))
+        androidx.preference.SwitchPreferenceCompat(ctx).add("visible", ctx.getString(R.string.set_show_strip), org.quesel.capture.Triggers.VISIBLE, ctx.getString(R.string.set_show_strip_summary))
         androidx.preference.SwitchPreferenceCompat(ctx).add("passthrough", ctx.getString(R.string.set_passthrough), true,
             ctx.getString(R.string.set_passthrough_summary))
         androidx.preference.SwitchPreferenceCompat(ctx).add("haptic", ctx.getString(R.string.set_haptic_feedback), true)

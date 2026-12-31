@@ -35,7 +35,7 @@ class Trigger(val id: String) {
     /** Offset along the edge from its centre, % of the edge (right / down positive). */
     val offsetPct get() = i("offset", 0)
     val holdMs get() = i("hold", 450)
-    val visible get() = b("visible", true)
+    val visible get() = b("visible", Triggers.VISIBLE)
     val passthrough get() = b("passthrough", true)
     val haptic get() = b("haptic", true)
     /** Hold gesture: open at the threshold ("hold") or when the finger is lifted ("release"); unknown opens on release. */
@@ -55,6 +55,8 @@ class Trigger(val id: String) {
 
 object Triggers {
     const val KEY = "triggers"
+    /** Whether a new trigger's strip can be seen; it was until 0.1.3. */
+    const val VISIBLE = false
 
     val ids: List<String> get() = TriggerIds.parse(Prefs.sp.getString(KEY, null))
     val all: List<Trigger> get() = ids.map { Trigger(it) }
@@ -66,6 +68,9 @@ object Triggers {
         Prefs.sp.edit().putString(t.key("edge"), edge.wire).putString(KEY, TriggerIds.join(ids + id)).apply()
         return t
     }
+
+    /** For an update from a version whose strips could be seen by default: those that are there stay so. */
+    fun keepVisible() = all.map { it.key("visible") }.filter { !Prefs.sp.contains(it) }.forEach { Prefs.put(it, true) }
 
     fun remove(id: String) {
         val e = Prefs.sp.edit()

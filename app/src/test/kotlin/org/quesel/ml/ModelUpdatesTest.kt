@@ -9,6 +9,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.quesel.Prefs
+import org.quesel.capture.Triggers
 import org.quesel.core.queselocr.QueselOcrRelease
 import org.quesel.core.settings.OcrEngine
 import org.quesel.ui.SetupNews
@@ -33,6 +34,17 @@ class ModelUpdatesTest {
     private fun install(id: String) = checkNotNull(Models.pack(id)).files.forEach { store(id, it.name, it.sha256) }
 
     private fun found(): List<Pair<String, ModelUpdates.Kind>> { Models.invalidate(); return ModelUpdates.find().map { it.ids.joinToString() to it.kind } }
+
+    @Test fun aTriggerStripIsHiddenAtFirstAndStaysVisibleAfterAnUpdate() {
+        Prefs.migrate(fresh = true); Triggers.migrate()
+        assertFalse("a new install", Triggers.all.single().visible)
+        Prefs.sp.edit().clear().putString(Triggers.KEY, "1,2").putBoolean("trig_2_visible", false).commit()
+        Prefs.migrate()
+        assertEquals("an update keeps what was seen and what was hidden", listOf(true, false), Triggers.all.map { it.visible })
+        assertFalse("one added later", Triggers.add().visible)
+        Prefs.sp.edit().remove("trig_1_visible").commit(); Prefs.migrate()
+        assertFalse("only the first start after the update writes it down", Triggers.all.first().visible)
+    }
 
     @Test fun anUpdateKeepsTheSettingsPointsToQuickSetupAndOffersTheNewTextRecognition() {
         Prefs.sp.edit().putBoolean("pre_read", false).putString("ocr_engine", OcrEngine.CLASSIC.wire).commit()

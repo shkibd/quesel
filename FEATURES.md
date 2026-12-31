@@ -42,7 +42,7 @@ Quesel freezes the screen to select, read, translate, scan or search anything on
 | **Offset from the centre (of the edge)** | -50–50% | 0% |
 | **Hold duration** | 150–1500 ms, steps of 50 ms | 450 ms |
 | **Open the overlay** | As soon as the hold is recognised, When the finger is lifted | As soon as the hold is recognised |
-| **Show the strip** | on, off | on |
+| **Show the strip** | on, off | off (stays on after an update from 0.1.3 or earlier) |
 | **Pass short taps through** | on, off | on |
 | **Haptic feedback** | on, off | on |
 | **Remove this trigger** | action | — |
