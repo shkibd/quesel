@@ -1,13 +1,9 @@
 package org.quesel.ui
 
-import android.app.role.RoleManager
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
-import android.icu.text.ListFormatter
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.text.format.Formatter
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
@@ -19,14 +15,7 @@ import org.quesel.ml.Models
 import org.quesel.ml.LocalOcr
 import org.quesel.Prefs
 import org.quesel.R
-import org.quesel.core.capture.ReadyHint
-import org.quesel.core.capture.ReadyTrigger
 import org.quesel.capture.SystemBubble
-import org.quesel.capture.A11yState
-import org.quesel.capture.Triggers
-import org.quesel.capture.accessibilityState
-import org.quesel.core.capture.TriggerEdge
-import org.quesel.core.capture.TriggerGesture
 import org.quesel.core.settings.BubbleStyle
 import org.quesel.core.settings.CaptureFilter
 import org.quesel.core.settings.CapturePalette
@@ -154,80 +143,30 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
     }
 
     /**
-     * The two top rows. The first opens the quick setup: it asks for it while Quesel cannot work yet
-     * (the service off, or no text recognition), and has a dot while the page holds choices the
-     * user has not seen. The second tells the state of the service and opens the accessibility
-     * settings, where turning a service Android stopped off and on restarts it.
+     * The top row opens the quick setup. It asks for it while Quesel cannot work (the service off or
+     * stopped, or no text recognition), and has a dot while the page holds choices the user has
+     * not seen.
      */
-    private fun showStatus(c: Context, ocrMissing: Boolean) {
-        val pref = findPreference<Preference>("status") ?: return
-        val assistant = c.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
-        val state = accessibilityState(c)
-        val setup = state != A11yState.STOPPED && (ocrMissing || (state == A11yState.OFF && !assistant))
-        val newer = !setup && state != A11yState.STOPPED && updates > 0
-        // The instruction follows the strips that can actually fire, not a fixed bottom edge.
-        val ready = if (state == A11yState.RUNNING) ReadyHint.of(
-            Triggers.all.map { ReadyTrigger(it.enabled, it.edgeSide, it.gestureKind) },
-            bubble = Prefs.bubbleOn, assistant = assistant,
-        ) else null
-        findPreference<DotPreference>("quick_setup")?.run {
-            title = getString(if (setup) R.string.set_setup_needed else R.string.set_quick_setup)
-            summary = when {
-                setup && state == A11yState.OFF -> getString(R.string.set_setup_needed_hint)
-                setup -> getString(R.string.set_setup_models_hint)
-                newer -> resources.getQuantityString(R.plurals.set_n_updates, updates, updates)
-                else -> getString(R.string.set_quick_setup_summary)
-            }
-            dot = SetupNews.pending
+    private fun showSetup(c: Context, ocrMissing: Boolean) {
+        val row = findPreference<DotPreference>("quick_setup") ?: return
+        val service = ServiceStatus.of(c)
+        val setup = ocrMissing || !service.ready
+        row.title = getString(when {
+            service.stopped -> R.string.set_a11y_stopped
+            setup -> R.string.set_setup_needed
+            else -> R.string.set_quick_setup
+        })
+        row.summary = when {
+            service.stopped -> getString(R.string.set_a11y_stopped_summary)
+            !service.ready -> getString(R.string.set_setup_needed_hint)
+            setup -> getString(R.string.set_setup_models_hint)
+            updates > 0 -> resources.getQuantityString(R.plurals.set_n_updates, updates, updates)
+            else -> getString(R.string.set_quick_setup_summary)
         }
-        // While something is to be set up, the row above says what the service needs.
-        pref.isVisible = !setup
-        pref.title = getString(if (state == A11yState.STOPPED) R.string.set_a11y_stopped else R.string.set_ready)
-        pref.summary = buildString {
-            append(when {
-                state == A11yState.STOPPED -> getString(R.string.set_a11y_stopped_hint)
-                state == A11yState.RUNNING -> readyHint(c, ready ?: ReadyHint.None)
-                else -> getString(R.string.set_a11y_off_hint)
-            })
-            if (assistant && ready != ReadyHint.Assistant) append("\n" + getString(R.string.set_assistant_hint))
-        }
+        row.dot = SetupNews.pending
         // Opening the app is often what restarts a stopped service: look once more after the
         // moment it needs to connect, so the row does not keep a stale warning.
-        if (state == A11yState.STOPPED && !rechecked) { rechecked = true; view?.postDelayed(recheck, STOPPED_RECHECK_MS) }
-        pref.setOnPreferenceClickListener {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            true
-        }
-    }
-
-    /** The whole sentence for [hint]; the edges and the gesture are arguments of one resource. */
-    private fun readyHint(c: Context, hint: ReadyHint): String = when (hint) {
-        is ReadyHint.Gesture -> {
-            val action = c.getString(when (hint.gesture) {
-                TriggerGesture.HOLD -> R.string.set_ready_hold_action
-                TriggerGesture.DOUBLE -> R.string.set_ready_double_action
-                TriggerGesture.SWIPE -> R.string.set_ready_swipe_action
-            })
-            val edges = edgeNames(c, hint.edges)
-            c.getString(if (hint.edges.size == 1) R.string.set_ready_gesture_one else R.string.set_ready_gesture_edges, action, edges)
-        }
-        is ReadyHint.Mixed -> c.getString(
-            if (hint.edges.size == 1) R.string.set_ready_mixed_one else R.string.set_ready_mixed_edges,
-            edgeNames(c, hint.edges),
-        )
-        ReadyHint.Assistant -> c.getString(R.string.set_ready_assistant)
-        ReadyHint.Bubble -> c.getString(R.string.set_ready_bubble)
-        ReadyHint.None -> c.getString(R.string.set_ready_no_trigger)
-    }
-
-    private fun edgeNames(c: Context, edges: List<TriggerEdge>): String =
-        ListFormatter.getInstance().format(*edges.map { c.getString(edgeName(it)) }.toTypedArray())
-
-    private fun edgeName(edge: TriggerEdge): Int = when (edge) {
-        TriggerEdge.BOTTOM -> R.string.set_edge_name_bottom
-        TriggerEdge.TOP -> R.string.set_edge_name_top
-        TriggerEdge.LEFT -> R.string.set_edge_name_left
-        TriggerEdge.RIGHT -> R.string.set_edge_name_right
+        if (service.stopped && !rechecked) { rechecked = true; view?.postDelayed(recheck, ServiceStatus.RECHECK_MS) }
     }
 
     /** Only the start page needs a model directory walk. The search page alone shows host counts. */
@@ -254,7 +193,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
                     Formatter.formatShortFileSize(c, Prefs.sp.getLong("stat_received", 0)))
                 if (models != null) {
                     ocrMissing = !ready; updates = newer
-                    showStatus(c, ocrMissing)
+                    showSetup(c, ocrMissing)
                     models.summary = getString(R.string.set_models_summary, packs, Formatter.formatShortFileSize(c, used))
                 }
                 lists?.summary = summary ?: getString(R.string.set_blocklists_summary)
@@ -264,7 +203,7 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
 
     internal fun refresh() {
         val c = requireContext()
-        showStatus(c, ocrMissing)
+        showSetup(c, ocrMissing)
         findPreference<Preference>("edge_excluded")?.summary =
             Prefs.excludedApps.size.let { if (it == 0) getString(R.string.set_none) else resources.getQuantityString(R.plurals.set_n_apps, it, it) }
         refreshSummaries(c)
@@ -279,6 +218,3 @@ class SectionFragment : M3PreferenceFragment(), SharedPreferences.OnSharedPrefer
         }
     }
 }
-
-/** How long a service that Android restarts when the app opens takes to connect, with margin. */
-private const val STOPPED_RECHECK_MS = 1500L

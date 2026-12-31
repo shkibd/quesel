@@ -59,6 +59,7 @@
             <LinearLayout style="@style/Widget.Quesel.SetupCardBody">
 
                 <TextView
+                    android:id="@+id/service_title"
                     style="@style/Widget.Quesel.SetupCardTitle"
                     app:drawableStartCompat="@drawable/ic_touch"
                     android:text="@string/set_setup_service" />

@@ -19,8 +19,6 @@ import java.util.Locale
 import org.quesel.App
 import org.quesel.Prefs
 import org.quesel.R
-import org.quesel.capture.A11yState
-import org.quesel.capture.accessibilityState
 import org.quesel.core.ml.BatchProgress
 import org.quesel.core.settings.OcrEngine
 import org.quesel.ml.BergamotModel
@@ -51,6 +49,11 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
     private var news = false
     private var selection: SetupSelection? = null
     private var updates: ModelUpdatesCard? = null
+    /** Whether text can be read, from the last background look (none yet: assume so). */
+    private var ocrReady = true
+    /** One later look at a stopped service per visit. */
+    private var rechecked = false
+    private val recheck = Runnable { if (isAdded) showService() }
     /** Guards a background load against an older one finishing later. */
     private var loadGen = 0
 
@@ -92,7 +95,7 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         view.findViewById<MaterialButton>(R.id.ocr_more).setOnClickListener {
-            if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) { everyScript = true; reload() } else open(ModelsTextFragment())
+            if (Prefs.ocrEngine == OcrEngine.QUESEL_OCR) { everyScript = true; rows() } else open(ModelsTextFragment())
         }
         view.findViewById<MaterialButton>(R.id.mt_more).setOnClickListener { open(ModelsTranslationFragment()) }
         view.findViewById<MaterialButton>(R.id.setup_done).setOnClickListener { parentFragmentManager.popBackStack() }
@@ -142,29 +145,37 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         reload() // back from the system settings or a models page: either may have changed
     }
 
-    override fun onPause() { super.onPause(); Models.listeners -= listener }
+    override fun onPause() {
+        super.onPause()
+        Models.listeners -= listener
+        view?.removeCallbacks(recheck)
+        rechecked = false
+    }
 
     private fun showService() {
         val root = view ?: return
-        val state = accessibilityState(requireContext())
-        root.findViewById<TextView>(R.id.service_state).text = getString(when (state) {
-            A11yState.RUNNING -> R.string.set_a11y_on
-            A11yState.STOPPED -> R.string.set_a11y_stopped_hint
-            A11yState.OFF -> R.string.set_setup_service_off
-        })
-        root.findViewById<View>(R.id.service_button).visibility = if (state == A11yState.RUNNING) View.GONE else View.VISIBLE
+        val status = ServiceStatus.of(requireContext())
+        root.findViewById<TextView>(R.id.service_title).run {
+            // Without text recognition it opens, but is not ready for much.
+            val ready = status.ready && ocrReady
+            setText(when { status.stopped -> R.string.set_a11y_stopped; ready -> R.string.set_ready; else -> R.string.set_setup_service })
+            setCompoundDrawablesRelativeWithIntrinsicBounds(if (ready) R.drawable.ic_check else R.drawable.ic_touch, 0, 0, 0)
+        }
+        root.findViewById<TextView>(R.id.service_state).text = status.text(requireContext())
+        // Opening the app may restart a stopped service; look once more when it had the time.
+        if (status.stopped && !rechecked) { rechecked = true; root.postDelayed(recheck, ServiceStatus.RECHECK_MS) }
     }
 
     /** The install state is disk work: read it on the IO pool, then rebuild the rows. */
     private fun reload() {
         val my = ++loadGen
         val c = requireContext().applicationContext
-        val every = everyScript
         App.io.execute {
             val ids = Models.snapshotBlocking().installed
             val items = ModelUpdates.find()
-            val found = SetupOffer.find(c, ids, every)
-            App.ui { if (isAdded && view != null && my == loadGen) build(ids, items, found) }
+            val found = SetupOffer.find(c, ids)
+            val ready = LocalOcr.ready
+            App.ui { if (isAdded && view != null && my == loadGen) { ocrReady = ready; showService(); build(ids, items, found) } }
         }
     }
 
@@ -181,7 +192,6 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         val target = Prefs.targetLang
         root.findViewById<TextView>(R.id.ocr_detail).text = if (quesel) getString(R.string.set_setup_text_detail_quesel_ocr)
             else getString(R.string.set_setup_text_detail, size(downloadSize(listOf(LocalOcr.detector))))
-        root.findViewById<View>(R.id.ocr_more).visibility = if (quesel && everyScript) View.GONE else View.VISIBLE
         root.findViewById<TextView>(R.id.mt_detail).text = when {
             !BergamotModel.available -> getString(R.string.set_not_available_cpu, Models.abi ?: getString(R.string.set_unknown))
             target != "en" -> getString(R.string.set_setup_translation_detail, Locale.forLanguageTag(target).displayLanguage)
@@ -194,10 +204,20 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
 
     private fun rows() {
         val root = view ?: return
-        fill(root.findViewById(R.id.ocr_list), offers.filter { it.group == SetupOffer.Group.TEXT })
+        fill(root.findViewById(R.id.ocr_list), offers.filter { it.group == SetupOffer.Group.TEXT && (it.main || everyScript) })
         fill(root.findViewById(R.id.mt_list), offers.filter { it.group == SetupOffer.Group.TRANSLATION })
         fill(root.findViewById(R.id.extra_list), offers.filter { it.group == SetupOffer.Group.OBJECTS })
         showProgress()
+    }
+
+    /** The way to the whole list, with how many scripts are ticked in it. */
+    private fun scripts(root: View) {
+        val scripts = offers.filter { it.part?.isScript == true }
+        root.findViewById<MaterialButton>(R.id.ocr_more).run {
+            visibility = if (scripts.isNotEmpty() && everyScript) View.GONE else View.VISIBLE
+            text = if (scripts.isEmpty()) getString(R.string.set_setup_more_scripts)
+                else getString(R.string.set_setup_choose_scripts, scripts.count(::checked), scripts.size)
+        }
     }
 
     private fun fill(list: LinearLayout, items: List<SetupOffer>) {
@@ -262,6 +282,7 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
 
     private fun showProgress() {
         val root = view ?: return
+        scripts(root)
         val state = root.findViewById<TextView>(R.id.download_state)
         val bar = root.findViewById<LinearProgressIndicator>(R.id.download_progress)
         val button = root.findViewById<MaterialButton>(R.id.setup_download)
@@ -306,8 +327,7 @@ class QuickSetupFragment : Fragment(R.layout.fragment_quick_setup) {
         // The ticked scripts become the ones OCR reads; with none ticked the setting stays as it was.
         val scripts = ticked.mapNotNull { it.script }
         if (scripts.isNotEmpty()) Prefs.put("ocr_scripts", scripts.map { it.id }.toSet())
-        // The parts without a row here are kept.
-        if (QueselOcr.MODEL_DIR in missing) QueselOcrDownload.want(QueselOcrDownload.wanted - offers.mapNotNull { it.part }.toSet() + ticked.mapNotNull { it.part })
+        if (QueselOcr.MODEL_DIR in missing) QueselOcrDownload.want(ticked.mapNotNullTo(HashSet()) { it.part })
         start(missing.keys.toList())
     }
 

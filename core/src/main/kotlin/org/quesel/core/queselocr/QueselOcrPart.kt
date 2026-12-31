@@ -48,9 +48,12 @@ enum class QueselOcrPart(val id: String, val folders: List<String>, val language
         /** The known parts among [ids]; unknown ones are dropped. */
         fun known(ids: Iterable<String>): Set<QueselOcrPart> = ids.mapNotNullTo(LinkedHashSet(), ::of)
 
-        /** What to start with on a phone set to [languages]: photos, and the scripts of those languages. */
-        fun suggested(languages: Collection<String>): Set<QueselOcrPart> =
-            entries.filterTo(LinkedHashSet()) { p -> p == PHOTOS || languages.any { it in p.languages } }
+        /** The scripts [languages] are written in. */
+        fun of(languages: Collection<String>): Set<QueselOcrPart> =
+            entries.filterTo(LinkedHashSet()) { p -> languages.any { it in p.languages } }
+
+        /** What to start with: photos and every script. The user leaves out what they never meet. */
+        val suggested: Set<QueselOcrPart> = entries.filterTo(LinkedHashSet()) { it == PHOTOS || it.isScript }
 
         /**
          * The scripts to offer after a run that read lines with these [confidences]. The engine asks

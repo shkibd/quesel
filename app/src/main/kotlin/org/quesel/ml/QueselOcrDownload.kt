@@ -58,11 +58,8 @@ internal object QueselOcrDownload {
             want(QueselOcrPart.entries.toSet())
     }
 
-    /** The parts for the phone's languages and for the scripts Classic was set to read, so that moving on from it loses none. */
-    val suggested: Set<QueselOcrPart> get() = QueselOcrPart.suggested(phoneLanguages()) + QueselOcrPart.known(Prefs.ocrScriptSet.map { it.id })
-
-    /** The parts to have: the user's choice, and before one was made what is [suggested]. */
-    val wanted: Set<QueselOcrPart> get() = Prefs.ocrParts?.let(QueselOcrPart::known) ?: suggested
+    /** The parts to have: the user's choice, and before one was made the suggested ones. */
+    val wanted: Set<QueselOcrPart> get() = Prefs.ocrParts?.let(QueselOcrPart::known) ?: QueselOcrPart.suggested
 
     /** Takes effect with the next download. */
     fun want(parts: Set<QueselOcrPart>) = Prefs.put("ocr_parts", parts.mapTo(HashSet()) { it.id })
@@ -129,7 +126,7 @@ internal object QueselOcrDownload {
         if (!incoming.mkdirs() && !incoming.isDirectory) {
             throw IOException(App.instance.getString(R.string.set_quesel_ocr_folder_failed))
         }
-        if (Prefs.ocrParts == null) want(wanted) // a later change of the phone's language is no wish to download
+        if (Prefs.ocrParts == null) want(wanted) // what a later version suggests is no wish to download
         removeStale(root, release.files)
         var done = 0L
         val fetched = HashSet<String>()

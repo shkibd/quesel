@@ -17,17 +17,19 @@ import org.quesel.ml.phoneLanguages
 /** One model the quick setup page offers; [size] is what is still to be downloaded of it. */
 internal class SetupOffer(val id: String, val title: String, val size: Long, val group: Group, val suggested: Boolean,
                           /** The script a Classic model reads. */
-                          val script: Script? = null) {
+                          val script: Script? = null,
+                          /** Has its row at once; the others come with the whole list of scripts. */
+                          val main: Boolean = true) {
     enum class Group { TEXT, TRANSLATION, OBJECTS }
 
     val part: QueselOcrPart? = QueselOcrDownload.part(id)
 
     companion object {
-        /** The models for the languages of the phone; [everyScript] adds the scripts it is not set to. Not on the main thread. */
-        fun find(c: Context, installed: Set<String>, everyScript: Boolean): List<SetupOffer> =
-            text(c, installed, everyScript) + translation() + objects(c)
+        /** The models for the languages of the phone, and every script Quesel OCR reads. Not on the main thread. */
+        fun find(c: Context, installed: Set<String>): List<SetupOffer> =
+            text(c) + translation() + objects(c)
 
-        private fun text(c: Context, installed: Set<String>, everyScript: Boolean): List<SetupOffer> {
+        private fun text(c: Context): List<SetupOffer> {
             if (Prefs.ocrEngine != OcrEngine.QUESEL_OCR) {
                 val suggested = QuickSetup.scripts(phoneLanguages())
                 // Scripts already switched on elsewhere are shown too, so the page writes the whole choice.
@@ -37,11 +39,10 @@ internal class SetupOffer(val id: String, val title: String, val size: Long, val
                 }
             }
             val wanted = QueselOcrDownload.wanted
-            // What is here already needs no row, unless it is a script of this phone.
-            val shown = wanted.filterNot { QueselOcrDownload.id(it) in installed } + QueselOcrDownload.suggested
-            val parts = QueselOcrPart.entries.filter { everyScript || !it.isScript || it in shown }
-            return (listOf(null) + parts).map {
-                SetupOffer(QueselOcrDownload.id(it), OcrParts.title(c, it), QueselOcrDownload.missingSize(it), Group.TEXT, it == null || it in wanted)
+            val phone = QueselOcrPart.of(phoneLanguages())
+            return (listOf(null) + QueselOcrPart.entries).map {
+                SetupOffer(QueselOcrDownload.id(it), OcrParts.title(c, it), QueselOcrDownload.missingSize(it), Group.TEXT, it == null || it in wanted,
+                    main = it?.isScript != true || it in phone)
             }
         }
 

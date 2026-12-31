@@ -53,13 +53,14 @@ class QueselOcrReleaseTest {
         val base = r.archives(emptySet())
         assertEquals(base, r.archivesOf(null))
         for (d in QueselOcrBridge.REQUIRED_MODEL_DIRS + "v5_packs_ip/ocr-latin" + "v6_small_rec_fg") assertTrue(d, base.any { it.folder == "models/$d" })
-        assertTrue("a phone set to English needs well under half of it", r.archives(QueselOcrPart.suggested(listOf("en"))).sumOf { it.size } * 2 < r.archives.sumOf { it.size })
+        assertTrue("without the scripts it is well under half of that", r.archives(setOf(QueselOcrPart.PHOTOS)).sumOf { it.size } * 2 < r.archives.sumOf { it.size })
     }
 
     @Test
     fun thePartsFollowTheLanguagesOfThePhone() {
-        assertEquals(setOf(QueselOcrPart.PHOTOS), QueselOcrPart.suggested(listOf("en", "ja", "zh-Hant")))
-        assertEquals(setOf(QueselOcrPart.PHOTOS, QueselOcrPart.CYRILLIC, QueselOcrPart.HEBREW), QueselOcrPart.suggested(listOf("uk", "he")))
+        assertEquals(emptySet<QueselOcrPart>(), QueselOcrPart.of(listOf("en", "ja", "zh-Hant")))
+        assertEquals(setOf(QueselOcrPart.CYRILLIC, QueselOcrPart.HEBREW), QueselOcrPart.of(listOf("uk", "he")))
+        assertEquals("every script to begin with", QueselOcrPart.entries - QueselOcrPart.SIDEWAYS, QueselOcrPart.suggested.toList())
         assertEquals(setOf(QueselOcrPart.KOREAN), QueselOcrPart.scriptsOf(listOf("v5_packs_ip/ocr-korean", "lex_ar_v1", "ckb28_rec", "v6_small_rec_side")))
         assertEquals(setOf(QueselOcrPart.GREEK), QueselOcrPart.known(listOf("greek", "gone")))
     }
