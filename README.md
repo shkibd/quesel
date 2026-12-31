@@ -2,95 +2,44 @@
 
 # Quesel
 
-**Query by selection.** A private, local-first alternative to Circle to Search for Android.
+Circle to Search alternative for Android (short for "query by selection"). Freezes the screen so you can select text or objects to read, translate, scan, or search. OCR and translation run on device, nothing goes over the network unless you trigger an online action.
 
-Freeze the screen, select anything on it, and read, translate, scan or search it. Recognition
-and translation run on the device; nothing is sent anywhere unless you choose an online action.
-
-Status: early (0.x), not on any store yet. Android 11+, 64-bit (arm64; x86_64 for emulators and
-Chromebooks).
+Early status, possible bugs - open an issue if any are found. Requires Android 11+, 64-bit (supports arm64 and x86_64). Quesel OCR is usable but still experimental and being actively worked on - use classic for stock models (slower and less accurate). Live translate is also experimental.
 
 ## Features
 
-Full list of features and settings: [FEATURES.md](FEATURES.md)
+Full feature list: [FEATURES.md](FEATURES.md), Changelog: [CHANGELOG.md](CHANGELOG.md)
 
-### Activation
-- Hold, double-tap or swipe in from a screen edge (configurable per edge)
-- Or the system assistant gesture, with Quesel as the default assistant
+- **Activation:** Configurable screen edge triggers (hold, double tap, swipe), floating bubble (overlay or Android bubble), Quick Settings tiles, default assistant gesture, per-app exclusions.
+- **Selection:** Circle, tap words / objects (up to 4 areas at once), auto-outlined objects with optional background removal for image search, scrolling long screenshots (down, up, or both ways), and up to 5 floating pins over other apps.
+- **OCR:** On device [Quesel OCR](https://github.com/shkibd/quesel-ocr) (PP-OCR + Tesseract) containing 26 script groups, automatic script detection, slanted/photo text, speed profiles (Fast/Balanced/Accurate), native app text reading, optional cloud providers.
+- **Translation:** Whole screen overlay (incl. Live Translate) over apps using Firefox Translations models (57 languages to/from English), plus an optional multilingual Opus-MT model. Online support for DeepL, Google Cloud, Microsoft, LibreTranslate, or a custom endpoint.
+- **Web & image search:** DuckDuckGo, Google, Bing, Startpage, Brave, Ecosia, Qwant, SearXNG, custom URLs. Reverse image search via Google Lens, Bing, Yandex, TinEye, or custom servers (sends downscaled JPEG without EXIF). Opens in a WebView session with host blocklists, a browser Custom Tab, or Quesel's experimental native layout.
+- **AI, codes & audio:** Selection sending to Duck.ai, Ask Brave or a custom OpenAI compatible endpoint. Scans 11 QR/barcode formats and detects links, phone numbers, e-mails, addresses, dates, prices. Reverse audio search (device playback or mic) via Shazam audio fingerprints (unofficial) or clip upload to AHA Music.
+- **Other:** Locally encrypted search history, PNG saving, clipboard privacy flag, bottom panel or floating bar, light/dark/AMOLED/custom themes, overlay screen filters and much more.
 
-### Text recognition (OCR)
-OCR is experimental and still being improved: expect misreadings, especially on mixed scripts.
+## Limitations
 
-- On device: PP-OCRv5/v6 on ncnn
-- Scripts: Latin (30+ languages), Cyrillic, Chinese, Japanese, Korean, Arabic, Greek, Thai,
-  Devanagari
-- Speed modes: Fast, Balanced, Accurate
-- Text exposed by apps is used directly; the rest of the screen is read in advance
-- Online (optional): Google Cloud Vision
+Google reserves the system Circle to Search gesture (although this may change soon as of Android 18), so Quesel uses an accessibility service or the assistant gesture instead. Protected windows (banking apps, DRM video) capture as black, pre-reading the screen uses extra battery (configurable), on device translation is still behind cloud services.
 
-### Translation
-- Whole screen, drawn over the original text
-- On device: Firefox Translations models, 57 languages to and from English
-- Online (optional): DeepL, Google Cloud, Microsoft, LibreTranslate, AI endpoint
+## Data & networking
 
-### Web search
-- DuckDuckGo, Google, Bing, Startpage, Brave, Ecosia, Qwant, SearXNG
-- Custom URL
-- Results shown in the overlay
+There are no accounts, background jobs, or third-party SDKs (no Play Services or Firebase). All network traffic routes through Quesel's own networking layer, which enforces custom network rules and usage counters in Settings. Models and blocklists only download when requested, from verified pinned URLs.
 
-### Image search
-- Google Lens, Bing, Yandex, TinEye
-- Custom endpoint
-- On tap by default, or right away (quick setup), with Google Lens by default; uploads the
-  cropped, downscaled selection
-
-### Codes
-- QR codes and barcodes, detected anywhere on the screen
-
-### Other
-- Local search history (never backed up or exported)
-- Save selection or screen as PNG
-- Ask an OpenAI-compatible model about the selection
-- Open links, phone numbers and e-mail addresses
-- Bottom panel or floating bar; light, dark and black themes; accent colours; screen filters
-
-## Privacy
-
-- No accounts, telemetry, analytics, ads, Google Play services or Firebase
-- Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`; `POST_NOTIFICATIONS` only for the optional
-  Android bubble style, asked for when you choose it
-- All network access goes through `app/.../net/Net.kt`: global offline switch, per-feature
-  rules (allowed / unmetered only / blocked), data use shown in Settings
-- No background work
-- Screenshots stay in memory and are discarded when the overlay closes; the local history (on by
-  default) keeps text, plus a small picture of the selection only with thumbnails turned on
-- Models download only on request, from pinned URLs, verified by SHA-256
-- API keys encrypted with a non-exportable Android Keystore key
-- Image search results open in a locked-down WebView with trackers blocked, or in your browser
-
-## Limits
-
-- No access to the system Circle to Search gesture (reserved for Google's app); Quesel uses an
-  accessibility service or the assistant gesture instead
-- Screenshots need Android 11+ (`AccessibilityService.takeScreenshot`)
-- Protected windows (banking apps, DRM video) capture as black
-- Reading the screen in advance costs some battery; it can be turned off
-- On-device translation is below DeepL/Google quality
+Screenshots stay in memory and are dropped when the overlay closes. History (text only unless thumbnails are enabled) and models live in app private storage excluded from Android backups and settings exports, and API keys are encrypted via Android Keystore. Permissions are limited (`INTERNET` and `ACCESS_NETWORK_STATE`), `POST_NOTIFICATIONS` is requested only for Android bubbles, and `RECORD_AUDIO` plus foreground-service permissions only when starting song recognition.
 
 ## Performance
 
-Release build, full screen of text, warm:
+Release build, typical full screen of text, warm:
 
 | Phone | Full screen | Selection |
 |---|---|---|
-| Dimensity 6300 | 0.9 s | 0.5 s |
-| Snapdragon 845 | 0.8 s | 0.4 s |
+| Dimensity 6300 | 0.4 s | 0.4 s |
+| Snapdragon 845 | 0.4 s | 0.5 s |
 
 ## Building
 
-Requires JDK 17+, Android SDK (platform `android-37.0`, build-tools 36), NDK r30
-(`30.0.16248370`), CMake 4.5.1 and ninja. The first build compiles ncnn and bergamot-translator
-from source (~20 min).
+Requires JDK 17+, Android SDK (`android-37.0`, build-tools 36), NDK r30 (`30.0.16248370`), CMake 4.5.1, and `ninja`. The first build compiles `ncnn` and `bergamot-translator` from source (~20 min).
 
 ```sh
 ./gradlew :app:assembleDebug
@@ -100,28 +49,23 @@ adb install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
 ./gradlew :core:test
 ```
 
-- Timing: use `./gradlew :app:assembleBench` (release-compiled, with test hooks); debug builds
-  are much slower
-- Release signing: Gradle properties `quesel.keystore`, `quesel.keystore.password`,
-  `quesel.key.alias`, `quesel.key.password` (or `QUESEL_*` environment variables)
+- **Timing:** Use `./gradlew :app:assembleBench` (release-compiled with test hooks); debug builds are much slower.
+- **Release signing:** Gradle properties `quesel.keystore`, `quesel.keystore.password`, `quesel.key.alias`, `quesel.key.password` (or `QUESEL_*` environment variables).
 
-After installing: open Quesel, tap **Turn on Quesel**, and download models under
-**On-device models**.
+After installing, open Quesel and tap **Set up Quesel** to enable the accessibility service and download models; it shows **Ready** once both are done.
 
 ## Project layout
 
-- `core/` – OCR pipeline, script merging, tokenizer, JSON parser (plain Kotlin, tested on the
-  desktop with the real models)
+- `core/` – plain Kotlin OCR, translation, search, and settings logic (desktop-tested with real models)
 - `app/` – Android app: triggers, overlay, settings, model store, network layer
-- `third_party/ncnn/` – ncnn build script and patches (fused activation, ~25% faster
-  recognition, identical output)
+- `third_party/quesel-ocr/` – OCR engine copied from its own repo
+- `third_party/ncnn/` – `ncnn` build script and patches (fused activation, ~25% faster recognition, identical output)
 - `tools/` – translation engine build, model catalogue generator, test reference scripts
-
-## How this was made
-
-AI was used to help create this project.
 
 ## License
 
-AGPL-3.0-or-later (`LICENSE`). The ncnn patches are BSD-3-Clause. Third-party code and
-downloaded models keep their own licenses; see `NOTICE.md`.
+AGPL-3.0-or-later (`LICENSE`). The ncnn patches are BSD-3-Clause. Third-party code and downloaded models keep their own licenses; see `NOTICE.md`.
+
+## Notes
+
+AI was used to help create this project.
