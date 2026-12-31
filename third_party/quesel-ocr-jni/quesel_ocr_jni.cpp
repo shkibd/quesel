@@ -7,6 +7,7 @@
 
 #include "quesel_ocr/quesel_ocr.h"
 #include "quesel_jni_strings.h"
+#include "quesel_ocr_cancel.h"
 #include "quesel_ocr_result.h"
 
 #include <atomic>
@@ -17,7 +18,6 @@
 #include <mutex>
 #include <new>
 #include <string>
-#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -202,33 +202,6 @@ static void JNICALL jniDestroy(JNIEnv* env, jclass, jlong id) {
     QO_CATCH_VOID(env)
 }
 
-// Asks [cancelled], a java.util.function.BooleanSupplier, whether to go on. The engine asks from
-// several threads; only the one that came from Java may call it, the others see its last answer.
-class Cancel {
-public:
-    Cancel(JNIEnv* env, jobject cancelled) : env_(env), cancelled_(cancelled) {
-        if (cancelled == nullptr) return;
-        jclass cls = env->GetObjectClass(cancelled);
-        ask_ = env->GetMethodID(cls, "getAsBoolean", "()Z");
-        env->DeleteLocalRef(cls);
-    }
-    bool operator()() {
-        if (!stop_ && std::this_thread::get_id() == caller_) {
-            const bool stop = env_->CallBooleanMethod(cancelled_, ask_) == JNI_TRUE;
-            // Its exception reaches Java when the run has ended.
-            if (stop || env_->ExceptionCheck()) stop_ = true;
-        }
-        return stop_;
-    }
-
-private:
-    JNIEnv* env_;
-    jobject cancelled_;
-    jmethodID ask_ = nullptr;
-    std::thread::id caller_ = std::this_thread::get_id();
-    std::atomic<bool> stop_{false};
-};
-
 // Null, without an exception, when [cancelled] ended the run.
 static jbyteArray JNICALL jniRunArgb(JNIEnv* env, jclass, jlong id, jintArray argb,
                                     jint width, jint height, jint stridePixels, jobject cancelled) {
@@ -271,7 +244,6 @@ static jbyteArray JNICALL jniRunArgb(JNIEnv* env, jclass, jlong id, jintArray ar
     env->ReleaseIntArrayElements(argb, pixels, JNI_ABORT);
     if (env->ExceptionCheck()) return nullptr;
     Cancel cancel(env, cancelled);
-    if (env->ExceptionCheck()) return nullptr;
     quesel_ocr::RunControl control;
     if (cancelled != nullptr) control.cancelled = [&cancel] { return cancel(); };
     quesel_ocr::ImageResult res;
@@ -281,6 +253,7 @@ static jbyteArray JNICALL jniRunArgb(JNIEnv* env, jclass, jlong id, jintArray ar
         err = h->engine.run_pixels(rgba.data(), width, height, width * 4,
                                    quesel_ocr::PixelFormat::RGBA8888, control, &res);
     }
+    cancel.rethrow();
     if (env->ExceptionCheck() || err == quesel_ocr::Engine::kCancelled) return nullptr;
     return runResult(env, &res, err);
     QO_CATCH(env, nullptr)

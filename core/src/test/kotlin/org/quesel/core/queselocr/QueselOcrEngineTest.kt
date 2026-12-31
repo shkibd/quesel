@@ -149,6 +149,16 @@ class QueselOcrEngineTest {
             assertNull("cancelled between the stages", engine.run(image) { ++asked > 1 })
             assertEquals("once stopped it is not asked again", 2, asked)
             assertThrows(IllegalStateException::class.java) { engine.run(image) { error("from the caller") } }
+            val threads = java.util.concurrent.ConcurrentHashMap.newKeySet<Thread>()
+            assertNotNull(engine.run(image) { threads.add(Thread.currentThread()); false })
+            assertTrue("the reading threads ask as well", threads.any { it != Thread.currentThread() })
+            val readers = java.util.concurrent.atomic.AtomicInteger()
+            val here = Thread.currentThread()
+            assertNull("cancelled while lines are read", engine.run(image) { Thread.currentThread() != here && readers.incrementAndGet() > 2 })
+            assertEquals("the lines after it are not read", 3, readers.get())
+            assertThrows(IllegalStateException::class.java) {
+                engine.run(image) { check(Thread.currentThread() == here) { "from a reading thread" }; false }
+            }
             assertEquals(whole.lines.map { it.text }, engine.run(image) { false }?.lines?.map { it.text })
         }
     }
