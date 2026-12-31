@@ -431,8 +431,8 @@
     <string name="set_accel_xnnpack_summary">XNNPACK; falls back to CPU when it cannot be added on this phone.</string>
     <string name="set_accel_nnapi_summary">NNAPI; falls back to CPU when it cannot be added on this phone.</string>
     <string name="set_accel_cpu_summary">CPU (default).</string>
-    <string name="set_opus_summary">Slower and larger; for languages without a Firefox Translations model</string>
-    <string name="set_engine_header">ONNX Runtime: %1$s · the multilingual model: %2$s. Needed only for languages without a Firefox Translations model.</string>
+    <string name="set_opus_summary">One model for many languages: slower and less accurate than their own models</string>
+    <string name="set_engine_header">ONNX Runtime: %1$s · the multilingual model: %2$s. For languages without a model of their own, or in place of several.</string>
     <string name="set_installed_state">installed</string>
     <string name="set_not_installed_state">not installed</string>
     <string name="set_installed_with_size">installed (%1$s)</string>
