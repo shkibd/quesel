@@ -123,6 +123,9 @@ internal class LiveSoundBar(svc: Context, private val onSource: (AudioSourceKind
     private fun label(b: MaterialButton, on: Boolean, name: Int) {
         val words = context.getString(name)
         b.text = if (on) words else null
+        // Without words the space around them would leave the icon off the middle.
+        b.iconPadding = if (on) context.dp(8) else 0
+        if (b === record) b.setPaddingRelative(context.dp(16), b.paddingTop, context.dp(if (on) 24 else 16), b.paddingBottom)
         b.contentDescription = words; b.tooltipText = words
     }
 
