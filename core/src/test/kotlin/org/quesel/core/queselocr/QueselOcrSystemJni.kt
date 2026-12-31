@@ -2,6 +2,7 @@ package org.quesel.core.queselocr
 
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.function.BooleanSupplier
 
 /**
  * Test-only JNI class for the host exact-parity build (tools/quesel_ocr_jni_host.sh
@@ -24,8 +25,8 @@ internal object QueselOcrSystemJni : QueselOcrBackend {
     ): Long
 
     @JvmStatic external fun runArgbNative(
-        handle: Long, argb: IntArray, width: Int, height: Int, stridePixels: Int,
-    ): ByteArray
+        handle: Long, argb: IntArray, width: Int, height: Int, stridePixels: Int, cancelled: BooleanSupplier?,
+    ): ByteArray?
 
     @JvmStatic external fun runRgbaNative(
         handle: Long, rgba: ByteBuffer, width: Int, height: Int, strideBytes: Int,
@@ -40,8 +41,8 @@ internal object QueselOcrSystemJni : QueselOcrBackend {
     override fun create(profilePath: String, modelRoot: String, recWorkers: Int, bigCores: Int): Long =
         createNative(profilePath, modelRoot, recWorkers, bigCores)
 
-    override fun runArgb(handle: Long, argb: IntArray, width: Int, height: Int, stridePixels: Int): ByteArray =
-        runArgbNative(handle, argb, width, height, stridePixels)
+    override fun runArgb(handle: Long, argb: IntArray, width: Int, height: Int, stridePixels: Int, cancelled: BooleanSupplier?): ByteArray? =
+        runArgbNative(handle, argb, width, height, stridePixels, cancelled)
 
     override fun runRgba(handle: Long, rgba: ByteBuffer, width: Int, height: Int, strideBytes: Int): ByteArray =
         runRgbaNative(handle, rgba, width, height, strideBytes)

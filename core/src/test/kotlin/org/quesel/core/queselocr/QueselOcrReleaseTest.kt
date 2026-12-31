@@ -61,7 +61,7 @@ class QueselOcrReleaseTest {
         assertEquals(emptySet<QueselOcrPart>(), QueselOcrPart.of(listOf("en", "ja", "zh-Hant")))
         assertEquals(setOf(QueselOcrPart.CYRILLIC, QueselOcrPart.HEBREW), QueselOcrPart.of(listOf("uk", "he")))
         assertEquals("every script to begin with", QueselOcrPart.entries - QueselOcrPart.SIDEWAYS, QueselOcrPart.suggested.toList())
-        assertEquals(setOf(QueselOcrPart.KOREAN), QueselOcrPart.scriptsOf(listOf("v5_packs_ip/ocr-korean", "lex_ar_v1", "ckb28_rec", "v6_small_rec_side")))
+        assertEquals(setOf(QueselOcrPart.KOREAN), QueselOcrPart.scriptsOf(listOf("v5_packs_ip/ocr-korean", "lex_ar_v1", "ckb28_rec", "v6_small_rec_side_v3")))
         assertEquals(setOf(QueselOcrPart.GREEK), QueselOcrPart.known(listOf("greek", "gone")))
     }
 
@@ -72,6 +72,6 @@ class QueselOcrReleaseTest {
         assertEquals("one odd line on an English screen", emptySet<Any>(), QueselOcrPart.needed(greek, listOf(1f, .99f, .86f, .99f, 1f)))
         assertEquals("a page that looks like several scripts at once", emptySet<Any>(), QueselOcrPart.needed(greek + thai, listOf(.8f, .85f)))
         assertEquals("nothing read", setOf(QueselOcrPart.GREEK, QueselOcrPart.THAI), QueselOcrPart.needed(greek + thai, emptyList()))
-        assertEquals(emptySet<Any>(), QueselOcrPart.needed(listOf("lex_ar_v1", "v6_small_rec_side"), emptyList()))
+        assertEquals(emptySet<Any>(), QueselOcrPart.needed(listOf("lex_ar_v1", "v6_small_rec_side_v3"), emptyList()))
     }
 }

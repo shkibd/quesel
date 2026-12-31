@@ -8,12 +8,12 @@ package org.quesel.core.queselocr
  */
 enum class QueselOcrPart(val id: String, val folders: List<String>, val languages: Set<String> = emptySet()) {
     PHOTOS("photos", listOf("v6_small_det_fg")),
-    SIDEWAYS("sideways", listOf("v6_small_rec_side")),
-    ARABIC("arabic", listOf("v5_packs_ip/ocr-arabic", "arx113_rec", "ckb28_rec", "lex_ar_v1", "lex_ckb_v1"),
+    SIDEWAYS("sideways", listOf("v6_small_rec_side_v3")),
+    ARABIC("arabic", listOf("v5_packs_ip/ocr-arabic", "arx113_rec_v2", "ckb28_rec", "lex_ar_v1", "lex_ckb_v1"),
         setOf("ar", "fa", "ur", "ug", "ckb", "ps", "sd")),
     ARMENIAN("armenian", listOf("tess/armenian"), setOf("hy")),
     BENGALI("bengali", listOf("tess/bengali"), setOf("bn", "as")),
-    CYRILLIC("cyrillic", listOf("cyrd_rec"), setOf("ru", "uk", "be", "bg", "mk", "sr", "kk", "ky", "mn", "tg")),
+    CYRILLIC("cyrillic", listOf("cyrd_rec_v2"), setOf("ru", "uk", "be", "bg", "mk", "sr", "kk", "ky", "mn", "tg")),
     DEVANAGARI("devanagari", listOf("v5_packs_ip/ocr-devanagari", "tess_devanagari"), setOf("hi", "mr", "ne")),
     ETHIOPIC("ethiopic", listOf("tess_int/ethiopic"), setOf("am", "ti")),
     GEORGIAN("georgian", listOf("tess/georgian"), setOf("ka")),

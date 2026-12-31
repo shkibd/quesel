@@ -2,12 +2,14 @@ package org.quesel.core.queselocr
 
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.function.BooleanSupplier
 import org.quesel.core.ocr.NativeLoad
 
 /** The six JNI operations [QueselOcrEngine] needs; the production binding is [QueselOcrJni]. */
 internal interface QueselOcrBackend {
     fun create(profilePath: String, modelRoot: String, recWorkers: Int, bigCores: Int): Long
-    fun runArgb(handle: Long, argb: IntArray, width: Int, height: Int, stridePixels: Int): ByteArray
+    /** Null when [cancelled] ended the run. */
+    fun runArgb(handle: Long, argb: IntArray, width: Int, height: Int, stridePixels: Int, cancelled: BooleanSupplier?): ByteArray?
     fun runRgba(handle: Long, rgba: ByteBuffer, width: Int, height: Int, strideBytes: Int): ByteArray
     fun reinit(handle: Long)
     fun trim(handle: Long)
@@ -64,8 +66,8 @@ internal object QueselOcrJni : QueselOcrBackend {
     ): Long
 
     @JvmStatic external fun runArgbNative(
-        handle: Long, argb: IntArray, width: Int, height: Int, stridePixels: Int,
-    ): ByteArray
+        handle: Long, argb: IntArray, width: Int, height: Int, stridePixels: Int, cancelled: BooleanSupplier?,
+    ): ByteArray?
 
     @JvmStatic external fun runRgbaNative(
         handle: Long, rgba: ByteBuffer, width: Int, height: Int, strideBytes: Int,
@@ -80,8 +82,8 @@ internal object QueselOcrJni : QueselOcrBackend {
     override fun create(profilePath: String, modelRoot: String, recWorkers: Int, bigCores: Int): Long =
         createNative(profilePath, modelRoot, recWorkers, bigCores)
 
-    override fun runArgb(handle: Long, argb: IntArray, width: Int, height: Int, stridePixels: Int): ByteArray =
-        runArgbNative(handle, argb, width, height, stridePixels)
+    override fun runArgb(handle: Long, argb: IntArray, width: Int, height: Int, stridePixels: Int, cancelled: BooleanSupplier?): ByteArray? =
+        runArgbNative(handle, argb, width, height, stridePixels, cancelled)
 
     override fun runRgba(handle: Long, rgba: ByteBuffer, width: Int, height: Int, strideBytes: Int): ByteArray =
         runRgbaNative(handle, rgba, width, height, strideBytes)

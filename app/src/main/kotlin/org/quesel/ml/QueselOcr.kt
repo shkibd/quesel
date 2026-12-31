@@ -137,13 +137,13 @@ object QueselOcr {
                 val input = QueselOcrBridge.scaleImage(img, scaled)
                 if (cancelled()) return@locked emptyList()
                 val raw = try {
-                    atNormalPriority { active.run(input) }
+                    atNormalPriority { active.run(input, cancelled) }
                 } catch (e: IOException) {
                     val missing = missing(speed)
                     if (missing.isNotEmpty()) throw NeedsModelException(LocalOcr.missing(), App.instance.getString(R.string.ml_ocr_needs_download))
                     throw e
                 }
-                if (cancelled()) return@locked emptyList()
+                if (raw == null || cancelled()) return@locked emptyList()
                 val converted = QueselOcrBridge.convert(raw, scaled, skip)
                 val missing = normalizeMissing(raw.missingModels)
                 lastStages = raw.stages

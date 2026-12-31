@@ -162,6 +162,7 @@ fi
     fail "host tesseract/leptonica archives missing"
 
 echo "== host Quesel OCR static library and its unit tests (pinned opencv-mobile 4.14.0)"
+# The routing tests read PNG pages, which this OpenCV cannot: they run with the system's below.
 cmake -S "$ROOT/third_party/quesel-ocr" -B "$WORK/engine-build" "${common_flags[@]}" \
     -DQUESEL_OCR_ANDROID=OFF -DQUESEL_OCR_TESS=ON -DQUESEL_OCR_TESS_ROOT="$TESS_PREFIX" -DQUESEL_OCR_MNN=OFF \
     -Dncnn_DIR="$NCNN_CONFIG_DIR" -DOpenCV_DIR="$OCV_CONFIG_DIR" \
@@ -169,10 +170,11 @@ cmake -S "$ROOT/third_party/quesel-ocr" -B "$WORK/engine-build" "${common_flags[
 cmake --build "$WORK/engine-build" -j "$JOBS" \
     --target quesel_ocr test_ctc_align test_options test_ar_space test_bounded_pool test_collapse_map \
     test_rtl_text test_lang_route test_number_merge test_resize_guard \
-    test_word_space test_missed_text test_side_text \
+    test_word_space test_missed_text test_side_text test_reading_order test_span_reread test_keep_rule \
+    test_line_rules test_lineseg test_restack test_ar_crop \
     > "$WORK/engine-build.log" 2>&1 || { tail -60 "$WORK/engine-build.log" >&2; fail "host Quesel OCR build"; }
 LD_LIBRARY_PATH="$NCNN_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-    ctest --test-dir "$WORK/engine-build" -V --output-on-failure | tee "$WORK/quesel-ocr-cpp-tests.log"
+    ctest --test-dir "$WORK/engine-build" -E '^routing' -V --output-on-failure | tee "$WORK/quesel-ocr-cpp-tests.log"
 
 JAVAC="$(readlink -f "$(command -v javac)")"
 JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$JAVAC")")}"
@@ -240,10 +242,13 @@ EOF
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
             -DQUESEL_OCR_ANDROID=OFF -DQUESEL_OCR_TESS=ON -DQUESEL_OCR_TESS_ROOT="$TESS_PREFIX" \
             -DQUESEL_OCR_MNN=OFF -Dncnn_DIR="$NCNN_ENGINE_DIR" -DOpenCV_DIR="$SYS_CFG_DIR" \
+            -DQUESEL_OCR_MODEL_ROOT="$OUT/models" \
             > "$WORK/engine-system-cfg.log" 2>&1 ||
             { tail -40 "$WORK/engine-system-cfg.log" >&2; fail "system OpenCV engine configure"; }
-        cmake --build "$WORK/engine-system" -j "$JOBS" --target quesel_ocr > "$WORK/engine-system-build.log" 2>&1 ||
+        cmake --build "$WORK/engine-system" -j "$JOBS" --target quesel_ocr quesel_ocr_cli > "$WORK/engine-system-build.log" 2>&1 ||
             { tail -40 "$WORK/engine-system-build.log" >&2; fail "system OpenCV engine build"; }
+        LD_LIBRARY_PATH="$NCNN_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+            ctest --test-dir "$WORK/engine-system" -R '^routing' --output-on-failure || fail "script routing tests"
         mapfile -t SYS_LIBS < <(for l in imgcodecs imgproc core geometry; do
             pkg-config --libs "$SYS_PKG" | tr ' ' '\n' | grep -Fx -- "-lopencv_$l" || true
         done)

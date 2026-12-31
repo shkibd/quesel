@@ -6,6 +6,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
+import java.util.function.BooleanSupplier
 import org.quesel.core.ocr.ArgbImage
 
 /**
@@ -24,11 +25,16 @@ class QueselOcrEngine private constructor(
     private val closed = AtomicBoolean(false)
 
     /** Reads one packed ARGB image (Bitmap.Config.ARGB_8888 memory). */
-    fun run(image: ArgbImage): QueselOcrResult = exclusive {
+    fun run(image: ArgbImage): QueselOcrResult =
+        read(image, null) ?: throw IOException("the Quesel OCR run was cancelled")
+
+    /** The same, ended soon after [cancelled] says so: null then. It is asked often and must be quick. */
+    fun run(image: ArgbImage, cancelled: () -> Boolean): QueselOcrResult? = read(image, BooleanSupplier(cancelled))
+
+    private fun read(image: ArgbImage, cancelled: BooleanSupplier?): QueselOcrResult? = exclusive {
         checkOpen()
-        QueselOcrResultCodec.decode(
-            backend.runArgb(handle, image.pixels, image.width, image.height, image.width),
-        )
+        backend.runArgb(handle, image.pixels, image.width, image.height, image.width, cancelled)
+            ?.let(QueselOcrResultCodec::decode)
     }
 
     /** Reads RGBA8888 bytes from a direct ByteBuffer (row stride in bytes). */

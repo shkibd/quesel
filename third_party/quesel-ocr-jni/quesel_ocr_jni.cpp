@@ -7,16 +7,17 @@
 
 #include "quesel_ocr/quesel_ocr.h"
 #include "quesel_jni_strings.h"
+#include "quesel_ocr_result.h"
 
 #include <atomic>
 #include <clocale>
 #include <cstdint>
-#include <cstring>
 #include <exception>
 #include <memory>
 #include <mutex>
 #include <new>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -50,78 +51,6 @@ void throwIo(JNIEnv* env, const std::string& message) {
 
 void throwIllegalArg(JNIEnv* env, const char* message) {
     quesel_jni::throwJava(env, "java/lang/IllegalArgumentException", message);
-}
-
-// Little-endian binary result: magic, width, height, line count, missing count, nine stage
-// doubles (ms), missing model strings, then each line (text, confidence, quad) and its words.
-constexpr uint32_t kResultMagic = 0x3652434fu;  // "OCR6" in little-endian bytes
-
-void putU32(std::vector<uint8_t>& out, uint32_t v) {
-    out.push_back(static_cast<uint8_t>(v));
-    out.push_back(static_cast<uint8_t>(v >> 8));
-    out.push_back(static_cast<uint8_t>(v >> 16));
-    out.push_back(static_cast<uint8_t>(v >> 24));
-}
-
-void putI32(std::vector<uint8_t>& out, int v) {
-    putU32(out, static_cast<uint32_t>(v));
-}
-
-void putF32(std::vector<uint8_t>& out, float v) {
-    uint32_t bits = 0;
-    std::memcpy(&bits, &v, sizeof(bits));
-    putU32(out, bits);
-}
-
-void putF64(std::vector<uint8_t>& out, double v) {
-    uint64_t bits = 0;
-    std::memcpy(&bits, &v, sizeof(bits));
-    for (int i = 0; i < 8; ++i) out.push_back(static_cast<uint8_t>(bits >> (8 * i)));
-}
-
-void putString(std::vector<uint8_t>& out, const std::string& s) {
-    putI32(out, static_cast<int>(s.size()));
-    out.insert(out.end(), s.begin(), s.end());
-}
-
-void putQuad(std::vector<uint8_t>& out, const std::array<quesel_ocr::Point, 4>& points) {
-    for (const quesel_ocr::Point& p : points) {
-        putF32(out, p.x);
-        putF32(out, p.y);
-    }
-}
-
-std::vector<uint8_t> encodeResult(const quesel_ocr::ImageResult& r) {
-    std::vector<uint8_t> out;
-    out.reserve(256 + r.lines.size() * 96);
-    putU32(out, kResultMagic);
-    putI32(out, r.width);
-    putI32(out, r.height);
-    putI32(out, static_cast<int>(r.lines.size()));
-    putI32(out, static_cast<int>(r.missing_models.size()));
-    const quesel_ocr::StageTimes& s = r.stages;
-    putF64(out, s.decode_ms);
-    putF64(out, s.det_pre_ms);
-    putF64(out, s.det_infer_ms);
-    putF64(out, s.det_post_ms);
-    putF64(out, s.crop_ms);
-    putF64(out, s.cls_ms);
-    putF64(out, s.load_ms);
-    putF64(out, s.rec_ms);
-    putF64(out, s.total_ms);
-    for (const std::string& dir : r.missing_models) putString(out, dir);
-    for (const quesel_ocr::TextLine& line : r.lines) {
-        putString(out, line.text);
-        putF32(out, line.confidence);
-        putQuad(out, line.points);
-        putI32(out, static_cast<int>(line.words.size()));
-        for (const quesel_ocr::Word& word : line.words) {
-            putString(out, word.text);
-            putF32(out, word.confidence);
-            putQuad(out, word.points);
-        }
-    }
-    return out;
 }
 
 jbyteArray toJavaBytes(JNIEnv* env, const std::vector<uint8_t>& bytes) {
@@ -273,8 +202,36 @@ static void JNICALL jniDestroy(JNIEnv* env, jclass, jlong id) {
     QO_CATCH_VOID(env)
 }
 
+// Asks [cancelled], a java.util.function.BooleanSupplier, whether to go on. The engine asks from
+// several threads; only the one that came from Java may call it, the others see its last answer.
+class Cancel {
+public:
+    Cancel(JNIEnv* env, jobject cancelled) : env_(env), cancelled_(cancelled) {
+        if (cancelled == nullptr) return;
+        jclass cls = env->GetObjectClass(cancelled);
+        ask_ = env->GetMethodID(cls, "getAsBoolean", "()Z");
+        env->DeleteLocalRef(cls);
+    }
+    bool operator()() {
+        if (!stop_ && std::this_thread::get_id() == caller_) {
+            const bool stop = env_->CallBooleanMethod(cancelled_, ask_) == JNI_TRUE;
+            // Its exception reaches Java when the run has ended.
+            if (stop || env_->ExceptionCheck()) stop_ = true;
+        }
+        return stop_;
+    }
+
+private:
+    JNIEnv* env_;
+    jobject cancelled_;
+    jmethodID ask_ = nullptr;
+    std::thread::id caller_ = std::this_thread::get_id();
+    std::atomic<bool> stop_{false};
+};
+
+// Null, without an exception, when [cancelled] ended the run.
 static jbyteArray JNICALL jniRunArgb(JNIEnv* env, jclass, jlong id, jintArray argb,
-                                    jint width, jint height, jint stridePixels) {
+                                    jint width, jint height, jint stridePixels, jobject cancelled) {
     QO_TRY
     auto h = acquire(id);
     if (!h) {
@@ -313,13 +270,18 @@ static jbyteArray JNICALL jniRunArgb(JNIEnv* env, jclass, jlong id, jintArray ar
     }
     env->ReleaseIntArrayElements(argb, pixels, JNI_ABORT);
     if (env->ExceptionCheck()) return nullptr;
+    Cancel cancel(env, cancelled);
+    if (env->ExceptionCheck()) return nullptr;
+    quesel_ocr::RunControl control;
+    if (cancelled != nullptr) control.cancelled = [&cancel] { return cancel(); };
     quesel_ocr::ImageResult res;
     std::string err;
     {
         std::lock_guard<std::mutex> lock(h->call_mutex);
         err = h->engine.run_pixels(rgba.data(), width, height, width * 4,
-                                   quesel_ocr::PixelFormat::RGBA8888, &res);
+                                   quesel_ocr::PixelFormat::RGBA8888, control, &res);
     }
+    if (env->ExceptionCheck() || err == quesel_ocr::Engine::kCancelled) return nullptr;
     return runResult(env, &res, err);
     QO_CATCH(env, nullptr)
 }
@@ -380,7 +342,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
     static const JNINativeMethod methods[] = {
         {"createNative", "(Ljava/lang/String;Ljava/lang/String;II)J",
          reinterpret_cast<void*>(reinterpret_cast<void (*)()>(&jniCreate))},
-        {"runArgbNative", "(J[IIII)[B",
+        {"runArgbNative", "(J[IIIILjava/util/function/BooleanSupplier;)[B",
          reinterpret_cast<void*>(reinterpret_cast<void (*)()>(&jniRunArgb))},
         {"runRgbaNative", "(JLjava/nio/ByteBuffer;III)[B",
          reinterpret_cast<void*>(reinterpret_cast<void (*)()>(&jniRunRgba))},

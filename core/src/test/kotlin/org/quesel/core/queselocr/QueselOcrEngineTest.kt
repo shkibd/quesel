@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -133,6 +134,22 @@ class QueselOcrEngineTest {
             val b = resultB as QueselOcrResult
             assertNotNull(a.lines)
             assertEquals(a.lines.map { it.text }, b.lines.map { it.text })
+        }
+    }
+
+    @Test
+    fun aCancelledRunEndsEarlyAndTheNextOneIsWhole() {
+        val models = QueselOcrFixtures.assumeModels()
+        val profile = QueselOcrFixtures.assumeFile("profiles/best.txt")
+        val image = QueselOcrFixtures.loadImage("cord_val_0.png")
+        QueselOcrEngine.open(profile, models, recWorkers = 4).use { engine ->
+            val whole = engine.run(image)
+            assertNull("cancelled from the start", engine.run(image) { true })
+            var asked = 0
+            assertNull("cancelled between the stages", engine.run(image) { ++asked > 1 })
+            assertEquals("once stopped it is not asked again", 2, asked)
+            assertThrows(IllegalStateException::class.java) { engine.run(image) { error("from the caller") } }
+            assertEquals(whole.lines.map { it.text }, engine.run(image) { false }?.lines?.map { it.text })
         }
     }
 
