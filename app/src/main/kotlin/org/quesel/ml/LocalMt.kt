@@ -24,7 +24,10 @@ object LocalMt {
 
     fun route(src: String?, tgt: String) = routes.route(src, tgt)
     fun sources(tgt: String) = routes.sources(tgt)
-    fun suggest(src: String?, tgt: String) = routes.suggest(src, tgt)
+    /** What to download for [src] to [tgt]: its own model, and in its place the one for many languages, if there is that choice. */
+    fun suggest(src: String?, tgt: String) = withRuntime(routes.suggest(src, tgt))
+    fun suggestMany(src: String?, tgt: String) = withRuntime(routes.suggestMany(src, tgt))
+    private fun withRuntime(packs: List<String>) = if (needsRuntime(packs) && !Models.runtimeInstalled) listOf(Models.RUNTIME) + packs else packs
     /** Every language there is a model for, downloaded or not. */
     val languages: Set<String> by lazy { MtLanguages.sources(Models.packs.filter { it.kindType == PackKind.MT }.map { MtLanguages.Pack(it.src, it.tgt) }).toSet() }
 

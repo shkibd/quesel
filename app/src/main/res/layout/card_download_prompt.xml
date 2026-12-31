@@ -29,6 +29,14 @@
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
+        <include
+            android:id="@+id/prompt_choice"
+            layout="@layout/view_model_choice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:visibility="gone" />
+
         <!-- Why it cannot be downloaded now, or what went wrong. -->
         <TextView
             android:id="@+id/prompt_state"

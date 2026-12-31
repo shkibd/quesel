@@ -36,6 +36,9 @@ object MtLanguages {
         return if (hant) "zh-Hant" else "zh"
     }
 
+    /** Opus-MT mul-en, the model for many languages, never learned the first three and gets hardly a word of the last two right. */
+    fun multilingual(language: String?): Boolean = language !in setOf("ko", "sk", "tl", "fa", "ug")
+
     /** "Auto → EN" for automatic detection, "DE → EN" for a fixed source. */
     fun pairLabel(source: String?, target: String): String =
         "${source?.uppercase(Locale.ROOT) ?: "Auto"} → ${target.uppercase(Locale.ROOT)}"

@@ -62,6 +62,22 @@ class TranslationPacksTest {
         assertEquals(listOf("opus"), routes.suggest("de", "en"))
     }
 
+    @Test fun theModelForManyLanguagesIsTheOtherChoice() {
+        assertEquals(listOf("mt-mul-en"), routes.suggestMany("de", "en"))
+        assertEquals(listOf("mt-mul-en", "to-fr"), routes.suggestMany("de", "fr"))
+        assertEquals("no way on to Russian", emptyList<String>(), routes.suggestMany("de", "ru"))
+        assertEquals("it is the only way already", emptyList<String>(), routes.suggestMany("cy", "en"))
+        assertEquals(emptyList<String>(), routes.suggestMany("en", "fr"))
+        assertEquals(emptyList<String>(), routes.suggestMany(null, "en"))
+    }
+
+    @Test fun aLanguageItDoesNotKnowIsLeftAlone() {
+        assertEquals(emptyList<String>(), routes.suggestMany("ko", "en"))
+        installed.add("mt-mul-en")
+        assertNull(routes.route("ko", "en"))
+        assertEquals(listOf("mt-mul-en"), routes.route("de", "en"))
+    }
+
     @Test fun directRouteDoesNotCheckUnrelatedFiles() {
         val checks = mutableListOf<String>()
         val index = TranslationPacks(packs, { checks.add(it) }) { true }

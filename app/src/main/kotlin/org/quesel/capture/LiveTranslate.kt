@@ -64,7 +64,7 @@ class LiveTranslate(private val svc: EdgeService, private var origin: LiveContro
     @Volatile private var reading = 0
 
     private val frames = LiveFrames()
-    private val offer = LiveOffer(svc, { control }, ::say) { if (run) { forget(); pace.dirty = true; pace.next(0) } }
+    private val offer = LiveOffer(svc, { control }, ::say, { paused = it; if (!it && run) pace.next(CLOSED_MS) }) { if (run) { forget(); pace.dirty = true; pace.next(0) } }
     private val reader = LiveReader(svc, offer::found)
     private val scroll = LiveScroll()
     private val anchor = LiveAnchor(svc, moved = ::followed, rested = ::atRest, lost = ::goesOn)

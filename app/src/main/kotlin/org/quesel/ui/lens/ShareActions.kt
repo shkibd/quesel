@@ -183,7 +183,7 @@ class ShareActions(private val activity: LensActivity) {
         reject()
         activity.results.removeAllViews()
         when (e) {
-            is NeedsModelException -> activity.downloadPrompt(e.packIds, e.message ?: activity.getString(R.string.ov_download_needed), retry)
+            is NeedsModelException -> activity.downloadPrompt(e.packIds, e.message ?: activity.getString(R.string.ov_download_needed), e, retry)
             is BlockedException -> renderer.card(e.message ?: activity.getString(R.string.ov_blocked), activity.getString(R.string.ov_settings)) { activity.openSettings() }
             is HttpException -> renderer.card(ServerReason.of(e.body)?.let { activity.getString(R.string.ov_server_reason, it, e.code) }
                 ?: e.message ?: e.javaClass.simpleName, activity.getString(R.string.ov_retry), retry)

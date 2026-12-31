@@ -4,13 +4,14 @@ import org.quesel.Prefs
 import org.quesel.R
 import org.quesel.core.settings.OcrEngine
 import org.quesel.ml.Models
+import org.quesel.ml.NeedsModelException
 import org.quesel.ml.QueselOcr
 import org.quesel.ml.QueselOcrDownload
 import org.quesel.ui.lens.DownloadCard
 
-/** Explains what is missing and downloads it only when the user taps; [then] runs once it is there. */
-internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, then: () -> Unit) {
-    if (ids.isEmpty()) renderer.card(why, null, null) else DownloadCard(this, ids, why, then).show()
+/** Explains what is missing and downloads it only when the user taps; [then] runs once it is there. [missing] may know another choice. */
+internal fun LensActivity.downloadPrompt(ids: List<String>, why: String, missing: NeedsModelException? = null, then: () -> Unit) {
+    if (ids.isEmpty()) renderer.card(why, null, null) else DownloadCard(this, ids, why, ModelChoice.of(missing), then).show()
 }
 
 /** What the model [id] is called where it is offered. */

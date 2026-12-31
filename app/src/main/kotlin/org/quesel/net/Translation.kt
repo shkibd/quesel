@@ -186,9 +186,8 @@ object Translation {
 
     private fun needs(language: String?, target: String): NeedsModelException {
         val to = java.util.Locale(target).displayLanguage
-        return NeedsModelException(
-            LocalMt.suggest(language, target).let { s -> if (LocalMt.needsRuntime(s) && !Models.runtimeInstalled) listOf(Models.RUNTIME) + s else s },
+        return NeedsModelException(LocalMt.suggest(language, target),
             if (language == null) App.instance.getString(R.string.net_no_offline_model_unknown, to)
-            else App.instance.getString(R.string.net_no_offline_model, java.util.Locale(language).displayLanguage, to), language)
+            else App.instance.getString(R.string.net_no_offline_model, java.util.Locale(language).displayLanguage, to), language, LocalMt.suggestMany(language, target))
     }
 }

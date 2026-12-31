@@ -216,6 +216,12 @@
     <!-- In the bar: a language and the size of its model, e.g. "Russian, 37 MB". -->
     <string name="ov_live_get">%1$s, %2$s</string>
     <string name="ov_live_get_desc">Download the translation model for %1$s, %2$s</string>
+    <string name="ov_live_get_choice">Download a model for %1$s</string>
+    <string name="ov_live_many">Many languages</string>
+    <string name="ov_model_own">%1$s only, %2$s</string>
+    <string name="ov_model_many">Many languages in one model, %1$s</string>
+    <string name="ov_model_many_note">The model for many languages is slower and less accurate.</string>
+    <string name="ov_model_choice_detail">One-time download, then it works offline.</string>
     <string name="ov_live_getting">%1$s, %2$d %%</string>
     <string name="ov_no_offline_mt">No offline translation model for this language</string>
 

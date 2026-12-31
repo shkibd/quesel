@@ -2,6 +2,7 @@ package org.quesel.ui.lens
 
 import android.text.format.Formatter
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.button.MaterialButton
@@ -11,19 +12,21 @@ import org.quesel.core.ml.BatchProgress
 import org.quesel.ml.Models
 import org.quesel.ui.DownloadBlock
 import org.quesel.ui.LensActivity
+import org.quesel.ui.ModelChoice
 import org.quesel.ui.dp
 import org.quesel.ui.downloadSize
 import org.quesel.ui.modelName
 
 /**
- * The card in the results that offers the models [ids]. A download the network settings forbid is
+ * The card in the results that offers the models [ids], or what the user picks of the [choice]. A download the network settings forbid is
  * no failure: the card says which rule it is and its button leads there. What went wrong with a
  * download stays on the card too, beside Retry.
  */
-internal class DownloadCard(private val activity: LensActivity, private val ids: List<String>, why: String, private val then: () -> Unit) {
+internal class DownloadCard(private val activity: LensActivity, private var ids: List<String>, why: String, choice: ModelChoice?, private val then: () -> Unit) {
     private val card = activity.layoutInflater.inflate(R.layout.card_download_prompt, activity.results, false).apply {
         (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(8)
     }
+    private val group = card.findViewById<ViewGroup>(R.id.choice_group)
     private val state = card.findViewById<TextView>(R.id.prompt_state)
     private val bar = card.findViewById<LinearProgressIndicator>(R.id.prompt_progress)
     private val button = card.findViewById<MaterialButton>(R.id.prompt_download)
@@ -34,8 +37,9 @@ internal class DownloadCard(private val activity: LensActivity, private val ids:
     init {
         val size = downloadSize(ids)
         card.findViewById<TextView>(R.id.prompt_title).text = why
-        card.findViewById<TextView>(R.id.prompt_detail).text = activity.getString(R.string.set_download_prompt_detail,
+        card.findViewById<TextView>(R.id.prompt_detail).text = if (choice != null) activity.getString(R.string.ov_model_choice_detail) else activity.getString(R.string.set_download_prompt_detail,
             ids.joinToString(", ") { activity.modelName(it) }, if (size > 0) Formatter.formatShortFileSize(activity, size).replace(' ', '\u00a0') else activity.getString(R.string.set_unknown))
+        choice?.bind(card.findViewById(R.id.prompt_choice)) { ids = it; offer(null) }
         // The card goes with the next action; its listener must go too, or a late completion re-runs a captured action.
         card.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
@@ -54,7 +58,7 @@ internal class DownloadCard(private val activity: LensActivity, private val ids:
         state.text = text
         state.visibility = if (text == null) View.GONE else View.VISIBLE
         bar.visibility = View.GONE
-        button.isEnabled = true
+        pickable(true)
         val setting = block?.setting
         button.setIconResource(if (setting != null) R.drawable.ic_shield else R.drawable.ic_download)
         button.setText(when { setting != null -> R.string.set_setup_review_network; error != null -> R.string.set_retry; else -> R.string.set_download })
@@ -72,7 +76,7 @@ internal class DownloadCard(private val activity: LensActivity, private val ids:
         val batch = BatchProgress()
         val jobs = ids.filter { !Models.installed(it) }.groupBy(Models::job).toMutableMap()
         if (jobs.isEmpty()) { done(); return }
-        button.isEnabled = false
+        pickable(false)
         state.visibility = View.GONE
         bar.visibility = View.VISIBLE
         for ((job, parts) in jobs) batch.start(job, downloadSize(parts))
@@ -93,6 +97,11 @@ internal class DownloadCard(private val activity: LensActivity, private val ids:
         listener = l
         Models.listeners += l; activity.downloadListeners += l
         next()
+    }
+
+    private fun pickable(on: Boolean) {
+        button.isEnabled = on
+        for (i in 0 until group.childCount) group.getChildAt(i).isEnabled = on
     }
 
     private fun done() {
